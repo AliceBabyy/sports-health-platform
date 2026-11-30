@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai.models.registry import MODELS, ModelConfigurationError, get_model
+from app.ai.models import registry
+from app.ai.models.registry import ModelConfigurationError, get_model
 from app.ai.prompts.loader import PROMPTS, load_prompt, registered_prompt_files
 from app.core.deps import get_current_user
 from app.modules.electronic_trainer.router_api import ProbeOut
@@ -13,25 +14,13 @@ from database import get_db
 from main import app
 
 
-def test_model_registry_and_capability(monkeypatch):
-    monkeypatch.setattr("app.ai.models.registry.settings.ai_api_key", "test-key")
-    assert set(MODELS) == {
-        "deepseek-v4.1-flash",
-        "qwen3.8-flash",
-        "qwen3.8-2.4t-a95b",
-        "qwen4-max",
-        "kimi-k3.1-pro",
-        "glm-5.3",
-        "qwen3-vl-plus",
-    }
-    assert get_model("qwen3.8-flash").model_name == "qwen3.8-flash"
-    assert get_model("qwen3-vl-plus", required="vision").model_name == "qwen3-vl-plus"
-    assert get_model("qwen4-max", extra_body={"enable_thinking": False}).extra_body == {"enable_thinking": False}
+def test_model_registry_requires_database_configuration(monkeypatch):
+    """运行时不使用代码内置清单：没有数据库配置就必须明确报错。"""
+    monkeypatch.setattr(registry, "get_snapshot", lambda force=False: registry.Snapshot())
+    with pytest.raises(ModelConfigurationError):
+        get_model("qwen3.8-flash")
     with pytest.raises(ModelConfigurationError):
         get_model("unknown")
-    # 文本模型不声明视觉能力，避免没验证过就接图片
-    with pytest.raises(ModelConfigurationError):
-        get_model("qwen3.8-flash", required="vision")
 
 
 def test_sport_import_prompts_only_take_date_variables():

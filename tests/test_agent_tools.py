@@ -250,7 +250,7 @@ def test_cycle_records_returns_records_pain_and_today(db):
     assert result["today"]["pain_level"] == 2
     assert result["today"]["note"] == "今天腰酸"
     assert result["today"]["cycle_day"] == 5
-    assert result["today"]["phase_label"] == "月经期"
+    assert result["today"]["phase_label"] == "经期"
 
 
 # ---------- 个人信息 ----------

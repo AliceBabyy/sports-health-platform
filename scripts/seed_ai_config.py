@@ -1,14 +1,15 @@
-"""AI 模型配置初始种子（幂等）：按当前 .env 与模型注册表写入来源、模型与功能路由。
+"""AI 模型配置首次初始化（幂等）：只补缺失行，运行时不读取本文件。
 
 用法：
     python scripts/seed_ai_config.py
 
 说明：
+- 运行时的唯一事实源是 ai_providers / ai_models / ai_feature_routes 三表；
+  本脚本只用于首次建表或空库初始化，之后一律在 /system/ai 维护。
 - 只补缺失行，不覆盖已有配置；可重复执行。
-- 来源默认取 `AI_BASE_URL` / `AI_API_KEY` / `AI_TIMEOUT_SECONDS` / `AI_MAX_RETRIES`，
-  来源键固定 `maas-default`，后续可在管理页新增其他来源。
-- 模型取自 `app/ai/models/registry.py` 的 `MODELS`，别名与上游名一致，能力按注册表声明。
-- 路由按现有 `.env` 选型写入；报告关闭思考的覆盖写在路由层，避免影响同一模型的对话调用。
+- 初始化来源固定 `maas-default`，密钥变量留空，密钥请首次进入管理页写入
+  （加密存 api_key_cipher）或后续自行调整。
+- 模型别名与上游名一致，能力按初始清单声明；路由给出一套可直接运行的默认值。
 """
 import json
 import sys
@@ -18,26 +19,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import text
 
-from app.ai.models.registry import MODELS
-from config import settings
 from database import engine
 
 PROVIDER_KEY = "maas-default"
+DEFAULT_BASE_URL = "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1"
+DEFAULT_TIMEOUT = 30.0
+DEFAULT_RETRIES = 1
+DEFAULT_MODEL = "deepseek-v4.1-flash"
+REPORT_MODEL = "qwen4-max"
+
+# 首次初始化用的内置清单；不是运行时回落源。
+SEED_MODELS = {
+    "deepseek-v4.1-flash": frozenset({"text", "structured_output", "tools"}),
+    "qwen3.8-flash": frozenset({"text", "structured_output", "tools"}),
+    "qwen3.8-2.4t-a95b": frozenset({"text", "structured_output", "tools"}),
+    "qwen4-max": frozenset({"text", "structured_output", "tools"}),
+    "kimi-k3.1-pro": frozenset({"text", "structured_output", "tools"}),
+    "glm-5.3": frozenset({"text", "structured_output", "tools"}),
+    "qwen3-vl-plus": frozenset({"text", "vision", "structured_output", "tools"}),
+}
 
 
 def _insert_provider(conn) -> int:
     conn.execute(text("""
         INSERT INTO ai_providers (provider_key, name, base_url, api_key_env,
                                   timeout_seconds, max_retries, remark)
-        VALUES (:key, :name, :base_url, 'AI_API_KEY', :timeout, :retries, :remark)
+        VALUES (:key, :name, :base_url, '', :timeout, :retries, :remark)
         ON CONFLICT (provider_key) DO NOTHING
     """), {
         "key": PROVIDER_KEY,
         "name": "默认 OpenAI 兼容网关",
-        "base_url": settings.ai_base_url,
-        "timeout": settings.ai_timeout_seconds,
-        "retries": settings.ai_max_retries,
-        "remark": "由 .env 初始化（AI_BASE_URL / AI_API_KEY / AI_TIMEOUT_SECONDS / AI_MAX_RETRIES）",
+        "base_url": DEFAULT_BASE_URL,
+        "timeout": DEFAULT_TIMEOUT,
+        "retries": DEFAULT_RETRIES,
+        "remark": "首次初始化；密钥与地址请在 /system/ai 维护",
     })
     return conn.execute(text(
         "SELECT id FROM ai_providers WHERE provider_key = :key"
@@ -84,41 +99,33 @@ def _insert_route(conn, feature_key: str, alias: str, override: dict, remark: st
 
 def _report_override(alias: str) -> dict:
     """报告是非流式结构化调用，qwen 系默认关思考；覆盖放路由层，不影响同模型的对话。"""
-    if settings.report_enable_thinking or not alias.startswith("qwen"):
+    if not alias.startswith("qwen"):
         return {}
     return {"extra_body": {"enable_thinking": False}}
 
 
 def main() -> None:
-    default_model = settings.ai_default_model
-    report_model = settings.report_model or default_model
     routes = [
-        ("agent.chat", default_model, {}, "AI 对话默认（会话级 model_name 为空时使用）",
-         settings.ai_timeout_seconds),
-        ("agent.skill_parse", default_model, {}, "斜杠技能参数解析",
-         settings.ai_timeout_seconds),
-        ("import.text", settings.ai_import_model, {}, "AI 导入·纯文字",
-         settings.ai_import_timeout_seconds),
-        ("import.vision", settings.ai_import_vision_model, {}, "AI 导入·带图（需 vision 能力）",
-         settings.ai_import_timeout_seconds),
-        ("report.weekly", report_model, _report_override(report_model), "AI 周报",
-         settings.report_timeout_seconds),
-        ("report.monthly", report_model, _report_override(report_model), "AI 月报",
-         settings.report_timeout_seconds),
-        ("advice.daily", default_model, {}, "每日训练建议", settings.advice_timeout_seconds),
+        ("agent.chat", DEFAULT_MODEL, {}, "AI 对话默认（会话级 model_name 为空时使用）",
+         DEFAULT_TIMEOUT),
+        ("agent.skill_parse", DEFAULT_MODEL, {}, "斜杠技能参数解析", DEFAULT_TIMEOUT),
+        ("import.text", "qwen3.8-flash", {}, "AI 导入·纯文字", 60.0),
+        ("import.vision", "qwen3-vl-plus", {}, "AI 导入·带图（需 vision 能力）", 60.0),
+        ("report.weekly", REPORT_MODEL, _report_override(REPORT_MODEL), "AI 周报", 60.0),
+        ("report.monthly", REPORT_MODEL, _report_override(REPORT_MODEL), "AI 月报", 60.0),
+        ("advice.daily", DEFAULT_MODEL, {}, "每日训练建议", DEFAULT_TIMEOUT),
     ]
 
     with engine.begin() as conn:
         provider_id = _insert_provider(conn)
-        for index, (alias, spec) in enumerate(MODELS.items()):
-            _insert_model(conn, provider_id, alias, spec.capabilities, index)
+        for index, (alias, capabilities) in enumerate(SEED_MODELS.items()):
+            _insert_model(conn, provider_id, alias, capabilities, index)
 
-        # .env 指向了注册表之外的模型时补一条占位记录，能力按最保守声明，待人工补齐
-        known = set(MODELS)
+        known = set(SEED_MODELS)
         extra = {alias for _, alias, _, _, _ in routes} - known
         for offset, alias in enumerate(sorted(extra)):
             _insert_model(conn, provider_id, alias, frozenset({"text", "structured_output"}),
-                          len(known) + offset, "来自 .env，能力未声明，请补齐")
+                          len(known) + offset, "初始路由引用，能力未声明，请补齐")
 
         for feature_key, alias, override, remark, timeout in routes:
             _insert_route(conn, feature_key, alias, override, remark, timeout)

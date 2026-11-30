@@ -283,8 +283,9 @@ def test_stats_week_and_month_aggregation(db):
     # 本周：2 条（今天 + 本周另一日）
     assert res["week_count"] == 2
     assert res["week_duration_s"] == 1800 + 3600
-    # 本月：今天 + 本周另一日（上月记录不计入）
-    assert res["month_count"] == 2
-    assert res["month_duration_s"] == 1800 + 3600
+    # 本月：今天必计入；本周另一日跨月时不计入（如周一遇到月末，次日已属次月）
+    same_month = (other_weekday.year, other_weekday.month) == (now.year, now.month)
+    assert res["month_count"] == 1 + (1 if same_month else 0)
+    assert res["month_duration_s"] == 1800 + (3600 if same_month else 0)
     # 跨年边界一致性：本周另一日若属上一年（1 月初），周判定仍按 ISO (year, week) 计算
     assert in_week.date.isocalendar()[:2] == iso or res["week_count"] >= 1

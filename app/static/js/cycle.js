@@ -1,4 +1,4 @@
-/* 生理周期页：分段推算月历、三态经期、七阶段/运动等级、疼痛记录、记录月经、周期参数 */
+/* 生理周期页：分段推算月历、三态经期、八阶段/运动等级、疼痛记录、记录月经、周期参数 */
 (function () {
   const App = window.App;
   const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -7,8 +7,8 @@
     { label: '中度', level: 2 }, { label: '重度', level: 3 },
   ];
   const PHASE_SHORT = {
-    menstrual: '经期', follicular_pre: '卵泡', ovulation_day: '排卵',
-    follicular_post: '排后', luteal_early: '黄前', luteal_mid: '黄中', luteal_late: '黄后',
+    menstrual: '经期', follicular: '卵泡', follicular_pre: '排前',
+    ovulation_day: '排卵', follicular_post: '排后', luteal_early: '黄前', luteal_mid: '黄中', luteal_late: '黄后',
   };
   const STATUS_SHORT = { high: '旺盛', good: '良好', average: '一般', rest: '休息' };
   const PAIN_LABELS = { 0: '无', 1: '轻度', 2: '中度', 3: '重度' };

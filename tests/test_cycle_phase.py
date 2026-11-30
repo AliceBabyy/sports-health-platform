@@ -7,6 +7,7 @@ from app.core.constants import (
     PERIOD_STATE_INFERRED,
     PERIOD_STATE_PREDICTED,
     PERIOD_STATE_RECORDED,
+    PHASE_FOLLICULAR,
     PHASE_FOLLICULAR_POST,
     PHASE_FOLLICULAR_PRE,
     PHASE_HORMONE,
@@ -35,6 +36,19 @@ def _freeze_today(monkeypatch):
 
 def _cal(db, year, month):
     return {d["date"]: d for d in service.calendar_month(db, 1, year, month)["days"]}
+
+
+# ---------- 八阶段命名 ----------
+def test_phase_labels_cover_eight_phases():
+    from app.core.constants import PHASE_KEYS, PHASE_LABELS
+
+    assert len(PHASE_KEYS) == 8
+    assert set(PHASE_KEYS) == set(PHASE_LABELS)
+    assert PHASE_LABELS[PHASE_MENSTRUAL] == "经期"
+    assert PHASE_LABELS[PHASE_FOLLICULAR] == "卵泡期"
+    assert PHASE_LABELS[PHASE_FOLLICULAR_PRE] == "排卵前期"
+    assert PHASE_LABELS[PHASE_OVULATION_DAY] == "排卵日"
+    assert PHASE_LABELS[PHASE_FOLLICULAR_POST] == "排卵后期"
 
 
 # ---------- 记录派生 ----------
@@ -70,9 +84,11 @@ def test_phase_boundaries_28_day_segment(db):
 
     assert october["2026-10-16"]["phase_key"] == PHASE_MENSTRUAL
     assert october["2026-10-20"]["phase_key"] == PHASE_MENSTRUAL
-    assert october["2026-10-21"]["phase_key"] == PHASE_FOLLICULAR_PRE
-    assert october["2026-10-28"]["phase_key"] == PHASE_FOLLICULAR_PRE   # 排卵前一天
-    assert october["2026-10-29"]["phase_key"] == PHASE_OVULATION_DAY    # 28-14=14
+    assert october["2026-10-21"]["phase_key"] == PHASE_FOLLICULAR        # 经期后进入卵泡期
+    assert october["2026-10-25"]["phase_key"] == PHASE_FOLLICULAR
+    assert october["2026-10-26"]["phase_key"] == PHASE_FOLLICULAR_PRE    # 排卵前 3 天
+    assert october["2026-10-28"]["phase_key"] == PHASE_FOLLICULAR_PRE    # 排卵前一天
+    assert october["2026-10-29"]["phase_key"] == PHASE_OVULATION_DAY     # 28-14=14
     assert october["2026-10-30"]["phase_key"] == PHASE_FOLLICULAR_POST
     assert october["2026-10-31"]["phase_key"] == PHASE_FOLLICULAR_POST
     assert november["2026-11-01"]["phase_key"] == PHASE_LUTEAL_EARLY
@@ -217,12 +233,18 @@ def test_hormone_text_splits_phase_by_half(db):
     assert october["2026-10-18"]["hormone_text"] == menstrual_b
     assert october["2026-10-20"]["hormone_text"] == menstrual_b
 
-    # 卵泡期 8 天：前 4 天后 4 天
-    follicular_a, follicular_b = PHASE_HORMONE[PHASE_FOLLICULAR_PRE]
+    # 卵泡期 5 天（第 6~10 天）：前 2 天后 3 天
+    follicular_a, follicular_b = PHASE_HORMONE[PHASE_FOLLICULAR]
     assert october["2026-10-21"]["hormone_text"] == follicular_a
-    assert october["2026-10-24"]["hormone_text"] == follicular_a
+    assert october["2026-10-22"]["hormone_text"] == follicular_a
+    assert october["2026-10-23"]["hormone_text"] == follicular_b
     assert october["2026-10-25"]["hormone_text"] == follicular_b
-    assert october["2026-10-28"]["hormone_text"] == follicular_b
+
+    # 排卵前期 3 天（第 11~13 天）：前 1 天后 2 天
+    pre_a, pre_b = PHASE_HORMONE[PHASE_FOLLICULAR_PRE]
+    assert october["2026-10-26"]["hormone_text"] == pre_a
+    assert october["2026-10-27"]["hormone_text"] == pre_b
+    assert october["2026-10-28"]["hormone_text"] == pre_b
 
     # 排卵日 1 天：用 a
     assert october["2026-10-29"]["hormone_text"] == PHASE_HORMONE[PHASE_OVULATION_DAY][0]

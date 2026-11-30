@@ -1,4 +1,4 @@
-"""生理周期 service：按记录分段推算七阶段、四档运动判定、月历、预测与参考值设置。
+"""生理周期 service：按记录分段推算八阶段、四档运动判定、月历、预测与参考值设置。
 
 口径（2026-11-12 定稿，2026-11-17 表重构）：
 - 事实源只有 period_records 的起止日；经期长度 / 周期长度全部派生，不落库。
@@ -7,7 +7,8 @@
     实际间隔 46~90 天 → 判为漏记，按参考周期等分成若干有效段（补推段）；
     实际间隔 > 90 天 → 不推算，两段之间留白。
 - 段内阶段：经期 1~P；排卵日 = 段长 - 14（黄体固定 14 天，锚定下一次月经首日）；
-  排卵后 1~2 / 3~6 / 7~10 / 11~14 天依次为排卵期后期 / 黄体前 / 中 / 后期。
+  P+1 ~ 排卵前第 4 天为卵泡期，排卵前 3 天为排卵前期，排卵日 1 天，
+  排卵后 1~2 / 3~6 / 7~10 / 11~14 天依次为排卵后期 / 黄体前 / 中 / 后期。
 - 只向未来延伸「最新记录后的当前段 + 一个预测段」，超过逾期宽限则不给预测段。
 - period_setting 仅作参考值：当前段、预测段、补推段使用；真实段不参与。
 - period_logs 一天一行：pain_level 仅 recorded 经期可写并归属 period_records.id；
@@ -30,10 +31,12 @@ from app.core.constants import (
     MIN_SEGMENT_DAYS,
     OVULATION_OFFSET,
     OVULATION_POST_POST,
+    OVULATION_PRE_DAYS,
     PERIOD_STATE_INFERRED,
     PERIOD_STATE_LABELS,
     PERIOD_STATE_PREDICTED,
     PERIOD_STATE_RECORDED,
+    PHASE_FOLLICULAR,
     PHASE_FOLLICULAR_POST,
     PHASE_FOLLICULAR_PRE,
     PHASE_HORMONE,
@@ -242,7 +245,8 @@ def segment_for_day(segments: list[Segment], day: date) -> Segment | None:
 
 
 def phase_in_segment(day: date, seg: Segment) -> str | None:
-    """段内七阶段：排卵日 = 段长 - 14，经期按该段经期天数。"""
+    """段内八阶段：排卵日 = 段长 - 14；经期后到排卵前第 4 天为卵泡期，
+    排卵前 3 天为排卵前期，排卵后 1~2 天为排卵后期，其后为黄体前/中/后期。"""
     offset = (day - seg.start).days + 1
     if offset < 1 or offset > seg.length:
         return None
@@ -250,8 +254,11 @@ def phase_in_segment(day: date, seg: Segment) -> str | None:
         return PHASE_MENSTRUAL if offset <= min(seg.period_length, seg.length) else None
 
     ovulation_day = seg.length - OVULATION_OFFSET
+    pre_start = ovulation_day - OVULATION_PRE_DAYS
     if offset <= seg.period_length:
         return PHASE_MENSTRUAL
+    if offset < pre_start:
+        return PHASE_FOLLICULAR
     if offset < ovulation_day:
         return PHASE_FOLLICULAR_PRE
     if offset == ovulation_day:
@@ -268,10 +275,13 @@ def phase_in_segment(day: date, seg: Segment) -> str | None:
 def phase_bounds(phase_key: str, seg: Segment) -> tuple[int, int] | None:
     """阶段在段内的起止日序（从 1 起）；无有效区间返回 None。"""
     ovulation_day = seg.length - OVULATION_OFFSET
+    pre_start = max(seg.period_length + 1, ovulation_day - OVULATION_PRE_DAYS)
     if phase_key == PHASE_MENSTRUAL:
         start, end = 1, min(seg.period_length, seg.length)
+    elif phase_key == PHASE_FOLLICULAR:
+        start, end = seg.period_length + 1, pre_start - 1
     elif phase_key == PHASE_FOLLICULAR_PRE:
-        start, end = seg.period_length + 1, ovulation_day - 1
+        start, end = pre_start, ovulation_day - 1
     elif phase_key == PHASE_OVULATION_DAY:
         start = end = ovulation_day
     elif phase_key == PHASE_FOLLICULAR_POST:
@@ -310,7 +320,7 @@ def sport_level_for(phase_key: str, cycle_day: int, segment_length: int, period_
         if cycle_day <= 3:
             return SPORT_REST
         return SPORT_AVERAGE if cycle_day == 4 else SPORT_GOOD
-    if phase_key in (PHASE_FOLLICULAR_PRE, PHASE_OVULATION_DAY, PHASE_FOLLICULAR_POST):
+    if phase_key in (PHASE_FOLLICULAR, PHASE_FOLLICULAR_PRE, PHASE_OVULATION_DAY, PHASE_FOLLICULAR_POST):
         return SPORT_HIGH
     if phase_key == PHASE_LUTEAL_EARLY:
         return SPORT_GOOD

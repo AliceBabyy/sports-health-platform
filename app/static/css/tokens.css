@@ -38,9 +38,10 @@
   /* 周期阶段色按时间顺序从玫红、蓝绿过渡到暖色；运动状态独立编码。 */
 
   /* 阶段标记色 */
-  --phase-menses: #b84d68;        /* 月经期 */
-  --phase-foll-pre: #386f9c;      /* 排卵期前期 */
-  --phase-foll-post: #3d8b73;     /* 排卵期后期 */
+  --phase-menses: #b84d68;        /* 经期 */
+  --phase-foll: #5a93b5;          /* 卵泡期 */
+  --phase-foll-pre: #386f9c;      /* 排卵前期 */
+  --phase-foll-post: #3d8b73;     /* 排卵后期 */
   --phase-ovu: #0b8278;           /* 排卵日 */
   --phase-luteal-early: #8b7435;  /* 黄体期前期 */
   --phase-luteal-mid: #9a6840;    /* 黄体期中期 */
@@ -73,7 +74,7 @@
   /* 星级金（训练/舞蹈/游泳心得星级共用） */
   --color-star: #f59e0b;
 
-  /* 状态记录 · 周期阶段三档（经期 / 卵泡期·排卵 / 黄体期）：日历格不着底色，仅圆点带色；
+  /* 状态记录 · 周期阶段三档（经期 / 卵泡期·排卵期 / 黄体期）：日历格不着底色，仅圆点带色；
      浅底与深阶文字供右栏阶段标签使用。 */
   --sr-menses-dot: #e06a63;  --sr-menses-fg: #b84a44;  --sr-menses-bg: #fdeeee;
   --sr-foll-dot:   #599b59;  --sr-foll-fg:   #447846;  --sr-foll-bg:   #f1f7f0;

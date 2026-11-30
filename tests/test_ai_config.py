@@ -40,7 +40,7 @@ def _snapshot(*, caps=None, status="active", cipher=None):
 @pytest.fixture()
 def fake(monkeypatch):
     monkeypatch.setattr(registry, "get_snapshot", lambda force=False: _snapshot())
-    monkeypatch.setattr(registry.settings, "a_ai_api_key", "sk-test-1234", raising=False)
+    monkeypatch.setenv("A_AI_API_KEY", "sk-test-1234")
     return registry
 
 
@@ -104,13 +104,14 @@ def test_admin_service_encrypts_key_and_enforces_route_caps(db):
     user = SimpleNamespace(id=1)
     provider = service.save_provider(db, None, {
         "provider_key": "tmp-test", "name": "临时来源",
-        "base_url": "company-ai.lyokm.cn", "api_key_env": "A_AI_API_KEY",
+        "base_url": "company-ai.lyokm.cn", "api_key_env": "",
         "api_key": "sk-db-secret-9999", "clear_api_key": False,
         "timeout_seconds": 30, "max_retries": 1, "extra_headers": {},
         "status": "active", "remark": "",
     }, user)
     assert provider["key_state"] == "db"
     row = db.query(AiProvider).filter(AiProvider.provider_key == "tmp-test").one()
+    assert row.api_key_env == ""
     assert decrypt_secret(row.api_key_cipher) == "sk-db-secret-9999"
 
     model = service.save_model(db, None, {

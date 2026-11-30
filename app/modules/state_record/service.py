@@ -3,8 +3,8 @@
 口径：
 - 五类（食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复）各一张表，同用户同类同一天一行（唯一约束在模型层）。
 - 跨表列表：各类型表分别查询后在内存按日期倒序、id 倒序合并分页；个人日记量级可接受。
-- 月历阶段复用 cycle.service.calendar_month 的七阶段推算，三档归并：
-  经期（menstrual）/ 卵泡期·排卵（follicular_pre、ovulation_day、follicular_post）/ 黄体期（luteal_*）。
+- 月历阶段复用 cycle.service.calendar_month 的八阶段推算，三档归并：
+  经期（menstrual）/ 卵泡期·排卵期（follicular、follicular_pre、ovulation_day、follicular_post）/ 黄体期（luteal_*）。
   男性与未填性别账号、或无月经记录时不展示阶段（phase 置空）。
 """
 import calendar as _calendar
@@ -21,9 +21,10 @@ from app.modules.state_record.models import (
     STATE_TYPE_LABELS,
 )
 
-# 七阶段 → 状态记录三档分组
+# 八阶段 → 状态记录三档分组
 PHASE_GROUP_MAP = {
     "menstrual": "menses",
+    "follicular": "foll",
     "follicular_pre": "foll",
     "ovulation_day": "foll",
     "follicular_post": "foll",

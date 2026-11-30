@@ -6,7 +6,7 @@
 
 ## AI 子模块概述
 
-项目 AI 能力由模型注册与调用、提示词管理、结构化 AI 导入、AI Agent 会话、只读数据工具、按轮开启的联网搜索、受控写工具（今日计划、运动记录导入、健康档案）、对话中途提问和技能系统组成。相关能力位于 `app/ai/`、`app/modules/electronic_trainer/` 和 `app/modules/agent/`，使用独立的 AI 运行时与 LangGraph checkpointer；详细实现见 [AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)。AI 功能不改动既有业务表字段；Agent 消息由 `langgraph` schema 中的 checkpointer 表持久化，会话元数据由 `agent_conversations` 保存，技能定义与审计由 `agent_skills` / `agent_skill_versions` / `agent_skill_runs` 保存，多角色定义与版本由 `agent_personas` / `agent_persona_versions` 保存，普通会话的工具/技能范围由单行 `agent_chat_defaults` 保存。
+项目 AI 能力由模型注册与调用、提示词管理、结构化 AI 导入、AI Agent 会话、只读数据工具、按轮开启的联网搜索、受控写工具（健身计划、运动记录导入、健康档案）、对话中途提问和技能系统组成。相关能力位于 `app/ai/`、`app/modules/electronic_trainer/` 和 `app/modules/agent/`，使用独立的 AI 运行时与 LangGraph checkpointer；详细实现见 [AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)。AI 功能不改动既有业务表字段；Agent 消息由 `langgraph` schema 中的 checkpointer 表持久化，会话元数据由 `agent_conversations` 保存，技能定义与审计由 `agent_skills` / `agent_skill_versions` / `agent_skill_runs` 保存，多角色定义与版本由 `agent_personas` / `agent_persona_versions` 保存，普通会话的工具/技能范围由单行 `agent_chat_defaults` 保存。
 ## 1. 技术栈
 
 - **后端**：FastAPI（SSR 单体）+ SQLAlchemy 2.0（Mapped 声明式）+ PostgreSQL；ORM 用 psycopg2，AI Agent checkpointer 用 psycopg3 异步 + LangGraph
@@ -52,14 +52,14 @@
 | training | training_records / training_records_items / training_notes | 训练计划/记录状态机；动作明细（负荷可空）；容量计算；复制到今日；心得；Excel/JSON 导入 |
 | swim | swim_records / swim_notes | 游泳记录/计划两态；配速/划频派生；心得；Excel/JSON 导入 |
 | dance | dance_records / dance_notes | 舞蹈记录/计划两态；课程起止时间；心得；Excel/JSON 导入 |
-| cycle | period_setting / period_records / period_logs | 周期参考值；月经记录增改删（起止日期）；每日疼痛（仅 recorded 经期可填并归属记录）+ 当日 note；周期日志分页与「全部记录」两段切换；按记录分段推算七阶段、双份激素文案、只延伸一段 + 逐日四档状态 |
+| cycle | period_setting / period_records / period_logs | 周期参考值；月经记录增改删（起止日期）；每日疼痛（仅 recorded 经期可填并归属记录）+ 当日 note；周期日志分页与「全部记录」两段切换；按记录分段推算八阶段、双份激素文案、只延伸一段 + 逐日四档状态 |
 | profile | users（复用）+ health_profile | 基本资料修改 + 修改密码；健康档案按 10 个专项 skill 分套，AI 单批 3~10 题（健身档案 6~10 题）并合并进当前套，页面手工至少 1 题且不设上限、一行一道题，页面固定可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期；未建立显示新增入口），点「新增/编辑」在弹窗中改题与回答 |
 | overview | 跨模块聚合（只读） | 健身/游泳/舞蹈 日/周/月聚合 + 单日详情 |
 | state_record | state_appetite_record / state_myalgia_record / state_inflammation_record / state_mood_record / state_recovery_record | 食欲/肌肉疼痛/炎症/情绪/恢复按天记录；五表 CRUD + 跨表合并分页 + 当日聚合；月历复用周期阶段三档归并；跨表批量删除带类型定位；新增记录项流程见 [STATE_RECORD_GUIDELINES.md](STATE_RECORD_GUIDELINES.md) |
 | report | reports | AI 运动周报/月报：/reports 单页周/月切换；事实层确定性计算（三运动 + 身材 + 状态 + 周期）→ 叙事层结构化输出 → 依据层；同周期快照复用、过期检测、软删除；空数据走规则文案不调模型；由 system/scheduler 子包按周一/每月 1 日 cron 触发 |
 | daily_advice | daily_advice | 侧栏「今日训练建议」：/api/daily-advice 读取与重新生成；事实层确定性计算（基础信息 + 身材 + 昨日/近 7 天负荷 + 近 30 天运动类型 + 状态含恢复 + 当天计划 + 女性周期）→ 硬约束由代码降档 → 模型只解释；一天一条，00:01 由 system/scheduler 子包触发，启动补跑缺失行 |
 | system | scheduled_jobs / job_runs / agent_personas / agent_chat_defaults / agent_skills | 系统管理区：聚合页面前缀 `/system` 与 API 前缀 `/api/system`，**仅管理员可访问**（AdminGateMiddleware 按前缀拦截），子模块以相对前缀 router 挂入；当前含 `scheduler/`（定时任务）、`personas/`（内置角色 CRUD + 任意工具/技能勾选 + 通用对话配置）与 `skills/`（平台内置技能管理：代码技能元数据可编辑+启停、定义只读，提示词与声明式技能 CRUD/版本/校验/试运行/运行记录），页面 `/system/scheduler`、`/system/personas`、`/system/skills` |
-| agent | agent_conversations / agent_personas / agent_persona_versions / agent_skills / agent_skill_versions / agent_skill_runs | LangGraph 多会话/多轮问答；工具循环（agent ⇄ ToolNode）；8 个只读工具覆盖身材/状态记录/健身/游泳/舞蹈/生理周期/个人资料，范围与条数按意图可选、不传即全量；平台代码/声明式/提示词技能（普通用户只读） + 用户私有提示词技能；10 个健康档案专项技能与保存工具、`custom_fitness_plan` 等均对所有角色开放，管理员可为任意角色自由勾选；生理周期数据工具、生理期档案专项与声明式 `cycle_records` 数据源只对女性账号开放（统一按 `gender == 女` 白名单，男性与未填性别调工具 403、专项技能 403、斜杠建议与技能列表不展示）；`custom_fitness_plan` 定制健身计划技能读取档案与运动数据，确认后保存今日计划；斜杠自然语言触发、参数解析与追问续接；按用户技能集与角色/通用对话授权装配图；多角色（营养师/电子私教/健身教练/健康档案测试内置 + 用户自定义提示词角色，角色会话创建时固定版本、不可切换，角色定义只提供提示词；工具/技能默认全部开放，管理员可写显式白名单；普通会话范围由单行 `agent_chat_defaults` 统一管理，不是角色）；SSE 流式（含工具/技能事件）；会话 CRUD/置顶/归属隔离；模型下拉；最近一轮可重新生成并覆盖；生成中途可停止并保留半截回答，停止后可「继续」续写或重新生成；按轮开启的 Tavily 联网搜索（默认关闭，未开启时不装配 `web_search`）；硬删除 |
+| agent | agent_conversations / agent_personas / agent_persona_versions / agent_skills / agent_skill_versions / agent_skill_runs | LangGraph 多会话/多轮问答；工具循环（agent ⇄ ToolNode）；8 个只读工具覆盖身材/状态记录/健身/游泳/舞蹈/生理周期/个人资料，范围与条数按意图可选、不传即全量；平台代码/声明式/提示词技能（普通用户只读） + 用户私有提示词技能；10 个健康档案专项技能与保存工具、`custom_fitness_plan` 等均对所有角色开放，管理员可为任意角色自由勾选；生理周期数据工具、生理期档案专项与声明式 `cycle_records` 数据源只对女性账号开放（统一按 `gender == 女` 白名单，男性与未填性别调工具 403、专项技能 403、斜杠建议与技能列表不展示）；`custom_fitness_plan` 定制健身计划技能读取档案与运动数据，确认后保存健身计划（日期可指定，默认今天）；斜杠自然语言触发、参数解析与追问续接；按用户技能集与角色/通用对话授权装配图；多角色（营养师/电子私教/健身教练/健康档案测试内置 + 用户自定义提示词角色，角色会话创建时固定版本、不可切换，角色定义只提供提示词；工具/技能默认全部开放，管理员可写显式白名单；普通会话范围由单行 `agent_chat_defaults` 统一管理，不是角色）；SSE 流式（含工具/技能事件）；会话 CRUD/置顶/归属隔离；模型下拉；最近一轮可重新生成并覆盖；生成中途可停止并保留半截回答，停止后可「继续」续写或重新生成；按轮开启的 Tavily 联网搜索（默认关闭，未开启时不装配 `web_search`）；硬删除 |
 
 ## 5. 认证与会话机制
 
@@ -79,13 +79,13 @@
 
 ## 7. 数据层设计与统一契约
 
-- 全库 **32 张业务表**（详见《数据库建表设计.md》），DDL 见 `scripts/schema.sql`，幂等迁移脚本见 `scripts/migrate_*.py`；另有调度表 `scheduled_jobs` / `job_runs` 与 `langgraph` schema 4 张 checkpointer 框架表（后者由应用 setup 管理），合计 38 张表。技能三表与角色两表为 V2.4 新增；报告表 `reports` 为 V2.5 新增；建议表 `daily_advice` 为 V2.8 新增；档案表 `health_profile` 为健康档案新增，技能定义与运行审计不再塞进 checkpointer；AI 模型配置三表（`ai_providers` / `ai_models` / `ai_feature_routes`）为 2026-11-27 新增，2026-11-28 接入运行时与管理页：模型解析按「功能键 → 别名 → 来源」读库，7 个功能点各配一个模型，可配多个来源与各自地址/密钥。
+- 全库 **32 张业务表**（详见《数据库建表设计.md》），DDL 见 `scripts/schema.sql`，幂等迁移脚本见 `scripts/migrate_*.py`；另有调度表 `scheduled_jobs` / `job_runs` 与 `langgraph` schema 4 张 checkpointer 框架表（后者由应用 setup 管理），合计 38 张表。技能三表与角色两表为 V2.4 新增；报告表 `reports` 为 V2.5 新增；建议表 `daily_advice` 为 V2.8 新增；档案表 `health_profile` 为健康档案新增，技能定义与运行审计不再塞进 checkpointer；AI 模型配置三表（`ai_providers` / `ai_models` / `ai_feature_routes`）为 2026-11-27 新增，2026-11-28 接入运行时与管理页，2026-11-30 起运行时不读 `.env` 模型配置：模型解析按「功能键 → 别名 → 来源」读库，7 个功能点各配一个模型，可配多个来源与各自地址/密钥；缺路由或别名未登记直接报错。
 - **中文注释元数据**：全量建表脚本在 `scripts/schema.sql` 中维护列注释；既有库由迁移脚本同步。
 - **外键**：三运动主表与状态记录五表 `user_id` 引用 `users.id ON DELETE CASCADE`；动作与心得外键引用各自主表。其他业务表沿用原有归属策略。
 - **派生值不落库**：BMI、配速、划频、趋势聚合、周期阶段、经期长度与周期长度均由 service 实时计算。
 - **唯一约束支撑 upsert**：body 4 表按 `(user_id, record_date)` 唯一；`period_logs` 按 `(user_id, log_date)` 唯一；状态记录五表按 `(user_id, date)` 唯一（同类一天一行）。三运动同日可多条，按主表 id 定位。
 - **统一两态**：健身/游泳/舞蹈均为 `status ∈ {planned, recorded}`；健身「完成训练」一键转 recorded；统计口径只计 recorded 行。
-- **状态记录（非运动模块）**：`state_appetite_record` / `state_myalgia_record` / `state_inflammation_record` / `state_mood_record` / `state_recovery_record` 五表结构同构，不套统一运动契约（无计划态、起止时间、时长、心率、热量），字段仅 id/user_id/date/star(0~5 可空；0=最低分，null=未评)/remark/created_at/updated_at。类型键、中文标签、模型映射集中在 `models.py` 的 `STATE_TYPES` / `STATE_TYPE_LABELS` / `STATE_MODELS`；页面通过 `state_types` / `state_type_labels` 注入模板，前端不再另写类型数组。跨表列表在 service 内存合并分页；月历阶段复用 `cycle.service.calendar_month` 推算结果并归并经期/卵泡·排卵/黄体三档，非女性账号或无周期记录时阶段置空；月历响应带 `cycle_enabled`（仅女性为 true），页面说明中的周期措辞与阶段图例按它显示。接口前缀 `/api/state-record`：列表（分页 + type 筛选）、`/daily`、`/calendar`、新建、按 id 编辑（body 带 type）、`DELETE /{id}?type=`、`/batch-delete`（items 自带 type）；新增记录项不新增接口，流程见 [STATE_RECORD_GUIDELINES.md](STATE_RECORD_GUIDELINES.md)。
+- **状态记录（非运动模块）**：`state_appetite_record` / `state_myalgia_record` / `state_inflammation_record` / `state_mood_record` / `state_recovery_record` 五表结构同构，不套统一运动契约（无计划态、起止时间、时长、心率、热量），字段仅 id/user_id/date/star(0~5 可空；0=最低分，null=未评)/remark/created_at/updated_at。类型键、中文标签、模型映射集中在 `models.py` 的 `STATE_TYPES` / `STATE_TYPE_LABELS` / `STATE_MODELS`；页面通过 `state_types` / `state_type_labels` 注入模板，前端不再另写类型数组。跨表列表在 service 内存合并分页；月历阶段复用 `cycle.service.calendar_month` 推算结果并归并经期/卵泡期·排卵期/黄体三档，非女性账号或无周期记录时阶段置空；月历响应带 `cycle_enabled`（仅女性为 true），页面说明中的周期措辞与阶段图例按它显示。接口前缀 `/api/state-record`：列表（分页 + type 筛选）、`/daily`、`/calendar`、新建、按 id 编辑（body 带 type）、`DELETE /{id}?type=`、`/batch-delete`（items 自带 type）；新增记录项不新增接口，流程见 [STATE_RECORD_GUIDELINES.md](STATE_RECORD_GUIDELINES.md)。
 - **账号状态与注销**：`users.status ∈ {启用, 停用}`，注册默认启用；登录和请求门禁拦截停用账号。`DELETE /api/profile/account` 要求当前密码，`retain` 停用并清会话，`purge` 在事务中删除用户及全部关联数据后清会话。停用账号通过注册页显式选择恢复、验证原密码后复用原 user_id。角色见第 5 节（管理员 / 普通用户，仅管理员可进 `/system` 与 `/api/system`）；仍无管理员重置他人密码或恢复停用账号的接口，管理员账号由迁移与启动保障产生。
 - **健康档案（profile）**：`health_profile` 是单表行式存储，`id` 为主键、`user_id` 普通外键 + `(user_id, skill_key, set_generated_at)` 索引，每行是一套专项问题中的一道题。专项固定为 10 个：测试-目标档案、测试-饮食档案、测试-运动档案、测试-健身档案、测试-睡眠档案、测试-生活方式、测试-生理期档案、测试-形体矫正、测试-伤病档案、测试-档案补充，元数据与允许 aspect 集中在 `app/modules/profile/aspect_skills.py`。题目不是固定注册表：每个专项由 AI 在 `profile_aspect_skills_v1.txt` 的专项提示词约束下每次生成 3~10 题（健身档案 6~10 题），`set_id` 分组、`local_key` 为 `q1、q2...`；服务端只校验“题目属于该专项、同套题号唯一、至少 1 题有答案”，不限制具体问法，也不限制套内总题数。已有专项时保存层把本批题合并进当前套：标题相同覆盖旧题，新标题追加为 qN+1，保存后的总题数可超过 10；旧套不自动删除。页面、API 与 Agent 只展示每个专项最近一套；`get_profile_info` 返回女性 10 个、男性与未填性别 9 个专项（不含生理期）的最近一套与兼容保留历史（最多 3 套）。专项 `profile_cycle` 的 `female_only=True`：代码技能运行、保存与页面新增均要求 `gender == 女`，其他账号直接 403/400；`/api/profile/health-profile` 也不返回生理期套。保存工具 `save_health_profile_aspect` 由条件边进入 `finalize_profile_save` 固定结束，不自动开始下一个专项。10 个专项技能与保存工具默认对所有角色开放（V2.22 起取消“只给 `health_profile_test`”的硬边界），管理员可在任意角色中自由勾选；`NULL` 表示全量，显式白名单才裁剪。文本不做结构化解析：每日训练建议只把它作为模型参考（不参与 `hard_limits` 硬约束）。
 - **时长存秒、距离存米**，界面按分钟/米展示，派生展示值实时换算。
@@ -93,9 +93,9 @@
 ## 8. 关键业务口径（常量集中在 app/core/constants.py）
 
 - 身材：4 组（basic/goal/girth/target）映射 4 表；新增记录未填字段沿用该维度最近一次非空值；趋势五档（week/month/two_month/half_year/year）窗口与锚点见常量（`TREND_RANGES`、`TWO_MONTH_SPAN_DAYS`）：week=本周 7 天、month=本月整月逐日、two_month=最近 60 天（含今天）逐日当日值、half_year=每月 1/10/20 号 11 天窗口均值、year=每月 1/15 号 16 天窗口均值；无记录为 null。
-- 周期分段（2026-11-12）：`period_records` 只存起止日期；经期长度 = 结束 − 开始 + 1（未填结束日为 null），周期长度 = 下一条开始 − 本条开始（无下一条为 null），两者仅展示、不落库。阶段以「段」为唯一单元：段内排卵日 = 段长 − 14（黄体固定 14 天），排卵后 1~2 / 3~6 / 7~10 / 11~14 天依次为排卵后期 / 黄体前期 / 中期 / 后期。四档状态按阶段内日序判定（黄体中期前 2 天良好、余下一般；黄体后期前 2 天一般、余下休息；经期前 3 天休息、第 4 天一般、第 5 天起良好），疼痛 ≥2 覆盖为休息。
+- 周期分段（2026-11-12）：`period_records` 只存起止日期；经期长度 = 结束 − 开始 + 1（未填结束日为 null），周期长度 = 下一条开始 − 本条开始（无下一条为 null），两者仅展示、不落库。阶段以「段」为唯一单元：段内排卵日 = 段长 − 14（黄体固定 14 天）；经期后到排卵前第 4 天为卵泡期，排卵前 3 天为排卵前期，排卵日 1 天，排卵后 1~2 / 3~6 / 7~10 / 11~14 天依次为排卵后期 / 黄体前期 / 中期 / 后期。八阶段中文名由 `PHASE_LABELS` 单一维护，月历、侧栏、状态记录与报告统一引用。四档状态按阶段内日序判定（黄体中期前 2 天良好、余下一般；黄体后期前 2 天一般、余下休息；经期前 3 天休息、第 4 天一般、第 5 天起良好），疼痛 ≥2 覆盖为休息。
 - 段长与预测：相邻首日间隔 < max(22, 参考周期 + 15) 拒绝保存；22~45 为真实段；46~90 判漏记，按参考周期等分补推（余数摊前几段）；>90 不补推并留白。只推最新记录后的当前段与一个预测段，再往后留白；逾期 7 天内仍标预测，超过转「未推算 + 建议补录」；0 条记录完全不推，1 条按参考值铺当前段 + 预测段。
-- 阶段激素文案（2026-11-17）：`app/core/constants.py` 的 `PHASE_HORMONE` 为七阶段各备两份文案；阶段天数为 n 时，前 `floor(n/2)` 天用前段、剩余天数用后段（n=1 只用前段），由 `service.hormone_text_for` 按段内日序取用并随月历逐日返回 `hormone_text`。单份 ≤70 字，固定两句话各占一行：上行客观激素状态，下行对心情 / 食欲 / 运动表现的影响。详情页只保留「激素水平」，已移除「运动建议」；疼痛填写入口只在 recorded 经期（`period_state == recorded`）出现，推算经期与预测经期不展示入口。
+- 阶段激素文案（2026-11-17）：`app/core/constants.py` 的 `PHASE_HORMONE` 为八阶段各备两份文案；阶段天数为 n 时，前 `floor(n/2)` 天用前段、剩余天数用后段（n=1 只用前段），由 `service.hormone_text_for` 按段内日序取用并随月历逐日返回 `hormone_text`。单份 ≤70 字，固定两句话各占一行：上行客观激素状态，下行对心情 / 食欲 / 运动表现的影响。详情页只保留「激素水平」，已移除「运动建议」；疼痛填写入口只在 recorded 经期（`period_state == recorded`）出现，推算经期与预测经期不展示入口。
 - 周期日志（2026-11-17）：`period_logs` 按 `(user_id, log_date)` 一天一行；`pain_level` 可空且仅 recorded 经期可写，写入时同时归属 `period_id`（对应 `period_records.id`）；`note` 每天可写，数据来源与存储均为该表。非经期日写 note 时把 `pain_level` / `period_id` 置为 null；经期日写 note 保留已有疼痛并刷新归属。页面右侧详情下方新增「今日 note」小卡（固定今天，Ctrl/⌘+Enter 快捷保存）。
 - 参考值与三态：`period_setting` 单行仅作参考值（周期 22~45 默认 28、经期 2~8 默认 5，且 经期 + 15 ≤ 周期），只服务当前段、预测段、补推段与未填结束日的记录，页面「周期参数」单独修改。period_state 三态：recorded（真实记录窗口）/ inferred（漏记补推段）/ predicted（未来段），月历以边框样式区分，详情注明推算来源。
 - 周期颜色由 `app/static/css/tokens.css` 统一提供：月历单元格底色只按四档状态显示浅蓝绿、浅绿、浅黄、浅粉；窄屏仍显示两字状态名；周期静态资源带版本号以避免旧样式缓存。四档底色 2026-11-11 统一向白混合 50% 再浅一档（`--tag-*-bg`），对应圆点/文字深阶不变。
@@ -136,7 +136,7 @@
 - 内置技能管理页 `/system/skills`：挂在侧栏「系统设置 → 内置技能」（`active=system_skills`），仅管理员可见；左侧按提示词/声明式/代码技能分组，进入页面优先选中提示词/声明式技能，没有时选中首个代码技能；右侧技能名/键/别名/分类/状态/能力描述与内容编辑。代码技能定义只读，名称/别名/描述/分类/状态可调整；提示词技能用纯文本域编辑提示词；声明式技能编辑 DSL。提示词与声明式技能均支持新建、版本化保存、校验、试运行、启停与删除；被内置角色显式白名单引用时删除返回 409。保存/启停/删除后重建常驻系统图并清空按用户图缓存，立即生效。页级脚本 `app/static/js/system_skills.js`，样式 `css/pages/system_skills.css`，模板 `app/templates/system/skills.html`。
 - 报告页 `/reports`：周报/月报单页（`?type=weekly|monthly&anchor=YYYY-MM-DD`），侧栏「运动训练/计划」第四项；顶部周期步进 + 进行中标记 + 生成/重新生成；4 张事实卡 → 叙事（亮点/留意/建议/周期视角/数据说明）→ 判断依据（运动/身体/状态/周期/完整度，周期块仅在有周期数据时渲染）→ 历史报告（软删除）。总览页顶部提供「周报」「月报」入口。页级脚本 `app/static/js/report.js`，样式 `css/pages/report.css`。
 - 定时任务页 `/system/scheduler`：挂在侧栏「系统设置」分组下（`active=scheduler`）；任务卡列表（任务名与说明、表达式中文化、下次执行、上次结果与累计次数、启用状态）+ 新建/编辑弹窗（触发类型 cron/interval/date、表达式、时区、参数）+ 执行历史（时间/来源/结果/耗时/摘要，分页）；卡片操作「立即执行 / 编辑 / 停用启用 / 删除」。页级脚本 `app/static/js/system_scheduler.js`，样式 `css/pages/system_scheduler.css`，模板 `app/templates/system/scheduler.html`。
-- AI 配置页 `/system/ai`：挂在侧栏「系统设置 → AI 配置」（`active=system_ai`），仅管理员可见；左侧按来源/模型清单/功能路由三组列出，右侧为对应编辑表单。来源可配 `base_url`、密钥变量名或加密写库、超时、重试与附加请求头；模型可配别名、上游模型名、能力、结构化方式、`extra_body`/通用参数、是否进对话下拉；功能路由固定 7 个键（`agent.chat`、`agent.skill_parse`、`import.text`、`import.vision`、`report.weekly`、`report.monthly`、`advice.daily`），每键只配一个模型。保存后服务端清空运行时快照，下一次模型调用即按新配置执行；页面提供「测试连接」与「应用配置」。页级脚本 `app/static/js/system_ai.js`，样式 `css/pages/system_ai.css`，模板 `app/templates/system/ai.html`。
+- AI 配置页 `/system/ai`：挂在侧栏「系统设置 → AI 配置」（`active=system_ai`），仅管理员可见；左侧按来源/模型清单/功能路由三组列出，右侧为对应编辑表单。来源可配 `base_url`、密钥变量名或加密写库、超时、重试与附加请求头；模型可配别名、上游模型名、能力、结构化方式、`extra_body`/通用参数、是否进对话下拉；功能路由固定 7 个键（`agent.chat`、`agent.skill_parse`、`import.text`、`import.vision`、`report.weekly`、`report.monthly`、`advice.daily`），每键只配一个模型。三表是唯一运行时来源，`.env` 不保存模型配置；保存后服务端清空运行时快照，下一次模型调用即按新配置执行，缺路由或别名未登记会直接报错。页面提供「测试连接」与「应用配置」。页级脚本 `app/static/js/system_ai.js`，样式 `css/pages/system_ai.css`，模板 `app/templates/system/ai.html`。
 
 ## 专项规范索引
 
@@ -156,7 +156,7 @@ sports-health-platform/
 │  │  ├─ training/     # 健身计划/记录状态机 + 心得 + Excel/JSON 导入
 │  │  ├─ swim/         # 游泳记录/计划 + 心得 + Excel/JSON 导入
 │  │  ├─ dance/        # 舞蹈记录/计划 + 心得 + Excel/JSON 导入
-│  │  ├─ cycle/        # 生理周期七阶段 + 疼痛 + 运动等级
+│  │  ├─ cycle/        # 生理周期八阶段 + 疼痛 + 运动等级
 │  │  ├─ profile/      # 个人资料 + 修改密码
 │  │  ├─ overview/     # 跨运动总览聚合（日/周/月）+ 单日详情
 │  │  ├─ state_record/ # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表 CRUD + 月历阶段归并

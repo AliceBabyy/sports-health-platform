@@ -226,9 +226,9 @@ def save_provider(db: Session, provider_id: int | None, data: dict, user: User) 
     if not name:
         raise AiConfigError("来源名称不能为空")
     base_url = _clean_url(data.get("base_url") or "")
-    env_name = (data.get("api_key_env") or "AI_API_KEY").strip()
-    if not _ENV_RE.match(env_name):
-        raise AiConfigError("密钥变量名只能包含大写字母、数字与下划线")
+    env_name = (data.get("api_key_env") or "").strip()
+    if env_name and not _ENV_RE.match(env_name):
+        raise AiConfigError("密钥变量名只能包含大写字母、数字与下划线，或留空")
     headers = _clean_dict(data.get("extra_headers", {}), "附加请求头")
     if any(not isinstance(k, str) or not isinstance(v, str) for k, v in headers.items()):
         raise AiConfigError("附加请求头的键和值都必须是字符串")
@@ -453,7 +453,8 @@ def test_provider(db: Session, provider_id: int, model_alias: str | None = None)
         raise AiConfigError("该来源下还没有模型，无法测试")
     key_state, _ = _key_state(provider)
     if key_state == "missing":
-        raise AiConfigError(f"来源密钥未配置（变量 {provider.api_key_env}）")
+        hint = f"（变量 {provider.api_key_env}）" if provider.api_key_env else "（请在管理页填写密钥）"
+        raise AiConfigError(f"来源密钥未配置{hint}")
     try:
         from app.ai.models.secrets import resolve_secret
         key = resolve_secret(provider.api_key_env, provider.api_key_cipher)

@@ -163,7 +163,7 @@
     els.pKey.value = "";
     els.pName.value = "";
     els.pBaseUrl.value = "";
-    els.pKeyEnv.value = "AI_API_KEY";
+    els.pKeyEnv.value = "";
     els.pApiKey.value = "";
     els.pTimeout.value = 30;
     els.pRetries.value = 1;
@@ -182,7 +182,7 @@
       provider_key: els.pKey.value.trim(),
       name: els.pName.value.trim(),
       base_url: els.pBaseUrl.value.trim(),
-      api_key_env: els.pKeyEnv.value.trim() || "AI_API_KEY",
+      api_key_env: els.pKeyEnv.value.trim(),
       api_key: els.pApiKey.value.trim() || null,
       clear_api_key: els.pClearKey.checked,
       timeout_seconds: Number(els.pTimeout.value || 30),

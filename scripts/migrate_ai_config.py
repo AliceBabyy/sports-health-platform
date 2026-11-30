@@ -23,7 +23,7 @@ DDL = [
         provider_key    varchar(48)  NOT NULL,
         name            varchar(64)  NOT NULL,
         base_url        varchar(255) NOT NULL,
-        api_key_env     varchar(64)  NOT NULL DEFAULT 'AI_API_KEY',
+        api_key_env     varchar(64)  NOT NULL DEFAULT '',
         api_key_cipher  text         NULL,
         timeout_seconds numeric(6,1) NOT NULL DEFAULT 30.0,
         max_retries     integer      NOT NULL DEFAULT 1,
@@ -92,8 +92,8 @@ COMMENTS = [
     "COMMENT ON COLUMN ai_providers.provider_key IS '来源短标识（唯一，如 maas-default），供审计与排查引用'",
     "COMMENT ON COLUMN ai_providers.name IS '来源显示名'",
     "COMMENT ON COLUMN ai_providers.base_url IS 'OpenAI 兼容接口地址（含 /v1 之类的兼容路径，不含密钥）'",
-    "COMMENT ON COLUMN ai_providers.api_key_env IS '密钥所在环境变量名；未配置加密密钥时从该变量读取'",
-    "COMMENT ON COLUMN ai_providers.api_key_cipher IS '管理页写入的加密密钥（SECRET_KEY 派生密钥加密）；为空表示走 api_key_env'",
+    "COMMENT ON COLUMN ai_providers.api_key_env IS '可选：密钥所在进程环境变量名；优先使用 api_key_cipher'",
+    "COMMENT ON COLUMN ai_providers.api_key_cipher IS '管理页写入的加密密钥（SECRET_KEY 派生密钥加密）；优先使用，空时才读 api_key_env'",
     "COMMENT ON COLUMN ai_providers.timeout_seconds IS '来源默认读超时（秒）；模型与调用点可覆盖'",
     "COMMENT ON COLUMN ai_providers.max_retries IS '来源默认重试次数（0~5）'",
     "COMMENT ON COLUMN ai_providers.extra_headers IS '附加请求头 JSON（如自定义鉴权头，不含密钥）'",
@@ -129,7 +129,7 @@ COMMENTS = [
     "COMMENT ON COLUMN ai_feature_routes.model_alias IS '目标模型别名（逻辑关联 ai_models.alias，保存时由应用校验存在且启用）'",
     "COMMENT ON COLUMN ai_feature_routes.timeout_seconds IS '该功能点的读超时（秒，可空；空则依次用模型、来源默认）'",
     "COMMENT ON COLUMN ai_feature_routes.params_override IS '覆盖模型 params / extra_body 的 JSON（如报告关思考写 extra_body.enable_thinking=false）'",
-    "COMMENT ON COLUMN ai_feature_routes.enabled IS '是否启用；停用时回落 .env 与代码默认'",
+    "COMMENT ON COLUMN ai_feature_routes.enabled IS '是否启用；停用后该功能视为未配置，解析直接报错'",
     "COMMENT ON COLUMN ai_feature_routes.remark IS '备注（该功能点选型原因等）'",
     "COMMENT ON COLUMN ai_feature_routes.created_at IS '创建时间'",
     "COMMENT ON COLUMN ai_feature_routes.updated_at IS '更新时间（保存即生效的版本判断依据）'",
@@ -148,7 +148,7 @@ def main() -> None:
             "('ai_providers', 'ai_models', 'ai_feature_routes') ORDER BY table_name"
         )).fetchall()
         print(f"AI 模型配置表迁移完成：{[r[0] for r in rows]}")
-        print("下一步：python scripts/seed_ai_config.py（按 .env 写入初始来源、模型与路由）")
+        print("下一步：python scripts/seed_ai_config.py（首次空库写入初始来源、模型与路由）")
 
 
 if __name__ == "__main__":

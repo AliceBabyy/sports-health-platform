@@ -134,6 +134,7 @@ label.field-label {
 
 /* 阶段标签映射（设计稿：透明底 + 阶段色小方块 + 深灰文字） */
 .phase-menstrual { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-menses); }
+.phase-follicular { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-foll); }
 .phase-follicular_pre { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-foll-pre); }
 .phase-follicular_post { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-foll-post); }
 .phase-ovulation_day { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-ovu); }

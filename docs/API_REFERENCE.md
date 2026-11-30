@@ -179,7 +179,7 @@
 | `GET /state-record` | 无 | 无 | HTML 页面 | 状态记录页：月历 + 当日五类记录 + 全部记录 |
 | `GET /api/state-record` | Query | `page`、`page_size`、`type`（可选，`appetite`/`myalgia`/`inflammation`/`mood`/`recovery`） | 分页包（A.1），`list` 为状态记录对象（A.7） | 跨五表合并分页，日期与 id 倒序；`type` 非法 400 |
 | `GET /api/state-record/daily` | Query | `date`（必填） | `{date, records{appetite, myalgia, inflammation, mood, recovery：记录对象或 null}}` | 某日五类记录，未记录的类型为 `null` |
-| `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record}]}` | 月历：复用周期阶段并归并三档，标记当日是否有记录；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录 |
+| `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record}]}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录 |
 | `POST /api/state-record` | JSON | `date`、`type`、`star`（0~5，可空）、`remark`（≤255，可空） | 状态记录对象（A.7） | 新建；同用户同类型同一天唯一，重复 409 |
 | `POST /api/state-record/batch-delete` | JSON | `items[]{id, type}`（1~200 条） | `{deleted:[{id,type}], skipped:[{id,type}]}` | 跨表批量删除，每条自带类型定位表 |
 | `PUT /api/state-record/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`type`、`star`、`remark` | 状态记录对象（A.7） | 按 id 编辑；日期冲突 409，不存在 404 |
@@ -329,7 +329,7 @@
 | `POST /api/system/system-skills/{skill_id}/test` | 路径参数 + JSON | `args`（对象，默认 `{}`） | 技能结果契约（A.15） | 以管理员身份试运行并写运行审计；参数缺失返回 `invalid_args` |
 | `GET /api/system/system-skills/{skill_id}/runs` | 路径参数 + Query | `limit`（默认 20，最大 100） | `{list:[技能运行记录（A.15）]}` | 平台技能最近运行审计（跨用户，不返回用户身份） |
 | `GET /api/system/ai-config` | 无 | 无 | `{providers[], models[], routes[], features[], snapshot{source}}`，`providers` 含 `key_state`（`db`/`env`/`missing`）与掩码 `key_preview`，`models` 含能力与在用路由，`routes` 含 `issues[]` | 管理页初始数据：三表全量视图与当前快照来源 |
-| `POST /api/system/ai-config/providers` | JSON | `provider_key`、`name`、`base_url`、`api_key_env`、`api_key`（可空，明文写入即加密）、`clear_api_key`、`timeout_seconds`、`max_retries`、`extra_headers`、`status`、`remark` | 来源对象（201） | 新建来源；`base_url` 可只填主机名，运行时补 `https://`，不改写库内原值 |
+| `POST /api/system/ai-config/providers` | JSON | `provider_key`、`name`、`base_url`、`api_key_env`（可空，进程环境变量名）、`api_key`（可空，明文写入即加密）、`clear_api_key`、`timeout_seconds`、`max_retries`、`extra_headers`、`status`、`remark` | 来源对象（201） | 新建来源；`base_url` 可只填主机名，运行时补 `https://`，不改写库内原值 |
 | `PUT /api/system/ai-config/providers/{provider_id}` | 路径参数 + JSON | 同创建字段 | 来源对象 | 保存来源；停用前检查其模型是否仍被启用路由引用 |
 | `DELETE /api/system/ai-config/providers/{provider_id}` | 路径参数 | 无 | `{ok:true}` | 删除来源；仍有模型时 409 |
 | `POST /api/system/ai-config/providers/{provider_id}/test` | 路径参数 + JSON | `model_alias`（可空，默认该来源首个模型） | `{provider,model,ok,latency_ms,reply}`；失败 `{ok:false,error}` | 用已存配置发起一次最小对话，不经过路由 |
@@ -338,7 +338,7 @@
 | `DELETE /api/system/ai-config/models/{model_id}` | 路径参数 | 无 | `{ok:true}` | 删除模型；仍被启用路由引用时 409 |
 | `POST /api/system/ai-config/models/{model_id}/test` | 路径参数 | 无 | `{model,provider,ok,latency_ms,reply}`；失败 `{ok:false,error}` | 按当前快照构造同款客户端并发起最小对话 |
 | `PUT /api/system/ai-config/routes/{feature_key}` | 路径参数 + JSON | `feature_key`（须与路径一致）、`model_alias`、`timeout_seconds`（可空）、`params_override`、`enabled`、`remark` | 路由对象 | 配置单个功能点；`feature_key` 限定为代码登记的 7 个键，保存时按能力契约校验 |
-| `DELETE /api/system/ai-config/routes/{feature_key}` | 路径参数 | 无 | `{ok:true}` | 删除路由；该功能回落 `.env` 旧键 |
+| `DELETE /api/system/ai-config/routes/{feature_key}` | 路径参数 | 无 | `{ok:true}` | 删除路由；该功能变为未配置，调用时直接报错，不回落 `.env` |
 | `POST /api/system/ai-config/apply` | 无 | 无 | `{ok:true, source, providers, models, routes}` | 清空运行时快照并立即重读三表（保存本身已自动刷新，此接口用于手动兜底） |
 
 > 表达式口径：cron 为标准五段式（分 时 日 月 星期），**星期字段只接受 mon~sun 英文缩写**，数字写法返回 400；interval 形如 `10m`/`2h`/`1d`（最小 60 秒）；date 形如 `2026-11-20 15:40` 且必须晚于当前时间。任务参数结构由代码注册表约束，多余字段返回 422。任务为实例级配置，不按用户隔离。本模块全部页面与接口仅 `管理员` 可访问（401/403 口径见 1.2）。「立即执行」为同步执行，耗时较长时请求会等待。
@@ -347,7 +347,7 @@
 >
 > 内置技能口径：平台技能固定 `scope=system`，普通用户在 `/agent/skills` 只读，管理员在 `/system/skills` 维护。代码技能定义由 `app/modules/agent/skills/platform.py` 注册，定义只读、删除 400；名称/描述/分类/斜杠别名/状态可在管理接口调整，不新增版本，保存后重建系统图。提示词技能可新建、编辑并被版本化，定义只承载 `{schema_version:1, prompt}`（1~4000 字）；声明式技能可新建、编辑并被版本化，定义仍走既有 DSL 白名单。保存/启停/删除后服务端重建常驻系统图并清空按用户图缓存，立即生效。删除被内置角色 `skill_grants` 显式引用的技能返回 409；`key` 创建后不可修改。
 >
-> AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），否则按 `api_key_env` 从进程环境或 `.env` 读取；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值。
+> AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写，也是运行时唯一模型配置来源；`.env` 不保存模型名、地址、密钥或模型超时。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），`api_key_env` 仅引用进程环境变量；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值；删除/停用路由后该功能直接报错，不回落 `.env`。
 
 ## 16. 响应对象字典
 
@@ -443,6 +443,7 @@
 | --- | --- |
 | `year`、`month`、`days[]` | 年月与逐日数据 |
 | `days` 单项 | `{date, phase_key, phase_label, phase_source, sport_level, sport_label, hormone_text, is_period, period_state, period_label, pain_level, pain_recorded, note, is_recorded_start, cycle_day, segment_source}`；`hormone_text` 为当前阶段双份文案中的一份（含换行，70 字内）；`pain_level` 可空（仅经期可写）；`note` 为当日 note 或 null |
+| `phase_key` 取值 | `menstrual`（经期）/ `follicular`（卵泡期）/ `follicular_pre`（排卵前期）/ `ovulation_day`（排卵日）/ `follicular_post`（排卵后期）/ `luteal_early`（黄体期前期）/ `luteal_mid`（黄体期中期）/ `luteal_late`（黄体期后期） |
 | `overview` | `{has_records, reference_cycle_length, reference_period_length, latest_cycle_length, latest_period_length, next_period, overdue_days, ovulation_date, cycle_day_today, cycle_length_today, today_source, progress}` |
 | `today` | `{date, phase_key, phase_label, sport_level, sport_label, note}` |
 

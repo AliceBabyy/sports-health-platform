@@ -1,4 +1,4 @@
-"""全局常量与枚举：指标 key、泳姿、训练状态机、周期七阶段、运动四档、疼痛等级、趋势档位。
+"""全局常量与枚举：指标 key、泳姿、训练状态机、周期八阶段、运动四档、疼痛等级、趋势档位。
 
 魔法值（窗口天数、周期默认值、阶段边界）集中在这里，改动只动常量、不动接口。
 """
@@ -109,14 +109,18 @@ SEGMENT_RECORDED = "recorded"
 SEGMENT_INFERRED = "inferred"
 SEGMENT_CURRENT = "current"
 SEGMENT_PREDICTED = "predicted"
-# 排卵后区间：前/后期、黄体前/中/后期天数区间（排卵后第 N 天）
-OVULATION_POST_PRE = 1  # 排卵期后期：排卵后 1~2 天
+# 排卵窗口：排卵日前 OVULATION_PRE_DAYS 天为排卵前期，排卵后 1~2 天为排卵后期；
+# 窗口之前的卵泡发育期为卵泡期（长度随段长伸缩）。
+OVULATION_PRE_DAYS = 3
+# 排卵后区间：排卵后期、黄体前/中/后期天数区间（排卵后第 N 天）
+OVULATION_POST_PRE = 1  # 排卵后期：排卵后 1~2 天
 OVULATION_POST_POST = 2
 LUTEAL_EARLY_END = 6    # 黄体期前期：排卵后 3~6 天
 LUTEAL_MID_END = 10     # 黄体期中期：排卵后 7~10 天
 
-# 七阶段独立枚举（禁止合并）
+# 八阶段独立枚举（禁止合并）
 PHASE_MENSTRUAL = "menstrual"
+PHASE_FOLLICULAR = "follicular"
 PHASE_FOLLICULAR_PRE = "follicular_pre"
 PHASE_OVULATION_DAY = "ovulation_day"
 PHASE_FOLLICULAR_POST = "follicular_post"
@@ -125,6 +129,7 @@ PHASE_LUTEAL_MID = "luteal_mid"
 PHASE_LUTEAL_LATE = "luteal_late"
 PHASE_KEYS = [
     PHASE_MENSTRUAL,
+    PHASE_FOLLICULAR,
     PHASE_FOLLICULAR_PRE,
     PHASE_OVULATION_DAY,
     PHASE_FOLLICULAR_POST,
@@ -132,11 +137,13 @@ PHASE_KEYS = [
     PHASE_LUTEAL_MID,
     PHASE_LUTEAL_LATE,
 ]
+# 阶段中文名是全站唯一口径：周期页月历简称、状态记录、报告分组都由此派生或对齐。
 PHASE_LABELS = {
-    PHASE_MENSTRUAL: "月经期",
-    PHASE_FOLLICULAR_PRE: "排卵期前期",
+    PHASE_MENSTRUAL: "经期",
+    PHASE_FOLLICULAR: "卵泡期",
+    PHASE_FOLLICULAR_PRE: "排卵前期",
     PHASE_OVULATION_DAY: "排卵日",
-    PHASE_FOLLICULAR_POST: "排卵期后期",
+    PHASE_FOLLICULAR_POST: "排卵后期",
     PHASE_LUTEAL_EARLY: "黄体期前期",
     PHASE_LUTEAL_MID: "黄体期中期",
     PHASE_LUTEAL_LATE: "黄体期后期",
@@ -149,9 +156,13 @@ PHASE_HORMONE = {
         "雌激素、孕激素处于最低谷，前列腺素升高引起子宫收缩。\n易出现腹痛乏力、食欲下降和情绪低落，运动宜轻缓。",
         "雌激素开始回升，孕激素仍低，前列腺素逐步回落。\n体力和食欲逐渐恢复，情绪趋稳，可慢慢增加运动量。",
     ),
+    PHASE_FOLLICULAR: (
+        "雌激素逐步回升，卵泡开始发育，孕激素维持低位。\n体力缓慢恢复，情绪平稳，适合逐步恢复训练量。",
+        "雌激素稳步上升，FSH 持续促进卵泡生长。\n精力与食欲都不错，力量耐力在回升，可安排中等强度训练。",
+    ),
     PHASE_FOLLICULAR_PRE: (
-        "雌激素稳步上升，FSH 促进卵泡发育，孕激素维持低位。\n精力与心情回升，食欲平稳，力量耐力逐步走高。",
-        "雌激素接近高峰，LH 开始抬头，卵泡趋于成熟。\n状态接近最佳，食欲稳定，适合安排更高强度训练。",
+        "雌激素接近高峰，LH 开始抬头，卵泡趋于成熟。\n状态接近最佳，食欲稳定，适合安排高强度训练。",
+        "雌激素维持高位，LH 即将骤升，排卵进入倒计时。\n爆发力好但关节开始松弛，训练注意热身与落地缓冲。",
     ),
     PHASE_OVULATION_DAY: (
         "LH 骤升触发排卵，雌激素达峰后快速回落。\n爆发力和心情处于高位，食欲平稳，但韧带松弛、关节稳定性下降。",

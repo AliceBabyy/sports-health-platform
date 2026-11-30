@@ -23,7 +23,7 @@ class AiProvider(Base):
     provider_key: Mapped[str] = mapped_column(String(48), unique=True, comment="来源短标识")
     name: Mapped[str] = mapped_column(String(64), comment="来源显示名")
     base_url: Mapped[str] = mapped_column(String(255), comment="OpenAI 兼容接口地址")
-    api_key_env: Mapped[str] = mapped_column(String(64), default="AI_API_KEY", comment="密钥环境变量名")
+    api_key_env: Mapped[str] = mapped_column(String(64), default="", comment="可选：密钥所在进程环境变量名")
     api_key_cipher: Mapped[str | None] = mapped_column(String, nullable=True, comment="加密后的密钥")
     timeout_seconds: Mapped[Decimal] = mapped_column(Numeric(6, 1), default=30, comment="默认读超时")
     max_retries: Mapped[int] = mapped_column(Integer, default=1, comment="默认重试次数")

@@ -3,8 +3,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # extra=allow：AI 来源可引用任意 .env 变量名（如 A_AI_API_KEY → settings.a_ai_api_key）
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="allow")
+    # AI 模型、来源、路由与密钥统一存数据库三表，不再从 .env 读取；
+    # .env 只保留数据库、SECRET_KEY、导入限制、自动任务与联网搜索等运行配置。
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = (
         "postgresql+psycopg2://postgres:123456@127.0.0.1:5432/sports-health-platform"
@@ -14,15 +15,7 @@ class Settings(BaseSettings):
     port: int = 8010
     session_cookie_secure: bool = False
     session_cookie_name: str = "sh_session"
-    ai_api_key: str = ""
-    ai_base_url: str = "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1"
-    ai_default_model: str = "deepseek-v4.1-flash"
-    ai_timeout_seconds: float = 30.0
-    ai_max_retries: int = 1
-    # AI 导入（2026-11-10）：纯文字与带图分别选模型；图片限制由后端兜底
-    ai_import_model: str = "qwen3.8-flash"
-    ai_import_vision_model: str = "qwen3-vl-plus"
-    ai_import_timeout_seconds: float = 60.0
+    # AI 导入的图片数量、大小与文字长度限制属于运行时保护，不是模型配置
     ai_import_max_images: int = 3
     ai_import_max_image_bytes: int = 2 * 1024 * 1024
     ai_import_max_prompt_chars: int = 2000
@@ -36,17 +29,11 @@ class Settings(BaseSettings):
     # 多角色（V2.4）：用户私有角色配额与人设提示词长度上限
     agent_persona_max_per_user: int = 10
     agent_persona_max_chars: int = 3000
-    # AI 运动报告（2026-11-17）：周报周一生成上周、月报每月 1 日生成上月；
-    # 自动触发由应用内调度器完成（见下方 scheduler_*），不再依赖操作系统计划任务。
+    # AI 运动报告：自动触发由应用内调度器完成（见下方 scheduler_*）
     report_auto_enabled: bool = True
-    report_model: str = ""  # 留空用 ai_default_model
-    report_timeout_seconds: float = 60.0
-    # 报告走非流式结构化输出，长思考模型会顶满读超时；默认对 qwen* 关闭思考
-    report_enable_thinking: bool = False
     report_max_attempts: int = 3
     # 侧栏每日训练建议（V2.8）：00:01 生成当天一份；启动后补跑当天缺失的行
     advice_auto_enabled: bool = True
-    advice_timeout_seconds: float = 30.0
     advice_max_attempts: int = 3
     # 启动补跑延迟秒数；0 表示不补跑（错过仍可手动刷新）
     advice_startup_catchup_seconds: int = 60

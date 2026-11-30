@@ -287,7 +287,7 @@ def test_custom_fitness_plan_prompt_skill_definition():
     assert defn.prompt == prompt.strip()
     assert "profile_fitness" in prompt
     assert "profile_posture" in prompt
-    assert "save_today_workout_plan" in prompt
+    assert "save_workout_plan" in prompt
     assert "用户未确认、拒绝或要求修改时，绝不调用" in prompt
 
 

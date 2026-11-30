@@ -39,6 +39,8 @@ AI 能力分为两种运行方式：
 | V2.21 会话运动记录导入 | 新增受控写工具 `import_sport_records`：在对话中把已完成的健身/游泳/舞蹈记录批量写入 recorded，复用三运动 AI 导入的清洗、校验与落库 | 已实现 |
 | V2.22 角色配置自由化与通用对话 | 取消工具/技能角色硬边界，任意角色可勾选；新增「通用对话」范围配置 | 已实现 |
 | V2.23 健康档案题数增长 | 已有专项再次测试时同标题覆盖、新标题追加，套内总题数可超过 10；页面手工建档不设上限；AI 单批仍 3~10 题 | 已实现 |
+| V2.24 AI 配置单入口 | 运行时只读三表：移除 `.env`/代码模型清单回落，缺路由或别名直接报错；密钥加密存库，`.env` 只保留非模型运行配置 | 已实现 |
+| V2.25 健身计划不限日期 | 保存工具改为 `save_workout_plan`，日期可选（缺省今天），可保存今天/未来/补录过去的 planned 计划；确认话术与提示词同步 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -135,7 +137,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v9`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v10`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -186,7 +188,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 
 **未实现/后续**：报告分享/导出、月报独立表、多版本叙事审计表、报告页图表可视化均未做；自动生成已改由应用内调度器触发（见 V2.7），不再依赖宿主机任务计划程序。
 
-## V2.6 受控写工具：确认后加入今日健身计划（已实现）
+## V2.6 受控写工具：确认后加入今日健身计划（已实现；V2.25 起改名 `save_workout_plan`、日期可选，本节为当时设计）
 
 **目标**：对话中生成/优化健身动作方案时，先询问用户是否加入今日健身计划；用户明确同意后调用写工具，把方案落为今日（planned）训练计划。这是平台首个打破“工具只读”的能力，需在契约层区分只读查询工具与受控写工具。
 
@@ -328,7 +330,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 2. 新增 `advice.scan`：不排期，手动兜底，沿用已有 `ScanParams`（limit 默认 100、上限 1000），忽略 `advice_auto_enabled`。
 3. **启动补跑**（对「错过不补」的显式例外）：`engine.start_scheduler()` 在 `bootstrap()` 后用内存一次性 `date` 触发器（`now + advice_startup_catchup_seconds`）调 `generate_due`，只为当天缺 ready 的启用用户补跑；直接调 service 并写 `scheduler` 日志，不经过 `runner.run_task`，故不写 `job_runs`；每进程每天最多一次。
 4. 00:01 因睡眠错过时按 `misfire_grace_time` 记 skipped，由启动补跑或手动刷新兜底。
-5. 新增配置：`advice_auto_enabled=True`、`advice_timeout_seconds=30.0`、`advice_max_attempts=3`、`advice_startup_catchup_seconds=60`。模型固定用 `ai_default_model`，不新增覆盖项（V2.20 起改由 `advice.daily` 路由决定）。
+5. 新增配置：`advice_auto_enabled=True`、`advice_timeout_seconds=30.0`、`advice_max_attempts=3`、`advice_startup_catchup_seconds=60`。模型固定用 `advice.daily` 路由（V2.20 起），V2.24 起不再读取 `.env` 或代码默认模型。
 
 ### 8. 接口
 
@@ -540,9 +542,9 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 ### 实现要点
 
 1. 电子私教 `persona_e_trainer.v3`：先读目标、健身、形体矫正、伤病与训练/状态/周期数据，围绕最优先目标给阶段判断、动作、强度、恢复与进退阶；不把计划当记录，不做诊断。
-2. 健身教练 `persona_training_coach.v2`：以健身档案、形体矫正、伤病和最近训练/身体数据为依据，把体态结论转成动作选择、活动范围、负荷与替代动作约束；需要完整单次计划时走定制健身计划技能。
-3. 新增平台提示词技能 `custom_fitness_plan`（名称「定制健身计划」，斜杠 `/定制健身计划`）：读取 `profile_fitness/profile_posture/profile_goal/profile_medical`、最近健身记录、身体测量、状态与周期，输出“今日重点/热身/主训练/形体矫正/放松/注意”文字方案；最后用 `ask_user` 询问是否保存，只有确认后才调用 `save_today_workout_plan`，未确认不写库。
-4. 权限（V2.18 初始口径）：`skill_custom_fitness_plan` 当时默认只对 `training_coach` 可见；V2.22 起取消该角色限制，任何角色都可勾选，默认 `NULL` 时全量可见。健身教练种子仍显式开放档案/运动只读工具、`ask_user` 与 `save_today_workout_plan`，并授权 `custom_fitness_plan` 作为推荐配置，不再是硬限制。
+2. 健身教练 `persona_training_coach.v2`（V2.25 起为 v3，仅把保存口径改为“对应日期，缺省今天”）：以健身档案、形体矫正、伤病和最近训练/身体数据为依据，把体态结论转成动作选择、活动范围、负荷与替代动作约束；需要完整单次计划时走定制健身计划技能。
+3. 新增平台提示词技能 `custom_fitness_plan`（名称「定制健身计划」，斜杠 `/定制健身计划`）：读取 `profile_fitness/profile_posture/profile_goal/profile_medical`、最近健身记录、身体测量、状态与周期，输出“今日重点/热身/主训练/形体矫正/放松/注意”文字方案；最后用 `ask_user` 询问是否保存，只有确认后才调用 `save_today_workout_plan`（V2.25 起改名 `save_workout_plan`、日期可选、小标题改为“本次重点”），未确认不写库。
+4. 权限（V2.18 初始口径）：`skill_custom_fitness_plan` 当时默认只对 `training_coach` 可见；V2.22 起取消该角色限制，任何角色都可勾选，默认 `NULL` 时全量可见。健身教练种子仍显式开放档案/运动只读工具、`ask_user` 与保存工具（现名 `save_workout_plan`），并授权 `custom_fitness_plan` 作为推荐配置，不再是硬限制。
 5. 种子与文档：`seed_agent_personas.py` 写入四个内置角色及授权；`seed_agent_skills.py` 写入提示词技能并按 prompt 内容版本化；新增 `tests/test_agent_skills.py` 的提示词定义校验与 `tests/test_agent_personas.py` 的角色可见性校验。
 
 **未做**：把计划保存后的训练动作自动回填到健身记录、计划模板/周计划、按角色拆分更多专用技能。
@@ -567,11 +569,11 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 ### 实现要点
 
 1. 数据层用 `ai_providers` / `ai_models` / `ai_feature_routes` 三表：来源存 `base_url`、密钥变量名或加密密文、默认超时/重试/附加请求头；模型存业务别名、来源、上游模型名、能力、结构化方式、模型级超时、`extra_body` 与通用参数；路由按 7 个功能键各配一个模型别名。
-2. 运行时 `resolve_model(feature, model_name)` 按「显式模型 → 路由 → `.env` 旧键 → 代码默认」选型；别名与上游模型名分离，前端与会话只认别名。能力契约写死在代码里：对话需工具，导入/报告/建议/技能解析需结构化，图片导入另需视觉。
-3. 密钥优先取库内 Fernet 密文（`SECRET_KEY` 派生），否则按变量名从环境或 `.env` 读取；接口只返回状态与掩码。`base_url` 原样入库，运行时缺协议补 `https://`。
+2. 运行时 `resolve_model(feature, model_name)` 按「显式模型 → 路由」选型；别名与上游模型名分离，前端与会话只认别名。能力契约写死在代码里：对话需工具，导入/报告/建议/技能解析需结构化，图片导入另需视觉。V2.24 起移除了 `.env` 旧键与代码默认回落，未配路由或别名未登记直接报错。
+3. 密钥优先取库内 Fernet 密文（`SECRET_KEY` 派生），否则按变量名从进程环境读取；接口只返回状态与掩码。`base_url` 原样入库，运行时缺协议补 `https://`。
 4. 超时与参数按「调用点 → 路由 → 模型 → 来源 → 全局」合并；结构化方式取模型级 `structured_method`，不再假定所有厂商支持 `json_schema`。
 5. 管理页 `/system/ai` 与 `/api/system/ai-config` 提供来源/模型/路由 CRUD、测试连接、能力与引用校验、手动应用；保存即清空进程内快照，下一次调用生效，45 秒 TTL 兜底多 worker。
-6. 删除被引用的来源/模型返回 409；停用或削减能力会破坏启用路由时返回 400；路由停用后回落 `.env` 旧键，保证可回滚。
+6. 删除被引用的来源/模型返回 409；停用或削减能力会破坏启用路由时返回 400；V2.24 起路由停用/删除即视为该功能未配置，调用直接报错，不回落 `.env`。
 
 **未做**：主备降级、按权重分流、密钥轮换与额度统计。
 
@@ -618,6 +620,36 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 5. 文档与测试：`tests/test_profile_aspect.py` 覆盖 AI 合并追加超过 10 题、AI 单批 11 题仍拒绝、页面一次保存 12 题与 schema 接受 12 题；全量 `pytest` 416 项通过；同步 API/架构/AI/数据库/前端文档。
 
 **未做**：按题目 id 精确覆盖（当前以标题作为同一题判定）、页面删除单题、多套历史独立查看。
+
+## V2.24 AI 配置单入口（已实现，2026-11-30）
+
+**目标**：模型、来源、路由与密钥只从数据库三表读取，彻底去掉 `.env` 与代码内置模型清单这条影子配置，避免“页面改了但运行时仍走旧 provider”。
+
+### 实现要点
+
+1. `registry.resolve_model()` 只读 `ai_providers` / `ai_models` / `ai_feature_routes`；删除 `MODELS`、`legacy_model`、`_legacy_model` 与 `Snapshot(source="legacy")`。数据库不可读、功能未配路由、别名未登记、模型/来源停用均直接抛出 `ModelConfigurationError`。
+2. `.env` 删除模型名、来源地址、密钥、模型超时类键；`Settings` 去掉对应字段，`extra` 改为 `ignore`。只保留数据库连接、`SECRET_KEY`、导入限制、自动任务、联网搜索等运行配置。
+3. 来源密钥统一加密写 `api_key_cipher`，`api_key_env` 留空；`env_secret()` 只读进程环境变量，不再从 `.env` 的扩展字段取密钥。
+4. `scripts/seed_ai_config.py` 改为内置初始来源/模型/路由，只用于首次空库初始化，不再读 `.env` 或 `registry.MODELS`。
+5. 管理页保存后仍通过 `invalidate_model_config()` 即时生效；手动「应用配置」保留。
+6. 同步 `AI_ARCHITECTURE.md`、`数据库建表设计.md`、`README.md`、`.env.example`，并补充“缺数据库配置必须报错”的单测。
+
+**未做**：非模型类 AI 运行开关（导入图片上限、自动报告/建议、Tavily 联网）仍留在 `.env`；若要连这些也单入口，需要单列一张运行设置表，不与三表混用。
+
+## V2.25 健身计划不限日期（已实现，2026-11-30）
+
+**目标**：把“保存今日计划”升级为“保存健身计划”。用户说“帮我排下周三的腿”、把昨天漏记的计划补上，或只想留一套通用方案时，都能落到对应日期，而不是一律写进今天。
+
+### 实现要点
+
+1. 工具改名为 `save_workout_plan`（原 `save_today_workout_plan`），`ACTION_TOOLS`、工具目录、SSE 标签（「保存健身计划」）与健身教练种子授权同步改名；旧名不再注册，数据库里 `tool_grants` 由 `python scripts/seed_agent_personas.py` 幂等改写。
+2. 入参 schema `SaveWorkoutPlanIn` 增加可空 `date`（`YYYY-MM-DD`），仍不含 `user_id`/`status`；状态固定 `planned`，日期不传时按 `today_local()`，不做“只能今天”的限制，也不接受心率、热量、起止时间等记录态字段。
+3. 防重复按日期判断：同一日期已有完全相同的 planned 计划才返回 `already_exists`；相同动作换日期正常新建。返回体带实际落库 `date`，摘要区分“今天”与“M 月 D 日”。
+4. 提示词升级 `agent_chat.v10`（删除 v9）：确认话术带具体日期，用户没提日期就不传 `date`，不得自己编日期；运动记录导入一节改为“计划（含未来日期）走 `save_workout_plan`”。
+5. 技能提示词升级 `skill_custom_fitness_plan.v2`（删除 v1）：目标日由用户指定、缺省今天，输出小标题改为“本次重点”，保存确认与 `date` 传参规则同上；`prompt_skills.py` 的 `prompt_id` 与描述同步。
+6. 测试 `tests/test_agent_action_tool.py` 增加指定日期落库、同日重复、跨日同动作不重复与非法日期拒绝；`tests/test_agent_personas.py` 改为校验 `agent_chat.v10` 且 v9 已移除。
+
+**未做**：批量保存多天计划、按周期模板生成、保存后改期（仍需在运动页编辑），以及计划态起止时间的写入。
 
 ## 拓展功能设想
 

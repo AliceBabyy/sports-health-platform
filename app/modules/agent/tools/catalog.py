@@ -18,7 +18,7 @@ TOOL_LABELS = {
     "get_state_records": "状态记录",
     "get_cycle_records": "生理周期",
     "get_profile_info": "个人资料",
-    "save_today_workout_plan": "保存今日计划",
+    "save_workout_plan": "保存健身计划",
     "save_health_profile_aspect": "保存专项健康档案",
     "import_sport_records": "导入运动记录",
     "ask_user": "向用户提问",
@@ -26,7 +26,7 @@ TOOL_LABELS = {
 
 TOOL_KINDS = {
     "ask_user": "interaction",
-    "save_today_workout_plan": "write",
+    "save_workout_plan": "write",
     "save_health_profile_aspect": "write",
     "import_sport_records": "write",
 }

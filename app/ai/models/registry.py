@@ -1,8 +1,8 @@
 """AI 模型解析：功能键 → 模型别名 → 来源（base_url/密钥）→ ChatOpenAI。
 
-配置以数据库三表为准（ai_providers / ai_models / ai_feature_routes），进程内维护
-快照并在保存配置时显式失效；TTL 兜底多 worker 场景。数据库不可用或功能未配路由时，
-按 .env 旧键与代码内置清单回落，保证可回滚。
+配置以数据库三表为唯一运行时来源（ai_providers / ai_models / ai_feature_routes），
+进程内维护快照并在保存配置时显式失效；TTL 兜底多 worker 场景。数据库不可读、
+功能未配路由或模型未登记时直接报错，不再回落 .env 或代码内置模型清单。
 """
 import logging
 import threading
@@ -27,66 +27,43 @@ FEATURES: dict[str, dict] = {
     "agent.chat": {
         "label": "AI 助手对话",
         "required": frozenset({"text", "tools"}),
-        "legacy_model": lambda: settings.ai_default_model,
         "desc": "会话主模型，必须支持工具调用",
     },
     "agent.skill_parse": {
         "label": "技能参数解析",
         "required": frozenset({"text", "structured_output"}),
-        "legacy_model": lambda: settings.ai_default_model,
         "desc": "斜杠技能参数抽取，必须支持结构化输出",
     },
     "import.text": {
         "label": "AI 导入·文字",
         "required": frozenset({"text", "structured_output"}),
-        "legacy_model": lambda: settings.ai_import_model,
         "desc": "纯文字运动记录导入，必须支持结构化输出",
     },
     "import.vision": {
         "label": "AI 导入·图片",
         "required": frozenset({"text", "vision", "structured_output"}),
-        "legacy_model": lambda: settings.ai_import_vision_model,
         "desc": "带图运动记录导入，必须支持图片与结构化输出",
     },
     "report.weekly": {
         "label": "周报生成",
         "required": frozenset({"text", "structured_output"}),
-        "legacy_model": lambda: settings.report_model or settings.ai_default_model,
         "desc": "周运动报告叙事，必须支持结构化输出",
     },
     "report.monthly": {
         "label": "月报生成",
         "required": frozenset({"text", "structured_output"}),
-        "legacy_model": lambda: settings.report_model or settings.ai_default_model,
         "desc": "月运动报告叙事，必须支持结构化输出",
     },
     "advice.daily": {
         "label": "每日训练建议",
         "required": frozenset({"text", "structured_output"}),
-        "legacy_model": lambda: settings.ai_default_model,
         "desc": "每日建议正文，必须支持结构化输出",
     },
 }
 
 FEATURE_KEYS = tuple(FEATURES.keys())
 SNAPSHOT_TTL_SECONDS = 45.0
-
-
-@dataclass(frozen=True)
-class ModelSpec:
-    """代码内置清单（仅作数据库不可用/未配置路由时的回落）。"""
-    name: str
-    capabilities: frozenset[str]
-
-
-MODELS = {
-    name: ModelSpec(name, frozenset({"text", "structured_output", "tools"}))
-    for name in ("deepseek-v4.1-flash", "qwen3.8-flash", "qwen3.8-2.4t-a95b",
-                 "qwen4-max", "kimi-k3.1-pro", "glm-5.3")
-}
-MODELS["qwen3-vl-plus"] = ModelSpec(
-    "qwen3-vl-plus", frozenset({"text", "vision", "structured_output", "tools"})
-)
+DEFAULT_TIMEOUT_SECONDS = 30.0
 
 
 class ModelConfigurationError(ValueError):
@@ -195,7 +172,7 @@ def _load_snapshot() -> Snapshot:
                 id=row.id, provider_key=row.provider_key, name=row.name,
                 base_url=row.base_url, api_key_env=row.api_key_env,
                 api_key_cipher=row.api_key_cipher,
-                timeout_seconds=_f(row.timeout_seconds, settings.ai_timeout_seconds),
+                timeout_seconds=_f(row.timeout_seconds, DEFAULT_TIMEOUT_SECONDS),
                 max_retries=int(row.max_retries or 0),
                 extra_headers=_dict(row.extra_headers), status=row.status,
             )
@@ -243,12 +220,14 @@ def get_snapshot(force: bool = False) -> Snapshot:
             return _snapshot
         try:
             snap = _load_snapshot()
+            if not snap.providers and not snap.models and not snap.routes:
+                snap.source = "db-empty"
             _db_warned = False
-        except Exception as exc:  # 首次部署尚未迁移时应回落到 .env，而不是整站不可用
+        except Exception as exc:
             if not _db_warned:
-                logger.warning("AI 配置表不可读，回落 .env：%s", type(exc).__name__)
+                logger.warning("AI 配置表不可读：%s", type(exc).__name__)
                 _db_warned = True
-            snap = Snapshot(source="legacy")
+            snap = Snapshot(source="db-unavailable")
         _snapshot = snap
         _snapshot_at = time.monotonic()
         return snap
@@ -262,17 +241,20 @@ def invalidate_model_config() -> None:
         _snapshot_at = 0.0
 
 
-def _legacy_model(alias: str) -> tuple[ModelSpec | None, ProviderConfig | None]:
-    spec = MODELS.get(alias)
-    if spec is None:
-        return None, None
-    provider = ProviderConfig(
-        id=0, provider_key="legacy-env", name=".env 默认来源",
-        base_url=settings.ai_base_url, api_key_env="AI_API_KEY", api_key_cipher=None,
-        timeout_seconds=settings.ai_timeout_seconds, max_retries=settings.ai_max_retries,
-        extra_headers={}, status="active",
-    )
-    return spec, provider
+def _select_alias(snap: Snapshot, feature: str | None, model_name: str | None) -> tuple[str | None, RouteConfig | None]:
+    if model_name:
+        return model_name, None
+    if feature:
+        route = snap.routes.get(feature)
+        if route and route.enabled and route.model_alias:
+            return route.model_alias, route
+    return None, None
+
+
+def current_alias(feature: str, model_name: str | None = None) -> str:
+    """只做选型（不校验能力/密钥），用于落库元信息展示；未配置时返回空串。"""
+    snap = get_snapshot()
+    return _select_alias(snap, feature, model_name)[0] or ""
 
 
 def _normalize_required(required: str | Iterable[str] | None) -> frozenset[str]:
@@ -281,25 +263,6 @@ def _normalize_required(required: str | Iterable[str] | None) -> frozenset[str]:
     if isinstance(required, str):
         return frozenset({required})
     return frozenset(required)
-
-
-def _select_alias(snap: Snapshot, feature: str | None, model_name: str | None) -> tuple[str, RouteConfig | None]:
-    if model_name:
-        return model_name, None
-    if feature:
-        route = snap.routes.get(feature)
-        if route and route.enabled and route.model_alias:
-            return route.model_alias, route
-        legacy = FEATURES.get(feature, {}).get("legacy_model")
-        if legacy:
-            return legacy(), None
-    return settings.ai_default_model, None
-
-
-def current_alias(feature: str, model_name: str | None = None) -> str:
-    """只做选型（不校验能力/密钥），用于落库元信息展示。"""
-    snap = get_snapshot()
-    return _select_alias(snap, feature, model_name)[0]
 
 
 def resolve_model(
@@ -315,31 +278,26 @@ def resolve_model(
     snap = get_snapshot()
     alias, route = _select_alias(snap, feature, model_name)
     if not alias:
+        if feature:
+            raise ModelConfigurationError(
+                f"功能 {feature} 未配置启用的模型路由，请先在 /system/ai 配置")
         raise ModelConfigurationError("未选择模型")
 
     model_cfg = snap.models.get(alias)
     if model_cfg is None:
-        spec, provider = _legacy_model(alias)
-        if spec is None:
-            raise ModelConfigurationError(f"不支持该模型：{alias}（请在 AI 配置页登记）")
-        caps = spec.capabilities
-        method = "json_schema"
-        model_extra: dict = {}
-        params: dict = {}
-        model_timeout = None
-    else:
-        if model_cfg.status != "active":
-            raise ModelConfigurationError(f"模型 {alias} 已停用")
-        provider = snap.providers.get(model_cfg.provider_id)
-        if provider is None:
-            raise ModelConfigurationError(f"模型 {alias} 的来源不存在")
-        caps = model_cfg.capabilities
-        method = model_cfg.structured_method or "json_schema"
-        model_extra = model_cfg.extra_body
-        params = model_cfg.params
-        model_timeout = model_cfg.timeout_seconds
+        raise ModelConfigurationError(f"模型 {alias} 未在 AI 配置中登记（请在 /system/ai 检查别名）")
+    if model_cfg.status != "active":
+        raise ModelConfigurationError(f"模型 {alias} 已停用")
+    provider = snap.providers.get(model_cfg.provider_id)
+    if provider is None:
+        raise ModelConfigurationError(f"模型 {alias} 的来源不存在")
+    caps = model_cfg.capabilities
+    method = model_cfg.structured_method or "json_schema"
+    model_extra = model_cfg.extra_body
+    params = model_cfg.params
+    model_timeout = model_cfg.timeout_seconds
 
-    if model_cfg is not None and provider.status != "active":
+    if provider.status != "active":
         raise ModelConfigurationError(f"来源 {provider.name} 已停用")
 
     need = _normalize_required(required)
@@ -375,11 +333,11 @@ def resolve_model(
         or (route.timeout_seconds if route else None)
         or model_timeout
         or provider.timeout_seconds
-        or settings.ai_timeout_seconds
+        or DEFAULT_TIMEOUT_SECONDS
     )
 
     kwargs: dict = {
-        "model": model_cfg.upstream_name if model_cfg else alias,
+        "model": model_cfg.upstream_name,
         "api_key": api_key,
         "base_url": normalize_base_url(provider.base_url),
         "timeout": float(chosen_timeout),
@@ -397,7 +355,7 @@ def resolve_model(
 
     return ResolvedModel(
         alias=alias,
-        upstream_name=model_cfg.upstream_name if model_cfg else alias,
+        upstream_name=model_cfg.upstream_name,
         provider_key=provider.provider_key,
         feature=feature,
         capabilities=caps,
@@ -418,12 +376,8 @@ def get_model(name: str | None = None, *, required: str = "text",
 
 
 def model_capabilities(alias: str) -> frozenset[str]:
-    snap = get_snapshot()
-    cfg = snap.models.get(alias)
-    if cfg:
-        return cfg.capabilities
-    spec = MODELS.get(alias)
-    return spec.capabilities if spec else frozenset()
+    cfg = get_snapshot().models.get(alias)
+    return cfg.capabilities if cfg else frozenset()
 
 
 def chat_model_names() -> list[str]:
@@ -433,9 +387,7 @@ def chat_model_names() -> list[str]:
         cfg for cfg in snap.models.values()
         if cfg.status == "active" and cfg.selectable_for_chat and "tools" in cfg.capabilities
     ]
-    if rows:
-        return [cfg.alias for cfg in sorted(rows, key=lambda c: (c.sort_order, c.alias))]
-    return [name for name, spec in MODELS.items() if "tools" in spec.capabilities]
+    return [cfg.alias for cfg in sorted(rows, key=lambda c: (c.sort_order, c.alias))]
 
 
 def is_chat_model(alias: str | None) -> bool:
@@ -444,21 +396,17 @@ def is_chat_model(alias: str | None) -> bool:
 
 def public_models(include_disabled: bool = True) -> list[dict]:
     snap = get_snapshot()
-    if snap.models:
-        rows = [
-            cfg for cfg in snap.models.values()
-            if include_disabled or cfg.status == "active"
-        ]
-        return [
-            {"name": cfg.alias, "capabilities": sorted(cfg.capabilities),
-             "provider_key": snap.providers[cfg.provider_id].provider_key
-             if cfg.provider_id in snap.providers else "",
-             "status": cfg.status}
-            for cfg in sorted(rows, key=lambda c: (c.sort_order, c.alias))
-        ]
-    return [{"name": name, "capabilities": sorted(spec.capabilities),
-             "provider_key": "legacy-env", "status": "active"}
-            for name, spec in MODELS.items()]
+    rows = [
+        cfg for cfg in snap.models.values()
+        if include_disabled or cfg.status == "active"
+    ]
+    return [
+        {"name": cfg.alias, "capabilities": sorted(cfg.capabilities),
+         "provider_key": snap.providers[cfg.provider_id].provider_key
+         if cfg.provider_id in snap.providers else "",
+         "status": cfg.status}
+        for cfg in sorted(rows, key=lambda c: (c.sort_order, c.alias))
+    ]
 
 
 def feature_catalog(snap: Snapshot | None = None) -> list[dict]:
@@ -466,7 +414,7 @@ def feature_catalog(snap: Snapshot | None = None) -> list[dict]:
     items = []
     for key, meta in FEATURES.items():
         route = snap.routes.get(key)
-        alias = route.model_alias if route and route.enabled else meta["legacy_model"]()
+        alias = route.model_alias if route and route.enabled else ""
         items.append({
             "feature_key": key, "label": meta["label"], "desc": meta["desc"],
             "required": sorted(meta["required"]), "model_alias": alias,

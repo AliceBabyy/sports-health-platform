@@ -1,6 +1,7 @@
-"""来源密钥的加密存取：DB 密文（SECRET_KEY 派生 Fernet）+ .env 变量名兜底。
+"""来源密钥的加密存取：DB 密文（SECRET_KEY 派生 Fernet）+ 进程环境变量兜底。
 
 明文只存在于进程内存与请求体，不写日志、不回显；管理接口最多返回掩码。
+密钥统一建议在管理页写入数据库；`api_key_env` 仅在需要引用进程级环境变量时使用。
 """
 import base64
 import hashlib
@@ -35,16 +36,11 @@ def decrypt_secret(cipher: str) -> str:
 
 
 def env_secret(env_name: str) -> str:
-    """按变量名取密钥：进程环境变量优先，其次 .env 加载进 settings 的扩展字段。"""
+    """按变量名取进程环境变量；.env 中的模型/密钥键已不再读取。"""
     name = (env_name or "").strip()
     if not name:
         return ""
-    value = os.environ.get(name)
-    if value:
-        return value.strip()
-    # pydantic-settings 的 extra=allow：A_AI_API_KEY → settings.a_ai_api_key
-    value = getattr(settings, name.lower(), None)
-    return str(value).strip() if value else ""
+    return (os.environ.get(name) or "").strip()
 
 
 def resolve_secret(api_key_env: str, api_key_cipher: str | None) -> str:

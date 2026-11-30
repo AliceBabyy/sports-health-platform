@@ -130,13 +130,14 @@ def test_training_ai_import_endpoint_writes_recorded(client, db, monkeypatch):
                               "sets": 3, "reps": "10"}]}],
         "warnings": [],
     })
+    monkeypatch.setattr(ai_import, "current_alias", lambda feature: "qwen3.8-flash")
     response = client.post("/api/training/ai-import", data={"prompt": "昨天练胸"})
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["imported"] == 1 and body["items_imported"] == 1
     assert body["training_ids"] == body["created_ids"]
     assert body["payload"]["plans"][0]["date"] == "2026-11-09"
-    assert body["ai"]["model"] == settings.ai_import_model
+    assert body["ai"]["model"] == "qwen3.8-flash"
     assert body["failed"] == []
 
     daily = client.get("/api/training/daily", params={"date": "2026-11-09"}).json()

@@ -2,7 +2,7 @@
 
 边界由代码强制，不依赖提示词：
 - user_id 从 RunnableConfig 注入，模型不可填、不可伪造；
-- 只写 `recorded`，不接受模型指定 status；计划仍走 `save_today_workout_plan`；
+- 只写 `recorded`，不接受模型指定 status；计划仍走 `save_workout_plan`；
 - 入参按运动类型分别约束，但复用各运动模块现有 AI 导入的 normalize / validate /
   persist，不新造第二套落库语义；
 - 日期可空，缺省为今天；支持今天/昨天/前天等相对日期与 HH:MM 起止时间；

@@ -29,7 +29,7 @@
     {% if calendar.cycle_enabled %}
     <div class="legend">
       <span class="legend-block"><span class="swatch sw-menses"></span>经期</span>
-      <span class="legend-block"><span class="swatch sw-foll"></span>卵泡期 · 排卵前后</span>
+      <span class="legend-block"><span class="swatch sw-foll"></span>卵泡期 · 排卵期</span>
       <span class="legend-block"><span class="swatch sw-luteal"></span>黄体期</span>
     </div>
     {% endif %}
@@ -111,5 +111,5 @@ window.STATE_TYPES = {{ state_types | tojson }};
 window.STATE_TYPE_LABELS = {{ state_type_labels | tojson }};
 window.TODAY_STR = '{{ today_str }}';
 </script>
-<script src="/static/js/state_record.js?v=20261126b"></script>
+<script src="/static/js/state_record.js?v=20261130a"></script>
 {% endblock %}

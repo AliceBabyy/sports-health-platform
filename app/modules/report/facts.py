@@ -47,9 +47,10 @@ BODY_METRICS = (
     ("hip", "臀围", "cm"),
 )
 
-# 周期七阶段 → 状态记录三档（与 state_record.service 保持同一归并口径）
+# 周期八阶段 → 状态记录三档（与 state_record.service 保持同一归并口径）
 PHASE_GROUP_MAP = {
     "menstrual": "menses",
+    "follicular": "foll",
     "follicular_pre": "foll",
     "ovulation_day": "foll",
     "follicular_post": "foll",
@@ -57,7 +58,7 @@ PHASE_GROUP_MAP = {
     "luteal_mid": "luteal",
     "luteal_late": "luteal",
 }
-PHASE_GROUP_LABELS = {"menses": "经期", "foll": "卵泡期/排卵", "luteal": "黄体期"}
+PHASE_GROUP_LABELS = {"menses": "经期", "foll": "卵泡期/排卵期", "luteal": "黄体期"}
 PERIOD_STATE_LABELS = {"recorded": "真实记录", "inferred": "推算", "predicted": "预测"}
 
 
@@ -723,11 +724,11 @@ def build_facts(db: Session, user, period: Period) -> dict:
 
     if cycle:
         menses = cycle["phase_groups"].get("经期", 0)
-        foll = cycle["phase_groups"].get("卵泡期/排卵", 0)
+        foll = cycle["phase_groups"].get("卵泡期/排卵期", 0)
         luteal = cycle["phase_groups"].get("黄体期", 0)
         for key, label, value in (
             ("cycle.menses_days", "经期天数", menses),
-            ("cycle.follicular_days", "卵泡期/排卵天数", foll),
+            ("cycle.follicular_days", "卵泡期/排卵期天数", foll),
             ("cycle.luteal_days", "黄体期天数", luteal),
             ("cycle.pain_days", "周期疼痛≥2的天数", cycle["pain_days"]),
             ("cycle.period_days", "经期相关天数", sum(cycle["period_state_days"].values())),

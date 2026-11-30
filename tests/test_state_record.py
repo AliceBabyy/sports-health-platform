@@ -190,8 +190,9 @@ def test_batch_delete_cross_tables(db):
     assert remaining["inflammation"]["id"] == i["id"]
 
 
-def test_phase_group_map_covers_seven_phases():
+def test_phase_group_map_covers_eight_phases():
     assert service.PHASE_GROUP_MAP["menstrual"] == "menses"
+    assert service.PHASE_GROUP_MAP["follicular"] == "foll"
     assert service.PHASE_GROUP_MAP["follicular_pre"] == "foll"
     assert service.PHASE_GROUP_MAP["ovulation_day"] == "foll"
     assert service.PHASE_GROUP_MAP["follicular_post"] == "foll"

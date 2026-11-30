@@ -197,8 +197,9 @@ def test_service_create_conversation_carries_persona(db):
     assert normal["kind"] == "default" and normal["persona_id"] is None
 
 
-def test_create_conversation_reuses_untouched_empty_conversation(db):
+def test_create_conversation_reuses_untouched_empty_conversation(db, monkeypatch):
     """同类会话最多只留一个空会话：重复新建复用同一条，产生过消息的会话不再被复用。"""
+    monkeypatch.setattr(service, "_validate_model", lambda model_name: None)
     u1 = _user(db, "empty_conv_u1")
     first = service.create_conversation(db, u1.id, "qwen3.8-flash")
     again = service.create_conversation(db, u1.id, None)
@@ -297,7 +298,7 @@ def test_platform_persona_prompts_fit_definition_limit():
     for prompt_id in (
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
-        "persona_training_coach.v2",
+        "persona_training_coach.v3",
         "persona_health_profile_test.v3",
     ):
         errors, _ = validate_definition(
@@ -306,12 +307,12 @@ def test_platform_persona_prompts_fit_definition_limit():
         assert not errors, f"{prompt_id}: {errors}"
 
 
-def test_prompt_v9_persona_block_and_v8_removed():
-    assert "agent_chat.v6" not in PROMPTS
+def test_prompt_v10_persona_block_and_v9_removed():
     assert "agent_chat.v7" not in PROMPTS
     assert "agent_chat.v8" not in PROMPTS
+    assert "agent_chat.v9" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v9", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v10", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
     assert "角色设定" in text and "当前角色：营养师（v1）" in text
@@ -319,6 +320,7 @@ def test_prompt_v9_persona_block_and_v8_removed():
     assert "本轮模式：常规" in text
     assert "联网搜索" in text
     assert "import_sport_records" in text
+    assert "save_workout_plan" in text
 
 
 def test_conversation_persona_pair_constraint(db):

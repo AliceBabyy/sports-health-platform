@@ -17,8 +17,8 @@
     recovery: '如：睡眠充足、精力恢复 / 仍感疲惫',
   };
   const PHASE_SHORT = {
-    menstrual: '经期', follicular_pre: '卵泡期', ovulation_day: '排卵日',
-    follicular_post: '排卵后', luteal_early: '黄体期', luteal_mid: '黄体期', luteal_late: '黄体期',
+    menstrual: '经期', follicular: '卵泡期', follicular_pre: '排卵前期', ovulation_day: '排卵日',
+    follicular_post: '排卵后期', luteal_early: '黄体期', luteal_mid: '黄体期', luteal_late: '黄体期',
   };
   const PHASE_GROUP_TAG = { menses: 'tag-phase-menses', foll: 'tag-phase-foll', luteal: 'tag-phase-luteal' };
 

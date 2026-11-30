@@ -2,15 +2,15 @@
 
 与只读工具（definitions.py）严格区分：写操作边界由代码强制，不依赖提示词：
 - user_id 从 RunnableConfig 注入，模型不可填、不可伪造；
-- 健身计划日期固定为今天、状态固定 planned，模型不能指定日期 / 状态 / user_id；
+- 健身计划日期可空（不传按今天），状态固定 planned，模型不能指定状态或 user_id；
 - 运动记录导入只写 recorded，复用三运动 AI 导入的 normalize / validate / persist；
 - 动作明细经 Pydantic 严格校验（extra=forbid），约束与训练模块 PlanItemIn 对齐；
 - 健康档案专用工具只授权给“健康档案测试”角色，问题与答案经严格校验后复用档案落库逻辑；
-- 今日已有完全相同的 planned 计划时不重复创建，返回 already_exists，防止工具循环重复落库。
+- 同一日期已有完全相同的 planned 计划时不重复创建，返回 already_exists，防止工具循环重复落库。
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date as DateType
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
@@ -40,12 +40,16 @@ class PlanItemActionIn(BaseModel):
                                            description="目标重量 kg，可空")
 
 
-class SaveTodayPlanIn(BaseModel):
+class SaveWorkoutPlanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[PlanItemActionIn] = Field(min_length=1, max_length=30,
                                           description="本次要加入的健身动作，至少 1 个")
     remark: str | None = Field(default=None, max_length=255, description="计划备注，可空")
+    date: DateType | None = Field(
+        default=None,
+        description="计划日期（YYYY-MM-DD），仅在用户明确指定日期时填写；不传按今天",
+    )
 
 
 def _user_id(config: RunnableConfig | None) -> int:
@@ -75,10 +79,10 @@ def _record_signature(plan: TrainingRecord) -> tuple:
     )
 
 
-def _find_duplicate(db: Session, user_id: int, today: date,
-                    payload: SaveTodayPlanIn) -> TrainingRecord | None:
+def _find_duplicate(db: Session, user_id: int, plan_date: DateType,
+                    payload: SaveWorkoutPlanIn) -> TrainingRecord | None:
     target = _payload_signature(payload.items)
-    for plan in training_service.get_plans_by_date(db, user_id, today):
+    for plan in training_service.get_plans_by_date(db, user_id, plan_date):
         if plan.status != TR_STATUS_PLANNED:
             continue
         if _record_signature(plan) == target:
@@ -86,22 +90,28 @@ def _find_duplicate(db: Session, user_id: int, today: date,
     return None
 
 
-def save_today_plan(db: Session, user_id: int, payload: SaveTodayPlanIn) -> dict:
-    """受控写核心逻辑：防重复 + 复用 create_plan 落今日 planned；可注入 db 以便测试。"""
-    today = today_local()
-    duplicate = _find_duplicate(db, user_id, today, payload)
+def _date_label(plan_date: DateType) -> str:
+    if plan_date == today_local():
+        return "今天"
+    return f"{plan_date.month} 月 {plan_date.day} 日"
+
+
+def save_workout_plan(db: Session, user_id: int, payload: SaveWorkoutPlanIn) -> dict:
+    """受控写核心逻辑：防重复 + 复用 create_plan 落指定日期（缺省今天）的 planned；可注入 db 以便测试。"""
+    plan_date = payload.date or today_local()
+    duplicate = _find_duplicate(db, user_id, plan_date, payload)
     if duplicate is not None:
         return {
             "ok": True,
             "status": "already_exists",
             "plan_id": duplicate.id,
-            "date": today.isoformat(),
+            "date": plan_date.isoformat(),
             "item_count": len(payload.items),
-            "summary": "今日已有完全相同的健身计划，未重复添加。",
+            "summary": f"{_date_label(plan_date)}已有完全相同的健身计划，未重复添加。",
         }
 
     plan = training_service.create_plan(
-        db, user_id, today, payload.items,
+        db, user_id, plan_date, payload.items,
         remark=payload.remark,
         status=TR_STATUS_PLANNED,
     )
@@ -109,32 +119,34 @@ def save_today_plan(db: Session, user_id: int, payload: SaveTodayPlanIn) -> dict
         "ok": True,
         "status": "created",
         "plan_id": plan.id,
-        "date": today.isoformat(),
+        "date": plan_date.isoformat(),
         "item_count": len(payload.items),
-        "summary": f"已把 {len(payload.items)} 个动作加入今日健身计划。",
+        "summary": f"已把 {len(payload.items)} 个动作加入{_date_label(plan_date)}的健身计划。",
     }
 
 
-async def _save_today_workout_plan(
+async def _save_workout_plan(
     items: list[PlanItemActionIn],
     remark: str | None = None,
+    date: DateType | None = None,
     config: RunnableConfig = None,
 ) -> dict:
     user_id = _user_id(config)
-    payload = SaveTodayPlanIn(items=items, remark=remark)
+    payload = SaveWorkoutPlanIn(items=items, remark=remark, date=date)
     with SessionLocal() as db:
-        return save_today_plan(db, user_id, payload)
+        return save_workout_plan(db, user_id, payload)
 
 
-save_today_workout_plan = StructuredTool.from_function(
-    coroutine=_save_today_workout_plan,
-    name="save_today_workout_plan",
+save_workout_plan_tool = StructuredTool.from_function(
+    coroutine=_save_workout_plan,
+    name="save_workout_plan",
     description=(
-        "把对话中已经得到用户确认的健身动作，保存为今日（planned）健身计划。"
-        "仅在用户明确同意加入今日计划后调用；用户未确认或拒绝时不要调用。"
-        "日期固定为今天、状态固定为计划，不需要也不能传入日期、状态或用户 id。"
+        "把对话中已经得到用户确认的健身动作，保存为健身计划（planned）。"
+        "仅在用户明确同意保存后调用；用户未确认或拒绝时不要调用。"
+        "date 用 YYYY-MM-DD，可空，不传按今天；用户没提日期就不要自己编日期。"
+        "状态固定为计划，不需要也不能传入状态或用户 id。"
     ),
-    args_schema=SaveTodayPlanIn,
+    args_schema=SaveWorkoutPlanIn,
 )
 
-ACTION_TOOLS = [save_today_workout_plan, save_health_profile_aspect, import_sport_records]
+ACTION_TOOLS = [save_workout_plan_tool, save_health_profile_aspect, import_sport_records]

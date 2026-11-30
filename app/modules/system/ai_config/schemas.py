@@ -8,7 +8,7 @@ class ProviderIn(BaseModel):
     provider_key: str = Field(min_length=2, max_length=48)
     name: str = Field(min_length=1, max_length=64)
     base_url: str = Field(min_length=3, max_length=255)
-    api_key_env: str = Field(default="AI_API_KEY", max_length=64)
+    api_key_env: str = Field(default="", max_length=64)
     api_key: str | None = Field(default=None, max_length=512, description="明文密钥；留空不改")
     clear_api_key: bool = False
     timeout_seconds: float = Field(default=30, gt=0, le=600)

@@ -40,6 +40,7 @@
 | 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 13 | 14 |
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
 | 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 7 | 8 |
+| 随记 notes | `/notes`、`/api/notes` | 1 | 7 | 8 |
 | 个人信息 profile | `/profile`、`/api/profile` | 2 | 8 | 10 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
@@ -47,7 +48,7 @@
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
 | 系统管理 system | `/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 4 | 35 | 39 |
-| **合计** | — | **22** | **150** | **172** |
+| **合计** | — | **23** | **157** | **180** |
 
 ## 2. 全局与认证
 
@@ -75,7 +76,7 @@
 | `PUT /api/body-metrics/{group}/{record_date}` | 路径参数 + JSON | 路径 `group`（仅 `basic`/`girth`）、`record_date`；体 `values` | `{ok, group, record_date}` | 单条更新，仅覆盖提交字段；该日无记录 404 |
 | `DELETE /api/body-metrics` | Query | `record_date`（必填） | `{ok, deleted}` | 删除某日 4 组全部记录，`deleted` 为删除行数 |
 | `GET /api/body-metrics/latest` | 无 | 无 | 身材快照（A.8） | 各维度最新值、较上次差值与 BMI |
-| `GET /api/body-metrics/trend` | Query | `metric`（默认 `weight`；可选 `weight`/`body_fat`/`arm`/`chest`/`waist`/`hip`/`thigh`/`calf`）、`range`（默认 `month`；可选 `week`/`month`/`two_month`/`half_year`/`year`） | `{range, points:[{date, value 或 null}]}` | 趋势序列；窗口内无记录为 `null`，前端断线 |
+| `GET /api/body-metrics/trend` | Query | `metric`（默认 `weight`；可选 `weight`/`body_fat`/`arm`/`chest`/`waist`/`hip`/`thigh`/`calf`）、`range`（默认 `month`；可选 `d30`/`month`/`d45`/`half_year`/`year`） | `{range, points:[{date, value 或 null}]}` | 趋势序列；窗口内无记录为 `null`，前端断线 |
 
 ### 3.1 分组与字段
 
@@ -187,7 +188,22 @@
 
 > `star` 语义：`0` 为明确最低分，`null` 为未评星，`1~5` 为星级。
 
-## 9. 个人信息 profile
+## 9. 随记 notes
+
+| 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
+| --- | --- | --- | --- | --- |
+| `GET /notes` | 无 | 无 | HTML 页面 | 随记页：便签墙 + 全部笔记分页表；首屏 SSR 注入便签与第 1 页笔记 |
+| `GET /api/notes/stickies` | 无 | 无 | `{list:[随记对象 A.24], total}` | 便签全量（上限 200），按 `sort` 升序（空值最后）→ 更新时间倒序；`list` 含 `content` |
+| `POST /api/notes/reorder` | JSON | `ids`（1~200 个便签 id，按新顺序） | `{updated, ids}` | 便签拖拽排序：按 ids 顺序写 `sort=1..N`；不属于当前用户的 id 跳过 |
+| `GET /api/notes` | Query | `page`（默认 1）、`page_size`（1~100，默认 5）、`q`（≤120，可空） | 分页包（A.1），`list` 为随记对象（A.24，**不含 `content`**），另带 `keyword` | 笔记分页；`q` 按「标题 > 摘要 > 正文」命中优先级排序，再按 `sort`/更新时间；`sort` 未填排最后 |
+| `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
+| `GET /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | 随记对象（A.24，含 `content`） | 详情；不存在或已软删 404 |
+| `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型，`sort` 不传则保持原值、显式 `null` 清空） | 随记对象（A.24） | 编辑；标题/正文合法性同新建；不存在或已软删 404 |
+| `DELETE /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | `{ok}` | 软删除：只写 `deleted_at`，不物理删除；不存在或已删 404 |
+
+> 便签标题可空；笔记标题必填、摘要由用户手填可空。正文统一 Markdown，页面渲染与所见即所得编辑在 `app/static/js/markdown.js` 完成。
+
+## 10. 个人信息 profile
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -202,7 +218,7 @@
 | `PUT /api/profile/health-profile/sets/{set_id}` | 路径参数 + JSON | 路径 `set_id`；体 `skill_key`（可空，必须与套一致）、`questions[]`（字段同上） | 同 GET | 页面编辑专项：改问题文本与答案，并在末尾追加 qN+1；不创建新套；`set_id` 不存在或越权 400 |
 | `DELETE /api/profile/health-profile` | 无 | 无 | `{ok}` | 清空该用户全部专项档案行，页面回到空态 |
 
-## 10. 总览 overview
+## 11. 总览 overview
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -212,7 +228,7 @@
 
 > 时长口径：健身优先 `duration_s`，缺失时按 `recorded` 的 `end_time − start_time` 推导；游泳/舞蹈取 `duration_s`；计划态时长计 0。
 
-## 11. 电子教练 electronic_trainer
+## 12. 电子教练 electronic_trainer
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -221,7 +237,7 @@
 
 > 这两个接口只做模型连通性与结构化输出验证，不读写运动数据，不承担 Agent 对话能力。
 
-## 12. AI 助手 agent
+## 13. AI 助手 agent
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -274,7 +290,7 @@
 > 同一会话同时只允许一个生成；重复 `client_msg_id` 返回 409。`X-Accel-Buffering: no`、`Cache-Control: no-cache`。消息内容以 `/技能名 自由文本` 开头时走技能解析；缺参数先返回一条追问 delta 并写入历史，下一条普通文本自动合并原命令继续解析。中断后前端会立刻断开 SSE 并调用 `stop` 收口；`continue` 走同一套 SSE 事件，失败收口语义见 [AI_ARCHITECTURE.md](AI_ARCHITECTURE.md) 第 4.2 节。
 > 联网默认关闭：只有请求体 `web_search=true` 的那一轮才向模型 bind `web_search` 工具；服务端未配置 `TAVILY_API_KEY` 时工具根本不会装配，页面按钮置灰。
 
-## 13. AI 运动报告 report
+## 14. AI 运动报告 report
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -286,7 +302,7 @@
 
 > 报告只统计 `recorded` 记录；计划单独计数、不计入训练量。热量沿用总览口径只汇总游泳+舞蹈。未结束周期仍返回 `period_end`（周日/月末），事实截至 `as_of` 并标 `partial`；未来周期读取/生成返回 400。
 
-## 14. 每日训练建议 daily_advice
+## 15. 每日训练建议 daily_advice
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -295,7 +311,7 @@
 
 > 只读本人当天一行，返回体不含 `facts` 与 `data_hash`。侧栏刷新按钮发送 `force=true`；同一行 60 秒内重复刷新直接返回已有结果，避免连点刷模型。`text` 为五句自然表达（判断与强度 / 训练安排 / 最近一次健身播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励，约 20~30、24~36、16~32、26~40、8~16 字，服务端按 30/36/32/40/16 字上限收口，每行 `- ` 开头、`\n` 分隔、句末无句号），前端用 `pre-line` 原样换行。`verdict` / `focus` / `intensity` 为自由文本：结论前缀 `适合` / `适合但收敛` / `克制` / `休息`，强度前缀 `很低` / `低` / `中` / `高` / `很高`，后接条件与 RPE/时长说明；`focus` 不限于有氧/无氧。
 
-## 15. 系统管理 system
+## 16. 系统管理 system
 
 > 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。
 
@@ -349,7 +365,7 @@
 >
 > AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写，也是运行时唯一模型配置来源；`.env` 不保存模型名、地址、密钥或模型超时。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），`api_key_env` 仅引用进程环境变量；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值；删除/停用路由后该功能直接报错，不回落 `.env`。
 
-## 16. 响应对象字典
+## 17. 响应对象字典
 
 ### A.1 分页包
 
@@ -615,10 +631,23 @@
 | `can_edit` / `can_delete` | 固定 `true` / `false`；通用对话不是角色，不可删除 |
 | `updated_at` | 最后保存时间；从未保存时为 `null` |
 
-## 17. 维护
+### A.24 随记对象 Note
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 主键 |
+| `note_type` / `type_label` | `sticky` 便签 / `note` 笔记；`type_label` 为中文 |
+| `title` | 标题；便签可空，笔记必填 |
+| `summary` | 摘要，用户手填，可空（仅笔记使用） |
+| `content` | 正文 Markdown 源码；分页列表不返回，仅便签列表、详情与新建/编辑返回 |
+| `sort` | 排序权重，越小越靠前；`null` 表示未排序，落到更新时间倒序 |
+| `char_count` | 正文字数（非空白字符） |
+| `created_at` / `updated_at` | 创建 / 更新时间 |
+
+## 18. 维护
 
 - 本文件人工维护，不由代码自动生成；只增删改与代码一致的内容。
 - 新增、删除、改方法、改路径、改入参/出参、改权限或改返回形态时，同步修改对应模块表格与 1.3 的计数。
-- 复用度高的响应对象只在第 16 节定义一次，表格引用对象名，不重复展开。
+- 复用度高的响应对象只在第 17 节定义一次，表格引用对象名，不重复展开。
 - 本文件只写接口契约；业务规则、算法口径和实现细节见 `docs/ARCHITECTURE.md` 与各专项文档。
 - 完整维护契约见根目录 `AGENTS.md` 第六节。

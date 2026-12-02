@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page-head">
   <h1>身材数据</h1>
-  <div class="page-desc">身高体重与身材维度的连续记录，按周/月/两月/半年/一年回溯变化趋势；四类记录分别添加。</div>
+  <div class="page-desc">身高体重与身材维度的连续记录，按 30 天/月/一月半/半年/一年回溯变化趋势；四类记录分别添加。</div>
   <div class="page-head-actions add-actions">
     <button class="btn btn-primary" id="btnAddBasic">＋ 基础记录</button>
     <button class="btn btn-primary" id="btnAddGirth">＋ 围度记录</button>
@@ -43,9 +43,9 @@
         {% for key in trend_keys %}<option value="{{ key }}">{{ body_labels[key] }}</option>{% endfor %}
       </select>
       <div class="seg" id="rangeSeg">
-        <button data-range="week">周</button>
+        <button data-range="d30">30天</button>
         <button data-range="month">月</button>
-        <button data-range="two_month">两月</button>
+        <button data-range="d45">一月半</button>
         <button data-range="half_year" class="active">半年</button>
         <button data-range="year">一年</button>
       </div>

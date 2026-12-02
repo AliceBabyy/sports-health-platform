@@ -99,6 +99,8 @@ from app.modules.agent.router_api import router as agent_api
 from app.modules.report.router_pages import router as report_pages
 from app.modules.report.router_api import router as report_api
 from app.modules.daily_advice.router_api import router as daily_advice_api
+from app.modules.notes.router_pages import router as notes_pages
+from app.modules.notes.router_api import router as notes_api
 from app.modules.system.router_pages import router as system_pages
 from app.modules.system.router_api import router as system_api
 
@@ -126,6 +128,8 @@ _include(agent_api)
 _include(report_pages)
 _include(report_api)
 _include(daily_advice_api)
+_include(notes_pages)
+_include(notes_api)
 _include(system_pages)
 _include(system_api)
 

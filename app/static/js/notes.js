@@ -1,0 +1,699 @@
+/* 随记页 /notes：便签墙（就地编辑 / 收起展开 / 拖拽排序）+ 笔记分页列表 + 详情/编辑弹窗。
+   Markdown 渲染与序列化统一走 markdown.js 的 App.md，不在本文件另写一套。 */
+(function () {
+  const STICKY_PREVIEW = 9;
+  const esc = App.escapeHtml;
+
+  const ICON_EDIT =
+    '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M11.1 2.6l2.3 2.3-7.9 7.9H3.2v-2.3z" stroke-linejoin="round"/></svg>';
+  const ICON_DEL =
+    '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M2.8 4.4h10.4M6.2 4.4V2.9h3.6v1.5M4.6 4.4l.6 8.4h5.6l.6-8.4"/></svg>';
+  const ICON_LIST =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M6 4h7.4M6 8h7.4M6 12h7.4"/><circle cx="3" cy="4" r=".9" fill="currentColor" stroke="none"/>' +
+    '<circle cx="3" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".9" fill="currentColor" stroke="none"/></svg>';
+  const ICON_LINK =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-1 1"/>' +
+    '<path d="M9.4 6.6a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l1-1"/></svg>';
+
+  const state = {
+    stickies: Array.isArray(window.INIT_STICKIES) ? window.INIT_STICKIES.slice() : [],
+    showAllStickies: false,
+    expanded: {},
+    editingSticky: null,     // { id:number|null, title, content }
+    stickyOriginal: "",
+    notes: window.INIT_NOTES || { list: [], total: 0, page: 1, page_size: 5, pages: 0, keyword: "" },
+    keyword: (window.INIT_NOTES && window.INIT_NOTES.keyword) || "",
+    page: (window.INIT_NOTES && window.INIT_NOTES.page) || 1,
+    detail: null,
+    editingNote: null,       // { id:number|null, ... }
+    noteOriginal: "",
+    saving: false,
+    dragId: null,
+  };
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    return String(iso).replace("T", " ").slice(0, 16);
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  /* ================= 便签 ================= */
+
+  function stickyCardHtml(s) {
+    const expanded = !!state.expanded[s.id];
+    return '<article class="note-card" data-id="' + s.id + '">' +
+      '<div class="nc-head">' +
+        '<span class="nc-grip" title="拖动调整顺序">⠿</span>' +
+        '<div class="nc-title' + (s.title ? "" : " is-empty") + '" title="' + esc(s.title) + '">' + esc(s.title) + '</div>' +
+        '<div class="nc-tools">' +
+          '<button type="button" class="nc-tool" data-sticky-act="edit" title="编辑" aria-label="编辑">' + ICON_EDIT + '</button>' +
+          '<button type="button" class="nc-tool" data-sticky-act="delete" title="删除" aria-label="删除">' + ICON_DEL + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="nc-body md' + (expanded ? "" : " clamped") + '">' + App.md.toHtml(s.content) + '</div>' +
+      '<button type="button" class="nc-more" data-sticky-act="more" hidden>展开</button>' +
+      '<div class="nc-foot">' +
+        '<span>' + fmtTime(s.updated_at) + '</span><span class="nc-dot"></span>' +
+        '<span class="nc-count">' + (s.char_count || 0) + ' 字</span>' +
+      '</div>' +
+      '</article>';
+  }
+
+  function stickyEditorHtml() {
+    const draft = state.editingSticky;
+    return '<article class="note-card is-editing" data-id="' + (draft.id == null ? "new" : draft.id) + '">' +
+      '<div class="nc-head">' +
+        '<span class="nc-grip" aria-hidden="true">⠿</span>' +
+        '<input class="nc-title-input" id="stickyTitle" maxlength="120" placeholder="便签标题（可空）" value="' + esc(draft.title || "") + '">' +
+      '</div>' +
+      '<div class="md-toolbar" id="stickyToolbar">' +
+        '<button type="button" class="md-btn" data-sticky-cmd="bold" title="加粗"><span class="b">B</span></button>' +
+        '<button type="button" class="md-btn" data-sticky-cmd="strike" title="删除线"><span class="s">S</span></button>' +
+        '<button type="button" class="md-btn" data-sticky-cmd="ul" title="列表化">☰</button>' +
+        '<span class="md-sep"></span>' +
+        '<span class="md-hint">选中文字后点按钮</span>' +
+      '</div>' +
+      '<div class="nc-editor md" id="stickyEditor" contenteditable="true" spellcheck="false"></div>' +
+      '<div class="nc-edit-foot">' +
+        '<span class="nc-count" id="stickyCount">0 字</span>' +
+        '<span style="margin-left:auto"></span>' +
+        '<button type="button" class="btn btn-sm" data-sticky-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-sticky-act="save">保存</button>' +
+      '</div>' +
+      '</article>';
+  }
+
+  function renderStickies() {
+    const grid = $("noteGrid");
+    const list = state.stickies;
+    const shown = state.showAllStickies ? list : list.slice(0, STICKY_PREVIEW);
+    let html = "";
+    if (state.editingSticky && state.editingSticky.id == null) html += stickyEditorHtml();
+    shown.forEach(function (s) {
+      html += (state.editingSticky && state.editingSticky.id === s.id) ? stickyEditorHtml() : stickyCardHtml(s);
+    });
+    grid.innerHTML = html;
+
+    const total = state.stickies.length;
+    $("stickySub").textContent = total ? (total + " 条 · 拖动左侧手柄调整顺序") : "随手记下想法，支持加粗 / 删除线 / 列表";
+    $("stickyEmpty").hidden = !(total === 0 && !(state.editingSticky && state.editingSticky.id == null));
+
+    const toggle = $("btnToggleStickies");
+    toggle.hidden = total <= STICKY_PREVIEW;
+    toggle.textContent = state.showAllStickies ? "收起" : ("查看全部 " + total + " 条");
+
+    if (state.editingSticky) {
+      const editor = $("stickyEditor");
+      editor.innerHTML = App.md.toHtml(state.editingSticky.content || "");
+      updateStickyCount();
+      editor.focus();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    measureClamps();
+  }
+
+  function updateStickyCount() {
+    const editor = $("stickyEditor");
+    const count = $("stickyCount");
+    if (!editor || !count) return;
+    count.textContent = (editor.innerText || "").replace(/\s/g, "").length + " 字";
+  }
+
+  function measureClamps() {
+    const grid = $("noteGrid");
+    grid.querySelectorAll(".note-card:not(.is-editing)").forEach(function (card) {
+      const id = Number(card.dataset.id);
+      const body = card.querySelector(".nc-body");
+      const more = card.querySelector(".nc-more");
+      if (!body || !more) return;
+      if (state.expanded[id]) {
+        body.classList.remove("clamped");
+        more.hidden = false;
+        more.textContent = "收起";
+        more.classList.add("is-open");
+        return;
+      }
+      body.classList.add("clamped");
+      const overflow = body.scrollHeight - body.clientHeight > 2;
+      more.hidden = !overflow;
+      more.textContent = "展开";
+      more.classList.remove("is-open");
+      if (!overflow) body.classList.remove("clamped");
+    });
+  }
+
+  function snapshotSticky() {
+    const title = $("stickyTitle");
+    const editor = $("stickyEditor");
+    return (title ? title.value.trim() : "") + "\u0001" + (editor ? App.md.fromHtml(editor) : "");
+  }
+
+  function startStickyEdit(s) {
+    if (state.editingSticky && !leaveStickyEditor()) return;
+    state.editingSticky = { id: s ? s.id : null, title: s ? s.title : "", content: s ? s.content : "" };
+    state.expanded[s ? s.id : -1] = false;
+    renderStickies();
+    state.stickyOriginal = snapshotSticky();
+  }
+
+  function leaveStickyEditor() {
+    // 返回 false 表示用户选择继续编辑
+    if (!state.editingSticky) return true;
+    const dirty = snapshotSticky() !== state.stickyOriginal;
+    if (!dirty) { state.editingSticky = null; renderStickies(); return true; }
+    App.confirmDialog({
+      title: "放弃未保存的便签？",
+      message: "这条便签还有未保存的内容，离开后无法恢复。",
+      confirmText: "放弃修改",
+      cancelText: "继续编辑",
+    }).then(function (ok) {
+      if (!ok) return;
+      state.editingSticky = null;
+      renderStickies();
+    });
+    return false;
+  }
+
+  async function saveSticky() {
+    if (!state.editingSticky || state.saving) return;
+    const titleEl = $("stickyTitle");
+    const editor = $("stickyEditor");
+    if (!titleEl || !editor) return;
+    const title = titleEl.value.trim();
+    const content = App.md.fromHtml(editor);
+    if (!title && !content) { App.toast("便签内容不能为空", true); return; }
+    const payload = { note_type: "sticky", title: title, content: content };
+    state.saving = true;
+    try {
+      if (state.editingSticky.id == null) {
+        await App.api("/api/notes", { method: "POST", body: payload });
+        App.toast("便签已保存");
+      } else {
+        await App.api("/api/notes/" + state.editingSticky.id, { method: "PUT", body: payload });
+        App.toast("便签已更新");
+      }
+      state.editingSticky = null;
+      await loadStickies();
+    } catch (err) {
+      App.toast(err.message, true);
+    } finally {
+      state.saving = false;
+    }
+  }
+
+  async function deleteSticky(s) {
+    const ok = await App.confirmDialog({
+      title: "删除便签",
+      message: "确定删除「" + (s.title || "无标题便签") + "」？删除后不再出现在便签墙。",
+      confirmText: "删除",
+    });
+    if (!ok) return;
+    try {
+      await App.api("/api/notes/" + s.id, { method: "DELETE" });
+      App.toast("便签已删除");
+      await loadStickies();
+    } catch (err) {
+      App.toast(err.message, true);
+    }
+  }
+
+  async function loadStickies() {
+    const res = await App.api("/api/notes/stickies");
+    state.stickies = res.list || [];
+    renderStickies();
+  }
+
+  function stickyExec(cmd) {
+    const editor = $("stickyEditor");
+    if (!editor) return;
+    editor.focus();
+    if (cmd === "bold") document.execCommand("bold");
+    else if (cmd === "strike") document.execCommand("strikeThrough");
+    else if (cmd === "ul") document.execCommand("insertUnorderedList");
+    updateStickyCount();
+  }
+
+  function bindStickyGrid() {
+    const grid = $("noteGrid");
+
+    grid.addEventListener("input", function (e) {
+      if (e.target.id === "stickyEditor") updateStickyCount();
+    });
+
+    grid.addEventListener("click", function (e) {
+      const cmdBtn = e.target.closest("[data-sticky-cmd]");
+      if (cmdBtn) { stickyExec(cmdBtn.dataset.stickyCmd); return; }
+      const actBtn = e.target.closest("[data-sticky-act]");
+      if (!actBtn) return;
+      const act = actBtn.dataset.stickyAct;
+      if (act === "save") { saveSticky(); return; }
+      if (act === "cancel") { leaveStickyEditor(); return; }
+      const card = actBtn.closest(".note-card");
+      const id = Number(card && card.dataset.id);
+      const s = state.stickies.find(function (item) { return item.id === id; });
+      if (!s) return;
+      if (act === "edit") startStickyEdit(s);
+      else if (act === "delete") deleteSticky(s);
+      else if (act === "more") {
+        state.expanded[id] = !state.expanded[id];
+        renderStickies();
+      }
+    });
+
+    // 拖拽只在按手柄时开启，避免正文里的文字选不中
+    grid.addEventListener("mousedown", function (e) {
+      const card = e.target.closest(".note-card");
+      if (!card || card.classList.contains("is-editing")) return;
+      card.draggable = !!e.target.closest(".nc-grip");
+    });
+    document.addEventListener("mouseup", function () {
+      grid.querySelectorAll('.note-card[draggable="true"]').forEach(function (c) { c.draggable = false; });
+    });
+
+    grid.addEventListener("dragstart", function (e) {
+      const card = e.target.closest(".note-card");
+      if (!card || card.classList.contains("is-editing")) { e.preventDefault(); return; }
+      if (!e.target.closest(".nc-grip")) { e.preventDefault(); return; }
+      state.dragId = Number(card.dataset.id);
+      card.classList.add("is-dragging");
+      e.dataTransfer.effectAllowed = "move";
+      try { e.dataTransfer.setData("text/plain", String(state.dragId)); } catch (err) { /* 忽略 */ }
+    });
+
+    grid.addEventListener("dragover", function (e) {
+      if (state.dragId == null) return;
+      e.preventDefault();
+      const card = e.target.closest(".note-card");
+      const dragging = grid.querySelector(".note-card.is-dragging");
+      if (!card || !dragging || card === dragging || card.classList.contains("is-editing")) return;
+      const rect = card.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > rect.height / 2;
+      grid.insertBefore(dragging, after ? card.nextSibling : card);
+    });
+
+    grid.addEventListener("dragend", function () {
+      const dragging = grid.querySelector(".note-card.is-dragging");
+      if (dragging) dragging.classList.remove("is-dragging");
+      if (state.dragId == null) return;
+      state.dragId = null;
+      const shownIds = Array.prototype.map.call(
+        grid.querySelectorAll(".note-card:not(.is-editing)"),
+        function (c) { return Number(c.dataset.id); }
+      );
+      const rest = state.stickies.map(function (s) { return s.id; }).filter(function (id) {
+        return shownIds.indexOf(id) < 0;
+      });
+      persistStickyOrder(shownIds.concat(rest));
+    });
+  }
+
+  async function persistStickyOrder(ids) {
+    const before = state.stickies.map(function (s) { return s.id; }).join(",");
+    if (before === ids.join(",")) return;
+    try {
+      await App.api("/api/notes/reorder", { method: "POST", body: { ids: ids } });
+      await loadStickies();
+    } catch (err) {
+      App.toast(err.message, true);
+      await loadStickies();
+    }
+  }
+
+  /* ================= 笔记列表 ================= */
+
+  function renderNotes() {
+    const body = $("noteBody");
+    const data = state.notes;
+    if (!data.list.length) {
+      body.innerHTML = '<tr><td colspan="4"><div class="empty-state">' +
+        (state.keyword ? "没有匹配「" + esc(state.keyword) + "」的笔记。" : "还没有笔记，点右上角「新建笔记」写一篇。") +
+        '</div></td></tr>';
+    } else {
+      body.innerHTML = data.list.map(function (n) {
+        return '<tr data-id="' + n.id + '">' +
+          '<td class="col-title" title="' + esc(n.title) + '">' + esc(n.title) + '</td>' +
+          '<td class="col-sum" title="' + esc(n.summary || "") + '">' +
+            (n.summary ? esc(n.summary) : '<span style="color:var(--color-text-tertiary)">—</span>') + '</td>' +
+          '<td class="col-time">' + fmtTime(n.updated_at) + '</td>' +
+          '<td><div class="op-cell">' +
+            '<button type="button" class="btn btn-sm" data-note-act="detail">查看详情</button>' +
+            '<button type="button" class="btn btn-sm" data-note-act="edit">编辑</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-note-act="delete">删除</button>' +
+          '</div></td></tr>';
+      }).join("");
+    }
+    renderNotePagination();
+  }
+
+  function renderNotePagination() {
+    const wrap = $("notePagination");
+    const res = state.notes;
+    if (!res.total) { wrap.innerHTML = ""; return; }
+    let html = '<div class="pagination"><span>共 ' + res.total + ' 条 · 每页 ' + res.page_size + ' 条</span>';
+    if (res.pages > 1) {
+      html += '<button class="btn btn-sm" data-pg="' + (res.page - 1) + '" ' + (res.page <= 1 ? "disabled" : "") + '>上一页</button>';
+      for (let p = 1; p <= res.pages; p++) {
+        html += '<button class="btn btn-sm ' + (p === res.page ? "active" : "") + '" data-pg="' + p + '">' + p + '</button>';
+      }
+      html += '<button class="btn btn-sm" data-pg="' + (res.page + 1) + '" ' + (res.page >= res.pages ? "disabled" : "") + '>下一页</button>';
+    }
+    wrap.innerHTML = html + "</div>";
+  }
+
+  async function loadNotes(page) {
+    state.page = Math.max(1, page || 1);
+    const url = "/api/notes?page=" + state.page + "&page_size=" + (window.NOTES_PAGE_SIZE || 5) +
+      "&q=" + encodeURIComponent(state.keyword);
+    const res = await App.api(url);
+    state.notes = res;
+    renderNotes();
+  }
+
+  /* ================= 笔记详情 ================= */
+
+  function renderDetailMeta(n) {
+    return '<span class="tag tag-gray no-dot">笔记</span>' +
+      '<span>创建于 ' + fmtTime(n.created_at) + '</span><span class="nc-dot"></span>' +
+      '<span>更新于 ' + fmtTime(n.updated_at) + '</span><span class="nc-dot"></span>' +
+      '<span>' + (n.char_count || 0) + ' 字</span>';
+  }
+
+  function openDetail(note) {
+    state.detail = note;
+    $("detailNoteTitle").textContent = note.title || "无标题笔记";
+    $("detailNoteMeta").innerHTML = renderDetailMeta(note);
+    $("detailNoteBody").innerHTML = App.md.toHtml(note.content) || '<p class="nm-tip">（这篇笔记还没有正文）</p>';
+    $("detailNoteBody").scrollTop = 0;
+    App.openModal("noteDetailModal");
+  }
+
+  /* ================= 笔记编辑 ================= */
+
+  function snapshotNote() {
+    return [$("editNoteTitleInput").value.trim(), $("editNoteSummary").value.trim(),
+      $("editNoteSort").value.trim(), App.md.fromHtml($("noteEditor"))].join("\u0001");
+  }
+
+  function updateNoteHint() {
+    const text = ($("noteEditor").innerText || "").replace(/\s/g, "").length;
+    $("editNoteHint").textContent = text + " 字" + (state.noteOriginal && snapshotNote() !== state.noteOriginal ? " · 未保存" : "");
+  }
+
+  function openNoteEditor(note) {
+    state.editingNote = note || null;
+    $("editNoteTitle").textContent = note ? "编辑笔记" : "新建笔记";
+    $("editNoteMeta").textContent = note
+      ? "更新于 " + fmtTime(note.updated_at) + " · 正文所见即所得，支持插入表格"
+      : "正文所见即所得，支持标题、列表、引用、代码与表格";
+    $("editNoteTitleInput").value = note ? (note.title || "") : "";
+    $("editNoteSummary").value = note ? (note.summary || "") : "";
+    $("editNoteSort").value = note && note.sort != null ? note.sort : "";
+    $("noteEditor").innerHTML = App.md.toHtml(note ? note.content : "");
+    $("tableHint").classList.remove("open");
+    state.noteOriginal = snapshotNote();
+    updateNoteHint();
+    App.openModal("noteEditModal");
+    setTimeout(function () {
+      ($("editNoteTitleInput")).focus();
+    }, 30);
+  }
+
+  function closeNoteEditor() {
+    state.noteOriginal = "";
+    state.editingNote = null;
+    App.closeModal("noteEditModal");
+  }
+
+  function requestCloseNoteEditor() {
+    const dirty = state.noteOriginal && snapshotNote() !== state.noteOriginal;
+    if (!dirty) { closeNoteEditor(); return; }
+    App.confirmDialog({
+      title: "放弃未保存的修改？",
+      message: "这篇笔记有未保存的修改，关闭后无法恢复。",
+      confirmText: "放弃修改",
+      cancelText: "继续编辑",
+    }).then(function (ok) { if (ok) closeNoteEditor(); });
+  }
+
+  async function saveNote() {
+    if (state.saving) return;
+    const title = $("editNoteTitleInput").value.trim();
+    if (!title) { App.toast("请填写标题", true); $("editNoteTitleInput").focus(); return; }
+    const sortRaw = $("editNoteSort").value.trim();
+    const payload = {
+      note_type: "note",
+      title: title,
+      summary: $("editNoteSummary").value.trim() || null,
+      content: App.md.fromHtml($("noteEditor")),
+      sort: sortRaw === "" ? null : parseInt(sortRaw, 10),
+    };
+    if (payload.sort != null && Number.isNaN(payload.sort)) { App.toast("排序要填整数", true); return; }
+    state.saving = true;
+    try {
+      if (state.editingNote && state.editingNote.id) {
+        await App.api("/api/notes/" + state.editingNote.id, { method: "PUT", body: payload });
+        App.toast("笔记已保存");
+        closeNoteEditor();
+        await loadNotes(state.page);
+      } else {
+        await App.api("/api/notes", { method: "POST", body: payload });
+        App.toast("笔记已新建");
+        closeNoteEditor();
+        await loadNotes(1);
+      }
+    } catch (err) {
+      App.toast(err.message, true);
+    } finally {
+      state.saving = false;
+    }
+  }
+
+  /* ---------- 富文本工具条 ---------- */
+
+  function currentBlockTag() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return "";
+    let node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === 3) node = node.parentNode;
+    while (node && node.id !== "noteEditor") {
+      if (/^(H[1-6]|P|BLOCKQUOTE|LI|DIV)$/.test(node.tagName || "")) return node.tagName;
+      node = node.parentNode;
+    }
+    return "";
+  }
+
+  function insertTable(editor) {
+    const rows = 3;
+    const cols = 3;
+    let html = '<table><thead><tr>';
+    for (let c = 1; c <= cols; c++) html += '<th>列 ' + c + '</th>';
+    html += '</tr></thead><tbody>';
+    for (let r = 1; r <= rows; r++) {
+      html += '<tr>';
+      for (let c = 1; c <= cols; c++) html += '<td><br></td>';
+      html += '</tr>';
+    }
+    html += '</tbody></table><p><br></p>';
+    editor.focus();
+    document.execCommand("insertHTML", false, html);
+  }
+
+  function wrapCode(editor) {
+    const sel = window.getSelection();
+    const text = sel && sel.rangeCount ? sel.toString() : "";
+    editor.focus();
+    document.execCommand("insertHTML", false, "<code>" + esc(text || "代码") + "</code>");
+  }
+
+  function insertLink() {
+    const sel = window.getSelection();
+    const text = sel && sel.rangeCount ? sel.toString().trim() : "";
+    const url = window.prompt("链接地址（http/https 开头）", "https://");
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    if (text) document.execCommand("createLink", false, url);
+    else document.execCommand("insertHTML", false, '<a href="' + esc(url) + '">' + esc(url) + "</a>");
+  }
+
+  function editorExec(cmd) {
+    const editor = $("noteEditor");
+    editor.focus();
+    if (cmd === "bold") document.execCommand("bold");
+    else if (cmd === "italic") document.execCommand("italic");
+    else if (cmd === "strike") document.execCommand("strikeThrough");
+    else if (cmd === "h2") document.execCommand("formatBlock", false, currentBlockTag() === "H2" ? "p" : "h2");
+    else if (cmd === "quote") document.execCommand("formatBlock", false, currentBlockTag() === "BLOCKQUOTE" ? "p" : "blockquote");
+    else if (cmd === "code") wrapCode(editor);
+    else if (cmd === "ul") document.execCommand("insertUnorderedList");
+    else if (cmd === "ol") document.execCommand("insertOrderedList");
+    else if (cmd === "hr") document.execCommand("insertHorizontalRule");
+    else if (cmd === "table") insertTable(editor);
+    else if (cmd === "link") insertLink();
+    updateNoteHint();
+    syncTableHint();
+  }
+
+  function tableOfSelection() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    let node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === 3) node = node.parentNode;
+    while (node && node.id !== "noteEditor") {
+      if (node.tagName === "TABLE") return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function syncTableHint() {
+    $("tableHint").classList.toggle("open", !!tableOfSelection());
+  }
+
+  function tableAddRow() {
+    const table = tableOfSelection();
+    if (!table) return;
+    const rows = table.querySelectorAll("tr");
+    const cols = rows.length ? rows[rows.length - 1].children.length : 0;
+    const tr = document.createElement("tr");
+    for (let i = 0; i < cols; i++) {
+      const td = document.createElement("td");
+      td.innerHTML = "<br>";
+      tr.appendChild(td);
+    }
+    let body = table.querySelector("tbody");
+    if (!body) { body = document.createElement("tbody"); table.appendChild(body); }
+    body.appendChild(tr);
+    updateNoteHint();
+  }
+
+  function tableAddCol() {
+    const table = tableOfSelection();
+    if (!table) return;
+    table.querySelectorAll("tr").forEach(function (tr) {
+      const cell = document.createElement(tr.parentNode.tagName === "THEAD" ? "th" : "td");
+      cell.innerHTML = "<br>";
+      tr.appendChild(cell);
+    });
+    updateNoteHint();
+  }
+
+  /* ================= 事件绑定 ================= */
+
+  function bindNotes() {
+    // 图标类按钮用 SVG，避免 ☰ / 🔗 在不同字体下被渲染成文字或彩色 emoji
+    document.querySelectorAll('#noteToolbar [data-cmd="ul"]').forEach(function (b) { b.innerHTML = ICON_LIST; });
+    document.querySelectorAll('#noteToolbar [data-cmd="link"]').forEach(function (b) { b.innerHTML = ICON_LINK; });
+
+    $("btnNewSticky").addEventListener("click", function () { startStickyEdit(null); });
+    $("btnNewNote").addEventListener("click", function () { openNoteEditor(null); });
+    $("btnToggleStickies").addEventListener("click", function () {
+      state.showAllStickies = !state.showAllStickies;
+      renderStickies();
+    });
+
+    let searchTimer = 0;
+    const doSearch = function () {
+      const kw = $("noteSearch").value.trim();
+      if (kw === state.keyword) return;
+      state.keyword = kw;
+      loadNotes(1).catch(function (err) { App.toast(err.message, true); });
+    };
+    $("noteSearch").addEventListener("input", function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(doSearch, 300);
+    });
+    $("noteSearch").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); doSearch(); }
+    });
+    $("btnNoteSearch").addEventListener("click", doSearch);
+
+    $("noteBody").addEventListener("click", async function (e) {
+      const btn = e.target.closest("[data-note-act]");
+      if (!btn) return;
+      const tr = btn.closest("tr");
+      const id = Number(tr && tr.dataset.id);
+      const row = state.notes.list.find(function (n) { return n.id === id; });
+      if (!row) return;
+      if (btn.dataset.noteAct === "detail" || btn.dataset.noteAct === "edit") {
+        try {
+          const note = await App.api("/api/notes/" + id);
+          if (btn.dataset.noteAct === "detail") openDetail(note);
+          else openNoteEditor(note);
+        } catch (err) { App.toast(err.message, true); }
+      } else if (btn.dataset.noteAct === "delete") {
+        const ok = await App.confirmDialog({
+          title: "删除笔记",
+          message: "确定删除「" + row.title + "」？删除后从列表移除，不再出现在 AI 检索里。",
+          confirmText: "删除",
+        });
+        if (!ok) return;
+        try {
+          await App.api("/api/notes/" + id, { method: "DELETE" });
+          App.toast("笔记已删除");
+          await loadNotes(state.notes.page);
+        } catch (err) { App.toast(err.message, true); }
+      }
+    });
+
+    $("notePagination").addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-pg]");
+      if (!b || b.disabled) return;
+      loadNotes(parseInt(b.dataset.pg, 10)).catch(function (err) { App.toast(err.message, true); });
+    });
+
+    // 详情弹窗
+    $("btnDetailClose").addEventListener("click", function () { App.closeModal("noteDetailModal"); });
+    $("btnDetailClose2").addEventListener("click", function () { App.closeModal("noteDetailModal"); });
+    $("btnDetailEdit").addEventListener("click", function () {
+      const note = state.detail;
+      App.closeModal("noteDetailModal");
+      if (note) openNoteEditor(note);
+    });
+
+    // 编辑弹窗
+    $("btnEditClose").addEventListener("click", requestCloseNoteEditor);
+    $("btnEditCancel").addEventListener("click", requestCloseNoteEditor);
+    $("btnEditSave").addEventListener("click", saveNote);
+    ["editNoteTitleInput", "editNoteSummary", "editNoteSort"].forEach(function (id) {
+      $(id).addEventListener("input", updateNoteHint);
+    });
+    $("noteEditor").addEventListener("input", function () { updateNoteHint(); syncTableHint(); });
+    $("noteEditor").addEventListener("keyup", syncTableHint);
+    $("noteEditor").addEventListener("mouseup", syncTableHint);
+    $("noteEditor").addEventListener("click", syncTableHint);
+    $("noteToolbar").addEventListener("click", function (e) {
+      const btn = e.target.closest("[data-cmd]");
+      if (btn) editorExec(btn.dataset.cmd);
+    });
+    $("tableHint").addEventListener("click", function (e) {
+      const btn = e.target.closest("[data-table-act]");
+      if (!btn) return;
+      if (btn.dataset.tableAct === "row") tableAddRow();
+      else tableAddCol();
+      syncTableHint();
+    });
+    $("noteEditModal").addEventListener("keydown", function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); saveNote(); }
+    });
+
+    bindStickyGrid();
+  }
+
+  function init() {
+    bindNotes();
+    renderStickies();
+    renderNotes();
+    if (state.keyword) $("noteSearch").value = state.keyword;
+  }
+
+  init();
+})();

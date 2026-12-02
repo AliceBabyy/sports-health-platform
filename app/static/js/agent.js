@@ -28,6 +28,10 @@
     '<path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/>' +
     '<path d="M13.5 2.5v2.6h-2.6"/>' +
     '</svg>';
+  const ICON_NOTE =
+    '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M4.1 2.6h7.8v10.8L8 10.3l-3.9 3.1z" stroke-linejoin="round"/>' +
+    '</svg>';
   const ICON_MORE =
     '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">' +
     '<circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/>' +
@@ -276,6 +280,7 @@
       (withRegen
         ? '<button type="button" class="msg-act" data-act="regen" title="重新生成" aria-label="重新生成">' + ICON_REGEN + '</button>'
         : '') +
+      '<button type="button" class="msg-act" data-act="note" title="保存为笔记" aria-label="保存为笔记">' + ICON_NOTE + '</button>' +
     '</div>';
   }
 
@@ -1294,6 +1299,16 @@
         cappedTable(["开始日", "结束日", "经期(天)", "周期(天)"], periodRows) +
         '<p class="detail-sub">每日疼痛（' + (d.pain_count || 0) + " 条）</p>" +
         cappedTable(["日期", "等级(0~3)"], painRows);
+    } else if (run.tool === "get_notes") {
+      summaryText = "随记" + (d.keyword ? "（" + d.keyword + "）" : "") +
+        "（" + (d.count || 0) + " / " + (d.total || 0) + " 条）";
+      const fieldText = { title: "标题", summary: "摘要", content: "正文" };
+      const rows = (d.notes || []).map(r => [
+        r.type_label, r.title || "—",
+        (r.matched_in || []).map(f => fieldText[f] || f).join(" / ") || "—",
+        r.updated_at ? String(r.updated_at).replace("T", " ").slice(0, 16) : "—",
+      ]);
+      inner = cappedTable(["类型", "标题", "命中", "更新时间"], rows);
     } else if (run.tool === "get_profile_info") {
       summaryText = "基本信息";
       inner = detailTable(["项目", "值"], [
@@ -1352,6 +1367,55 @@
       try { document.execCommand("copy"); App.toast("已复制"); }
       catch (err) { App.toast("复制失败", true); }
       ta.remove();
+    }
+  }
+
+  /* ---------- 保存为笔记：把这条回答的原始 Markdown 落成随记（默认 type=note） ---------- */
+  // 标题取首个标题行或首行正文，摘要取正文纯文本前 80 字；两者都只是默认值，用户可在「随记」里改。
+  function noteMetaFrom(markdown) {
+    const clean = function (s) {
+      return String(s)
+        .replace(/`{1,3}/g, "")
+        .replace(/\*\*|__|~~/g, "")
+        .replace(/^[-*+>]\s+/, "")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .trim();
+    };
+    const lines = String(markdown).replace(/\r\n?/g, "\n").split("\n");
+    let title = "";
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (!t) continue;
+      if (/^```/.test(t)) continue;
+      const h = /^#{1,6}\s+(.*)$/.exec(t);
+      title = h ? h[1] : t;
+      break;
+    }
+    title = clean(title).slice(0, 40) || "AI 回答";
+    const plain = clean(String(markdown).replace(/```[\s\S]*?```/g, " ").replace(/^#{1,6}\s+/gm, "").replace(/\s+/g, " "));
+    const summary = plain.slice(0, 80);
+    return { title: title, summary: summary && summary !== title ? summary : null };
+  }
+
+  async function saveAsNote(node, btn) {
+    const text = node.dataset.raw || "";
+    if (!text.trim()) { App.toast("暂无内容可保存", true); return; }
+    if (btn.classList.contains("is-saved")) { App.toast("这条回答已保存为笔记"); return; }
+    btn.disabled = true;
+    try {
+      const meta = noteMetaFrom(text);
+      await App.api("/api/notes", {
+        method: "POST",
+        body: { note_type: "note", title: meta.title, summary: meta.summary, content: text },
+      });
+      btn.classList.add("is-saved");
+      btn.title = "已保存为笔记";
+      btn.setAttribute("aria-label", "已保存为笔记");
+      App.toast("已保存为笔记，可在「随记」中查看");
+    } catch (err) {
+      App.toast(err.message, true);
+      btn.disabled = false;
     }
   }
 
@@ -1856,6 +1920,7 @@
       if (actBtn.dataset.act === "copy") copyAnswer(node);
       else if (actBtn.dataset.act === "regen") regenerate(node);
       else if (actBtn.dataset.act === "continue") continueTurn(node.__turn);
+      else if (actBtn.dataset.act === "note") saveAsNote(node, actBtn);
     });
   }
 

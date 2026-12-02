@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}随记 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261201a">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>随记</h1>
+  <div class="page-desc">便签随手写，过长默认收起；笔记存长文，列表只露标题与摘要，点开弹窗阅读与编辑。</div>
+  <div class="page-head-actions">
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="btnNewNote">＋ 新建笔记</button>
+    <button type="button" class="btn btn-primary" id="btnNewSticky">＋ 新建便签</button>
+  </div>
+</div>
+
+<div class="sec-head">
+  <h2>便签</h2>
+  <span class="sec-sub" id="stickySub">拖动左侧手柄调整顺序</span>
+  <span class="sec-actions">
+    <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
+  </span>
+</div>
+<div class="note-grid" id="noteGrid"></div>
+<div class="empty-state" id="stickyEmpty" hidden>
+  <div class="icon">🗒</div>
+  <div>还没有便签，点右上角「新建便签」随手记一条。</div>
+</div>
+
+<div class="sec-gap"></div>
+
+<div class="sec-head">
+  <h2>笔记</h2>
+  <span class="sec-sub">排序值优先，未设置排序的按更新时间倒序</span>
+</div>
+<div class="card notes-card">
+  <div class="card-title">
+    <span>全部笔记</span>
+    <span class="note-search">
+      <input class="ns-input" id="noteSearch" placeholder="搜索标题、摘要或正文" maxlength="120" autocomplete="off">
+      <button type="button" class="btn btn-sm" id="btnNoteSearch">搜索</button>
+    </span>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl">
+      <colgroup>
+        <col style="width:30%"><col style="width:44%"><col style="width:16%"><col style="width:186px">
+      </colgroup>
+      <thead>
+        <tr><th>标题</th><th>摘要</th><th>更新时间</th><th>操作</th></tr>
+      </thead>
+      <tbody id="noteBody"></tbody>
+    </table>
+  </div>
+  <div id="notePagination"></div>
+</div>
+
+<!-- 笔记查看详情：点遮罩不关闭（data-static），避免误触丢失阅读位置 -->
+<div class="modal-mask" id="noteDetailModal" data-static>
+  <div class="modal note-modal">
+    <div class="nm-head">
+      <div class="nm-head-main">
+        <div class="nm-title" id="detailNoteTitle">—</div>
+        <div class="nm-meta" id="detailNoteMeta"></div>
+      </div>
+      <button type="button" class="nm-x" id="btnDetailClose" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div class="nm-body md" id="detailNoteBody"></div>
+    <div class="nm-foot">
+      <span class="nm-hint">点击遮罩不会关闭，避免误触丢失阅读位置</span>
+      <button type="button" class="btn" id="btnDetailClose2">关闭</button>
+      <button type="button" class="btn btn-primary" id="btnDetailEdit">编辑</button>
+    </div>
+  </div>
+</div>
+
+<!-- 笔记新建 / 编辑：正文所见即所得，关闭前检测未保存修改 -->
+<div class="modal-mask" id="noteEditModal" data-static>
+  <div class="modal note-modal wide">
+    <div class="nm-head">
+      <div class="nm-head-main">
+        <div class="nm-title" id="editNoteTitle">编辑笔记</div>
+        <div class="nm-meta" id="editNoteMeta">正文所见即所得，支持插入表格</div>
+      </div>
+      <button type="button" class="nm-x" id="btnEditClose" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div class="nm-body">
+      <div class="nm-form">
+        <div class="nm-field">
+          <label class="nm-label" for="editNoteTitleInput">标题</label>
+          <input class="nm-input-title" id="editNoteTitleInput" maxlength="120" placeholder="给这篇笔记起个标题">
+        </div>
+        <div class="nm-row">
+          <div class="nm-field">
+            <label class="nm-label" for="editNoteSummary">摘要<span style="color:var(--color-text-tertiary)">（可留空）</span></label>
+            <input class="nm-input-sum" id="editNoteSummary" maxlength="255" placeholder="一句话说明这篇笔记写了什么">
+          </div>
+          <div class="nm-field" style="flex:0 0 auto">
+            <label class="nm-label" for="editNoteSort">排序（可留空）</label>
+            <input class="nm-input-sort" id="editNoteSort" type="number" step="1" placeholder="越小越前">
+          </div>
+        </div>
+        <div class="nm-field">
+          <div class="nm-edit-bar">
+            <div class="md-toolbar" id="noteToolbar">
+              <button type="button" class="md-btn" data-cmd="bold" title="加粗"><span class="b">B</span></button>
+              <button type="button" class="md-btn" data-cmd="italic" title="斜体"><span class="i">I</span></button>
+              <button type="button" class="md-btn" data-cmd="strike" title="删除线"><span class="s">S</span></button>
+              <span class="md-sep"></span>
+              <button type="button" class="md-btn" data-cmd="h2" title="标题">H2</button>
+              <button type="button" class="md-btn" data-cmd="quote" title="引用">”</button>
+              <button type="button" class="md-btn" data-cmd="code" title="行内代码"><span class="mono">&lt;/&gt;</span></button>
+              <span class="md-sep"></span>
+              <button type="button" class="md-btn" data-cmd="ul" title="无序列表">☰</button>
+              <button type="button" class="md-btn" data-cmd="ol" title="有序列表">1.</button>
+              <button type="button" class="md-btn" data-cmd="hr" title="分割线">—</button>
+              <span class="md-sep"></span>
+              <button type="button" class="md-btn" data-cmd="table" title="插入表格">▦</button>
+              <button type="button" class="md-btn" data-cmd="link" title="插入链接">🔗</button>
+            </div>
+          </div>
+          <div class="nm-table-hint" id="tableHint">
+            光标在表格内：
+            <button type="button" class="btn btn-sm" data-table-act="row">＋ 行</button>
+            <button type="button" class="btn btn-sm" data-table-act="col">＋ 列</button>
+            <span>3×3 起步，按需追加</span>
+          </div>
+          <div class="nm-wysiwyg md" id="noteEditor" contenteditable="true" spellcheck="false"></div>
+        </div>
+      </div>
+    </div>
+    <div class="nm-foot">
+      <span class="nm-hint" id="editNoteHint">0 字</span>
+      <button type="button" class="btn" id="btnEditCancel">取消</button>
+      <button type="button" class="btn btn-primary" id="btnEditSave">保存</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_STICKIES = {{ init_stickies | tojson }};
+window.INIT_NOTES = {{ init_notes | tojson }};
+window.NOTES_PAGE_SIZE = {{ notes_page_size }};
+</script>
+<script src="/static/js/markdown.js?v=20261201a"></script>
+<script src="/static/js/notes.js?v=20261201a"></script>
+{% endblock %}

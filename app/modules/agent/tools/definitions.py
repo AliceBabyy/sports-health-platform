@@ -30,6 +30,7 @@ BODY_METRIC = Literal[
 SPORT = Literal["all", "fitness", "swim", "dance"]
 STATUS = Literal["all", "planned", "recorded"]
 STATE_TYPE = Literal["all", *STATE_TYPES]  # type: ignore[valid-type]
+NOTE_TYPE = Literal["all", "sticky", "note"]
 
 
 def _resolve_range(
@@ -212,6 +213,29 @@ async def get_cycle_records(
 
 
 @tool
+async def get_notes(
+    keyword: str | None = None,
+    note_type: NOTE_TYPE = "all",
+    limit: int | None = None,
+    config: RunnableConfig = None,
+) -> dict:
+    """取用户的随记：便签（sticky，短句）与笔记（note，长文），返回标题、摘要、正文、更新时间。
+
+    传 keyword 时按「标题 > 摘要 > 正文」优先级匹配（返回的 matched_in 标明命中字段），
+    不传则按排序值 / 更新时间取最近的全部随记；limit 可选，只要最近 N 条时传。
+    正文有上下文预算：单条过长会截断（truncated），整次返回也有字数上限。
+    用户问“我之前记过什么 / 笔记里有没有提过 X / 帮我找一下那条便签”时调用。
+    """
+    uid = _user_id(config)
+    keyword = (keyword or "").strip()
+    if len(keyword) > 60:
+        raise AppError(400, "keyword 最多 60 字")
+    limit = _resolve_limit(limit)
+    with SessionLocal() as db:
+        return queries.notes_search(db, uid, keyword, note_type, limit)
+
+
+@tool
 async def get_profile_info(config: RunnableConfig = None) -> dict:
     """取当前登录用户的个人基本信息：昵称、性别、年龄、账号状态、注册时间、健康档案。
 
@@ -233,5 +257,6 @@ ALL_TOOLS = [
     get_body_measurements,
     get_state_records,
     get_cycle_records,
+    get_notes,
     get_profile_info,
 ]

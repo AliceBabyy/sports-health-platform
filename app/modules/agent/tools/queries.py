@@ -33,6 +33,7 @@ from app.modules.profile import service as profile_service
 from app.modules.profile.aspect_skills import ASPECT_SKILLS, skill_name
 from app.modules.profile.questionnaire import answered_count, question_count, set_qa
 from app.modules.dance.service import to_dict as dance_to_dict
+from app.modules.notes.service import search_for_ai as notes_search_for_ai
 from app.modules.overview.service import SPORT_LABELS, _fitness_minutes
 from app.modules.state_record.models import STATE_MODELS, STATE_TYPES, STATE_TYPE_LABELS
 from app.modules.state_record.service import to_dict as state_to_dict
@@ -476,3 +477,12 @@ def profile_info(db: Session, user_id: int) -> dict:
             "本工具只读，不返回密码等敏感字段。"
         ),
     }
+
+# ---------- 随记（便签 / 笔记） ----------
+
+def notes_search(db: Session, user_id: int, keyword: str, note_type: str, limit: int | None) -> dict:
+    """随记只读取数：标题 / 摘要 / 正文按优先级匹配，返回带上下文预算的正文。
+
+    口径与页面一致（软删除过滤、sort 优先、更新时间兜底），不在这里另写排序与匹配规则。
+    """
+    return notes_search_for_ai(db, user_id, keyword, note_type, limit)

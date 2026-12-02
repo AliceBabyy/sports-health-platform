@@ -433,6 +433,8 @@
   document.addEventListener('click', function (e) {
     const mask = e.target.closest('.modal-mask');
     if (!mask || e.target !== mask) return;
+    // 显式声明 data-static 的弹窗只能由关闭/取消按钮退出（如随记的阅读与编辑弹窗）。
+    if (mask.hasAttribute('data-static')) return;
     // 含表单的弹窗：点击遮罩不关闭——避免误触空白处丢失已填内容（只能由取消/保存按钮关闭）；
     // 纯展示类弹窗（无表单，如总览单日详情、庆祝弹窗）保持遮罩点击即关闭。
     if (mask.querySelector('.modal form, .modal textarea, .modal input, .modal select')) return;

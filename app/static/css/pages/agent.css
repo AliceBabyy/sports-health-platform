@@ -376,6 +376,9 @@
 }
 .msg-act:hover { background: var(--bg-section); color: var(--color-text-secondary); }
 .msg-act svg { display: block; }
+/* 「保存为笔记」成功后留在原地做状态提示，不再重复点击 */
+.msg-act.is-saved { color: var(--color-accent-strong); }
+.msg-act.is-saved:hover { color: var(--color-accent-strong); }
 /* 中断后的「继续」：与圆形图标同为灰阶，但带文字、胶囊形，便于一眼识别 */
 .msg-act-continue {
   width: auto;

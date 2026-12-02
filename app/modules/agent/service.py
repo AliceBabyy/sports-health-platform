@@ -741,6 +741,7 @@ BASE_TOOL_LABELS = {
     "get_body_measurements": "身材数据",
     "get_state_records": "状态记录",
     "get_cycle_records": "生理周期",
+    "get_notes": "随记",
     "get_profile_info": "个人资料",
     "save_workout_plan": "保存健身计划",
     "import_sport_records": "导入运动记录",

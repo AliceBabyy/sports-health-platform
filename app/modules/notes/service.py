@@ -1,0 +1,322 @@
+"""随记 service：便签 / 笔记的增删改查、分页搜索、排序与 AI 取数。
+
+口径：
+- 便签与笔记同表，按 `note_type` 分区；所有读写都带 `deleted_at IS NULL`，删除只做软删除。
+- 便签排序：`sort` 升序（未填排最后），再按更新时间倒序；新便签自动取「当前最大 sort + 1」。
+- 笔记排序：`sort` 优先（未填排最后），再按更新时间倒序。
+- 列表搜索按「标题 > 摘要 > 正文」优先级模糊匹配：命中的字段优先靠前，而不是简单 OR。
+- AI 取数（`search_for_ai`）复用同一套排序与匹配优先级，并受上下文预算约束：
+  单条正文最多 `AI_ITEM_CHARS`，整次返回最多 `AI_MAX_CHARS`，超出即截断并标注。
+"""
+import re
+from datetime import datetime
+
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import Query, Session
+
+from app.core.exceptions import AppError
+from app.modules.notes.models import (
+    NOTE_TYPE_LABELS,
+    NOTE_TYPE_NOTE,
+    NOTE_TYPE_STICKY,
+    NOTE_TYPES,
+    Note,
+)
+
+# AI 取数上下文预算（字符数）：单条正文上限 + 一次调用总上限
+AI_ITEM_CHARS = 1500
+AI_MAX_CHARS = 12000
+AI_DEFAULT_LIMIT = 20
+
+_ESCAPE = "\\"
+
+
+def _like_pattern(keyword: str) -> str:
+    """转义 LIKE 通配符，避免用户输入 % / _ 把搜索放大成全表匹配。"""
+    escaped = (
+        keyword.replace(_ESCAPE, _ESCAPE + _ESCAPE)
+        .replace("%", _ESCAPE + "%")
+        .replace("_", _ESCAPE + "_")
+    )
+    return f"%{escaped.lower()}%"
+
+
+def _hit_flags(keyword: str):
+    pattern = _like_pattern(keyword)
+    on_title = func.lower(Note.title).like(pattern, escape=_ESCAPE)
+    on_summary = func.lower(func.coalesce(Note.summary, "")).like(pattern, escape=_ESCAPE)
+    on_content = func.lower(Note.content).like(pattern, escape=_ESCAPE)
+    return on_title, on_summary, on_content
+
+
+def _alive(db: Session, user_id: int, note_type: str | None = None) -> Query:
+    q = db.query(Note).filter(Note.user_id == user_id, Note.deleted_at.is_(None))
+    if note_type:
+        q = q.filter(Note.note_type == note_type)
+    return q
+
+
+def _order_ranked(q: Query) -> Query:
+    """统一排序：sort 未填排最后 → sort 升序 → 更新时间倒序。"""
+    return q.order_by(
+        Note.sort.is_(None),
+        Note.sort.asc(),
+        Note.updated_at.desc(),
+        Note.id.desc(),
+    )
+
+
+def char_count(content: str | None) -> int:
+    """字数按非空白字符统计，供页面「N 字」展示。"""
+    return len(re.sub(r"\s", "", content or ""))
+
+
+def to_dict(row: Note, *, with_content: bool = True) -> dict:
+    data = {
+        "id": row.id,
+        "note_type": row.note_type,
+        "type_label": NOTE_TYPE_LABELS.get(row.note_type, row.note_type),
+        "title": row.title or "",
+        "summary": row.summary,
+        "sort": row.sort,
+        "char_count": char_count(row.content),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+    if with_content:
+        data["content"] = row.content or ""
+    return data
+
+
+def list_stickies(db: Session, user_id: int, limit: int = 200) -> dict:
+    """便签全量（按 sort / 更新时间排），页面默认只铺前 9 条，其余走「查看全部」。"""
+    rows = _order_ranked(_alive(db, user_id, NOTE_TYPE_STICKY)).limit(limit).all()
+    return {"list": [to_dict(r) for r in rows], "total": len(rows)}
+
+
+def list_notes(db: Session, user_id: int, page: int = 1, page_size: int = 5, keyword: str = "") -> dict:
+    """笔记分页；keyword 按标题 > 摘要 > 正文的优先级排序，列表不返回正文。"""
+    page = max(1, int(page))
+    page_size = max(1, min(100, int(page_size)))
+    q = _alive(db, user_id, NOTE_TYPE_NOTE)
+    keyword = (keyword or "").strip()
+    if keyword:
+        on_title, on_summary, on_content = _hit_flags(keyword)
+        q = q.filter(or_(on_title, on_summary, on_content))
+        priority = case(
+            (on_title, 0),
+            (on_summary, 1),
+            (on_content, 2),
+            else_=3,
+        )
+        q = q.order_by(priority)
+        q = _order_ranked(q)
+    else:
+        q = _order_ranked(q)
+    total = q.count()
+    rows = q.offset((page - 1) * page_size).limit(page_size).all()
+    return {
+        "list": [to_dict(r, with_content=False) for r in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": (total + page_size - 1) // page_size if total else 0,
+        "keyword": keyword,
+    }
+
+
+def get_note(db: Session, user_id: int, note_id: int) -> dict:
+    row = _alive(db, user_id).filter(Note.id == note_id).first()
+    if row is None:
+        raise AppError(404, "随记不存在或已删除")
+    return to_dict(row)
+
+
+def _validate(note_type: str, title: str, summary: str | None, content: str) -> None:
+    if note_type not in NOTE_TYPES:
+        raise AppError(400, "随记类型不合法")
+    if note_type == NOTE_TYPE_NOTE and not title:
+        raise AppError(400, "笔记标题不能为空")
+    if note_type == NOTE_TYPE_STICKY and not title and not content.strip():
+        raise AppError(400, "便签内容不能为空")
+    if summary is not None and len(summary) > 255:
+        raise AppError(400, "摘要最多 255 字")
+
+
+def _next_sticky_sort(db: Session, user_id: int) -> int:
+    current = (
+        db.query(func.max(Note.sort))
+        .filter(
+            Note.user_id == user_id,
+            Note.note_type == NOTE_TYPE_STICKY,
+            Note.deleted_at.is_(None),
+            Note.sort.isnot(None),
+        )
+        .scalar()
+    )
+    return int(current or 0) + 1
+
+
+def create_note(db: Session, user_id: int, data) -> dict:
+    note_type = data.note_type
+    title = (data.title or "").strip()
+    summary = data.summary
+    content = data.content or ""
+    _validate(note_type, title, summary, content)
+    sort = data.sort
+    if sort is None and note_type == NOTE_TYPE_STICKY:
+        sort = _next_sticky_sort(db, user_id)
+    row = Note(
+        user_id=user_id,
+        note_type=note_type,
+        title=title,
+        summary=summary or None,
+        content=content,
+        sort=sort,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return to_dict(row)
+
+
+def update_note(db: Session, user_id: int, note_id: int, data) -> dict:
+    row = _alive(db, user_id).filter(Note.id == note_id).first()
+    if row is None:
+        raise AppError(404, "随记不存在或已删除")
+    sent = getattr(data, "model_fields_set", set())
+    title = (data.title if data.title is not None else row.title or "").strip()
+    summary = data.summary if "summary" in sent else row.summary
+    content = data.content if data.content is not None else row.content
+    _validate(row.note_type, title, summary, content)
+    row.title = title
+    row.summary = summary or None
+    row.content = content or ""
+    if "sort" in sent:
+        row.sort = data.sort
+    db.commit()
+    db.refresh(row)
+    return to_dict(row)
+
+
+def delete_note(db: Session, user_id: int, note_id: int) -> bool:
+    """软删除：只置 `deleted_at`，数据保留以便后续回收或清理。"""
+    row = _alive(db, user_id).filter(Note.id == note_id).first()
+    if row is None:
+        return False
+    row.deleted_at = datetime.now()
+    db.commit()
+    return True
+
+
+def reorder_stickies(db: Session, user_id: int, ids: list[int]) -> dict:
+    """便签拖拽排序：按 ids 顺序写 1..N，未列出的便签保持原 sort。"""
+    unique_ids = list(dict.fromkeys(ids))
+    rows = (
+        _alive(db, user_id, NOTE_TYPE_STICKY)
+        .filter(Note.id.in_(unique_ids))
+        .all()
+    )
+    by_id = {row.id: row for row in rows}
+    updated = 0
+    for index, note_id in enumerate(unique_ids, start=1):
+        row = by_id.get(note_id)
+        if row is None:
+            continue
+        row.sort = index
+        updated += 1
+    db.commit()
+    return {"updated": updated, "ids": [nid for nid in unique_ids if nid in by_id]}
+
+
+def _matched_in(title: str, summary: str | None, content: str, keyword: str) -> list[str]:
+    needle = keyword.lower()
+    fields = []
+    if needle in (title or "").lower():
+        fields.append("title")
+    if needle in (summary or "").lower():
+        fields.append("summary")
+    if needle in (content or "").lower():
+        fields.append("content")
+    return fields
+
+
+def search_for_ai(
+    db: Session,
+    user_id: int,
+    keyword: str = "",
+    note_type: str = "all",
+    limit: int | None = None,
+) -> dict:
+    """AI 只读取数：关键词命中标题 / 摘要 / 正文，带上下文预算截断。
+
+    返回结构固定：`total` / `count` / `matched`（各字段命中条数）/ `budget` / `notes[]`，
+    每条带 `matched_in`，方便模型说明「在哪找到的」；`truncated` 标注正文是否被截断。
+    """
+    if note_type not in ("all", *NOTE_TYPES):
+        raise AppError(400, "随记类型不合法")
+    if limit is not None and limit < 1:
+        raise AppError(400, "limit 需为正整数")
+    keyword = (keyword or "").strip()
+
+    q = _alive(db, user_id, None if note_type == "all" else note_type)
+    if keyword:
+        on_title, on_summary, on_content = _hit_flags(keyword)
+        q = q.filter(or_(on_title, on_summary, on_content))
+        q = q.order_by(
+            case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3),
+        )
+    q = _order_ranked(q)
+
+    total = q.count()
+    rows = q.limit(limit).all() if limit else q.all()
+
+    notes: list[dict] = []
+    matched = {"title": 0, "summary": 0, "content": 0}
+    used = 0
+    omitted = 0
+    for row in rows:
+        fields = _matched_in(row.title, row.summary, row.content, keyword) if keyword else []
+        if keyword:
+            for field in fields:
+                matched[field] += 1
+        content = row.content or ""
+        truncated = len(content) > AI_ITEM_CHARS
+        body = content[:AI_ITEM_CHARS]
+        if used + len(body) > AI_MAX_CHARS:
+            omitted += 1
+            continue
+        used += len(body)
+        notes.append({
+            "id": row.id,
+            "note_type": row.note_type,
+            "type_label": NOTE_TYPE_LABELS.get(row.note_type, row.note_type),
+            "title": row.title or "",
+            "summary": row.summary,
+            "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+            "char_count": char_count(row.content),
+            "matched_in": fields,
+            "content": body,
+            "truncated": truncated,
+        })
+
+    return {
+        "keyword": keyword,
+        "note_type": note_type,
+        "total": total,
+        "count": len(notes),
+        "matched": matched if keyword else None,
+        "budget": {
+            "max_chars": AI_MAX_CHARS,
+            "per_note_chars": AI_ITEM_CHARS,
+            "used_chars": used,
+            "omitted": omitted,
+        },
+        "notes": notes,
+        "note": (
+            "便签与笔记都存在这里，content 是 Markdown 源码；"
+            "关键词检索按标题 > 摘要 > 正文的优先级排序，matched_in 标明命中字段；"
+            "正文超过 per_note_chars 会截断（truncated=true），整次返回受 max_chars 限制；"
+            "用户问『我记过什么』时才全量取，不要一次把全部笔记正文塞进回答。"
+        ),
+    }

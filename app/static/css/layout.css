@@ -24,6 +24,8 @@
 .sidebar-section { padding: 14px 20px 6px; font-size: 11.5px; color: var(--color-text-secondary); letter-spacing: .5px; }
 
 .sidebar-nav { padding: 4px 10px; display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* 导航项不参与 flex 收缩：子菜单变多后，小高度屏不会把导航项压扁 */
+.sidebar-nav > a, .sidebar-nav > .nav-group { flex: none; }
 .sidebar-nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; color: var(--color-text); font-size: 13.5px; text-decoration: none; }
 .sidebar-nav a:hover { background: var(--bg-section); text-decoration: none; }
 .sidebar-nav a.active { background: var(--bg-section); font-weight: 400; color: var(--color-primary); }

@@ -40,7 +40,7 @@
 | 数据库 | `database.py` | engine / SessionLocal / Base / `get_db` 请求级会话依赖 |
 | 模型注册 | `models_registry.py` | 汇总 import 全部模型，供 `create_all` 建表 |
 | 核心 | `app/core/` | security（bcrypt）、deps（登录门禁）、constants（口径常量）、exceptions、pagination、templating（页面公共上下文） |
-| 业务模块 | `app/modules/*` | auth / body / training / swim / dance / cycle / profile / overview / state_record / report / agent / system |
+| 业务模块 | `app/modules/*` | auth / body / training / swim / dance / cycle / profile / overview / state_record / notes / report / agent / system |
 | 视图 | `app/templates/` `app/static/` | Jinja2 模板与 CSS/JS/vendor/img |
 
 ## 4. 业务模块职责
@@ -56,10 +56,11 @@
 | profile | users（复用）+ health_profile | 基本资料修改 + 修改密码；健康档案按 10 个专项 skill 分套，AI 单批 3~10 题（健身档案 6~10 题）并合并进当前套，页面手工至少 1 题且不设上限、一行一道题，页面固定可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期；未建立显示新增入口），点「新增/编辑」在弹窗中改题与回答 |
 | overview | 跨模块聚合（只读） | 健身/游泳/舞蹈 日/周/月聚合 + 单日详情 |
 | state_record | state_appetite_record / state_myalgia_record / state_inflammation_record / state_mood_record / state_recovery_record | 食欲/肌肉疼痛/炎症/情绪/恢复按天记录；五表 CRUD + 跨表合并分页 + 当日聚合；月历复用周期阶段三档归并；跨表批量删除带类型定位；新增记录项流程见 [STATE_RECORD_GUIDELINES.md](STATE_RECORD_GUIDELINES.md) |
+| notes | notes | 随记：便签（sticky）+ 笔记（note）同表；便签墙就地编辑 / 过长收起 / 拖拽排序，笔记分页列表 + 详情 / 编辑弹窗（正文 Markdown，编辑器所见即所得，支持插入表格）；标题 > 摘要 > 正文优先级搜索；软删除；AI 只读取数 `get_notes` 与对话「保存为笔记」 |
 | report | reports | AI 运动周报/月报：/reports 单页周/月切换；事实层确定性计算（三运动 + 身材 + 状态 + 周期）→ 叙事层结构化输出 → 依据层；同周期快照复用、过期检测、软删除；空数据走规则文案不调模型；由 system/scheduler 子包按周一/每月 1 日 cron 触发 |
 | daily_advice | daily_advice | 侧栏「今日训练建议」：/api/daily-advice 读取与重新生成；事实层确定性计算（基础信息 + 身材 + 昨日/近 7 天负荷 + 近 30 天运动类型 + 状态含恢复 + 当天计划 + 女性周期）→ 硬约束由代码降档 → 模型只解释；一天一条，00:01 由 system/scheduler 子包触发，启动补跑缺失行 |
 | system | scheduled_jobs / job_runs / agent_personas / agent_chat_defaults / agent_skills | 系统管理区：聚合页面前缀 `/system` 与 API 前缀 `/api/system`，**仅管理员可访问**（AdminGateMiddleware 按前缀拦截），子模块以相对前缀 router 挂入；当前含 `scheduler/`（定时任务）、`personas/`（内置角色 CRUD + 任意工具/技能勾选 + 通用对话配置）与 `skills/`（平台内置技能管理：代码技能元数据可编辑+启停、定义只读，提示词与声明式技能 CRUD/版本/校验/试运行/运行记录），页面 `/system/scheduler`、`/system/personas`、`/system/skills` |
-| agent | agent_conversations / agent_personas / agent_persona_versions / agent_skills / agent_skill_versions / agent_skill_runs | LangGraph 多会话/多轮问答；工具循环（agent ⇄ ToolNode）；8 个只读工具覆盖身材/状态记录/健身/游泳/舞蹈/生理周期/个人资料，范围与条数按意图可选、不传即全量；平台代码/声明式/提示词技能（普通用户只读） + 用户私有提示词技能；10 个健康档案专项技能与保存工具、`custom_fitness_plan` 等均对所有角色开放，管理员可为任意角色自由勾选；生理周期数据工具、生理期档案专项与声明式 `cycle_records` 数据源只对女性账号开放（统一按 `gender == 女` 白名单，男性与未填性别调工具 403、专项技能 403、斜杠建议与技能列表不展示）；`custom_fitness_plan` 定制健身计划技能读取档案与运动数据，确认后保存健身计划（日期可指定，默认今天）；斜杠自然语言触发、参数解析与追问续接；按用户技能集与角色/通用对话授权装配图；多角色（营养师/电子私教/健身教练/健康档案测试内置 + 用户自定义提示词角色，角色会话创建时固定版本、不可切换，角色定义只提供提示词；工具/技能默认全部开放，管理员可写显式白名单；普通会话范围由单行 `agent_chat_defaults` 统一管理，不是角色）；SSE 流式（含工具/技能事件）；会话 CRUD/置顶/归属隔离；模型下拉；最近一轮可重新生成并覆盖；生成中途可停止并保留半截回答，停止后可「继续」续写或重新生成；按轮开启的 Tavily 联网搜索（默认关闭，未开启时不装配 `web_search`）；硬删除 |
+| agent | agent_conversations / agent_personas / agent_persona_versions / agent_skills / agent_skill_versions / agent_skill_runs | LangGraph 多会话/多轮问答；工具循环（agent ⇄ ToolNode）；9 个只读工具覆盖身材/状态记录/健身/游泳/舞蹈/生理周期/个人资料/随记，范围与条数按意图可选、不传即全量；平台代码/声明式/提示词技能（普通用户只读） + 用户私有提示词技能；10 个健康档案专项技能与保存工具、`custom_fitness_plan` 等均对所有角色开放，管理员可为任意角色自由勾选；生理周期数据工具、生理期档案专项与声明式 `cycle_records` 数据源只对女性账号开放（统一按 `gender == 女` 白名单，男性与未填性别调工具 403、专项技能 403、斜杠建议与技能列表不展示）；`custom_fitness_plan` 定制健身计划技能读取档案与运动数据，确认后保存健身计划（日期可指定，默认今天）；斜杠自然语言触发、参数解析与追问续接；按用户技能集与角色/通用对话授权装配图；多角色（营养师/电子私教/健身教练/健康档案测试内置 + 用户自定义提示词角色，角色会话创建时固定版本、不可切换，角色定义只提供提示词；工具/技能默认全部开放，管理员可写显式白名单；普通会话范围由单行 `agent_chat_defaults` 统一管理，不是角色）；SSE 流式（含工具/技能事件）；会话 CRUD/置顶/归属隔离；模型下拉；最近一轮可重新生成并覆盖；生成中途可停止并保留半截回答，停止后可「继续」续写或重新生成；按轮开启的 Tavily 联网搜索（默认关闭，未开启时不装配 `web_search`）；硬删除 |
 
 ## 5. 认证与会话机制
 
@@ -79,7 +80,7 @@
 
 ## 7. 数据层设计与统一契约
 
-- 全库 **32 张业务表**（详见《数据库建表设计.md》），DDL 见 `scripts/schema.sql`，幂等迁移脚本见 `scripts/migrate_*.py`；另有调度表 `scheduled_jobs` / `job_runs` 与 `langgraph` schema 4 张 checkpointer 框架表（后者由应用 setup 管理），合计 38 张表。技能三表与角色两表为 V2.4 新增；报告表 `reports` 为 V2.5 新增；建议表 `daily_advice` 为 V2.8 新增；档案表 `health_profile` 为健康档案新增，技能定义与运行审计不再塞进 checkpointer；AI 模型配置三表（`ai_providers` / `ai_models` / `ai_feature_routes`）为 2026-11-27 新增，2026-11-28 接入运行时与管理页，2026-11-30 起运行时不读 `.env` 模型配置：模型解析按「功能键 → 别名 → 来源」读库，7 个功能点各配一个模型，可配多个来源与各自地址/密钥；缺路由或别名未登记直接报错。
+- 全库 **33 张业务表**（详见《数据库建表设计.md》），DDL 见 `scripts/schema.sql`，幂等迁移脚本见 `scripts/migrate_*.py`；另有调度表 `scheduled_jobs` / `job_runs` 与 `langgraph` schema 4 张 checkpointer 框架表（后者由应用 setup 管理），合计 39 张表。技能三表与角色两表为 V2.4 新增；报告表 `reports` 为 V2.5 新增；建议表 `daily_advice` 为 V2.8 新增；档案表 `health_profile` 为健康档案新增，技能定义与运行审计不再塞进 checkpointer；随记表 `notes` 为 2026-12-01 新增；AI 模型配置三表（`ai_providers` / `ai_models` / `ai_feature_routes`）为 2026-11-27 新增，2026-11-28 接入运行时与管理页，2026-11-30 起运行时不读 `.env` 模型配置：模型解析按「功能键 → 别名 → 来源」读库，7 个功能点各配一个模型，可配多个来源与各自地址/密钥；缺路由或别名未登记直接报错。
 - **中文注释元数据**：全量建表脚本在 `scripts/schema.sql` 中维护列注释；既有库由迁移脚本同步。
 - **外键**：三运动主表与状态记录五表 `user_id` 引用 `users.id ON DELETE CASCADE`；动作与心得外键引用各自主表。其他业务表沿用原有归属策略。
 - **派生值不落库**：BMI、配速、划频、趋势聚合、周期阶段、经期长度与周期长度均由 service 实时计算。
@@ -87,12 +88,13 @@
 - **统一两态**：健身/游泳/舞蹈均为 `status ∈ {planned, recorded}`；健身「完成训练」一键转 recorded；统计口径只计 recorded 行。
 - **状态记录（非运动模块）**：`state_appetite_record` / `state_myalgia_record` / `state_inflammation_record` / `state_mood_record` / `state_recovery_record` 五表结构同构，不套统一运动契约（无计划态、起止时间、时长、心率、热量），字段仅 id/user_id/date/star(0~5 可空；0=最低分，null=未评)/remark/created_at/updated_at。类型键、中文标签、模型映射集中在 `models.py` 的 `STATE_TYPES` / `STATE_TYPE_LABELS` / `STATE_MODELS`；页面通过 `state_types` / `state_type_labels` 注入模板，前端不再另写类型数组。跨表列表在 service 内存合并分页；月历阶段复用 `cycle.service.calendar_month` 推算结果并归并经期/卵泡期·排卵期/黄体三档，非女性账号或无周期记录时阶段置空；月历响应带 `cycle_enabled`（仅女性为 true），页面说明中的周期措辞与阶段图例按它显示。接口前缀 `/api/state-record`：列表（分页 + type 筛选）、`/daily`、`/calendar`、新建、按 id 编辑（body 带 type）、`DELETE /{id}?type=`、`/batch-delete`（items 自带 type）；新增记录项不新增接口，流程见 [STATE_RECORD_GUIDELINES.md](STATE_RECORD_GUIDELINES.md)。
 - **账号状态与注销**：`users.status ∈ {启用, 停用}`，注册默认启用；登录和请求门禁拦截停用账号。`DELETE /api/profile/account` 要求当前密码，`retain` 停用并清会话，`purge` 在事务中删除用户及全部关联数据后清会话。停用账号通过注册页显式选择恢复、验证原密码后复用原 user_id。角色见第 5 节（管理员 / 普通用户，仅管理员可进 `/system` 与 `/api/system`）；仍无管理员重置他人密码或恢复停用账号的接口，管理员账号由迁移与启动保障产生。
+- **随记（notes，2026-12-01）**：单表 `notes`，`note_type ∈ {sticky, note}`，便签与笔记共用字段 `id / user_id / title / summary / content / sort / deleted_at / created_at / updated_at`。`content` 统一存 Markdown 源码（编辑器产出 HTML，由 `static/js/markdown.js` 序列化）；`summary` 只给笔记用、用户手填可空；便签标题可空、正文必填，笔记标题必填。排序规则：便签与笔记都按 `sort` 升序（`NULL` 排最后）→ `updated_at` 倒序 → `id` 倒序；新便签自动取当前最大 `sort + 1`，拖拽重排后按 `1..N` 落库；笔记的 `sort` 在编辑弹窗手填、可留空，留空即落到时间排序。搜索 `q` 按「标题 > 摘要 > 正文」的命中优先级用 `CASE` 参与排序，并用 `LIKE` 转义 `%` `_`；正文后续上量可加 `pg_trgm` GIN 索引。删除只写 `deleted_at`（软删），分页 count、`get_notes` 与便签重排都必须带 `deleted_at IS NULL`；页面暂不提供回收站入口。接口前缀 `/api/notes`：便签列表、拖拽排序、笔记分页、详情、新建、编辑、删除。AI 侧：只读工具 `get_notes` 复用同一搜索与排序口径，按单条 1500 字、整次 12000 字预算截断；对话页「保存为笔记」按钮走 `POST /api/notes` 建 `note_type=note` 的笔记（标题取首个标题行或首行，摘要取正文前 80 字，均可后改）。
 - **健康档案（profile）**：`health_profile` 是单表行式存储，`id` 为主键、`user_id` 普通外键 + `(user_id, skill_key, set_generated_at)` 索引，每行是一套专项问题中的一道题。专项固定为 10 个：测试-目标档案、测试-饮食档案、测试-运动档案、测试-健身档案、测试-睡眠档案、测试-生活方式、测试-生理期档案、测试-形体矫正、测试-伤病档案、测试-档案补充，元数据与允许 aspect 集中在 `app/modules/profile/aspect_skills.py`。题目不是固定注册表：每个专项由 AI 在 `profile_aspect_skills_v1.txt` 的专项提示词约束下每次生成 3~10 题（健身档案 6~10 题），`set_id` 分组、`local_key` 为 `q1、q2...`；服务端只校验“题目属于该专项、同套题号唯一、至少 1 题有答案”，不限制具体问法，也不限制套内总题数。已有专项时保存层把本批题合并进当前套：标题相同覆盖旧题，新标题追加为 qN+1，保存后的总题数可超过 10；旧套不自动删除。页面、API 与 Agent 只展示每个专项最近一套；`get_profile_info` 返回女性 10 个、男性与未填性别 9 个专项（不含生理期）的最近一套与兼容保留历史（最多 3 套）。专项 `profile_cycle` 的 `female_only=True`：代码技能运行、保存与页面新增均要求 `gender == 女`，其他账号直接 403/400；`/api/profile/health-profile` 也不返回生理期套。保存工具 `save_health_profile_aspect` 由条件边进入 `finalize_profile_save` 固定结束，不自动开始下一个专项。10 个专项技能与保存工具默认对所有角色开放（V2.22 起取消“只给 `health_profile_test`”的硬边界），管理员可在任意角色中自由勾选；`NULL` 表示全量，显式白名单才裁剪。文本不做结构化解析：每日训练建议只把它作为模型参考（不参与 `hard_limits` 硬约束）。
 - **时长存秒、距离存米**，界面按分钟/米展示，派生展示值实时换算。
 
 ## 8. 关键业务口径（常量集中在 app/core/constants.py）
 
-- 身材：4 组（basic/goal/girth/target）映射 4 表；新增记录未填字段沿用该维度最近一次非空值；趋势五档（week/month/two_month/half_year/year）窗口与锚点见常量（`TREND_RANGES`、`TWO_MONTH_SPAN_DAYS`）：week=本周 7 天、month=本月整月逐日、two_month=最近 60 天（含今天）逐日当日值、half_year=每月 1/10/20 号 11 天窗口均值、year=每月 1/15 号 16 天窗口均值；无记录为 null。
+- 身材：4 组（basic/goal/girth/target）映射 4 表；新增记录未填字段沿用该维度最近一次非空值；趋势五档（d30/month/d45/half_year/year）窗口与锚点见常量（`TREND_RANGES`、`TREND_DAYS_30`、`TREND_DAYS_45`）：d30=最近 30 天（含今天）逐日当日值、month=本月 1 号至今天逐日当日值、d45=最近 45 天（含今天）逐日当日值、half_year=每月 1/10/20 号 11 天窗口均值、year=每月 1/15 号 16 天窗口均值；无记录为 null。
 - 周期分段（2026-11-12）：`period_records` 只存起止日期；经期长度 = 结束 − 开始 + 1（未填结束日为 null），周期长度 = 下一条开始 − 本条开始（无下一条为 null），两者仅展示、不落库。阶段以「段」为唯一单元：段内排卵日 = 段长 − 14（黄体固定 14 天）；经期后到排卵前第 4 天为卵泡期，排卵前 3 天为排卵前期，排卵日 1 天，排卵后 1~2 / 3~6 / 7~10 / 11~14 天依次为排卵后期 / 黄体前期 / 中期 / 后期。八阶段中文名由 `PHASE_LABELS` 单一维护，月历、侧栏、状态记录与报告统一引用。四档状态按阶段内日序判定（黄体中期前 2 天良好、余下一般；黄体后期前 2 天一般、余下休息；经期前 3 天休息、第 4 天一般、第 5 天起良好），疼痛 ≥2 覆盖为休息。
 - 段长与预测：相邻首日间隔 < max(22, 参考周期 + 15) 拒绝保存；22~45 为真实段；46~90 判漏记，按参考周期等分补推（余数摊前几段）；>90 不补推并留白。只推最新记录后的当前段与一个预测段，再往后留白；逾期 7 天内仍标预测，超过转「未推算 + 建议补录」；0 条记录完全不推，1 条按参考值铺当前段 + 预测段。
 - 阶段激素文案（2026-11-17）：`app/core/constants.py` 的 `PHASE_HORMONE` 为八阶段各备两份文案；阶段天数为 n 时，前 `floor(n/2)` 天用前段、剩余天数用后段（n=1 只用前段），由 `service.hormone_text_for` 按段内日序取用并随月历逐日返回 `hormone_text`。单份 ≤70 字，固定两句话各占一行：上行客观激素状态，下行对心情 / 食欲 / 运动表现的影响。详情页只保留「激素水平」，已移除「运动建议」；疼痛填写入口只在 recorded 经期（`period_state == recorded`）出现，推算经期与预测经期不展示入口。
@@ -119,13 +121,14 @@
 
 ## 10. 前端组织
 
-- 页面模板 `app/templates`：`base.html` 提供公共布局与 `#modalDetail` 详情弹窗；`layout/sidebar.html` 为分组导航（身材数据 / 状态记录 / 运动训练·计划[健身/游泳/舞蹈/报告] / 生理周期 / 个人信息 / 系统设置[定时任务/内置角色/内置技能/AI 配置]，仅女性账号显示周期入口；状态记录对男女开放，不做男性重定向）。
+- 页面模板 `app/templates`：`base.html` 提供公共布局与 `#modalDetail` 详情弹窗；`layout/sidebar.html` 为分组导航（身材数据 / 状态记录 / 运动训练·计划[健身/游泳/舞蹈/随记/报告] / 生理周期 / 个人信息 / 系统设置[定时任务/内置角色/内置技能/AI 配置]，仅女性账号显示周期入口；状态记录对男女开放，不做男性重定向）。
 - `app/core/templating.py::render_page` 统一注入登录用户、导航高亮、面包屑、侧栏「今日」信息与常量；`today` 按请求取当天（`date.today()`），进程长跑跨天不会停留在启动日。侧栏「今日训练建议」以 `daily_advice` 轻量对象注入（一次索引查询，异常降级 `None` 不阻塞页面），卡片位于 `.today-card` 下方，收起侧栏时一并隐藏；`.sidebar-nav` 为 `flex:1 1 auto; min-height:0; overflow-y:auto`，避免小高度屏导航被卡片挤出。
 - 静态资源 `app/static`：css（base/layout/pages/*）、js（common.js 共享弹窗与工具函数 + 各模块页面脚本）、vendor（echarts）、img。
 - 三运动页顶部都有新建计划、新增记录、Excel/JSON/AI 导入（AI 弹窗为第三个面板：文字 + 图片 + 识别结果）；主体为当日、档案、全部记录三块。全部记录首列日期、次列类型、末列操作，含查看详情、编辑、删除及批量删除；健身全部记录列出类型/备注/时长/动作/容量（备注列 2026-11-10 由「训练内容」替换，训练内容仍在详情展示）。共用双栏使用可收缩网格列，宽表在卡片内部横向滚动；健身动作表和编辑动作区单独滚动。
 - 身材页 `/body`：顶部 4 个分类添加入口与最新快照、趋势五档、剪影；「全部记录」按日期合并基础/期望/围度/目标四组，列为日期、身高、体重、体脂率、臂围、胸围、腰围、臀围、大腿围、小腿围、操作，宽表在卡片内横向滚动。页级脚本 `app/static/js/body.js`，样式 `css/pages/body.css`。
 - 生理周期页 `/cycle`：左列月历 + 「全部记录」，右列当日详情（激素文案固定两行、疼痛仅 recorded 经期可填、周期概览）与「今日 note」小卡；「全部记录」用分段控件在月经记录 / 周期日志两段切换，均为表格 + 分页，日志行展示日期、疼痛、所属经期与 note，详情复用公共 `#modalDetail`。note 固定今天，读写 `period_logs.note`，非经期日保存时同时清空疼痛等级与 `period_id`。页级脚本 `app/static/js/cycle.js`，样式 `css/pages/cycle.css`。
 - 状态记录页 `/state-record`：三卡片自上而下纵向堆叠（`three-row-stack`，内容随卡片宽度自适应铺满），依次为月历（仅女性显示阶段三档圆点，男性与未填性别不显示阶段说明与图例；有记录标记、翻月/选日联动）、「当日状态」五类块（食欲/肌肉疼痛/炎症/情绪/恢复，按 `STATE_TYPES` 顺序渲染，桌面双列每行 2 项、≤760px 单列）就地填写——每块内联星级（五星 + 「0」最低分按钮，未评存空）+ 描述 + 保存，有记录时块内可删除，不再弹新增表单、「全部记录」列表（类型分段筛选 + 勾选跨表批量删除 + 分页，操作列查看详情/编辑/删除，行内「编辑」才弹出表单弹窗）。类型标签：食欲橙 / 肌肉疼痛灰 / 炎症红 / 情绪紫 / 恢复蓝。详情复用公共 `#modalDetail`；无 Excel/JSON/AI 导入入口。页级脚本 `app/static/js/state_record.js`，页级样式 `css/pages/state_record.css`。
+- 随记页 `/notes`：单页两块纵向排列，不切换视图。上块「便签」3 列便签墙（≤1100px 两列、≤760px 单列），卡片 hover 出编辑/删除、左上手柄拖拽排序；默认只铺 9 条、超过时出「查看全部 N 条」；正文 Markdown 渲染，约 6 行以上用 `max-height` + 不透明渐隐收起并给「展开 / 收起」；就地编辑态含标题输入、工具条（加粗 / 删除线 / 列表化）与所见即所得编辑区。下块「全部笔记」分页表（标题 / 摘要 / 更新时间 / 操作），右上搜索框按标题 > 摘要 > 正文模糊匹配（输入 300ms 防抖、回车即搜）；行内「查看详情」与「编辑」分别打开 880 / 980 宽弹窗，正文以 Markdown 渲染、编辑器为所见即所得（标题 / 斜体 / 删除线 / H2 / 引用 / 行内代码 / 列表 / 分割线 / 链接 / 插入 3×3 表格并可加行加列）；两个弹窗都带 `data-static`，点击遮罩不关闭，编辑未保存关闭时二次确认（继续编辑 / 放弃修改）。页级脚本 `app/static/js/notes.js` + 共享转换器 `app/static/js/markdown.js`，页级样式 `css/pages/notes.css`。
 - 总览页周期切换（2026-11-08）：顶部 `‹ ›` 按当前视图步进锚点并重拉 `/api/overview`（日 ±1 天、周 ±7 天、月 ±1 月；跨月在目标月把日号夹到最后一天，如 1/31 → 2/28）。右上标签显示当前区间（日=`月日 周几`、周=`起止月日`、月=`年月`，跨年补年份），区间不含今天时显示「回到今天」。周视图每日卡在周几右侧带灰色「月/日」（`11/2`）。切视图不改锚点，`?mode=&date=` 始终同步；「今天」取浏览器本地日期，不依赖服务端启动日。
 - 弹窗多行文本框自适应（2026-11-10）：`base.css` 给 `.modal textarea` 统一 `resize:none`、`overflow-y:auto`、`max-height:min(300px,42vh)`；`common.js` 的 `autoGrowTextareas` 以 `rows` 撑起的初始高度为下限、CSS `max-height` 为上限，在输入（含中文输入法组字结束）、弹窗打开、弹窗内动态插入条目时重算高度。个别字段用更具体的 `max-height` 收窄上限（如总览单日详情备注框 84px）。新增弹窗无需额外代码，只要把多行输入用 `textarea` 写进 `.modal`。
 - 个人信息：侧栏「个人信息」为分组，子项「账号资料」（`/profile`）与「健康档案」（`/profile/health-profile`）。账号资料页保持左栏只读概览 + 右栏基本资料/修改密码；健康档案页固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期），页面顶部显示已建立专项/累计问题/已填写回答/最近更新四项概况；已建立卡展示最近一套题目与答案全文（未答显示「—」），未建立卡展示专项说明与新增入口。卡头按钮统一为「新增/编辑」，点击后在弹窗中编辑：问题文字和回答都可修改，末尾「+ 添加一个问题」可自定义追加，题数不设上限；取消/关闭放弃本次修改，保存提交整卡后原地刷新。题目由「健康档案测试」角色在对话中按专项生成，页面也可直接新增或编辑；`POST /api/profile/health-profile/sets` 负责新增/无套时直接编辑，`PUT /api/profile/health-profile/sets/{set_id}` 负责已有套改题与追加；页面手工至少 1 题且不设上限（AI 单批仍 3~10 题），题号从 q1 连续。旧 `PUT /api/profile/health-profile` 逐题保存保留兼容。DELETE 清空全部。专项元数据由 `aspect_skills.py` 维护，页面手工套由 `questionnaire.normalize_page_questions` 校验；页级脚本 `health_profile.js`、样式 `pages/health_profile.css`。
@@ -160,6 +163,7 @@ sports-health-platform/
 │  │  ├─ profile/      # 个人资料 + 修改密码
 │  │  ├─ overview/     # 跨运动总览聚合（日/周/月）+ 单日详情
 │  │  ├─ state_record/ # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表 CRUD + 月历阶段归并
+│  │  ├─ notes/        # 随记：便签 + 笔记单表 CRUD / 软删 / 排序 / 分页搜索 + AI 取数口径
 │  │  ├─ report/       # AI 运动报告：reports 表 + 事实快照 + 叙事 + 自动生成
 │  │  ├─ daily_advice/ # 侧栏每日训练建议：facts + sanitize + service + /api/daily-advice
 │  │  ├─ system/       # 系统管理区：聚合 /system 页面与 /api/system API；scheduler/ 定时任务、personas/ 内置角色、skills/ 内置技能
@@ -175,8 +179,8 @@ sports-health-platform/
 
 ## 12. 测试与运维
 
-- 单元测试：`pytest tests/ -q`（趋势聚合、配速划频、周期阶段、训练状态机、个人信息、总览聚合、状态记录五表 CRUD/合并分页/跨表批量删除、报告周期归一/事实快照/生成/软删除/扫描/evidence 校验、每日建议事实/硬约束/清洗/生成状态机/扫描/任务表达式、内置技能的声明式/提示词 CRUD/版本/代码技能元数据编辑与定义只读/引用保护/试运行等）。
-- 建库/初始化：`python scripts/init_db.py`（幂等）；结构迁移按需执行 `scripts/migrate_*.py`；报告表迁移 `python scripts/migrate_reports.py`，建议表迁移 `python scripts/migrate_daily_advice.py`。
+- 单元测试：`pytest tests/ -q`（趋势聚合、配速划频、周期阶段、训练状态机、个人信息、总览聚合、状态记录五表 CRUD/合并分页/跨表批量删除、随记 CRUD/软删/排序/搜索优先级/AI 预算、报告周期归一/事实快照/生成/软删除/扫描/evidence 校验、每日建议事实/硬约束/清洗/生成状态机/扫描/任务表达式、内置技能的声明式/提示词 CRUD/版本/代码技能元数据编辑与定义只读/引用保护/试运行等）。
+- 建库/初始化：`python scripts/init_db.py`（幂等）；结构迁移按需执行 `scripts/migrate_*.py`；报告表迁移 `python scripts/migrate_reports.py`，建议表迁移 `python scripts/migrate_daily_advice.py`，随记表迁移 `python scripts/migrate_user_notes.py`。
 - 报告自动生成：应用内调度器按 cron 触发（`report.weekly` 周一 08:00、`report.monthly` 每月 1 日 08:00，时区 Asia/Shanghai）；管理页 `/system/scheduler` 可改表达式、启停与立即执行；日志 `logs/scheduler.log`（命令行补跑）与 `job_runs` 表（所有触发来源）；`python scripts/generate_reports.py --scan --dry-run` 只列到期周期，`--type/--anchor/--user` 可手动生成单个周期。
 - 启动：`python main.py`（推荐；Windows 下 psycopg3 异步要求 SelectorEventLoop，命令行 `uvicorn main:app` 会在 import 本模块前用默认 ProactorEventLoop 建好 loop、导致启动失败，main.py 已内置显式 selector loop 的编程式启动）。
 - 依赖：`uv sync --extra dev` 或 `pip install -r requirements.txt`。
@@ -192,7 +196,7 @@ sports-health-platform/
 - **执行记录**：定时触发、页面手动、命令行三个来源都写入 `job_runs`（来源、状态、耗时、摘要、明细），并回写 `scheduled_jobs` 的 `last_run_at / last_status / last_duration_ms / run_count`。异常在 `run_task` 内收敛为 `failed`，不抛回调度线程。
 - **报表接入**：`report.service.generate_due(db, period_types=...)` 是调度器与 CLI 的共用入口，内部复用 `scan_due` 的幂等判断（已 `ready`、软删除、`attempts` 超限、注册前周期、进行中报告到期重写）。默认任务：`report.weekly`（`0 8 * * mon`）、`report.monthly`（`0 8 1 * *`）；`report.scan` 不排期，供页面/CLI 手动兜底（忽略 `report_auto_enabled`）。
 - **每日建议接入（V2.8）**：`advice.daily`（cron `1 0 * * *`，`lock_scope="advice"`，`EmptyParams`）调 `daily_advice.service.generate_due`，跳过已 `ready`、`failed` 达 `advice_max_attempts`、生成中未超 5 分钟的卡死行；`advice.scan` 不排期，供手动补跑（忽略 `advice_auto_enabled`）。启动补跑是「错过不补」的显式例外：`engine.start_scheduler()` 在 `bootstrap()` 后用内存一次性 `date` 触发器（`now + advice_startup_catchup_seconds`）调 `generate_due`，不经过 `run_task`，因此不写 `job_runs`；作业 id `advice-catchup` 不在注册表，`pk_of` 返回 `None`，事件自动忽略。
-- **页面与接口**：`/system/scheduler`（侧栏「系统设置」分组下的「定时任务」）任务卡列表 + 新建/编辑弹窗 + 执行历史；API 见 `docs/API_REFERENCE.md` 第 15 节。任务表是实例级配置，不挂 `user_id`：任务对所有启用账号生效，归属口径在各业务函数内部（如报告只处理 `status=启用` 的用户）。
+- **页面与接口**：`/system/scheduler`（侧栏「系统设置」分组下的「定时任务」）任务卡列表 + 新建/编辑弹窗 + 执行历史；API 见 `docs/API_REFERENCE.md` 第 16 节。任务表是实例级配置，不挂 `user_id`：任务对所有启用账号生效，归属口径在各业务函数内部（如报告只处理 `status=启用` 的用户）。
 - **部署约束**：调度器在进程内，只在单进程成立。`uvicorn --workers > 1` 或多实例部署会重复注册作业，此时要么单独跑一个调度进程，要么依赖 advisory lock + 业务幂等兜底；不要用多 worker 跑同一套定时任务。
 - **旧方案卸载**：若某台机器仍注册过系统计划任务，执行 `Unregister-ScheduledTask -TaskName "SH-Report-Auto" -Confirm:$false` 卸载，注册脚本已随本次改动删除。
 

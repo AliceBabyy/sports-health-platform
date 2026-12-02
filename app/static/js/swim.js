@@ -270,35 +270,37 @@
     req.then(function (saved) {
       App.closeModal('modalSwim');
       const freshRecorded = !planned && !editingWasRecorded;  // 新建记录 / 计划→记录：算一次训练完成
-      const editingNote = editingId && !planned && editingWasRecorded;  // 编辑已有记录：顺带保存心得
+      // 记录态编辑与「去记录」（计划→记录）都会展示内联心得区块，必须一并保存，否则填了会被丢弃
+      const inlineNote = !!editingId && !planned;
+      const noteBody = {
+        rating: (editNoteStars && editNoteStars() > 0) ? editNoteStars() : null,
+        stroke_insight: (document.getElementById('swimEditStrokeInsight').value || '').trim() || null,
+        notes: (document.getElementById('swimEditOther').value || '').trim() || null,
+      };
+      const noteHasContent = noteBody.rating != null || noteBody.stroke_insight || noteBody.notes;
+      // 编辑已有记录：始终保存（允许清空）；计划→记录：仅有内容时保存
+      const shouldSaveNote = inlineNote && (editingWasRecorded || noteHasContent);
       function after() {
         if (fromOv) location.href = '/overview?date=' + viewDate + '&mode=week';
         else location.reload();
       }
-      function saveNoteThen(cb) {
-        App.api('/api/swim-records/' + editingId + '/note', {
-          method: 'PUT',
-          body: {
-            rating: (editNoteStars && editNoteStars() > 0) ? editNoteStars() : null,
-            stroke_insight: document.getElementById('swimEditStrokeInsight').value.trim() || null,
-            notes: document.getElementById('swimEditOther').value.trim() || null,
-          },
-        }).then(cb).catch(function (err) { App.toast('心得保存失败：' + err.message, true); cb(); });
+      function done(noteSaved) {
+        if (freshRecorded && saved && saved.id) {
+          App.toast('记录已保存');
+          App.celebrate({
+            showNote: !noteSaved,   // 内联心得已存下时不再重复弹写入入口
+            onNote: function () { openSwimNote(saved.id, saved.note); },
+            onClose: after,
+          });
+        } else {
+          App.toast(planned ? '计划已保存' : '记录已保存');
+          setTimeout(after, 400);
+        }
       }
-      if (freshRecorded && saved && saved.id) {
-        App.toast('记录已保存');
-        App.celebrate({
-          showNote: true,
-          onNote: function () { openSwimNote(saved.id, saved.note); },
-          onClose: after,
-        });
-      } else if (editingNote) {
-        App.toast('记录已保存');
-        saveNoteThen(function () { setTimeout(after, 400); });
-      } else {
-        App.toast(planned ? '计划已保存' : '记录已保存');
-        setTimeout(after, 400);
-      }
+      if (!shouldSaveNote) { done(false); return; }
+      App.api('/api/swim-records/' + editingId + '/note', { method: 'PUT', body: noteBody })
+        .then(function () { done(true); })
+        .catch(function (err) { App.toast('心得保存失败：' + err.message, true); done(false); });
     }).catch(err => App.toast(err.message, true));
   });
 

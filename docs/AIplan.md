@@ -41,6 +41,7 @@ AI 能力分为两种运行方式：
 | V2.23 健康档案题数增长 | 已有专项再次测试时同标题覆盖、新标题追加，套内总题数可超过 10；页面手工建档不设上限；AI 单批仍 3~10 题 | 已实现 |
 | V2.24 AI 配置单入口 | 运行时只读三表：移除 `.env`/代码模型清单回落，缺路由或别名直接报错；密钥加密存库，`.env` 只保留非模型运行配置 | 已实现 |
 | V2.25 健身计划不限日期 | 保存工具改为 `save_workout_plan`，日期可选（缺省今天），可保存今天/未来/补录过去的 planned 计划；确认话术与提示词同步 | 已实现 |
+| V2.26 随记与笔记化 | 新增「运动训练/计划 → 随记」`/notes`：便签墙（就地编辑、Markdown、收起展开、拖拽排序）+ 笔记分页（详情/编辑弹窗、所见即所得、插入表格）；AI 回答下方「保存为笔记」；新增只读工具 `get_notes`（标题>摘要>正文 + 上下文预算） | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -137,7 +138,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v10`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v11`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -650,6 +651,23 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 6. 测试 `tests/test_agent_action_tool.py` 增加指定日期落库、同日重复、跨日同动作不重复与非法日期拒绝；`tests/test_agent_personas.py` 改为校验 `agent_chat.v10` 且 v9 已移除。
 
 **未做**：批量保存多天计划、按周期模板生成、保存后改期（仍需在运动页编辑），以及计划态起止时间的写入。
+
+## V2.26 随记与笔记化（已实现，2026-12-01）
+
+**目标**：给运动与健康过程一个随手记的落点——临时想法用便签贴在墙上，成篇内容存成笔记可检索回看；同时把 AI 的回答一键沉淀为笔记，并让 AI 在后续对话里能读回这些记录。
+
+### 实现要点
+
+1. 数据：新增单表 `notes`（`note_type` 区分 `sticky`/`note`，含 `summary`/`sort`/`deleted_at`，`user_id` FK CASCADE，两个复合索引），建表脚本 `scripts/migrate_user_notes.py`，DDL 同步 `scripts/schema.sql`；删除一律软删，不做回收站。
+2. 接口：`/api/notes` 7 条（列表分页 + 便签全量 + 新建 + 详情 + 编辑 + 软删 + 便签排序），页面 `GET /notes` SSR 注入首屏数据。
+3. 页面：便签与笔记同页不分 tab；便签正文直接铺页面、就地编辑、Markdown 渲染、超长默认收起、手柄拖拽排序；笔记为分页列表 + 查看/编辑弹窗（`data-static` 防误触关闭、脏检查二次确认），编辑器为渲染态所见即所得，工具条支持加粗/斜体/下划线/列表/引用，插入 3×3 表格并可加行加列。
+4. 前端复用：`app/static/js/markdown.js` 提供 `App.md.toHtml` / `App.md.fromHtml` 双向转换，转义与 `<u>` 白名单收口在此，笔记与 AI 回答共用同一套渲染口径。
+5. AI 保存：`agent.js` 在每条回答下方第三颗按钮「保存为笔记」，标题取首个标题行（无则首行 ≤40 字）、摘要取纯文本前 80 字，POST 成功后按钮置为已保存态防重复。
+6. 只读工具 `get_notes`：`keyword` 按「标题 > 摘要 > 正文」优先级匹配（SQL `CASE` 计算 `matched_in`），`note_type`/`limit` 可选；单条截断 1500 字、总量预算 12000 字，超出只报数量，软删过滤在取数前完成。
+7. 提示词升级 `agent_chat.v11`（删除 v10）：新增「随记检索」一节，要求先按关键词取、不足再取全量，回答时说明命中来源；工具数量与「你能做什么」同步。
+8. 测试：`tests/test_notes.py` 12 条覆盖 CRUD/软删/排序/搜索优先级/用户隔离/AI 预算与截断/身份注入；`test_agent_personas.py` 改为校验 `agent_chat.v11` 且 v10 已移除。
+
+**未做**：向量相似度检索（仍为关键词 + 预算，已预留 `matched_in`）、回收站与恢复、表格合并单元格与单元格内换行、笔记按 sort/时间切换排序（当前 sort 手填，空值落更新时间倒序）。
 
 ## 拓展功能设想
 

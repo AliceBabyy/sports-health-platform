@@ -61,10 +61,10 @@ checkpoint_blobs / checkpoint_writes / checkpoint_migrations）承载，应用�
 **V2.3 数据问答（2026-11-13；2026-11-14 覆盖全部模块）**：图从线性单节点升级为工具循环——
 `START → agent ⇄ tools → END`，`agent` 用 `bind_tools` 后的模型，条件边按 `tool_calls` 决定进
 `ToolNode` 还是结束，`recursion_limit=10` 防无限循环。工具集中在 `app/modules/agent/tools/`，
-按业务域注册 8 个只读工具：`get_workout_summary`（跨三运动汇总，复用 overview 口径）、
+按业务域注册 9 个只读工具：`get_workout_summary`（跨三运动汇总，复用 overview 口径）、
 `get_fitness_records`（健身明细含动作与容量）、`get_swim_records`（游泳明细含配速/划频）、
 `get_dance_records`（舞蹈明细）、`get_body_measurements`（身材 4 组，`metric=all` 取整表或单指标趋势，
-未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/情绪/恢复）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）。
+未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/情绪/恢复）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）、`get_notes`（随记：便签与笔记，关键词按标题 > 摘要 > 正文优先级匹配并标 `matched_in`，单条正文 1500 字、整次 12000 字预算截断）。
 取数范围由模型按用户意图决定：`days_back`、`start_date + end_date`、`limit` 均可选，
 **不传任何范围参数即取全部历史**，已移除原 366 天 / 20 条硬上限；一次拉全量或只拉最近几次
 都由意图决定。`user_id` 经 `RunnableConfig` 服务端注入、模型不可填，工具内部用独立短 session；
@@ -88,7 +88,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
 选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
-历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v10` 末尾「角色设定」+
+历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v11` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
 `/system/personas` 为任意角色自由勾选 `tool_grants` / `skill_grants`（`NULL` 表示全部，空数组表示不使用），
 装配阶段只按显式白名单过滤。未绑定角色的普通会话由同页「通用对话」统一管理，配置落单行表 `agent_chat_defaults`
@@ -155,11 +155,13 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.19 会话置顶（2026-11-28）**：AI 会话列表的「三个点」菜单新增「置顶 / 取消置顶」；置顶会话用浅蓝绿底、左侧强调线和标题右侧书签标识突出，并在列表顶部单独成「置顶」组，未置顶项归入「全部会话」，取消后回到最近消息时间排序。`agent_conversations` 增加 `pinned boolean NOT NULL DEFAULT false` 与 `(user_id, pinned DESC, last_message_at DESC)` 索引，迁移脚本 `python scripts/migrate_agent_conversation_pin.py`；新增 `PUT /api/agent/conversations/{id}/pin`，体 `{pinned}`。测试 `tests/test_agent_personas.py`。
 
-**V2.20 AI 模型配置中心（2026-11-28）**：三表从「只建表」接入运行时与管理页。`app/ai/models/registry.py` 统一按功能键解析模型别名、来源 `base_url`、密钥、超时、`extra_body` 与结构化方式；对话、技能解析、文字/图片导入、周报、月报、每日建议 7 个入口全部改为读库，显式会话模型优先。2026-11-30（V2.24）移除了 `.env` 与代码清单回落，未配路由或别名未登记直接报错。`/system/ai` 提供来源、模型、功能路由三组 CRUD，支持能力校验、加密写密钥、测试连接与保存即生效；`/api/system/ai-config` 见接口文档第 15 节。密钥新增 `cryptography` 依赖（`SECRET_KEY` 派生 Fernet）。测试 `tests/test_ai_config.py`。
+**V2.20 AI 模型配置中心（2026-11-28）**：三表从「只建表」接入运行时与管理页。`app/ai/models/registry.py` 统一按功能键解析模型别名、来源 `base_url`、密钥、超时、`extra_body` 与结构化方式；对话、技能解析、文字/图片导入、周报、月报、每日建议 7 个入口全部改为读库，显式会话模型优先。2026-11-30（V2.24）移除了 `.env` 与代码清单回落，未配路由或别名未登记直接报错。`/system/ai` 提供来源、模型、功能路由三组 CRUD，支持能力校验、加密写密钥、测试连接与保存即生效；`/api/system/ai-config` 见接口文档第 16 节。密钥新增 `cryptography` 依赖（`SECRET_KEY` 派生 Fernet）。测试 `tests/test_ai_config.py`。
 
 **V2.21 会话运动记录导入（2026-11-28）**：新增受控写工具 `import_sport_records`，用户可在对话里直接说“昨天游了 1500 米自由泳，40 分钟”“今天卧推 4 组 40 公斤”并写入健身/游泳/舞蹈记录。一次调用只处理一种运动、可批量 1~20 条；`user_id` 从 `RunnableConfig` 注入，入参不含 `user_id/status`，统一落 `recorded`。三运动复用各自 `ai_profile.py` 的 `normalize/validate/persist`，不新增表或落库通道；日期缺省今天、支持今天/昨天/前天，舞蹈分钟自动换算秒、游泳秒自动换算分钟；任一条校验失败整批不写。工具进入 `ACTION_TOOLS`、SSE 标签「导入运动记录」，健身教练种子授权追加该工具；提示词升级 `agent_chat.v9`，新增“运动记录导入：只写已完成记录”。测试 `tests/test_agent_sport_import.py`。
 
 **V2.25 健身计划不限日期（2026-11-30）**：受控写工具 `save_today_workout_plan` 改为 `save_workout_plan`（SSE 标签「保存健身计划」），新增可空 `date`（`YYYY-MM-DD`）：不传按今天，用户说“明天 / 下周三 / 补一下昨天”就落到对应日期的 planned 计划，不再只能写今天；状态仍由代码固定 `planned`，`user_id` 仍从 `RunnableConfig` 注入，入参不含 `status`。防重复改为按日期判断，同一日期已有完全相同的计划才返回 `already_exists`。提示词升级 `agent_chat.v10` 与 `skill_custom_fitness_plan.v2`（旧 v9/v1 文件与映射已删除），“定制健身计划”技能按用户指定日期出方案、确认话术带具体日期。健身教练种子授权与库里 `agent_personas.tool_grants` 已同步改名（`python scripts/seed_agent_personas.py`）；测试 `tests/test_agent_action_tool.py`。
+
+**V2.26 随记（2026-12-01）**：新增「运动训练/计划 → 随记」`/notes`，单表 `notes` 承载两类内容。便签（sticky）直接铺 3 列便签墙，Markdown 渲染、就地编辑（加粗 / 删除线 / 列表化），超过约 6 行默认收起、点击展开；笔记（note）存长文，页面下半部分页列表只露标题 / 摘要 / 更新时间，查看与编辑走 880 / 980 宽弹窗，正文所见即所得（库里存 Markdown，编辑器产出 HTML 由 `markdown.js` 双向转换），工具条含标题、引用、行内代码、有序 / 无序列表、分割线、链接与插入表格（3×3 起，可加行加列）。同页搜索按标题 > 摘要 > 正文的优先级匹配（CASE 排序，不是简单 OR）；便签拖手柄排序写 `sort` 1..N，笔记 `sort` 优先、未填按更新时间倒序；删除一律软删（`deleted_at`），分页、AI 取数与排序重排三处都过滤软删。弹窗点击遮罩不关闭、未保存关闭二次确认。AI 对话每条回答下方新增第三颗「保存为笔记」按钮（书签图标），一键把回答原文落成笔记（标题取首个标题行或首行、摘要取正文前 80 字）；新增只读工具 `get_notes`（标题 / 摘要 / 正文优先级匹配 + 单条 1500 字、整次 12000 字上下文预算），提示词升级 `agent_chat.v11`（旧 v10 文件与映射已删除）。迁移 `python scripts/migrate_user_notes.py`；测试 `tests/test_notes.py`。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增
@@ -303,6 +305,7 @@ SECRET_KEY=<随机生成，勿提交仓库>
 #              python scripts\migrate_role.py（users 角色列 + 首个管理员回填）
 #              python scripts\migrate_daily_advice.py（每日训练建议表）
 #              python scripts\migrate_agent_persona_grants.py（内置角色工具/技能白名单两列）
+#              python scripts\migrate_user_notes.py（随记 notes 单表，便签 + 笔记）
 ```
 
 ### 3.1 AI 运动报告自动生成（可选）
@@ -330,7 +333,7 @@ SECRET_KEY=<随机生成，勿提交仓库>
 ### 5. 测试
 
 ```powershell
-# 单元测试（趋势聚合 / 配速划频 / 周期阶段 / 训练状态机 / 总览聚合 / 个人信息 / 健康运动档案 / Excel 导入 / 状态记录 / AI 运动报告 / 每日训练建议）
+# 单元测试（趋势聚合 / 配速划频 / 周期阶段 / 训练状态机 / 总览聚合 / 个人信息 / 健康运动档案 / Excel 导入 / 状态记录 / 随记 / AI 运动报告 / 每日训练建议）
 .\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
 
@@ -355,6 +358,7 @@ sports-health-platform/
 │  │  ├─ overview/         # 运动训练/计划总览：日/周/月聚合 + 单日详情（2026-11 新增）
 │  │  ├─ cycle/            # 生理周期：八阶段推算 + 月历 + 疼痛 / note + 全部记录
 │  │  ├─ state_record/      # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表按天记录 + 月历阶段归并 + 跨表批量删除
+│  │  ├─ notes/            # 随记：便签（sticky）+ 笔记（note）单表，软删 / 排序 / 分页搜索（页面 /notes）
 │  │  ├─ report/           # AI 运动报告：周/月事实快照 + 叙事 + 软删除 + 自动生成（页面 /reports）
 │  │  ├─ daily_advice/     # 每日训练建议：今天卡内要点判断 + 硬约束降档 + 00:01 定时生成（/api/daily-advice）
 │  │  ├─ system/           # 系统管理区：聚合 /system 页面与 /api/system API；scheduler/ 定时任务、personas/ 内置角色 CRUD + 工具/技能白名单
@@ -375,6 +379,7 @@ sports-health-platform/
 │  ├─ migrate_reports.py        # 2026-11：AI 运动报告 reports 表 + 注释（幂等）
 │  ├─ migrate_scheduler.py      # 2026-11：定时任务 scheduled_jobs/job_runs 两表 + 注释 + 默认任务（幂等）
 │  ├─ migrate_daily_advice.py   # 2026-11：每日训练建议 daily_advice 表 + 注释（幂等）
+│  ├─ migrate_user_notes.py     # 2026-12：随记 notes 单表（便签 + 笔记、软删）+ 注释（幂等；与心得 migrate_notes.py 区分）
 │  ├─ generate_reports.py       # 报告生成 CLI：--scan 手动补跑上周周报/上月月报（与页面「立即执行」同路径）
 │  └─ schema.sql           # 全量建表 DDL（整改后结构，含中文 COMMENT 段）
 └─ tests/                  # pytest 单测（含运动契约、总览聚合与 AI 运动报告）
@@ -387,7 +392,7 @@ sports-health-platform/
 - 身材数据为 4 张拆分表（基础/期望/围度/目标围度），每表 (user_id, record_date) 唯一；
   页面默认显示记录日期最新一条；4 个分类添加按钮分别写入对应表；
   新增记录未填字段自动沿用该字段最近一次非空值；同日同组重复保存只覆盖当日已提交字段；「全部记录」按日期合并 4 组，列为日期、身高、体重、体脂率、臂围、胸围、腰围、臀围、大腿围、小腿围、操作
-- 趋势五档：week=本周周一~周日 7 点当日值；month=本月每日；two_month=最近 60 天（含今天）逐日当日值；half_year=近 6 个月每月 1/10/20 号、窗口 [锚点-10 天,锚点] 11 天均值；year=近 12 个月每月 1/15 号、窗口 [锚点-15 天,锚点] 16 天均值；无记录断线不插值；基础+围度 11 维可趋势，目标值不参与
+- 趋势五档：d30=最近 30 天（含今天）逐日当日值；month=本月 1 号至今天逐日当日值；d45=最近 45 天（含今天）逐日当日值；half_year=近 6 个月每月 1/10/20 号、窗口 [锚点-10 天,锚点] 11 天均值；year=近 12 个月每月 1/15 号、窗口 [锚点-15 天,锚点] 16 天均值；无记录断线不插值；基础+围度 11 维可趋势，目标值不参与
 - 训练负荷宽松化：动作名称必填，部位/重量/组数/每组个数可空；每组个数为字符串（如 "10+8+6"），容量 = Σ 重量×组数×个数首段数字；期望突破重量计划/记录均可填；重量与目标重量（含身材体重/目标体重）取任意数值、保留两位小数，不做范围限值（仅组数 1~99）
 - 新运动模块的统一必填项：计划态和记录态均需日期；其他必填业务字段及默认展示以 [`SPORT_MODULE_GUIDELINES.md`](docs/SPORT_MODULE_GUIDELINES.md) 的需求确认清单为准，现有三模块规则不直接套用于新模块。
 - 三运动页共用可收缩双栏；表格宽于卡片时只在表格区域横向滚动，健身动作表和编辑弹窗的动作字段同样如此。
@@ -405,6 +410,7 @@ sports-health-platform/
 - 周期配色：日历格底色只按四档状态显示浅蓝绿、浅绿、浅黄、浅粉；阶段保留文字标签，图例与详情使用同一状态配色；窄屏月历保留两字状态名（旺盛/良好/一般/休息）；四档底色（2026-11-11）统一向白混合 50% 再浅一档，圆点与文字深阶保持不变
 - 心得（三表均 1:1 挂记录、仅记录态可填）：共有 `rating/notes`，健身另有 `best_movement/next_steps`，游泳另有 `stroke_insight`，舞蹈另有 `video_effect`；页面字段称呼维持现状
 - 状态记录（2026-11-11 建立，2026-11-26 新增恢复，非运动模块）：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五项各一张表，同类同一天一行（重复新建 409）；字段仅日期、星级（0~5 可空；0=明确最低分，null=未评显示 —）、描述（≤255 可空），无计划态/起止时间/时长/心率/热量，不套运动契约。类型键、中文标签与模型映射集中注册在 `models.py`，页面筛选项与编辑弹窗从服务端类型表生成；跨五表列表在 service 内存合并分页（日期倒序、id 倒序），支持类型筛选；月历复用周期八阶段推算并归并经期/卵泡期·排卵期/黄体三档圆点，非女性账号或无周期记录时阶段置空，页头周期措辞与阶段图例仅女性显示；跨表批量删除每条自带类型定位表。新增记录项的完整开发契约见 [`STATE_RECORD_GUIDELINES.md`](docs/STATE_RECORD_GUIDELINES.md)。性别开放（男女均可记录），无 Excel/JSON/AI 导入入口。页面自上而下三张卡片（月历 / 当日状态 / 全部记录）纵向堆叠、内容随卡片宽度自适应铺满；当日五项就地填写（桌面双列每行 2 项、窄屏单列；内联星级 + 描述 + 保存，有记录可块内删除），全部记录列表行内编辑才弹出表单弹窗。页面 `/state-record`，API `/api/state-record`
+- 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，Markdown 渲染 + 就地编辑（加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。排序：便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `sort` 优先、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算。页面 `/notes`，API `/api/notes`
 
 ## 2026-11 改版口径（运动训练/计划）
 

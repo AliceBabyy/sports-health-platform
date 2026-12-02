@@ -193,12 +193,12 @@
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /notes` | 无 | 无 | HTML 页面 | 随记页：便签墙 + 全部笔记分页表；首屏 SSR 注入便签与第 1 页笔记 |
-| `GET /api/notes/stickies` | 无 | 无 | `{list:[随记对象 A.24], total}` | 便签全量（上限 200），按 `sort` 升序（空值最后）→ 更新时间倒序；`list` 含 `content` |
+| `GET /api/notes/stickies` | 无 | 无 | `{list:[随记对象 A.24], total}` | 便签全量（上限 200），按 `pinned` 倒序 → `sort` 升序（空值最后）→ 更新时间倒序；`list` 含 `content` |
 | `POST /api/notes/reorder` | JSON | `ids`（1~200 个便签 id，按新顺序） | `{updated, ids}` | 便签拖拽排序：按 ids 顺序写 `sort=1..N`；不属于当前用户的 id 跳过 |
-| `GET /api/notes` | Query | `page`（默认 1）、`page_size`（1~100，默认 5）、`q`（≤120，可空） | 分页包（A.1），`list` 为随记对象（A.24，**不含 `content`**），另带 `keyword` | 笔记分页；`q` 按「标题 > 摘要 > 正文」命中优先级排序，再按 `sort`/更新时间；`sort` 未填排最后 |
-| `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`color`（`paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`，默认 `paper`，笔记恒为 `paper`）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
+| `GET /api/notes` | Query | `page`（默认 1）、`page_size`（1~100，默认 5）、`q`（≤120，可空） | 分页包（A.1），`list` 为随记对象（A.24，**不含 `content`**），另带 `keyword` | 笔记分页；`pinned` 倒序优先，`q` 再按「标题 > 摘要 > 正文」命中优先级排序，然后 `sort`/更新时间；`sort` 未填排最后 |
+| `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`color`（`paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`，默认 `paper`，笔记恒为 `paper`）、`pinned`（布尔，默认 `false`）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
 | `GET /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | 随记对象（A.24，含 `content`） | 详情；不存在或已软删 404 |
-| `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型；`title`/`summary`/`content`/`color`/`sort` 未传则保持原值，`sort` 显式 `null` 清空；`color` 仅便签生效） | 随记对象（A.24） | 编辑；标题/正文合法性同新建；不存在或已软删 404 |
+| `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型；`title`/`summary`/`content`/`color`/`pinned`/`sort` 未传则保持原值，`sort` 显式 `null` 清空；`color` 仅便签生效） | 随记对象（A.24） | 编辑 / 置顶切换（只传 `pinned`）；标题/正文合法性同新建；不存在或已软删 404 |
 | `DELETE /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | `{ok}` | 软删除：只写 `deleted_at`，不物理删除；不存在或已删 404 |
 
 > 便签标题可空；笔记标题必填、摘要由用户手填可空。正文统一 Markdown，页面渲染与所见即所得编辑在 `app/static/js/markdown.js` 完成。
@@ -641,6 +641,7 @@
 | `summary` | 摘要，用户手填，可空（仅笔记使用） |
 | `content` | 正文 Markdown 源码；分页列表不返回，仅便签列表、详情与新建/编辑返回 |
 | `color` | 便签底色，取值 `paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`；笔记恒为 `paper` |
+| `pinned` | 是否置顶；便签置顶后单独展示在便签墙顶部一栏，笔记置顶后排在列表最前并带强调底色与「置顶」标识 |
 | `sort` | 排序权重，越小越靠前；`null` 表示未排序，落到更新时间倒序 |
 | `char_count` | 正文字数（非空白字符） |
 | `created_at` / `updated_at` | 创建 / 更新时间 |

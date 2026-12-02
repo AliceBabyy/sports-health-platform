@@ -26,6 +26,7 @@ class NoteIn(BaseModel):
     summary: str | None = Field(default=None, max_length=SUMMARY_MAX_LEN)
     content: str = Field(default="", max_length=200_000)
     color: Literal[tuple(NOTE_COLORS)] = NOTE_COLOR_PAPER  # type: ignore[valid-type]
+    pinned: bool = False
     sort: int | None = Field(default=None, ge=-99_999, le=99_999)
 
     @field_validator("title", "summary")

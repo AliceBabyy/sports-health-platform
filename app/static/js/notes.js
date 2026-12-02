@@ -23,6 +23,9 @@
     '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
     '<path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-1 1"/>' +
     '<path d="M9.4 6.6a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l1-1"/></svg>';
+  const ICON_PIN =
+    '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M6 2.2h4M7 2.2v4L5.2 8.4v1.3h5.6V8.4L9 6.2v-4M8 9.7v4.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   const state = {
     stickies: Array.isArray(window.INIT_STICKIES) ? window.INIT_STICKIES.slice() : [],
@@ -49,14 +52,18 @@
 
   /* ================= 便签 ================= */
 
-  function stickyCardHtml(s) {
+  function stickyCardHtml(s, pinned) {
     const expanded = !!state.expanded[s.id];
     const color = s.color && s.color !== "paper" ? " is-color-" + s.color : "";
-    return '<article class="note-card' + color + '" data-id="' + s.id + '">' +
+    return '<article class="note-card' + color + (pinned ? " is-pinned" : "") + '" data-id="' + s.id + '">' +
       '<div class="nc-head">' +
-        '<span class="nc-grip" title="拖动调整顺序">⠿</span>' +
+        (pinned
+          ? '<span class="nc-pin" title="已置顶">' + ICON_PIN + '</span>'
+          : '<span class="nc-grip" title="拖动调整顺序">⠿</span>') +
         '<div class="nc-title' + (s.title ? "" : " is-empty") + '" title="' + esc(s.title) + '">' + esc(s.title) + '</div>' +
         '<div class="nc-tools">' +
+          '<button type="button" class="nc-tool' + (pinned ? " is-on" : "") + '" data-sticky-act="pin" title="' +
+            (pinned ? "取消置顶" : "置顶") + '" aria-label="' + (pinned ? "取消置顶" : "置顶") + '">' + ICON_PIN + '</button>' +
           '<button type="button" class="nc-tool" data-sticky-act="edit" title="编辑" aria-label="编辑">' + ICON_EDIT + '</button>' +
           '<button type="button" class="nc-tool" data-sticky-act="delete" title="删除" aria-label="删除">' + ICON_DEL + '</button>' +
         '</div>' +
@@ -104,22 +111,31 @@
   }
 
   function renderStickies() {
-    const grid = $("noteGrid");
-    const list = state.stickies;
-    const shown = state.showAllStickies ? list : list.slice(0, STICKY_PREVIEW);
-    let html = "";
-    if (state.editingSticky && state.editingSticky.id == null) html += stickyEditorHtml();
-    shown.forEach(function (s) {
-      html += (state.editingSticky && state.editingSticky.id === s.id) ? stickyEditorHtml() : stickyCardHtml(s);
+    const pinnedList = state.stickies.filter(function (s) { return s.pinned; });
+    const normalList = state.stickies.filter(function (s) { return !s.pinned; });
+    const editing = state.editingSticky;
+
+    let pinnedHtml = "";
+    pinnedList.forEach(function (s) {
+      pinnedHtml += (editing && editing.id === s.id) ? stickyEditorHtml() : stickyCardHtml(s, true);
     });
-    grid.innerHTML = html;
+    $("pinnedGrid").innerHTML = pinnedHtml;
+    $("stickyPinned").hidden = pinnedList.length === 0;
+
+    const shown = state.showAllStickies ? normalList : normalList.slice(0, STICKY_PREVIEW);
+    let html = "";
+    if (editing && editing.id == null) html += stickyEditorHtml();
+    shown.forEach(function (s) {
+      html += (editing && editing.id === s.id) ? stickyEditorHtml() : stickyCardHtml(s, false);
+    });
+    $("noteGrid").innerHTML = html;
 
     const total = state.stickies.length;
-    $("stickyEmpty").hidden = !(total === 0 && !(state.editingSticky && state.editingSticky.id == null));
+    $("stickyEmpty").hidden = !(total === 0 && !(editing && editing.id == null));
 
     const toggle = $("btnToggleStickies");
-    toggle.hidden = total <= STICKY_PREVIEW;
-    toggle.textContent = state.showAllStickies ? "收起" : ("查看全部 " + total + " 条");
+    toggle.hidden = normalList.length <= STICKY_PREVIEW;
+    toggle.textContent = state.showAllStickies ? "收起" : ("查看全部 " + normalList.length + " 条");
 
     if (state.editingSticky) {
       const editor = $("stickyEditor");
@@ -144,8 +160,7 @@
   }
 
   function measureClamps() {
-    const grid = $("noteGrid");
-    grid.querySelectorAll(".note-card:not(.is-editing)").forEach(function (card) {
+    document.querySelectorAll("#pinnedGrid .note-card:not(.is-editing), #noteGrid .note-card:not(.is-editing)").forEach(function (card) {
       const id = Number(card.dataset.id);
       const body = card.querySelector(".nc-body");
       const more = card.querySelector(".nc-more");
@@ -245,8 +260,20 @@
     }
   }
 
-  async function deleteSticky(s) {
-    const ok = await App.confirmDialog({
+  async function toggleStickyPin(s) {
+    try {
+      await App.api("/api/notes/" + s.id, {
+        method: "PUT",
+        body: { note_type: "sticky", pinned: !s.pinned },
+      });
+      App.toast(s.pinned ? "已取消置顶" : "已置顶");
+      await loadStickies();
+    } catch (err) {
+      App.toast(err.message, true);
+    }
+  }
+
+  async function deleteSticky(s) {    const ok = await App.confirmDialog({
       title: "删除便签",
       message: "确定删除「" + (s.title || "无标题便签") + "」？删除后不再出现在便签墙。",
       confirmText: "删除",
@@ -300,6 +327,7 @@
       if (!s) return;
       if (act === "edit") startStickyEdit(s);
       else if (act === "delete") deleteSticky(s);
+      else if (act === "pin") toggleStickyPin(s);
       else if (act === "more") {
         state.expanded[id] = !state.expanded[id];
         renderStickies();
@@ -376,8 +404,13 @@
         '</div></td></tr>';
     } else {
       body.innerHTML = data.list.map(function (n) {
-        return '<tr data-id="' + n.id + '">' +
-          '<td class="col-title" title="' + esc(n.title) + '">' + esc(n.title) + '</td>' +
+        return '<tr data-id="' + n.id + '"' + (n.pinned ? ' class="is-pinned"' : "") + '>' +
+          '<td class="col-title" title="' + esc(n.title) + '"><div class="col-title-inner">' +
+            '<button type="button" class="pin-btn' + (n.pinned ? " is-on" : "") + '" data-note-act="pin" title="' +
+              (n.pinned ? "取消置顶" : "置顶") + '" aria-label="' + (n.pinned ? "取消置顶" : "置顶") + '">' + ICON_PIN + '</button>' +
+            '<span class="col-title-text">' + esc(n.title) + '</span>' +
+            (n.pinned ? '<span class="pin-tag">置顶</span>' : "") +
+          '</div></td>' +
           '<td class="col-sum" title="' + esc(n.summary || "") + '">' +
             (n.summary ? esc(n.summary) : '<span style="color:var(--color-text-tertiary)">—</span>') + '</td>' +
           '<td class="col-time">' + fmtTime(n.updated_at) + '</td>' +
@@ -742,6 +775,17 @@
       const id = Number(tr && tr.dataset.id);
       const row = state.notes.list.find(function (n) { return n.id === id; });
       if (!row) return;
+      if (btn.dataset.noteAct === "pin") {
+        try {
+          await App.api("/api/notes/" + id, {
+            method: "PUT",
+            body: { note_type: "note", pinned: !row.pinned },
+          });
+          App.toast(row.pinned ? "已取消置顶" : "已置顶，排到列表最前");
+          await loadNotes(1);
+        } catch (err) { App.toast(err.message, true); }
+        return;
+      }
       if (btn.dataset.noteAct === "detail" || btn.dataset.noteAct === "edit") {
         try {
           const note = await App.api("/api/notes/" + id);
@@ -831,6 +875,14 @@
     renderNotes();
     syncTableHint();
     if (state.keyword) $("noteSearch").value = state.keyword;
+    // 字体 / 宽度变化后重新判定是否真的溢出，避免不该出现的「展开」
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureClamps);
+    window.addEventListener("load", measureClamps);
+    let resizeTimer = null;
+    window.addEventListener("resize", function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(measureClamps, 120);
+    });
   }
 
   init();

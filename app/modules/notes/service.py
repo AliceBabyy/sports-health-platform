@@ -57,8 +57,9 @@ def _alive(db: Session, user_id: int, note_type: str | None = None) -> Query:
 
 
 def _order_ranked(q: Query) -> Query:
-    """统一排序：sort 未填排最后 → sort 升序 → 更新时间倒序。"""
+    """统一排序：置顶优先 → sort 未填排最后 → sort 升序 → 更新时间倒序。"""
     return q.order_by(
+        Note.pinned.desc(),
         Note.sort.is_(None),
         Note.sort.asc(),
         Note.updated_at.desc(),
@@ -79,6 +80,7 @@ def to_dict(row: Note, *, with_content: bool = True) -> dict:
         "title": row.title or "",
         "summary": row.summary,
         "color": row.color or "paper",
+        "pinned": bool(row.pinned),
         "sort": row.sort,
         "char_count": char_count(row.content),
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -174,6 +176,7 @@ def create_note(db: Session, user_id: int, data) -> dict:
         summary=summary or None,
         content=content,
         color=(getattr(data, "color", None) or "paper") if note_type == NOTE_TYPE_STICKY else "paper",
+        pinned=bool(getattr(data, "pinned", False)),
         sort=sort,
     )
     db.add(row)
@@ -196,6 +199,8 @@ def update_note(db: Session, user_id: int, note_id: int, data) -> dict:
     row.content = content or ""
     if row.note_type == NOTE_TYPE_STICKY and "color" in sent:
         row.color = data.color or "paper"
+    if "pinned" in sent:
+        row.pinned = bool(data.pinned)
     if "sort" in sent:
         row.sort = data.sort
     db.commit()

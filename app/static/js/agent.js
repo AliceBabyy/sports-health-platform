@@ -17,6 +17,8 @@
 
   const SIDEBAR_KEY = "sh.agent.sessions.collapsed";
   const CURRENT_KEY = "sh.agent.current";
+  const DRAFT_PREFIX = "sh.agent.draft."; // 输入草稿：用户 + 会话 id 分键，新建态用 new
+  const DRAFT_USER = window.CURRENT_USER_ID != null ? String(window.CURRENT_USER_ID) : "anon";
 
   const ICON_COPY =
     '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
@@ -156,6 +158,40 @@
     const stored = Number(localStorage.getItem(CURRENT_KEY));
     if (stored) candidates.push(stored);
     return candidates.find(id => conversations.some(c => c.id === id)) || null;
+  }
+
+  /* 输入草稿：切换会话、去别的菜单页再回来（整页刷新）都不丢已输入内容。
+     每个会话一个键，新建态单独用 new；发送成功后连同 new 一起清掉。 */
+  function draftKey(id) {
+    return DRAFT_PREFIX + DRAFT_USER + "." + (id == null ? "new" : id);
+  }
+
+  function saveDraft() {
+    const text = els.chatInput.value;
+    try {
+      if (text) localStorage.setItem(draftKey(currentId), text);
+      else localStorage.removeItem(draftKey(currentId));
+    } catch (e) {
+      // 无痕模式或配额不足：退化为不持久化，不影响正常输入
+    }
+  }
+
+  function restoreDraft() {
+    let text = "";
+    try { text = localStorage.getItem(draftKey(currentId)) || ""; } catch (e) { text = ""; }
+    if (els.chatInput.value === text) return;
+    els.chatInput.value = text;
+    autoGrow();
+  }
+
+  function clearDraft() {
+    // 首条消息发送时会话才落库，键从 new 换成真实 id，两处都要清
+    try {
+      localStorage.removeItem(draftKey(null));
+      localStorage.removeItem(draftKey(currentId));
+    } catch (e) {
+      // ignore
+    }
   }
 
   function conversationTitle(conv) {
@@ -957,6 +993,7 @@
     els.chatTitle.textContent = conversationTitle(conv);
     syncModelSelect(conv);
     renderSessions();
+    restoreDraft(); // 先恢复草稿再拉消息，避免请求期间新输入被覆盖
     await loadMessages(conv);
     await loadSkillOptions(true);
   }
@@ -999,6 +1036,7 @@
     interruptedTurn = null;
     closeSkillSuggest();
     renderSessions();
+    restoreDraft();
     await loadMessages(null);
     await loadSkillOptions(true);
     els.chatInput.focus();
@@ -1101,12 +1139,14 @@
     try {
       await App.api("/api/agent/conversations/" + id, { method: "DELETE" });
       conversations.splice(conversations.findIndex(c => c.id === id), 1);
+      try { localStorage.removeItem(draftKey(id)); } catch (e) { /* ignore */ }
       if (currentId === id) {
         currentId = conversations.length ? conversations[0].id : null;
         rememberConversation(currentId);
         const c = current();
         els.chatTitle.textContent = conversationTitle(c);
         syncModelSelect(c);
+        restoreDraft();
         await loadMessages(c);
       }
       renderSessions();
@@ -1593,6 +1633,7 @@
     if (activeAsk) {
       els.chatInput.value = "";
       autoGrow();
+      clearDraft();
       submitAsk(activeAsk.turn, activeAsk.block, text);
       return;
     }
@@ -1601,6 +1642,7 @@
     if (isContinueFollowUp(text)) {
       els.chatInput.value = "";
       autoGrow();
+      clearDraft();
       continueTurn(interruptedTurn);
       return;
     }
@@ -1621,6 +1663,7 @@
     const turn = appendAssistantTurn(true, { scroll: false });
     els.chatInput.value = "";
     autoGrow();
+    clearDraft();
     setStreamingUI(true);
     // 生成内容从视口顶部开始，后续 delta 不再把视口拉到底部
     beginStreamView(turn.node);
@@ -1640,6 +1683,7 @@
       if (!els.messageList.children.length) syncWelcome(true);
       els.chatInput.value = lastUserText;
       autoGrow();
+      saveDraft();
       App.toast(turn.failure, true);
       return;
     }
@@ -1833,6 +1877,7 @@
     el.setSelectionRange(insert.length, insert.length);
     closeSkillSuggest();
     autoGrow();
+    saveDraft();
   }
 
 
@@ -1854,6 +1899,7 @@
     els.chatTitle.textContent = c ? conversationTitle(c) : "";
     syncModelSelect(c);
     els.welcomeTitle.textContent = greeting() + "，我能帮什么忙吗？";
+    restoreDraft();
     loadMessages(c);
     applySidebar(localStorage.getItem(SIDEBAR_KEY) === "1");
     autoGrow();
@@ -1883,6 +1929,7 @@
     els.btnWebSearch.addEventListener("click", () => setWebSearch(!webSearchOn));
     els.chatInput.addEventListener("input", () => {
       autoGrow();
+      saveDraft();
       refreshSkillSuggest();
     });
     els.chatInput.addEventListener("click", () => refreshSkillSuggest());
@@ -1950,6 +1997,8 @@
     document.addEventListener("click", e => {
       if (!e.target.closest("#sessionMenu")) closeMenus();
     });
+    // 整页跳转前再落一次盘，覆盖程序化改值等没触发 input 的路径
+    window.addEventListener("pagehide", saveDraft);
 
     els.messageList.addEventListener("click", e => {
       const actBtn = e.target.closest("[data-act]");

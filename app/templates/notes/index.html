@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261202c">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261202f">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>随记</h1>
@@ -10,9 +10,13 @@
 <div class="sec-head">
   <h2>便签</h2>
   <div class="sec-actions">
-    <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
     <button type="button" class="btn btn-sm btn-primary" id="btnNewSticky">＋ 新建便签</button>
+    <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
   </div>
+</div>
+<div class="sticky-pinned" id="stickyPinned" hidden>
+  <div class="pinned-label"><span class="pinned-dot"></span>置顶</div>
+  <div class="note-grid" id="pinnedGrid"></div>
 </div>
 <div class="note-grid" id="noteGrid"></div>
 <div class="empty-state" id="stickyEmpty" hidden>
@@ -146,5 +150,5 @@ window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
 <script src="/static/js/markdown.js?v=20261202a"></script>
-<script src="/static/js/notes.js?v=20261202b"></script>
+<script src="/static/js/notes.js?v=20261202f"></script>
 {% endblock %}

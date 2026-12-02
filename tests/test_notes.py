@@ -73,6 +73,36 @@ def test_sticky_color_rejects_unknown_value(db):
         NoteIn(note_type="sticky", content="x", color="rainbow")
 
 
+def test_pin_default_and_toggle(db):
+    sticky = service.create_note(db, U1, _sticky("普通"))
+    assert sticky["pinned"] is False
+
+    pinned = service.update_note(db, U1, sticky["id"], NoteIn(note_type="sticky", pinned=True))
+    assert pinned["pinned"] is True
+    assert pinned["content"] == "普通"  # 只改置顶不清正文
+
+    unpinned = service.update_note(db, U1, sticky["id"], NoteIn(note_type="sticky", pinned=False))
+    assert unpinned["pinned"] is False
+
+
+def test_pinned_stickies_sort_first(db):
+    normal = service.create_note(db, U1, _sticky("普通"))
+    pinned = service.create_note(db, U1, NoteIn(note_type="sticky", content="置顶", pinned=True))
+    assert [r["id"] for r in service.list_stickies(db, U1)["list"]] == [pinned["id"], normal["id"]]
+
+
+def test_pinned_notes_sort_first_and_survive_search(db):
+    older = service.create_note(db, U1, _note("普通笔记", content="睡眠"))
+    pinned = service.create_note(db, U1, NoteIn(note_type="note", title="置顶笔记", content="睡眠", pinned=True))
+    # 置顶优先于 sort 与更新时间
+    assert [r["id"] for r in service.list_notes(db, U1, 1, 10)["list"]] == [pinned["id"], older["id"]]
+    assert service.list_notes(db, U1, 1, 10)["list"][0]["pinned"] is True
+
+    searched = service.list_notes(db, U1, 1, 10, keyword="睡眠")
+    assert [r["id"] for r in searched["list"]] == [pinned["id"], older["id"]]
+    assert service.search_for_ai(db, U1, "睡眠", "all")["notes"][0]["id"] == pinned["id"]
+
+
 def test_reorder_stickies(db):
     a = service.create_note(db, U1, _sticky("a"))
     b = service.create_note(db, U1, _sticky("b"))

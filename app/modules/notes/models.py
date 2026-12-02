@@ -9,7 +9,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -72,6 +72,8 @@ class Note(Base):
                                        comment="便签底色：paper/butter/mint/sky/blossom/lilac/peach；笔记不使用")
     sort: Mapped[int | None] = mapped_column(Integer, nullable=True,
                                              comment="排序权重，越小越靠前；空=未排序，按更新时间倒序")
+    pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false",
+                                         comment="置顶：便签单独放顶部一栏，笔记排在列表最前并加标识")
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True,
                                                          comment="软删除时间；非空即视为已删除")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")

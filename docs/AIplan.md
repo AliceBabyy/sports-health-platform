@@ -661,9 +661,9 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 
 ### 实现要点
 
-1. 数据：新增单表 `notes`（`note_type` 区分 `sticky`/`note`，含 `summary`/`color`/`sort`/`deleted_at`，`user_id` FK CASCADE，两个复合索引），建表脚本 `scripts/migrate_user_notes.py`、配色迁移 `scripts/migrate_user_notes_color.py`，DDL 同步 `scripts/schema.sql`；删除一律软删，不做回收站。
+1. 数据：新增单表 `notes`（`note_type` 区分 `sticky`/`note`，含 `summary`/`color`/`pinned`/`sort`/`deleted_at`，`user_id` FK CASCADE，两个复合索引），建表脚本 `scripts/migrate_user_notes.py`、配色迁移 `scripts/migrate_user_notes_color.py`、置顶迁移 `scripts/migrate_user_notes_pin.py`，DDL 同步 `scripts/schema.sql`；删除一律软删，不做回收站。
 2. 接口：`/api/notes` 7 条（列表分页 + 便签全量 + 新建 + 详情 + 编辑 + 软删 + 便签排序），页面 `GET /notes` SSR 注入首屏数据。
-3. 页面：便签与笔记同页不分 tab，「＋ 新建便签」「＋ 新建笔记」放在两块标题右侧；便签正文直接铺页面、就地编辑、7 色马卡龙底色自选（`notes.color`）、Markdown 渲染、超长默认收起、手柄拖拽排序；笔记为分页列表 + 查看/编辑弹窗（`data-static` 防误触关闭、脏检查二次确认），编辑器为渲染态所见即所得，工具条支持加粗/斜体/下划线/列表/引用，插入 3×3 表格后可用常驻表格工具条上下插行、左右插列、删行、删列、删表格，Tab 跳格且末格自动补行。
+3. 页面：便签与笔记同页不分 tab，「＋ 新建便签」「＋ 新建笔记」紧跟两块标题右侧靠左；便签正文直接铺页面、就地编辑、7 色马卡龙底色自选（`notes.color`）、Markdown 渲染、超长默认收起、手柄拖拽排序，置顶便签（`notes.pinned`）单独成顶栏；笔记为分页列表 + 查看/编辑弹窗（`data-static` 防误触关闭、脏检查二次确认），置顶笔记排首行并整行强调底色 + 左侧强调线 + 「置顶」标签，编辑器为渲染态所见即所得，工具条支持加粗/斜体/下划线/列表/引用，插入 3×3 表格后可用常驻表格工具条上下插行、左右插列、删行、删列、删表格，Tab 跳格且末格自动补行。
 4. 前端复用：`app/static/js/markdown.js` 提供 `App.md.toHtml` / `App.md.fromHtml` 双向转换，转义与 `<u>` 白名单收口在此，笔记与 AI 回答共用同一套渲染口径。
 5. AI 保存：`agent.js` 在每条回答下方第三颗按钮「保存为笔记」，标题取首个标题行（无则首行 ≤40 字）、摘要取纯文本前 80 字，POST 成功后按钮置为已保存态防重复。
 6. 只读工具 `get_notes`：`keyword` 按「标题 > 摘要 > 正文」优先级匹配（SQL `CASE` 计算 `matched_in`），`note_type`/`limit` 可选；单条截断 1500 字、总量预算 12000 字，超出只报数量，软删过滤在取数前完成。

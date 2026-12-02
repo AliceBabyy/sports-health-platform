@@ -322,6 +322,7 @@ CREATE TABLE notes (
     summary     varchar(255) NULL,
     content     text         NOT NULL DEFAULT '',
     color       varchar(16)  NOT NULL DEFAULT 'paper',
+    pinned      boolean      NOT NULL DEFAULT false,
     sort        integer      NULL,
     deleted_at  timestamp    NULL,
     created_at  timestamp    NOT NULL DEFAULT now(),
@@ -331,6 +332,7 @@ CREATE TABLE notes (
 );
 CREATE INDEX ix_notes_user_type_deleted ON notes (user_id, note_type, deleted_at);
 CREATE INDEX ix_notes_user_type_sort ON notes (user_id, note_type, sort);
+CREATE INDEX ix_notes_user_type_pinned ON notes (user_id, note_type, pinned);
 
 -- ---------- 7. AI Agent（角色、会话元数据；消息由 checkpointer 框架表管理） ----------
 -- V2.4 多角色：平台内置 2 个角色（营养师 / 电子私教）+ 用户私有提示词角色；角色只影响人设提示词
@@ -1118,6 +1120,7 @@ COMMENT ON COLUMN notes.note_type IS '类型：sticky 便签 / note 笔记';
 COMMENT ON COLUMN notes.summary IS '摘要（用户手填，可空）';
 COMMENT ON COLUMN notes.content IS '正文，Markdown 源码';
 COMMENT ON COLUMN notes.color IS '便签底色：paper/butter/mint/sky/blossom/lilac/peach；笔记不使用';
+COMMENT ON COLUMN notes.pinned IS '置顶：便签单独放顶部一栏，笔记排在列表最前并加标识';
 COMMENT ON COLUMN notes.sort IS '排序权重，越小越靠前；空=未排序，按更新时间倒序';
 COMMENT ON COLUMN notes.deleted_at IS '软删除时间；非空即视为已删除';
 COMMENT ON COLUMN notes.created_at IS '创建时间';

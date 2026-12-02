@@ -558,19 +558,4 @@
       if (g) g.classList.toggle('open');
     });
   })();
-
-  /* ---------- 数字键 1-7 切换模块（对应侧栏链接顺序） ---------- */
-  (function shortcuts() {
-    const links = document.querySelectorAll('.sidebar-nav a');
-    if (!links.length) return;
-    document.addEventListener('keydown', function (e) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (e.target && e.target.tagName) || '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      const idx = parseInt(e.key, 10);
-      if (!(idx >= 1 && idx <= links.length)) return;
-      const href = links[idx - 1].getAttribute('href');
-      if (href && href !== location.pathname) { e.preventDefault(); location.href = href; }
-    });
-  })();
 })();

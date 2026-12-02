@@ -300,6 +300,10 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  /* 流式回答会反复替换正文 DOM；关闭浏览器滚动锚定，避免它把用户滚到的位置拽走 */
+  overflow-anchor: none;
+  scroll-behavior: auto;
+  overscroll-behavior: contain;
 }
 .message-list {
   display: flex;
@@ -310,6 +314,8 @@
   margin: 0 auto;
   padding: 18px 28px;
 }
+/* 流式期间由脚本按视口高度补底部留白，让回答起点能停在视口顶部；结束后移除 */
+.message-list.is-streaming { padding-bottom: var(--stream-tail-space, 18px); }
 .msg-row { display: flex; gap: 12px; }
 .msg-row.user { flex-direction: row-reverse; }
 

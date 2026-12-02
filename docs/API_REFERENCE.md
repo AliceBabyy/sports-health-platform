@@ -196,9 +196,9 @@
 | `GET /api/notes/stickies` | 无 | 无 | `{list:[随记对象 A.24], total}` | 便签全量（上限 200），按 `sort` 升序（空值最后）→ 更新时间倒序；`list` 含 `content` |
 | `POST /api/notes/reorder` | JSON | `ids`（1~200 个便签 id，按新顺序） | `{updated, ids}` | 便签拖拽排序：按 ids 顺序写 `sort=1..N`；不属于当前用户的 id 跳过 |
 | `GET /api/notes` | Query | `page`（默认 1）、`page_size`（1~100，默认 5）、`q`（≤120，可空） | 分页包（A.1），`list` 为随记对象（A.24，**不含 `content`**），另带 `keyword` | 笔记分页；`q` 按「标题 > 摘要 > 正文」命中优先级排序，再按 `sort`/更新时间；`sort` 未填排最后 |
-| `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
+| `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`color`（`paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`，默认 `paper`，笔记恒为 `paper`）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
 | `GET /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | 随记对象（A.24，含 `content`） | 详情；不存在或已软删 404 |
-| `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型，`sort` 不传则保持原值、显式 `null` 清空） | 随记对象（A.24） | 编辑；标题/正文合法性同新建；不存在或已软删 404 |
+| `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型；`title`/`summary`/`content`/`color`/`sort` 未传则保持原值，`sort` 显式 `null` 清空；`color` 仅便签生效） | 随记对象（A.24） | 编辑；标题/正文合法性同新建；不存在或已软删 404 |
 | `DELETE /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | `{ok}` | 软删除：只写 `deleted_at`，不物理删除；不存在或已删 404 |
 
 > 便签标题可空；笔记标题必填、摘要由用户手填可空。正文统一 Markdown，页面渲染与所见即所得编辑在 `app/static/js/markdown.js` 完成。
@@ -309,7 +309,7 @@
 | `GET /api/daily-advice` | Query | `date`（可选，`YYYY-MM-DD`，默认今天） | 每日建议视图（A.19） | 读取某天的建议；无行 `status="none"`，其余字段为 `null` |
 | `POST /api/daily-advice/regenerate` | JSON | `date`（可选，仅允许今天）、`force`（bool，默认 `false`） | 每日建议视图（A.19） | 生成或复用当天建议；跨天 400，生成中 409，模型失败 502 |
 
-> 只读本人当天一行，返回体不含 `facts` 与 `data_hash`。侧栏刷新按钮发送 `force=true`；同一行 60 秒内重复刷新直接返回已有结果，避免连点刷模型。`text` 为五句自然表达（判断与强度 / 训练安排 / 最近一次健身播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励，约 20~30、24~36、16~32、26~40、8~16 字，服务端按 30/36/32/40/16 字上限收口，每行 `- ` 开头、`\n` 分隔、句末无句号），前端用 `pre-line` 原样换行。`verdict` / `focus` / `intensity` 为自由文本：结论前缀 `适合` / `适合但收敛` / `克制` / `休息`，强度前缀 `很低` / `低` / `中` / `高` / `很高`，后接条件与 RPE/时长说明；`focus` 不限于有氧/无氧。
+> 只读本人当天一行，返回体不含 `facts` 与 `data_hash`。侧栏刷新按钮发送 `force=true`；同一行 60 秒内重复刷新直接返回已有结果，避免连点刷模型。`text` 为五句自然表达（今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励，约 20~30、24~36、16~32、26~40、8~16 字，服务端按 30/36/32/40/16 字上限收口，每行 `- ` 开头、`\n` 分隔、句末无句号），前端用 `pre-line` 原样换行。`verdict` / `focus` / `intensity` 为自由文本：结论前缀 `适合` / `适合但收敛` / `克制` / `休息`，强度前缀 `很低` / `低` / `中` / `高` / `很高`，后接条件与 RPE/时长说明；`focus` 不限于有氧/无氧。
 
 ## 16. 系统管理 system
 
@@ -569,7 +569,7 @@
 | `status` / `mode` | `none`（未生成）/ `generating` / `ready` / `failed`；`ai`（模型生成）/ `rule`（无数据规则文案） |
 | `verdict` / `focus` / `intensity` | 自由文本（未生成为 `null`）：结论以 `适合` / `适合但收敛` / `克制` / `休息` 开头；训练安排可写动作方向、部位与避让；强度以 `很低` / `低` / `中` / `高` / `很高` 开头，后接 RPE/时长说明 |
 | `body_parts` | 建议的健身部位数组，最多 2 个；最近 2 天练过的部位会被移除，休息、纯有氧或今日已练力量时为空数组 |
-| `text` | 侧栏五句自然表达：判断与强度 / 训练安排 / 最近一次健身播报 / 健康档案与状态提示 / 鼓励；每行以 `- ` 开头、行间用 `\n` 分隔、句末不带句号 |
+| `text` | 侧栏五句自然表达：今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 健康档案与状态提示 / 鼓励；每行以 `- ` 开头、行间用 `\n` 分隔、句末不带句号 |
 | `tag` | 标签色语义 `good` / `average` / `rest`：`适合` 为 `good`，`适合但收敛` 与 `克制` 为 `average`，`休息` 为 `rest` |
 | `generated_at` | 生成完成时间；未生成为 `null` |
 | `error` | 失败时 `{code, message}`，否则为 `null` |
@@ -640,6 +640,7 @@
 | `title` | 标题；便签可空，笔记必填 |
 | `summary` | 摘要，用户手填，可空（仅笔记使用） |
 | `content` | 正文 Markdown 源码；分页列表不返回，仅便签列表、详情与新建/编辑返回 |
+| `color` | 便签底色，取值 `paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`；笔记恒为 `paper` |
 | `sort` | 排序权重，越小越靠前；`null` 表示未排序，落到更新时间倒序 |
 | `char_count` | 正文字数（非空白字符） |
 | `created_at` / `updated_at` | 创建 / 更新时间 |

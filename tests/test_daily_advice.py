@@ -20,8 +20,10 @@ from app.modules.daily_advice.models import (
     verdict_level,
 )
 from app.modules.daily_advice.schemas import DailyAdvice
+from app.modules.dance.models import DanceRecord
 from app.modules.profile import service as profile_service
 from app.modules.state_record.models import InflammationRecord, MyalgiaRecord, RecoveryRecord
+from app.modules.swim.models import SwimRecord
 from app.modules.training import service as training_service
 from app.modules.training.schemas import PlanItemIn
 
@@ -73,6 +75,85 @@ def test_build_facts_empty(db):
     assert data["completeness"]["has_any_record"] is False
     assert data["cycle"] is None
     assert data["hard_limits"] == []
+    habit = data["recent_load"]["habit"]
+    assert habit["sessions"] == 0 and habit["active_days"] == 0
+    assert habit["favorite_types"] == [] and habit["avg_session_minutes"] is None
+    assert habit["day_hint"] == "unknown"
+    assert data["recent_load"]["last_session"] is None
+
+
+def test_facts_habit_summarizes_frequency_types_and_same_day(db):
+    for days_ago, minutes in ((20, 30), (10, 60)):
+        plan = training_service.create_plan(db, 1, TODAY - timedelta(days=days_ago), [ITEM])
+        plan.status = "recorded"
+        plan.duration_s = minutes * 60
+        db.commit()
+    db.add(SwimRecord(
+        user_id=1, date=TODAY - timedelta(days=3), duration_s=40 * 60, status="recorded",
+    ))
+    db.add(SwimRecord(
+        user_id=1, date=YESTERDAY, duration_s=30 * 60, status="recorded",
+    ))
+    db.add(DanceRecord(
+        user_id=1, date=YESTERDAY, duration_s=60 * 60, dance_type="爵士", status="recorded",
+    ))
+    db.commit()
+
+    habit = facts.build_facts(db, _user(), TODAY)["recent_load"]["habit"]
+    assert habit["active_days"] == 4
+    assert habit["sessions"] == 5
+    assert habit["type_days"] == {"fitness": 2, "swim": 2, "dance": 1}
+    assert habit["favorite_types"][0] == "fitness"
+    assert habit["single_type_days"] == 3
+    assert habit["multi_type_days"] == 1
+    assert habit["strength_only_days"] == 2
+    assert habit["aerobic_only_days"] == 2  # 只有游泳的一天 + 游泳加舞蹈的一天，都没有力量
+    assert habit["strength_aerobic_same_day"] == 0
+    assert habit["avg_minutes_by_type"] == {"fitness": 45, "swim": 35, "dance": 60}
+    assert habit["avg_session_minutes"] == 44
+    assert habit["week"]["days"] == 1  # 本周一（昨天）游泳
+    assert habit["week"]["by_type"]["swim"] == 1
+    assert habit["day_hint"] == "rest"  # 本周已练过、频率不高，默认休息
+
+
+def test_facts_habit_day_hint_train_when_due(db):
+    """本周还没练、距上次已有几天，频率提示应允许安排。"""
+    for days_ago in (21, 18, 14, 11, 7, 4):
+        plan = training_service.create_plan(db, 1, TODAY - timedelta(days=days_ago), [ITEM])
+        plan.status = "recorded"
+        plan.duration_s = 30 * 60
+        db.commit()
+    habit = facts.build_facts(db, _user(), TODAY)["recent_load"]["habit"]
+    assert habit["week"]["days"] == 0
+    assert habit["day_hint"] == "train"
+
+
+def test_facts_habit_ignores_missing_duration(db):
+    """没记时长的记录不能被平均成「0 分钟」。"""
+    plan = training_service.create_plan(db, 1, YESTERDAY, [ITEM])
+    plan.status = "recorded"
+    plan.duration_s = None
+    db.commit()
+    data = facts.build_facts(db, _user(), TODAY)
+    habit = data["recent_load"]["habit"]
+    assert habit["sessions"] == 1
+    assert habit["avg_session_minutes"] is None
+    assert habit["avg_minutes_by_type"]["fitness"] is None
+    assert data["recent_load"]["last_session"]["minutes"] is None
+
+
+def test_facts_last_session_prefers_latest_any_type(db):
+    _record_fitness(db)  # 昨天健身
+    db.add(SwimRecord(
+        user_id=1, date=TODAY, duration_s=30 * 60, distance_m=800, status="recorded",
+    ))
+    db.commit()
+    last = facts.build_facts(db, _user(), TODAY)["recent_load"]["last_session"]
+    assert last["type"] == "swim"
+    assert last["date"] == TODAY.isoformat()
+    assert last["days_ago"] == 0
+    assert last["minutes"] == 30
+    assert last["summary"] == "游泳"
 
 
 def test_facts_counts_only_recorded_and_lists_plans(db):

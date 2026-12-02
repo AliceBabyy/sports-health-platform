@@ -131,7 +131,7 @@ class DailyAdvice(Base):
     )
     model_name: Mapped[str | None] = mapped_column(String(64), nullable=True, comment="生成所用模型")
     prompt_version: Mapped[str | None] = mapped_column(
-        String(48), nullable=True, comment="提示词版本 ID（如 daily_advice.v4）"
+        String(48), nullable=True, comment="提示词版本 ID（如 daily_advice.v5）"
     )
     generation_ms: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0", comment="模型耗时 ms"

@@ -20,8 +20,22 @@ NOTE_TYPE_NOTE = "note"
 NOTE_TYPES = (NOTE_TYPE_STICKY, NOTE_TYPE_NOTE)
 NOTE_TYPE_LABELS = {NOTE_TYPE_STICKY: "便签", NOTE_TYPE_NOTE: "笔记"}
 
+# ---------- 便签底色（马卡龙浅色系；note 不使用） ----------
+NOTE_COLOR_PAPER = "paper"
+NOTE_COLORS = (NOTE_COLOR_PAPER, "butter", "mint", "sky", "blossom", "lilac", "peach")
+NOTE_COLOR_LABELS = {
+    NOTE_COLOR_PAPER: "纸白",
+    "butter": "奶油黄",
+    "mint": "薄荷绿",
+    "sky": "雾霾蓝",
+    "blossom": "樱粉",
+    "lilac": "香芋紫",
+    "peach": "蜜桃橙",
+}
+
 TITLE_MAX_LEN = 120
 SUMMARY_MAX_LEN = 255
+COLOR_MAX_LEN = 16
 
 
 class Note(Base):
@@ -30,6 +44,10 @@ class Note(Base):
     __tablename__ = "notes"
     __table_args__ = (
         CheckConstraint("note_type IN ('sticky', 'note')", name="ck_notes_type"),
+        CheckConstraint(
+            "color IN ('paper', 'butter', 'mint', 'sky', 'blossom', 'lilac', 'peach')",
+            name="ck_notes_color",
+        ),
         Index("ix_notes_user_type_deleted", "user_id", "note_type", "deleted_at"),
         Index("ix_notes_user_type_sort", "user_id", "note_type", "sort"),
         {"comment": "随记（便签 sticky / 笔记 note，软删除）"},
@@ -49,6 +67,9 @@ class Note(Base):
                                                 comment="摘要（用户手填，可空）")
     content: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="",
                                          comment="正文，Markdown 源码")
+    color: Mapped[str] = mapped_column(String(COLOR_MAX_LEN), nullable=False, default=NOTE_COLOR_PAPER,
+                                       server_default=NOTE_COLOR_PAPER,
+                                       comment="便签底色：paper/butter/mint/sky/blossom/lilac/peach；笔记不使用")
     sort: Mapped[int | None] = mapped_column(Integer, nullable=True,
                                              comment="排序权重，越小越靠前；空=未排序，按更新时间倒序")
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True,

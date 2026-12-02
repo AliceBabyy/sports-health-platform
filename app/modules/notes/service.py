@@ -78,6 +78,7 @@ def to_dict(row: Note, *, with_content: bool = True) -> dict:
         "type_label": NOTE_TYPE_LABELS.get(row.note_type, row.note_type),
         "title": row.title or "",
         "summary": row.summary,
+        "color": row.color or "paper",
         "sort": row.sort,
         "char_count": char_count(row.content),
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -172,6 +173,7 @@ def create_note(db: Session, user_id: int, data) -> dict:
         title=title,
         summary=summary or None,
         content=content,
+        color=(getattr(data, "color", None) or "paper") if note_type == NOTE_TYPE_STICKY else "paper",
         sort=sort,
     )
     db.add(row)
@@ -187,11 +189,13 @@ def update_note(db: Session, user_id: int, note_id: int, data) -> dict:
     sent = getattr(data, "model_fields_set", set())
     title = (data.title if data.title is not None else row.title or "").strip()
     summary = data.summary if "summary" in sent else row.summary
-    content = data.content if data.content is not None else row.content
+    content = data.content if "content" in sent else row.content
     _validate(row.note_type, title, summary, content)
     row.title = title
     row.summary = summary or None
     row.content = content or ""
+    if row.note_type == NOTE_TYPE_STICKY and "color" in sent:
+        row.color = data.color or "paper"
     if "sort" in sent:
         row.sort = data.sort
     db.commit()

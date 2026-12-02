@@ -30,7 +30,7 @@ PROMPTS = {
     "skill_arg_parse.v1": "skill_arg_parse_v1.txt",
     "weekly_report.v1": "weekly_report_v1.txt",
     "monthly_report.v1": "monthly_report_v1.txt",
-    "daily_advice.v4": "daily_advice_v4.txt",
+    "daily_advice.v5": "daily_advice_v5.txt",
     "skill_custom_fitness_plan.v2": "skill_custom_fitness_plan_v2.txt",
 }
 

@@ -127,6 +127,182 @@ def _dance_entry(row: DanceRecord) -> dict:
     }
 
 
+def _habit_block(rows: dict, day: date, last_session: dict | None) -> dict:
+    """近 30 天运动习惯：频率、类型偏好、单次时长、一天练几种、力量与有氧是否同日。
+
+    只统计 recorded，只给数字、排序与频率默认提示（day_hint）：
+    是否训练日仍由提示词按计划、频率与状态取舍。
+    `day_hint` 是默认提示（rest / train / unknown），不是硬约束：
+    有计划时以计划为先，状态只能让它更轻，不能把 rest 改成正式训练。
+    """
+    week_start = day - timedelta(days=day.weekday())
+    day_types: dict[date, set[str]] = {}
+    type_sessions = {key: 0 for key in ("fitness", "swim", "dance")}
+    type_minutes = {key: 0 for key in type_sessions}
+    week_days: set[date] = set()
+    week_sessions = 0
+    week_by_type = {key: 0 for key in type_sessions}
+    timed_sessions = 0
+    timed_minutes = 0
+    timed_counts = {key: 0 for key in type_sessions}
+
+    for key in ("fitness", "swim", "dance"):
+        for row in rows[key]:
+            if row.status != TR_STATUS_RECORDED:
+                continue
+            minutes = (
+                fitness_minutes(row)
+                if key == "fitness"
+                else _minutes_from_seconds(row.duration_s)
+            )
+            day_types.setdefault(row.date, set()).add(key)
+            type_sessions[key] += 1
+            type_minutes[key] += minutes
+            if minutes > 0:  # 0 表示没记时长，不能当成「练了 0 分钟」
+                timed_sessions += 1
+                timed_minutes += minutes
+                timed_counts[key] += 1
+            if row.date >= week_start:
+                week_days.add(row.date)
+                week_sessions += 1
+                week_by_type[key] += 1
+
+    active_days = len(day_types)
+    sessions = sum(type_sessions.values())
+    type_days = {
+        key: sum(1 for types in day_types.values() if key in types) for key in type_sessions
+    }
+    favorite_types = [
+        key
+        for key, _ in sorted(
+            ((key, (type_days[key], type_sessions[key])) for key in type_sessions),
+            key=lambda item: (-item[1][0], -item[1][1]),
+        )
+        if type_days[key] > 0
+    ]
+    active_sorted = sorted(day_types)
+    gaps = [(later - earlier).days for earlier, later in zip(active_sorted, active_sorted[1:])]
+    active_per_week = round(active_days * 7 / RECENT_TYPE_WINDOW_DAYS, 1)
+    typical_per_day = round(sessions / active_days, 1) if active_days else None
+    days_ago = (last_session or {}).get("days_ago")
+
+    # 频率默认提示：本周已达标、今天已练过、或昨天刚练且频率不高 → 默认休息。
+    # 只用于「没有当天计划」的情况；有计划时提示词以计划为先。
+    if sessions == 0:
+        day_hint = "unknown"
+    elif len(week_days) >= max(1, int(active_per_week + 0.5)):
+        day_hint = "rest"
+    elif days_ago == 0 and (typical_per_day or 0) < 2:
+        day_hint = "rest"
+    elif days_ago == 1 and active_per_week < 4:
+        day_hint = "rest"
+    else:
+        day_hint = "train"
+
+    return {
+        "window_days": RECENT_TYPE_WINDOW_DAYS,
+        "active_days": active_days,
+        "sessions": sessions,
+        "active_days_per_week": active_per_week,
+        "sessions_per_week": round(sessions * 7 / RECENT_TYPE_WINDOW_DAYS, 1),
+        "type_days": type_days,
+        "type_sessions": type_sessions,
+        "favorite_types": favorite_types,
+        "avg_session_minutes": round(timed_minutes / timed_sessions) if timed_sessions else None,
+        "avg_minutes_by_type": {
+            key: (round(type_minutes[key] / timed_counts[key]) if timed_counts[key] else None)
+            for key in type_sessions
+        },
+        "single_type_days": sum(1 for types in day_types.values() if len(types) == 1),
+        "multi_type_days": sum(1 for types in day_types.values() if len(types) > 1),
+        "strength_only_days": sum(1 for types in day_types.values() if types == {"fitness"}),
+        "aerobic_only_days": sum(
+            1 for types in day_types.values() if "fitness" not in types and types
+        ),
+        "typical_sessions_per_day": typical_per_day,
+        "strength_aerobic_same_day": sum(
+            1
+            for types in day_types.values()
+            if "fitness" in types and ({"swim", "dance"} & types)
+        ),
+        "avg_gap_days": round(sum(gaps) / len(gaps), 1) if gaps else None,
+        "day_hint": day_hint,
+        "week": {
+            "since": week_start.isoformat(),
+            "days": len(week_days),
+            "sessions": week_sessions,
+            "by_type": week_by_type,
+        },
+    }
+
+
+def _swim_summary(entry: dict) -> str:
+    stroke = entry.get("stroke")
+    distance = entry.get("distance_m")
+    if stroke and distance:
+        return f"{stroke} {int(distance)} 米"
+    return stroke or "游泳"
+
+
+def _last_session_block(
+    db: Session, user_id: int, day: date, fitness_row: TrainingRecord | None
+) -> dict | None:
+    """最近一次任意类型运动（健身/游泳/舞蹈），供正文播报；没有记录时为 null。"""
+    candidates: list[tuple[date, dict]] = []
+    if fitness_row is not None:
+        entry = _fitness_entry(fitness_row)
+        parts = [
+            part.strip()
+            for part in (entry.get("body_parts") or "").split("+")
+            if part.strip()
+        ]
+        if not parts:
+            parts = list(dict.fromkeys(
+                item.get("part") for item in entry.get("items") or [] if item.get("part")
+            ))
+        candidates.append(
+            (
+                fitness_row.date,
+                {
+                    "type": "fitness",
+                    "minutes": entry.get("minutes") or None,
+                    "summary": " + ".join(parts) if parts else "力量训练",
+                },
+            )
+        )
+
+    for key, model, entry_fn, summary_fn in (
+        ("swim", SwimRecord, _swim_entry, _swim_summary),
+        ("dance", DanceRecord, _dance_entry, lambda entry: entry.get("dance_type") or "舞蹈"),
+    ):
+        row = (
+            db.query(model)
+            .filter(model.user_id == user_id, model.status == TR_STATUS_RECORDED, model.date <= day)
+            .order_by(model.date.desc(), model.id.desc())
+            .first()
+        )
+        if row is None:
+            continue
+        entry = entry_fn(row)
+        candidates.append(
+            (
+                row.date,
+                {"type": key, "minutes": entry.get("minutes") or None, "summary": summary_fn(entry)},
+            )
+        )
+
+    if not candidates:
+        return None
+    last_date, payload = max(candidates, key=lambda item: item[0])
+    return {
+        "type": payload["type"],
+        "date": last_date.isoformat(),
+        "days_ago": (day - last_date).days,
+        "minutes": payload["minutes"],
+        "summary": payload["summary"],
+    }
+
+
 def _day_block(db: Session, user_id: int, day: date) -> dict:
     """单日三运动：记录（recorded）与计划（planned）分开统计。"""
     rows = {
@@ -317,14 +493,18 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
             "item_count": entry.get("item_count"),
         }
 
+    last_session = _last_session_block(db, user_id, day, last)
+
     return {
         "window_3d": window3,
         "window_7d": window7,
         "window_30d": window30,
+        "habit": _habit_block(rows, day, last_session),
         "body_part_counts": dict(sorted(body_parts.items(), key=lambda kv: -kv[1])),
         "recent_parts_2d": sorted(parts_2d, key=lambda part: -parts_2d[part]),
         "since_last_fitness": since,
         "last_fitness": last_fitness,
+        "last_session": last_session,
     }
 
 

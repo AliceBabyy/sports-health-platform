@@ -285,24 +285,50 @@
   }
 
   // 通用：把一段气泡 HTML 插入消息列表并返回节点（流式/历史共用）
-  function appendNode(html) {
+  function appendNode(html, options = {}) {
     const empty = els.messageList.querySelector(".chat-empty");
     if (empty) empty.remove();
     const wrap = document.createElement("div");
     wrap.innerHTML = html;
     const node = wrap.firstElementChild;
     els.messageList.appendChild(node);
-    scrollBottom();
+    if (options.scroll !== false) autoScroll();
     return node;
   }
 
-  function appendUserBubble(content) {
+  function appendUserBubble(content, options = {}) {
     return appendNode('<div class="msg-row user"><div class="msg-body"><div class="msg-bubble">' +
-      App.escapeHtml(content) + '</div></div></div>');
+      App.escapeHtml(content) + '</div></div></div>', options);
   }
 
   function scrollBottom() {
     els.messageScroll.scrollTop = els.messageScroll.scrollHeight;
+  }
+
+  // 流式期间不自动跟随底部：只把新的回答起点放到视口顶部，之后由用户自由滚动
+  function autoScroll() {
+    if (streaming) return;
+    scrollBottom();
+  }
+
+  function scrollToNodeStart(node, offset = 18) {
+    if (!node || !els.messageScroll) return;
+    const scroller = els.messageScroll;
+    const nodeTop = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop = Math.max(0, scroller.scrollTop + nodeTop - offset);
+  }
+
+  // 给消息列表补一屏底部留白，否则最后一条回答没有空间停在视口顶部，只能贴着底边往上长
+  function beginStreamView(node) {
+    if (!node || !els.messageScroll) return;
+    els.messageList.style.setProperty("--stream-tail-space", els.messageScroll.clientHeight + "px");
+    els.messageList.classList.add("is-streaming");
+    scrollToNodeStart(node);
+  }
+
+  function endStreamView() {
+    els.messageList.classList.remove("is-streaming");
+    els.messageList.style.removeProperty("--stream-tail-space");
   }
 
   // 一条 AI 回答 = 一个 turn 对象；流式、历史恢复、重新生成、中途问答共用同一套状态
@@ -337,8 +363,8 @@
     return turn;
   }
 
-  function appendAssistantTurn(streaming) {
-    const turn = createTurn(appendNode(ASSISTANT_SHELL));
+  function appendAssistantTurn(streaming, options = {}) {
+    const turn = createTurn(appendNode(ASSISTANT_SHELL, options));
     if (streaming) turn.bubble.classList.add("streaming");
     return turn;
   }
@@ -373,7 +399,7 @@
       turn.raf = 0;
       if (turn.closed) return;
       textBlockNode(turn, last).innerHTML = renderMarkdown(last.content);
-      scrollBottom();
+      // 不在 delta 里滚动：保持回答起点位置，滚轮完全交给用户
     });
   }
 
@@ -645,7 +671,7 @@
     block._node = card;
     if (!block.answer && block.pending) activeAsk = { turn, block };
     else if (activeAsk && activeAsk.block === block) activeAsk = null;
-    if (!keepScroll) scrollBottom();
+    if (!keepScroll) autoScroll();
   }
 
   function appendAskBlock(turn, data) {
@@ -659,7 +685,9 @@
       pending: true,
     };
     turn.blocks.push(block);
-    renderAskCard(turn, block);
+    renderAskCard(turn, block, true);
+    // 提问是必须看到的交互点；只在这里把卡片带入视口，回答正文仍不跟随
+    if (block.pending) scrollToNodeStart(block._node, 24);
   }
 
   // 作答/跳过就是下一条消息：后端检测到挂起的 ask_user 后在同一轮恢复
@@ -676,7 +704,7 @@
     block.answer = skipped ? null : text;
     block.skipped = skipped;
     block.pending = false;
-    renderAskCard(turn, block);
+    renderAskCard(turn, block, true);
     setStreamingUI(true);
 
     const payload = withWebFlag({ content: skipped ? "跳过" : text, client_msg_id: newClientMsgId() });
@@ -699,7 +727,7 @@
       block.answer = null;
       block.skipped = false;
       block.pending = true;
-      renderAskCard(turn, block);
+      renderAskCard(turn, block, true);
       turn.failure = null;
       return;
     }
@@ -731,7 +759,7 @@
     run.line = traceLine(run.kind, run.label, false);
     turn.trace.appendChild(run.line);
     turn.toolRuns.push(run);
-    scrollBottom();
+    autoScroll();
   }
 
   // 结果优先按 call_id 配对，缺失时回退到第一个未回填的 run
@@ -750,7 +778,7 @@
     run.line.classList.remove("loading");
     run.line.classList.add("done");
     run.line.querySelector(".tool-name").textContent = toolEgressLabel(run.kind) + run.label;
-    scrollBottom();
+    autoScroll();
   }
 
   function applyEvent(turn, evt) {
@@ -792,6 +820,7 @@
 
   // 收口：按段重建正文与问答卡片、补完成态工具行、挂明细与操作按钮
   function finalizeTurn(turn, interrupted = false) {
+    const keepTop = els.messageScroll.scrollTop;
     if (turn.raf) { cancelAnimationFrame(turn.raf); turn.raf = 0; }
     turn.node.querySelectorAll(".tool-detail").forEach(node => node.remove());
     const oldActions = turn.node.querySelector(".msg-actions");
@@ -805,7 +834,7 @@
     activeAsk = pending ? { turn, block: pending } : null;
     turn.blocks.forEach(block => {
       block._node = null;
-      if (block.type === "ask") renderAskCard(turn, block);
+      if (block.type === "ask") renderAskCard(turn, block, true);
       else if (block.content) {
         textBlockNode(turn, block).innerHTML = renderMarkdown(block.content);
       }
@@ -827,6 +856,10 @@
       "beforeend", actionsHtml(!waiting, interrupted && !waiting)
     );
     turn.closed = true;
+    // 先移除流式底部留白，再恢复用户视口；若原来停在留白里，最多落回正文底部
+    endStreamView();
+    const maxTop = Math.max(0, els.messageScroll.scrollHeight - els.messageScroll.clientHeight);
+    els.messageScroll.scrollTop = Math.min(keepTop, maxTop);
   }
 
   // 停止后的标记：只在这一条回答末尾留一行说明，不阻塞后续提问
@@ -874,6 +907,7 @@
 
   async function loadMessages(conv) {
     stopPolling();
+    endStreamView();
     if (!conv) {
       els.messageList.innerHTML = "";
       syncWelcome(true);
@@ -1583,11 +1617,13 @@
     lastUserText = text;
     els.chatTitle.textContent = conversationTitle(conv);
     syncWelcome(false);
-    const userNode = appendUserBubble(text);
-    const turn = appendAssistantTurn(true);
+    const userNode = appendUserBubble(text, { scroll: false });
+    const turn = appendAssistantTurn(true, { scroll: false });
     els.chatInput.value = "";
     autoGrow();
     setStreamingUI(true);
+    // 生成内容从视口顶部开始，后续 delta 不再把视口拉到底部
+    beginStreamView(turn.node);
 
     const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
@@ -1598,6 +1634,7 @@
     setStreamingUI(false);
 
     if (turn.failure) {
+      endStreamView();
       userNode.remove();
       turn.node.remove();
       if (!els.messageList.children.length) syncWelcome(true);
@@ -1629,6 +1666,7 @@
     bubble.classList.add("streaming");
     const turn = createTurn(aiNode);
     setStreamingUI(true);
+    beginStreamView(aiNode);
 
     const payload = withWebFlag({ client_msg_id: newClientMsgId() });
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
@@ -1639,6 +1677,7 @@
     setStreamingUI(false);
 
     if (turn.failure) {
+      endStreamView();
       App.toast(turn.failure, true);
       // 后端已回滚上一轮，前端按持久化状态重拉对齐，避免新旧回答混杂
       await loadMessages(conv);

@@ -72,7 +72,6 @@
 .today-card .d2 { font-size: 16px; font-weight: 400; margin: 2px 0; }
 .today-card .d3 { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 6px; }
 .today-card .tag { margin-top: 8px; }
-.sidebar-hint { margin-top: 10px; font-size: 11px; color: var(--color-text-secondary); text-align: center; }
 
 /* 今日训练建议（V2.8）：并进今天卡，正文位于周期四档标签上方；每行一句、以「- 」开头 */
 .advice-refresh {
@@ -166,7 +165,6 @@
 .app-shell.sidebar-collapsed .sidebar-logo .logo-en,
 .app-shell.sidebar-collapsed .sidebar-section,
 .app-shell.sidebar-collapsed .sidebar-bottom,
-.app-shell.sidebar-collapsed .sidebar-hint,
 .app-shell.sidebar-collapsed .today-card { display: none; }
 .app-shell.sidebar-collapsed .sidebar-nav { padding: 4px 8px; }
 .app-shell.sidebar-collapsed .sidebar-nav a { justify-content: center; padding: 9px 0; gap: 0; }

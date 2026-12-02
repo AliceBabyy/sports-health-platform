@@ -38,8 +38,9 @@ class DailyAdvice(BaseModel):
     body_parts: list[str] = Field(default_factory=list, description="今天建议练的健身部位，最多 2 个")
     text: str = Field(
         description=(
-            "侧栏五句话（一句一行）：今日判断与强度 / 训练安排 / 最近一次健身播报 / "
-            "结合健康档案与今日状态的贴心提示 / 简短鼓励；不加小标题、编号或固定前缀"
+            "侧栏五句话（一句一行）：今日练不练与强度 / 按计划或习惯的训练安排 / "
+            "最近一次运动播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励；"
+            "不加小标题、编号或固定前缀"
         )
     )
 

@@ -50,6 +50,29 @@ def test_sticky_requires_some_content(db):
     assert exc.value.status == 400
 
 
+def test_sticky_color_default_and_update(db):
+    plain = service.create_note(db, U1, _sticky("默认色"))
+    assert plain["color"] == "paper"
+
+    colored = service.create_note(db, U1, NoteIn(note_type="sticky", content="薄荷", color="mint"))
+    assert colored["color"] == "mint"
+    assert service.list_stickies(db, U1)["list"][1]["color"] == "mint"
+
+    # 只改颜色，不动标题与正文
+    changed = service.update_note(db, U1, colored["id"], NoteIn(note_type="sticky", color="peach"))
+    assert changed["color"] == "peach"
+    assert changed["content"] == "薄荷"
+
+    # 笔记一律 paper，不参与配色
+    note = service.create_note(db, U1, NoteIn(note_type="note", title="笔记", color="lilac"))
+    assert note["color"] == "paper"
+
+
+def test_sticky_color_rejects_unknown_value(db):
+    with pytest.raises(ValueError):
+        NoteIn(note_type="sticky", content="x", color="rainbow")
+
+
 def test_reorder_stickies(db):
     a = service.create_note(db, U1, _sticky("a"))
     b = service.create_note(db, U1, _sticky("b"))

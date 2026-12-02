@@ -52,10 +52,18 @@
 .md tbody tr:hover { background: var(--bg-page); }
 
 /* ---------- 便签墙 ---------- */
+/* 马卡龙浅色便签：7 种底色，卡片自身用 --nc-bg 上色，收起渐隐也取同一变量 */
+.note-card { --nc-bg: var(--bg-card); }
+.note-card.is-color-butter { --nc-bg: #fbf4dc; }
+.note-card.is-color-mint { --nc-bg: #e6f4ea; }
+.note-card.is-color-sky { --nc-bg: #e4eef7; }
+.note-card.is-color-blossom { --nc-bg: #fae8e8; }
+.note-card.is-color-lilac { --nc-bg: #efe8f7; }
+.note-card.is-color-peach { --nc-bg: #fceee0; }
 .note-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .note-card {
   position: relative; display: flex; flex-direction: column; gap: 8px;
-  background: var(--bg-card); border-radius: var(--radius);
+  background: var(--nc-bg); border-radius: var(--radius);
   box-shadow: inset 0 0 0 0.667px var(--color-border);
   padding: 13px 16px 11px;
   transition: box-shadow .15s;
@@ -96,7 +104,7 @@
 .nc-body.clamped { position: relative; max-height: 10.5em; overflow: hidden; }
 .nc-body.clamped::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 52px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, var(--bg-card) 48%);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, var(--nc-bg) 48%);
   pointer-events: none;
 }
 .nc-more {
@@ -114,6 +122,29 @@
 .nc-dot { width: 2px; height: 2px; border-radius: 50%; background: currentColor; opacity: .8; }
 .nc-count { font-variant-numeric: tabular-nums; }
 .nc-edit-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+
+/* 便签配色选择：小圆点色块，选中加描边与对勾 */
+.nc-colors { display: flex; align-items: center; gap: 7px; margin-top: 2px; }
+.nc-colors .nc-color-label { font-size: 11.5px; color: var(--color-text-tertiary); }
+.nc-color {
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--swatch); box-shadow: inset 0 0 0 0.667px var(--color-border-strong);
+  cursor: pointer; position: relative;
+}
+.nc-color[data-color="paper"] { --swatch: #fff; }
+.nc-color[data-color="butter"] { --swatch: #fbf4dc; }
+.nc-color[data-color="mint"] { --swatch: #e6f4ea; }
+.nc-color[data-color="sky"] { --swatch: #e4eef7; }
+.nc-color[data-color="blossom"] { --swatch: #fae8e8; }
+.nc-color[data-color="lilac"] { --swatch: #efe8f7; }
+.nc-color[data-color="peach"] { --swatch: #fceee0; }
+.nc-color:hover { box-shadow: inset 0 0 0 1px var(--color-border-strong), 0 0 0 2px var(--color-focus-ring); }
+.nc-color.is-active { box-shadow: inset 0 0 0 1.5px var(--color-primary); }
+.nc-color.is-active::after {
+  content: ""; position: absolute; left: 6px; top: 3px; width: 5px; height: 9px;
+  border-right: 1.5px solid var(--color-primary); border-bottom: 1.5px solid var(--color-primary);
+  transform: rotate(42deg);
+}
 
 /* 便签编辑器：渲染态（所见即所得），不是 Markdown 源码 */
 .nc-editor {
@@ -161,8 +192,8 @@
 table.tbl td.col-title { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 table.tbl td.col-sum { max-width: 460px; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
 table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.op-cell { display: flex; gap: 6px; flex-wrap: wrap; }
-.op-cell .btn { white-space: nowrap; }
+.op-cell { display: flex; gap: 4px; flex-wrap: wrap; }
+.op-cell .btn { white-space: nowrap; padding: 2px 7px; font-size: 12px; }
 .nm-tip { color: var(--color-text-tertiary); }
 
 /* ---------- 笔记弹窗（详情 / 编辑共用外壳） ---------- */
@@ -220,7 +251,7 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
 
 /* 笔记正文编辑区：所见即所得，直接渲染标题/加粗/列表/引用/表格，不显示 Markdown 源码 */
 .nm-wysiwyg {
-  min-height: 240px; max-height: 46vh; overflow-y: auto;
+  min-height: 240px; max-height: 46vh; overflow: auto;
   padding: 16px 18px; border-radius: var(--radius);
   background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--color-border-strong);
   font-size: 14px; line-height: 1.95; color: var(--color-text);
@@ -242,18 +273,26 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
   font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
 }
 .nm-wysiwyg hr { border: 0; border-top: 1px solid var(--color-border); margin: 14px 0; }
-.nm-wysiwyg table { width: 100%; border-collapse: collapse; margin: 10px 0 12px; font-size: 13px; }
+.nm-wysiwyg table { width: 100%; min-width: 360px; border-collapse: collapse; margin: 10px 0 12px; font-size: 13px; }
 .nm-wysiwyg th, .nm-wysiwyg td {
   border: 1px solid var(--color-border-strong);
   padding: 7px 10px; text-align: left; vertical-align: top; line-height: 1.7;
+  min-width: 72px;
 }
 .nm-wysiwyg th { background: var(--bg-section); color: var(--color-text-secondary); font-weight: 400; }
+
+/* 表格工具条：常驻显示，光标不在表格内时按钮置灰，避免“不知道能加行加列” */
 .nm-table-hint {
-  display: none; align-items: center; gap: 8px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   margin: -4px 0 4px; font-size: 11.5px; color: var(--color-text-tertiary);
 }
-.nm-table-hint.open { display: flex; }
+.nm-table-hint .nm-hint-label { padding-right: 2px; }
+.nm-table-hint .nm-hint-sep { width: 1px; height: 12px; margin: 0 2px; background: var(--color-border-strong); }
+.nm-table-hint .nm-hint-tip { margin-left: auto; }
 .nm-table-hint button { padding: 2px 7px; }
+.nm-table-hint button:disabled { opacity: .4; cursor: not-allowed; }
+.nm-table-hint .nm-hint-tip { display: none; }
+.nm-table-hint.is-idle .nm-hint-tip { display: inline; }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1100px) {
@@ -265,6 +304,8 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
 /* 窄屏优先保住标题、更新时间与操作三列，摘要先收起（正文仍可在详情里看） */
 @media (max-width: 1000px) {
   table.tbl th:nth-child(2), table.tbl td.col-sum { display: none; }
+  .op-cell { flex-wrap: nowrap; gap: 3px; }
+  .op-cell .btn { padding: 2px 5px; font-size: 11.5px; }
 }
 @media (max-width: 900px) {
   .note-modal, .note-modal.wide { width: calc(100vw - 40px); }

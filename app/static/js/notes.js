@@ -3,6 +3,11 @@
 (function () {
   const STICKY_PREVIEW = 9;
   const esc = App.escapeHtml;
+  // 便签底色（与后端 NOTE_COLORS 一致）；paper 为默认白底，不额外加类
+  const COLORS = [
+    ["paper", "纸白"], ["butter", "奶油黄"], ["mint", "薄荷绿"], ["sky", "雾霾蓝"],
+    ["blossom", "樱粉"], ["lilac", "香芋紫"], ["peach", "蜜桃橙"],
+  ];
 
   const ICON_EDIT =
     '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
@@ -46,7 +51,8 @@
 
   function stickyCardHtml(s) {
     const expanded = !!state.expanded[s.id];
-    return '<article class="note-card" data-id="' + s.id + '">' +
+    const color = s.color && s.color !== "paper" ? " is-color-" + s.color : "";
+    return '<article class="note-card' + color + '" data-id="' + s.id + '">' +
       '<div class="nc-head">' +
         '<span class="nc-grip" title="拖动调整顺序">⠿</span>' +
         '<div class="nc-title' + (s.title ? "" : " is-empty") + '" title="' + esc(s.title) + '">' + esc(s.title) + '</div>' +
@@ -66,10 +72,19 @@
 
   function stickyEditorHtml() {
     const draft = state.editingSticky;
-    return '<article class="note-card is-editing" data-id="' + (draft.id == null ? "new" : draft.id) + '">' +
+    const color = draft.color || "paper";
+    const colorClass = color !== "paper" ? " is-color-" + color : "";
+    return '<article class="note-card is-editing' + colorClass + '" data-id="' + (draft.id == null ? "new" : draft.id) + '">' +
       '<div class="nc-head">' +
         '<span class="nc-grip" aria-hidden="true">⠿</span>' +
         '<input class="nc-title-input" id="stickyTitle" maxlength="120" placeholder="便签标题（可空）" value="' + esc(draft.title || "") + '">' +
+      '</div>' +
+      '<div class="nc-colors" role="group" aria-label="便签颜色">' +
+        '<span class="nc-color-label">颜色</span>' +
+        COLORS.map(function (item) {
+          return '<button type="button" class="nc-color' + (item[0] === color ? " is-active" : "") +
+            '" data-color="' + item[0] + '" title="' + item[1] + '" aria-label="' + item[1] + '"></button>';
+        }).join("") +
       '</div>' +
       '<div class="md-toolbar" id="stickyToolbar">' +
         '<button type="button" class="md-btn" data-sticky-cmd="bold" title="加粗"><span class="b">B</span></button>' +
@@ -100,7 +115,6 @@
     grid.innerHTML = html;
 
     const total = state.stickies.length;
-    $("stickySub").textContent = total ? (total + " 条 · 拖动左侧手柄调整顺序") : "随手记下想法，支持加粗 / 删除线 / 列表";
     $("stickyEmpty").hidden = !(total === 0 && !(state.editingSticky && state.editingSticky.id == null));
 
     const toggle = $("btnToggleStickies");
@@ -155,15 +169,32 @@
   function snapshotSticky() {
     const title = $("stickyTitle");
     const editor = $("stickyEditor");
-    return (title ? title.value.trim() : "") + "\u0001" + (editor ? App.md.fromHtml(editor) : "");
+    return (title ? title.value.trim() : "") + "\u0001" + (editor ? App.md.fromHtml(editor) : "") +
+      "\u0001" + ((state.editingSticky && state.editingSticky.color) || "paper");
   }
 
   function startStickyEdit(s) {
     if (state.editingSticky && !leaveStickyEditor()) return;
-    state.editingSticky = { id: s ? s.id : null, title: s ? s.title : "", content: s ? s.content : "" };
+    state.editingSticky = {
+      id: s ? s.id : null,
+      title: s ? s.title : "",
+      content: s ? s.content : "",
+      color: s ? (s.color || "paper") : "paper",
+    };
     state.expanded[s ? s.id : -1] = false;
     renderStickies();
     state.stickyOriginal = snapshotSticky();
+  }
+
+  // 换色只改当前卡片与色块选中态，不重渲染，避免丢掉正在输入的内容
+  function setStickyColor(color) {
+    if (!state.editingSticky) return;
+    state.editingSticky.color = color;
+    const card = document.querySelector("#noteGrid .note-card.is-editing");
+    if (card) card.className = "note-card is-editing" + (color !== "paper" ? " is-color-" + color : "");
+    document.querySelectorAll("#noteGrid .nc-color").forEach(function (b) {
+      b.classList.toggle("is-active", b.dataset.color === color);
+    });
   }
 
   function leaveStickyEditor() {
@@ -192,7 +223,10 @@
     const title = titleEl.value.trim();
     const content = App.md.fromHtml(editor);
     if (!title && !content) { App.toast("便签内容不能为空", true); return; }
-    const payload = { note_type: "sticky", title: title, content: content };
+    const payload = {
+      note_type: "sticky", title: title, content: content,
+      color: state.editingSticky.color || "paper",
+    };
     state.saving = true;
     try {
       if (state.editingSticky.id == null) {
@@ -251,6 +285,8 @@
     });
 
     grid.addEventListener("click", function (e) {
+      const colorBtn = e.target.closest("[data-color]");
+      if (colorBtn) { setStickyColor(colorBtn.dataset.color); return; }
       const cmdBtn = e.target.closest("[data-sticky-cmd]");
       if (cmdBtn) { stickyExec(cmdBtn.dataset.stickyCmd); return; }
       const actBtn = e.target.closest("[data-sticky-act]");
@@ -336,7 +372,7 @@
     const data = state.notes;
     if (!data.list.length) {
       body.innerHTML = '<tr><td colspan="4"><div class="empty-state">' +
-        (state.keyword ? "没有匹配「" + esc(state.keyword) + "」的笔记。" : "还没有笔记，点右上角「新建笔记」写一篇。") +
+        (state.keyword ? "没有匹配「" + esc(state.keyword) + "」的笔记。" : "还没有笔记，点「新建笔记」写一篇。") +
         '</div></td></tr>';
     } else {
       body.innerHTML = data.list.map(function (n) {
@@ -419,10 +455,10 @@
     $("editNoteSummary").value = note ? (note.summary || "") : "";
     $("editNoteSort").value = note && note.sort != null ? note.sort : "";
     $("noteEditor").innerHTML = App.md.toHtml(note ? note.content : "");
-    $("tableHint").classList.remove("open");
     state.noteOriginal = snapshotNote();
     updateNoteHint();
     App.openModal("noteEditModal");
+    syncTableHint();
     setTimeout(function () {
       ($("editNoteTitleInput")).focus();
     }, 30);
@@ -543,10 +579,8 @@
   }
 
   function tableOfSelection() {
-    const sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return null;
-    let node = sel.getRangeAt(0).startContainer;
-    if (node.nodeType === 3) node = node.parentNode;
+    const cell = cellOfSelection();
+    let node = cell;
     while (node && node.id !== "noteEditor") {
       if (node.tagName === "TABLE") return node;
       node = node.parentNode;
@@ -554,36 +588,121 @@
     return null;
   }
 
-  function syncTableHint() {
-    $("tableHint").classList.toggle("open", !!tableOfSelection());
+  // 光标所在的单元格（<td>/<th>）；不在表格里返回 null
+  function cellOfSelection() {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    let node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === 3) node = node.parentNode;
+    while (node && node.id !== "noteEditor") {
+      if (node.tagName === "TD" || node.tagName === "TH") return node;
+      node = node.parentNode;
+    }
+    return null;
   }
 
-  function tableAddRow() {
-    const table = tableOfSelection();
-    if (!table) return;
-    const rows = table.querySelectorAll("tr");
-    const cols = rows.length ? rows[rows.length - 1].children.length : 0;
-    const tr = document.createElement("tr");
-    for (let i = 0; i < cols; i++) {
-      const td = document.createElement("td");
-      td.innerHTML = "<br>";
-      tr.appendChild(td);
-    }
+  function makeCell(tag) {
+    const cell = document.createElement(tag);
+    cell.innerHTML = "<br>";
+    return cell;
+  }
+
+  function tableBodyOf(table) {
     let body = table.querySelector("tbody");
     if (!body) { body = document.createElement("tbody"); table.appendChild(body); }
-    body.appendChild(tr);
-    updateNoteHint();
+    return body;
   }
 
-  function tableAddCol() {
+  function insertRow(cell, below) {
+    const tr = cell.parentNode;
     const table = tableOfSelection();
     if (!table) return;
-    table.querySelectorAll("tr").forEach(function (tr) {
-      const cell = document.createElement(tr.parentNode.tagName === "THEAD" ? "th" : "td");
-      cell.innerHTML = "<br>";
-      tr.appendChild(cell);
+    const cols = tr.children.length;
+    const newTr = document.createElement("tr");
+    for (let i = 0; i < cols; i++) newTr.appendChild(makeCell("td"));
+    if (tr.parentNode.tagName === "THEAD") {
+      // 表头行上下都往表体插：新行作为第一条数据行
+      const body = tableBodyOf(table);
+      body.insertBefore(newTr, body.firstChild);
+    } else {
+      tr.parentNode.insertBefore(newTr, below ? tr.nextSibling : tr);
+    }
+    placeCaret(newTr.firstChild);
+  }
+
+  function insertCol(cell, right) {
+    const cellIndex = cell.cellIndex;
+    const table = tableOfSelection();
+    if (!table) return;
+    table.querySelectorAll("tr").forEach(function (row) {
+      const ref = row.children[cellIndex] || null;
+      const tag = row.parentNode.tagName === "THEAD" ? "th" : "td";
+      const newCell = makeCell(tag);
+      if (!ref) row.appendChild(newCell);
+      else row.insertBefore(newCell, right ? ref.nextSibling : ref);
     });
+    const tr = cell.parentNode;
+    const target = tr.children[right ? cellIndex + 1 : cellIndex];
+    if (target) placeCaret(target);
+  }
+
+  function placeCaret(node) {
+    if (!node) return;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(true);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function deleteRow(cell) {
+    const table = tableOfSelection();
+    const tr = cell.parentNode;
+    if (!table) return;
+    const rows = table.querySelectorAll("tr");
+    if (rows.length <= 1) { table.remove(); return; }
+    tr.remove();
+    const body = table.querySelector("tbody");
+    if (body && !body.children.length) body.remove();
     updateNoteHint();
+    syncTableHint();
+  }
+
+  function deleteCol(cell) {
+    const table = tableOfSelection();
+    if (!table) return;
+    const index = cell.cellIndex;
+    const rows = Array.prototype.slice.call(table.querySelectorAll("tr"));
+    const widest = rows.reduce(function (max, row) { return Math.max(max, row.children.length); }, 0);
+    if (widest <= 1) { table.remove(); return; }
+    rows.forEach(function (row) { if (row.children[index]) row.children[index].remove(); });
+    updateNoteHint();
+    syncTableHint();
+  }
+
+  // Tab / Shift+Tab 在表格里跳格；最后一格按 Tab 直接补一行，和常见表格编辑器一致
+  function moveCell(backward) {
+    const cell = cellOfSelection();
+    const table = tableOfSelection();
+    if (!cell || !table) return false;
+    const cells = Array.prototype.slice.call(table.querySelectorAll("th,td"));
+    const idx = cells.indexOf(cell);
+    const next = cells[backward ? idx - 1 : idx + 1];
+    if (!next) {
+      if (backward) { placeCaret(cells[cells.length - 1]); return true; }
+      insertRow(cell, true);
+      return true;
+    }
+    placeCaret(next);
+    return true;
+  }
+
+  function syncTableHint() {
+    const hint = $("tableHint");
+    const inTable = !!cellOfSelection();
+    hint.classList.toggle("is-idle", !inTable);
+    hint.querySelectorAll("button[data-table-act]").forEach(function (b) { b.disabled = !inTable; });
   }
 
   /* ================= 事件绑定 ================= */
@@ -676,10 +795,28 @@
     });
     $("tableHint").addEventListener("click", function (e) {
       const btn = e.target.closest("[data-table-act]");
-      if (!btn) return;
-      if (btn.dataset.tableAct === "row") tableAddRow();
-      else tableAddCol();
+      if (!btn || btn.disabled) return;
+      const cell = cellOfSelection();
+      if (!cell) return;
+      const act = btn.dataset.tableAct;
+      if (act === "row-above") insertRow(cell, false);
+      else if (act === "row-below") insertRow(cell, true);
+      else if (act === "col-left") insertCol(cell, false);
+      else if (act === "col-right") insertCol(cell, true);
+      else if (act === "row-del") deleteRow(cell);
+      else if (act === "col-del") deleteCol(cell);
+      else if (act === "table-del") {
+        const table = tableOfSelection();
+        if (table) table.remove();
+      }
+      updateNoteHint();
       syncTableHint();
+    });
+    $("noteEditor").addEventListener("keydown", function (e) {
+      if (e.key !== "Tab") return;
+      if (!cellOfSelection()) return;
+      e.preventDefault();
+      if (moveCell(e.shiftKey)) { updateNoteHint(); syncTableHint(); }
     });
     $("noteEditModal").addEventListener("keydown", function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); saveNote(); }
@@ -692,6 +829,7 @@
     bindNotes();
     renderStickies();
     renderNotes();
+    syncTableHint();
     if (state.keyword) $("noteSearch").value = state.keyword;
   }
 

@@ -1,35 +1,32 @@
 {% extends "base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261201a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261202c">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>随记</h1>
   <div class="page-desc">便签随手写，过长默认收起；笔记存长文，列表只露标题与摘要，点开弹窗阅读与编辑。</div>
-  <div class="page-head-actions">
-    <span class="spacer"></span>
-    <button type="button" class="btn" id="btnNewNote">＋ 新建笔记</button>
-    <button type="button" class="btn btn-primary" id="btnNewSticky">＋ 新建便签</button>
-  </div>
 </div>
 
 <div class="sec-head">
   <h2>便签</h2>
-  <span class="sec-sub" id="stickySub">拖动左侧手柄调整顺序</span>
-  <span class="sec-actions">
+  <div class="sec-actions">
     <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
-  </span>
+    <button type="button" class="btn btn-sm btn-primary" id="btnNewSticky">＋ 新建便签</button>
+  </div>
 </div>
 <div class="note-grid" id="noteGrid"></div>
 <div class="empty-state" id="stickyEmpty" hidden>
   <div class="icon">🗒</div>
-  <div>还没有便签，点右上角「新建便签」随手记一条。</div>
+  <div>还没有便签，点「新建便签」随手记一条。</div>
 </div>
 
 <div class="sec-gap"></div>
 
 <div class="sec-head">
   <h2>笔记</h2>
-  <span class="sec-sub">排序值优先，未设置排序的按更新时间倒序</span>
+  <div class="sec-actions">
+    <button type="button" class="btn btn-sm btn-primary" id="btnNewNote">＋ 新建笔记</button>
+  </div>
 </div>
 <div class="card notes-card">
   <div class="card-title">
@@ -42,7 +39,7 @@
   <div class="table-wrap">
     <table class="tbl">
       <colgroup>
-        <col style="width:30%"><col style="width:44%"><col style="width:16%"><col style="width:186px">
+        <col style="width:28%"><col style="width:38%"><col style="width:16%"><col style="width:190px">
       </colgroup>
       <thead>
         <tr><th>标题</th><th>摘要</th><th>更新时间</th><th>操作</th></tr>
@@ -118,10 +115,17 @@
             </div>
           </div>
           <div class="nm-table-hint" id="tableHint">
-            光标在表格内：
-            <button type="button" class="btn btn-sm" data-table-act="row">＋ 行</button>
-            <button type="button" class="btn btn-sm" data-table-act="col">＋ 列</button>
-            <span>3×3 起步，按需追加</span>
+            <span class="nm-hint-label">表格</span>
+            <button type="button" class="btn btn-sm" data-table-act="row-above" title="在当前行上方插入一行">↑ 插行</button>
+            <button type="button" class="btn btn-sm" data-table-act="row-below" title="在当前行下方插入一行">↓ 插行</button>
+            <button type="button" class="btn btn-sm" data-table-act="row-del" title="删除当前行">删行</button>
+            <span class="nm-hint-sep"></span>
+            <button type="button" class="btn btn-sm" data-table-act="col-left" title="在当前列左侧插入一列">← 插列</button>
+            <button type="button" class="btn btn-sm" data-table-act="col-right" title="在当前列右侧插入一列">→ 插列</button>
+            <button type="button" class="btn btn-sm" data-table-act="col-del" title="删除当前列">删列</button>
+            <span class="nm-hint-sep"></span>
+            <button type="button" class="btn btn-sm" data-table-act="table-del" title="删除整张表格">删表格</button>
+            <span class="nm-hint-tip">把光标放进表格即可启用</span>
           </div>
           <div class="nm-wysiwyg md" id="noteEditor" contenteditable="true" spellcheck="false"></div>
         </div>
@@ -141,6 +145,6 @@ window.INIT_STICKIES = {{ init_stickies | tojson }};
 window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
-<script src="/static/js/markdown.js?v=20261201a"></script>
-<script src="/static/js/notes.js?v=20261201a"></script>
+<script src="/static/js/markdown.js?v=20261202a"></script>
+<script src="/static/js/notes.js?v=20261202b"></script>
 {% endblock %}

@@ -18,8 +18,8 @@ from app.modules.daily_advice.models import (
 )
 from app.modules.daily_advice.schemas import DailyAdvice
 
-PROMPT_ID = "daily_advice.v4"
-# 侧栏五句：判断 / 训练安排 / 最近健身播报 / 健康档案与状态提示 / 鼓励
+PROMPT_ID = "daily_advice.v5"
+# 侧栏五句：判断（练不练）/ 安排（按计划或习惯）/ 最近一次运动播报 / 健康档案与状态提示 / 鼓励
 LINE_LIMITS = (30, 36, 32, 40, 16)
 MAX_LINES = len(LINE_LIMITS)
 MAX_TEXT = sum(limit + 2 for limit in LINE_LIMITS) + (MAX_LINES - 1)

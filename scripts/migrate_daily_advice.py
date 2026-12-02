@@ -69,7 +69,7 @@ COMMENTS = [
     "COMMENT ON COLUMN daily_advice.facts IS '生成时的事实快照（确定性计算，含硬约束）'",
     "COMMENT ON COLUMN daily_advice.data_hash IS 'facts 的 SHA-256，用于同日重算判断'",
     "COMMENT ON COLUMN daily_advice.model_name IS '生成所用模型'",
-    "COMMENT ON COLUMN daily_advice.prompt_version IS '提示词版本 ID（如 daily_advice.v4）'",
+    "COMMENT ON COLUMN daily_advice.prompt_version IS '提示词版本 ID（如 daily_advice.v5）'",
     "COMMENT ON COLUMN daily_advice.generation_ms IS '模型耗时 ms'",
     "COMMENT ON COLUMN daily_advice.attempts IS '当天尝试次数（失败重试上限用）'",
     "COMMENT ON COLUMN daily_advice.error_code IS '失败错误码'",

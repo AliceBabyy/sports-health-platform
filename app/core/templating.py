@@ -114,7 +114,6 @@ def render_page(request: Request, template_name: str, ctx: dict | None = None) -
         if g.get("children") and active in (g["key"], *(c["key"] for c in g["children"])):
             group_open = g["key"]
             break
-    nav_count = sum(1 + len(g.get("children", [])) for g in nav_groups)
     base = {
         "user": user,
         "is_admin": is_admin_user,
@@ -122,7 +121,6 @@ def render_page(request: Request, template_name: str, ctx: dict | None = None) -
         "today_str": today.strftime("%Y.%m.%d"),
         "weekday_cn": WEEKDAY_CN[today.weekday()],
         "nav_groups": nav_groups,
-        "nav_count": nav_count,
         "group_open": group_open,
         "page_title": ctx.get("page_title") or PAGE_TITLE.get(active, "主页"),
         "cycle_today": cycle_info,

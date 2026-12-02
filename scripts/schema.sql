@@ -321,11 +321,13 @@ CREATE TABLE notes (
     note_type   varchar(8)   NOT NULL DEFAULT 'sticky',
     summary     varchar(255) NULL,
     content     text         NOT NULL DEFAULT '',
+    color       varchar(16)  NOT NULL DEFAULT 'paper',
     sort        integer      NULL,
     deleted_at  timestamp    NULL,
     created_at  timestamp    NOT NULL DEFAULT now(),
     updated_at  timestamp    NOT NULL DEFAULT now(),
-    CONSTRAINT ck_notes_type CHECK (note_type IN ('sticky', 'note'))
+    CONSTRAINT ck_notes_type CHECK (note_type IN ('sticky', 'note')),
+    CONSTRAINT ck_notes_color CHECK (color IN ('paper', 'butter', 'mint', 'sky', 'blossom', 'lilac', 'peach'))
 );
 CREATE INDEX ix_notes_user_type_deleted ON notes (user_id, note_type, deleted_at);
 CREATE INDEX ix_notes_user_type_sort ON notes (user_id, note_type, sort);
@@ -1002,7 +1004,7 @@ COMMENT ON COLUMN daily_advice.text IS '侧栏五句正文（判断/训练/播�
 COMMENT ON COLUMN daily_advice.facts IS '生成时的事实快照（确定性计算，含硬约束）';
 COMMENT ON COLUMN daily_advice.data_hash IS 'facts 的 SHA-256，用于同日重算判断';
 COMMENT ON COLUMN daily_advice.model_name IS '生成所用模型';
-COMMENT ON COLUMN daily_advice.prompt_version IS '提示词版本 ID（如 daily_advice.v4）';
+COMMENT ON COLUMN daily_advice.prompt_version IS '提示词版本 ID（如 daily_advice.v5）';
 COMMENT ON COLUMN daily_advice.generation_ms IS '模型耗时 ms';
 COMMENT ON COLUMN daily_advice.attempts IS '当天尝试次数（失败重试上限用）';
 COMMENT ON COLUMN daily_advice.error_code IS '失败错误码';
@@ -1115,6 +1117,7 @@ COMMENT ON COLUMN notes.title IS '标题；便签可空，笔记必填';
 COMMENT ON COLUMN notes.note_type IS '类型：sticky 便签 / note 笔记';
 COMMENT ON COLUMN notes.summary IS '摘要（用户手填，可空）';
 COMMENT ON COLUMN notes.content IS '正文，Markdown 源码';
+COMMENT ON COLUMN notes.color IS '便签底色：paper/butter/mint/sky/blossom/lilac/peach；笔记不使用';
 COMMENT ON COLUMN notes.sort IS '排序权重，越小越靠前；空=未排序，按更新时间倒序';
 COMMENT ON COLUMN notes.deleted_at IS '软删除时间；非空即视为已删除';
 COMMENT ON COLUMN notes.created_at IS '创建时间';

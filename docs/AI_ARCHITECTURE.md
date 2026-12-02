@@ -78,7 +78,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - `agent_chat.v11` 提示词的变量为 `today/weekday/now_time/capabilities/persona_block/run_mode`；日期、星期与当前时刻由 `graph.py` 在每次模型调用时用本机时间注入（`%H:%M`，24 小时制），随会话实时变化；`capabilities` 由交互工具（`ask_user` 单独成组）、基础只读工具、受控写工具（单独分组）与当前用户可用技能共同生成，不再在提示词里硬编码工具数量；本轮开启联网时，`graph.py` 还会在 `capabilities` 末尾追加「联网搜索（本轮已开启）」段并把 `web_search` bind 给模型；`persona_block` 由会话绑定的角色版本渲染，普通会话为固定默认句；`run_mode` 取「常规」或「续写」，只由续写接口置为「续写」。
 - `recursion_limit=30` 限制工具循环轮数；健身档案 6~10 题加确认、保存需要超过 10 轮，统一留出余量。`MessagesState` 不扩展。
 - 会话元数据存放在 `agent_conversations`（含角色会话的 `persona_id` 与创建时版本号）；消息由独立 `langgraph` schema 的 4 张 checkpointer 表按 `thread_id` 持久化；角色定义存放在 `agent_personas` / `agent_persona_versions`；普通会话范围存放在单行 `agent_chat_defaults`。
-- 前端使用 `fetch` + `ReadableStream` 手动解析 SSE，不使用 EventSource。
+- 前端使用 `fetch` + `ReadableStream` 手动解析 SSE，不使用 EventSource。流式渲染只在开始时把回答起点带入视口，并临时补一屏底部留白、关闭消息区滚动锚定；后续 `delta` 不再滚动，用户可自由滚轮/触控浏览，收口时移除留白并恢复原视口。
 
 ### 4.2 会话与流式协议
 
@@ -285,19 +285,22 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ## 八、每日训练建议（V2.8）
 
-并进侧栏「今天」卡（`.today-card`）内的要点判断，位于周期四档标签上方：今天适不适合运动、怎么安排训练与强度、练什么部位、最近一次健身是什么、结合健康档案提示什么。与报告同属**离线、单次、无工具、无会话**的结构化调用，区别是周期为一天、产物是五句自然表达、每天自动生成一次并可手动刷新。
+并进侧栏「今天」卡（`.today-card`）内的要点判断，位于周期四档标签上方：今天练不练、按什么运动安排、强度多大、练什么部位、最近一次运动是什么、结合健康档案提示什么。与报告同属**离线、单次、无工具、无会话**的结构化调用，区别是周期为一天、产物是五句自然表达、每天自动生成一次并可手动刷新。
 
 ### 8.1 三层结构
 
-1. **事实层**（`app/modules/daily_advice/facts.py`）：确定性计算，复用 body / overview / 三运动 / state_record / cycle 既有口径，输出 `date`、`profile`（性别、年龄、10 个健康档案专项最近一套的已答问答）、`body`（体重/体脂/BMI/腰臀/近 30 天体重差）、`yesterday`、`today_records`、`plans_today`、`recent_load`（近 3/7 天负荷、近 7 天部位分布、近 30 天运动类型次数 `window_30d`、距上次健身、`last_fitness` 最近一次健身的日期/间隔/时长/容量/部位/动作数）、`recent_advice`（最近 3 天已生成建议的 text 与字段，供提示词换角度）、`state`（今天/昨天/近 3 天各记录项）、`cycle`（女性且有月经记录）、`hard_limits`、`completeness`。其中 `health_profile` 是用户自填的开放式文本，只作模型参考，**不做结构化解析、不参与 `hard_limits` 判定**。
+1. **事实层**（`app/modules/daily_advice/facts.py`）：确定性计算，复用 body / overview / 三运动 / state_record / cycle 既有口径，输出 `date`、`profile`（性别、年龄、10 个健康档案专项最近一套的已答问答）、`body`（体重/体脂/BMI/腰臀/近 30 天体重差）、`yesterday`、`today_records`、`plans_today`、`recent_load`（近 3/7 天负荷、近 7 天部位分布、近 30 天运动类型次数 `window_30d`、近 30 天习惯 `habit`、距上次健身、`last_fitness` 最近一次健身的日期/间隔/时长/容量/部位/动作数、`last_session` 最近一次任意类型运动的类型/日期/间隔/时长/摘要）、`recent_advice`（最近 3 天已生成建议的 text 与字段，供提示词换角度）、`state`（今天/昨天/近 3 天各记录项）、`cycle`（女性且有月经记录）、`hard_limits`、`completeness`。其中 `health_profile` 是用户自填的开放式文本，只作模型参考，**不做结构化解析、不参与 `hard_limits` 判定**。
 2. **约束层**（`facts._hard_limits`）：代码判定的上限，不依赖提示词；`sanitize` 在模型返回后二次降档，见 8.3。
-3. **表达层**（`app/modules/daily_advice/ai.py`）：一次 `invoke_structured`，schema `DailyAdvice`（`verdict` / `focus` / `intensity` / `body_parts` / `text`，`extra=forbid`），模型只解释事实。
+3. **表达层**（`app/modules/daily_advice/ai.py`）：一次 `invoke_structured`，schema `DailyAdvice`（`verdict` / `focus` / `intensity` / `body_parts` / `text`，`extra=forbid`），模型只解释事实。提示词末尾显式要求只输出 JSON 对象：部分 OpenAI 兼容来源即使在模型配置里声明 `json_schema`，仍可能返回自然语言，此时按结构化校验失败处理。
 
 ### 8.2 口径
 
 - 只计 `recorded` 为已发生；`planned` 只作为当天计划提供给模型，不做完成率、不说「已经练过」。
 - 健身时长复用 `overview.service.fitness_minutes(plan)`（`_fitness_minutes` 的公开别名，只转发不改逻辑）；游泳/舞蹈按 `duration_s`。
 - `recent_load.recent_parts_2d` 汇总昨天与今天已 `recorded` 的健身部位，作为「最近 2 天练过就今天不再安排」的事实依据；只作提示模型与约束依据，不改写用户当天计划。
+- `recent_load.habit` 是近 30 天运动习惯的确定性统计：`active_days` / `sessions` / `active_days_per_week` / `sessions_per_week`、各类型出现天数与次数、`favorite_types`、`avg_session_minutes` / `avg_minutes_by_type`、`single_type_days` / `multi_type_days`、`strength_only_days` / `aerobic_only_days` / `strength_aerobic_same_day`、`typical_sessions_per_day`、`avg_gap_days`、本周（周一起）已练天数与类型条数。时长只对带时长的记录求平均，没记时长为 `null`（不按 0 分钟计入）。
+- `habit.day_hint` 是按频率给出的当天默认提示，取 `rest` / `train` / `unknown`：近 30 天没有记录为 `unknown`；本周已练天数达到每周频率（四舍五入、至少 1 天）、今天已练过（除非 `typical_sessions_per_day` 明显大于 1）、或昨天刚练且每周不到 4 天时为 `rest`；其余为 `train`。它不是硬约束：只在没有当天计划时生效，计划优先，状态与硬约束只能让它更轻，不能把 `rest` 改成正式训练。它只给数字与提示，不下最终结论。
+- `recent_load.last_session` 取三运动最近一条 `recorded`（同日按健身、游泳、舞蹈顺序稳定取一条），给 `type` / `date` / `days_ago` / `minutes` / `summary`（`minutes` 没记时长为 `null`），供正文播报「最近一次运动」；没有记录为 `null`。`last_fitness` 保留，用于部位避让与健身专项信息。
 - 周期仅 `gender != 男` 且存在月经记录时计算；`build_segments(..., today=day)` 锚定传入日，段来源（真实/当前/补推/预测）写入 facts，预测段不得当事实。
 - 身材 30 天体重窗口锚定传入的 `day`，保证 `generate(day != 真实今天)` 与测试可复现。
 - 事实层不做任何模型调用；表达层模型由 `advice.daily` 路由决定，页面不提供覆盖。
@@ -341,11 +344,11 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - `GET /api/daily-advice?date=`（缺省今天）、`POST /api/daily-advice/regenerate`（body `{date?, force?}`，只允许今天；跨天 400、生成中 409、模型失败 502）。
 - 返回 `{date, mode, status, verdict, focus, intensity, body_parts, text, tag, generated_at, error}`，不下发 `facts` / `data_hash`。
 - `render_page` 注入轻量对象 `daily_advice`（一次索引查询，异常降级 `None`）；正文并进 `.today-card`，位于 `.d3` 与周期四档标签之间（`.advice-lines`，`white-space: pre-line`），刷新图标在「今天」标题行右侧；`sidebar_advice.js` 只处理刷新与生成中态，不轮询。
-- 正文五句按「判断与强度 / 训练安排 / 最近一次健身播报 / 健康档案与状态提示 / 鼓励」顺序渲染，不写段名小标题；字段 `verdict` / `focus` / `intensity` / `body_parts` 仍随接口下发，供刷新与后续功能使用，但侧栏不再单独展示标签。`verdict`、`focus`、`intensity` 是自由文本：结论与强度带固定前缀，服务端按前缀取标签色并做硬约束清洗，允许后接当天条件与执行口径。
+- 正文五句按「今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 健康档案与状态提示 / 鼓励」顺序渲染，不写段名小标题；字段 `verdict` / `focus` / `intensity` / `body_parts` 仍随接口下发，供刷新与后续功能使用，但侧栏不再单独展示标签。`verdict`、`focus`、`intensity` 是自由文本：结论与强度带固定前缀，服务端按前缀取标签色并做硬约束清洗，允许后接当天条件与执行口径。
 
 ### 8.7 测试与降级
 
-`tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`last_fitness`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁、最近部位移除）与要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
+`tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`habit` 频率/类型/单次时长/一天几种与 `day_hint`、`last_session` 跨类型取最近、`last_fitness`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁、最近部位移除）与要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
 
 ## 九、AI 开发契约
 
@@ -398,7 +401,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |
 | 报告迁移与定时任务 | `scripts/migrate_reports.py`、`scripts/generate_reports.py`、`scripts/migrate_scheduler.py`、`app/modules/system/scheduler/`（定时任务定义/执行/管理页） |
 | 每日建议事实 / 清洗 / 服务 / 模型 | `app/modules/daily_advice/facts.py`、`ai.py`、`service.py`、`models.py`、`schemas.py` |
-| 每日建议提示词 | `app/ai/prompts/daily_advice_v4.txt` |
+| 每日建议提示词 | `app/ai/prompts/daily_advice_v5.txt` |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
 | AI 规划 | `docs/AIplan.md` |

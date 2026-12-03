@@ -12,6 +12,7 @@ from datetime import datetime
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage, convert_to_openai_messages
 from langchain_core.messages.utils import trim_messages
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import MessagesState
 from langgraph.prebuilt import ToolNode
@@ -29,6 +30,19 @@ MAX_HISTORY_MESSAGES = 20
 # 续写模式取值：写入 agent_chat.v11 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
 RUN_MODE_NORMAL = "常规"
 RUN_MODE_CONTINUE = "续写"
+
+
+def _emit_thinking(state: MessagesState, run_mode: str) -> None:
+    """通过 custom 流推送一条阶段提示；只走 SSE，不进入 State 或 checkpointer。"""
+    last_message = state["messages"][-1] if state["messages"] else None
+    if run_mode == RUN_MODE_CONTINUE:
+        content = "正在继续生成回答"
+    elif isinstance(last_message, ToolMessage):
+        content = "已拿到工具结果，正在整理结论"
+    else:
+        content = "正在理解问题并组织回答"
+    get_stream_writer()({"type": "thinking", "content": content})
+
 
 # 联网工具只在用户打开输入框「联网」开关的那一轮 bind 给模型，同时写进 capabilities；
 # 未开启时不列入能力清单，避免模型误以为可以检索外部信息。
@@ -146,6 +160,7 @@ def make_agent_node(tools, capabilities: str):
         now = datetime.now()
         persona_block = configurable.get("persona_block") or DEFAULT_PERSONA_BLOCK
         run_mode = configurable.get("run_mode") or RUN_MODE_NORMAL
+        _emit_thinking(state, run_mode)
         cap_text = capabilities
         if web_on:
             cap_text = f"{capabilities}\n\n{WEB_SEARCH_CAPABILITY}"

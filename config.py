@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     web_search_timeout_seconds: float = 15.0
     web_search_max_results: int = 5
     web_search_snippet_chars: int = 1200
+    # 随记语义检索（V2.27，2026-12-03）：保存后异步算向量，AI 取数做关键词 + 向量混合召回；
+    # 关掉后只走关键词检索，已有向量保留不删
+    notes_embedding_enabled: bool = True
     # 应用内定时任务（2026-11-17）：APScheduler 后台线程 + scheduled_jobs 表
     scheduler_enabled: bool = True
     scheduler_timezone: str = "Asia/Shanghai"

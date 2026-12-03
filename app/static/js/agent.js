@@ -387,6 +387,8 @@
       blocksEl: bubble.querySelector(".msg-blocks"),
       blocks: [],
       toolRuns: [],
+      thinkingEl: null,
+      thinkingStartedAt: 0,
       meta: {},
       failure: null,
       stopped: false,
@@ -424,6 +426,7 @@
 
   // delta 每帧只在下一个动画帧渲染一次，避免长回答反复全量解析 Markdown
   function appendDelta(turn, content) {
+    collapseThinking(turn);
     let last = turn.blocks[turn.blocks.length - 1];
     if (!last || last.type !== "text") {
       last = { type: "text", content: "" };
@@ -437,6 +440,51 @@
       textBlockNode(turn, last).innerHTML = renderMarkdown(last.content);
       // 不在 delta 里滚动：保持回答起点位置，滚轮完全交给用户
     });
+  }
+
+  /* ---------- 思考提示 ---------- */
+  // custom 事件只写当前阶段，不进入 blocks / turnText；首个正文 delta 后自动收起
+  function ensureThinking(turn) {
+    if (turn.thinkingEl) return turn.thinkingEl;
+    const el = document.createElement("details");
+    el.className = "msg-thinking";
+    el.open = true;
+    el.innerHTML =
+      '<summary class="thinking-summary">' +
+        '<span class="thinking-dot"></span>' +
+        '<span class="thinking-label">正在思考…</span>' +
+      '</summary>' +
+      '<div class="thinking-body" aria-live="polite"></div>';
+    turn.bubble.insertBefore(el, turn.trace);
+    turn.thinkingEl = el;
+    return el;
+  }
+
+  function appendThinking(turn, content) {
+    const text = String(content || "").trim();
+    if (!text) return;
+    const el = ensureThinking(turn);
+    // 新一段阶段提示（上一段已收起，或提问后恢复）重新计时，避免把用户作答时间算进去
+    if (!turn.thinkingStartedAt || el.classList.contains("done")) {
+      turn.thinkingStartedAt = Date.now();
+    }
+    el.classList.remove("done");
+    el.querySelector(".thinking-label").textContent = "正在思考…";
+    const body = el.querySelector(".thinking-body");
+    if (body.textContent !== text) body.textContent = text;
+    if (!turn.closed) el.open = true;
+  }
+
+  function collapseThinking(turn) {
+    const el = turn.thinkingEl;
+    if (!el || el.classList.contains("done")) return;
+    const elapsed = Math.max(
+      1,
+      Math.round((Date.now() - (turn.thinkingStartedAt || Date.now())) / 1000)
+    );
+    el.open = false;
+    el.classList.add("done");
+    el.querySelector(".thinking-label").textContent = "已思考 " + elapsed + " 秒";
   }
 
   /* ---------- 中途提问卡片 ---------- */
@@ -830,9 +878,10 @@
     }
     else if (evt.event === "tool_start") startToolRun(turn, d);
     else if (evt.event === "tool_result") finishToolRun(turn, d);
+    else if (evt.event === "thinking") appendThinking(turn, d.content || "");
     else if (evt.event === "delta") appendDelta(turn, d.content || "");
     else if (evt.event === "ask") appendAskBlock(turn, d);
-    else if (evt.event === "done") { turn.meta = d; turn.completed = true; }
+    else if (evt.event === "done") { collapseThinking(turn); turn.meta = d; turn.completed = true; }
     else if (evt.event === "error") turn.failure = d.message || "生成失败";
   }
 
@@ -857,6 +906,7 @@
   // 收口：按段重建正文与问答卡片、补完成态工具行、挂明细与操作按钮
   function finalizeTurn(turn, interrupted = false) {
     const keepTop = els.messageScroll.scrollTop;
+    collapseThinking(turn);
     if (turn.raf) { cancelAnimationFrame(turn.raf); turn.raf = 0; }
     turn.node.querySelectorAll(".tool-detail").forEach(node => node.remove());
     const oldActions = turn.node.querySelector(".msg-actions");

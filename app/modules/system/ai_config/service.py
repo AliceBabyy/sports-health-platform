@@ -28,7 +28,9 @@ logger = logging.getLogger("system_ai")
 _KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,47}$")
 _ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 _ALIAS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-_CAP_LABELS = {"text": "文本", "vision": "图片输入", "tools": "工具调用", "structured_output": "结构化输出"}
+_CAP_LABELS = {"text": "文本", "vision": "图片输入", "tools": "工具调用",
+               "structured_output": "结构化输出", "embedding": "向量化"}
+_CAP_NAMES = ("text", "vision", "tools", "structured_output", "embedding")
 
 
 class AiConfigError(Exception):
@@ -57,7 +59,7 @@ def _clean_dict(value, label: str) -> dict:
 
 def _clean_caps(data: dict) -> frozenset[str]:
     caps = {
-        name for name in ("text", "vision", "tools", "structured_output")
+        name for name in _CAP_NAMES
         if bool(data.get(f"supports_{name}"))
     }
     if not caps:
@@ -111,7 +113,7 @@ def provider_to_dict(provider: AiProvider, model_count: int = 0) -> dict:
 
 
 def model_to_dict(model: AiModel, provider: AiProvider | None, routes: list[str] | None = None) -> dict:
-    caps = {name for name in ("text", "vision", "tools", "structured_output")
+    caps = {name for name in _CAP_NAMES
             if getattr(model, f"supports_{name}")}
     return {
         "id": model.id,
@@ -141,13 +143,13 @@ def route_to_dict(route: AiFeatureRoute | None, feature_key: str, models: dict[s
     model = models.get(alias)
     issues: list[str] = []
     if not route or not route.enabled:
-        issues.append("未启用，运行时回落 .env")
+        issues.append("未启用，该功能运行时不可用")
     elif not model:
         issues.append(f"模型 {alias} 不存在")
     elif model.status != "active":
         issues.append(f"模型 {alias} 已停用")
     elif meta["required"] - {
-        name for name in ("text", "vision", "tools", "structured_output")
+        name for name in _CAP_NAMES
         if getattr(model, f"supports_{name}")
     }:
         issues.append("模型能力不满足该功能要求")
@@ -335,6 +337,7 @@ def save_model(db: Session, model_id: int | None, data: dict, user: User) -> dic
     row.supports_vision = "vision" in caps
     row.supports_tools = "tools" in caps
     row.supports_structured_output = "structured_output" in caps
+    row.supports_embedding = "embedding" in caps
     row.structured_method = method
     row.timeout_seconds = data.get("timeout_seconds")
     row.extra_body = extra_body
@@ -384,7 +387,7 @@ def save_route(db: Session, feature_key: str, data: dict, user: User) -> dict:
         raise AiConfigError(f"模型 {alias} 不存在")
     if model.status != "active":
         raise AiConfigError(f"模型 {alias} 已停用")
-    caps = {name for name in ("text", "vision", "tools", "structured_output")
+    caps = {name for name in _CAP_NAMES
             if getattr(model, f"supports_{name}")}
     if data.get("enabled", True):
         _check_route_caps(feature_key, caps)

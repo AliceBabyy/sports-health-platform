@@ -53,6 +53,7 @@ class AiModel(Base):
     supports_vision: Mapped[bool] = mapped_column(Boolean, default=False, comment="图片输入")
     supports_tools: Mapped[bool] = mapped_column(Boolean, default=False, comment="工具调用")
     supports_structured_output: Mapped[bool] = mapped_column(Boolean, default=True, comment="结构化输出")
+    supports_embedding: Mapped[bool] = mapped_column(Boolean, default=False, comment="向量化")
     structured_method: Mapped[str] = mapped_column(String(24), default="json_schema", comment="结构化方式")
     timeout_seconds: Mapped[Decimal | None] = mapped_column(Numeric(6, 1), nullable=True, comment="模型级超时")
     extra_body: Mapped[dict] = mapped_column(JSONDict, default=dict, comment="附加请求体")

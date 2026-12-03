@@ -75,7 +75,7 @@ def test_payload_requires_at_least_one_item():
 def test_payload_rejects_bad_date():
     with pytest.raises(ValidationError):
         SaveWorkoutPlanIn(items=[_item()], date="2026-13-01")
-    assert SaveWorkoutPlanIn(items=[_item()], date="2026-12-03").date.isoformat() == "2026-12-03"
+    assert SaveWorkoutPlanIn(items=[_item()], date="2030-01-01").date.isoformat() == "2030-01-01"
 
 
 # ---------- 身份注入 ----------
@@ -108,14 +108,14 @@ def test_save_creates_today_planned_plan_by_default(db):
 
 def test_save_creates_plan_on_given_date(db):
     # 不限日期：用户指定哪天就落哪天，状态仍固定 planned
-    result = save_workout_plan(db, U1, _payload(date="2026-12-03"))
+    result = save_workout_plan(db, U1, _payload(date="2030-01-01"))
     assert result["status"] == "created"
-    assert result["date"] == "2026-12-03"
+    assert result["date"] == "2030-01-01"
 
     plan = training_service.get_plan(db, U1, result["plan_id"])
-    assert plan.date.isoformat() == "2026-12-03"
+    assert plan.date.isoformat() == "2030-01-01"
     assert plan.status == TR_STATUS_PLANNED
-    assert "12 月 3 日" in result["summary"]
+    assert "1 月 1 日" in result["summary"]
 
 
 def test_schema_has_no_status_or_user_fields(db):
@@ -140,7 +140,7 @@ def test_duplicate_plan_returns_already_exists(db):
 
 def test_same_items_on_other_date_is_not_duplicate(db):
     first = save_workout_plan(db, U1, _payload())
-    result = save_workout_plan(db, U1, _payload(date="2026-12-03"))
+    result = save_workout_plan(db, U1, _payload(date="2030-01-01"))
     assert result["status"] == "created"
     assert result["plan_id"] != first["plan_id"]
     assert db.query(TrainingRecord).count() == 2
@@ -157,3 +157,4 @@ def test_user_isolation(db):
     save_workout_plan(db, U1, _payload())
     # 另一用户的相同计划不被视为重复
     assert save_workout_plan(db, U2, _payload())["status"] == "created"
+

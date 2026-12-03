@@ -27,7 +27,12 @@
 --           2026-11-27——AI 模型配置三表（ai_providers 来源 / ai_models 模型 / ai_feature_routes
 --           功能路由），来源、模型与功能选型可分别配置；2026-11-28 接入运行时与管理页。
 --           2026-11-28——agent_conversations 增加 pinned（置顶），列表按置顶优先、最近消息时间倒序。
+--           2026-12-02——notes 加 color（马卡龙底色）与 pinned（便签顶栏 / 笔记置顶行）。
+--           2026-12-03——随记语义检索：安装 pgvector；notes 加 embedding / embedding_model /
+--           embedding_at 与 HNSW 余弦索引；ai_models 加 supports_embedding（embed.notes 路由专用）。
 -- ============================================================
+
+CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector：随记语义检索（notes.embedding）
 
 -- ---------- 1. 认证 ----------
 CREATE TABLE users (
@@ -325,6 +330,9 @@ CREATE TABLE notes (
     pinned      boolean      NOT NULL DEFAULT false,
     sort        integer      NULL,
     deleted_at  timestamp    NULL,
+    embedding      vector(1024) NULL,   -- 标题/摘要/正文的检索向量（pgvector，余弦）
+    embedding_model varchar(64) NULL,  -- 生成该向量的模型别名
+    embedding_at  timestamp    NULL,   -- 向量最后写入时间
     created_at  timestamp    NOT NULL DEFAULT now(),
     updated_at  timestamp    NOT NULL DEFAULT now(),
     CONSTRAINT ck_notes_type CHECK (note_type IN ('sticky', 'note')),
@@ -333,6 +341,7 @@ CREATE TABLE notes (
 CREATE INDEX ix_notes_user_type_deleted ON notes (user_id, note_type, deleted_at);
 CREATE INDEX ix_notes_user_type_sort ON notes (user_id, note_type, sort);
 CREATE INDEX ix_notes_user_type_pinned ON notes (user_id, note_type, pinned);
+CREATE INDEX ix_notes_embedding ON notes USING hnsw (embedding vector_cosine_ops) WHERE embedding IS NOT NULL;
 
 -- ---------- 7. AI Agent（角色、会话元数据；消息由 checkpointer 框架表管理） ----------
 -- V2.4 多角色：平台内置 2 个角色（营养师 / 电子私教）+ 用户私有提示词角色；角色只影响人设提示词
@@ -631,6 +640,7 @@ CREATE TABLE ai_models (
     supports_vision            boolean      NOT NULL DEFAULT false,
     supports_tools             boolean      NOT NULL DEFAULT false,
     supports_structured_output boolean      NOT NULL DEFAULT true,
+    supports_embedding         boolean      NOT NULL DEFAULT false,
     structured_method          varchar(24)  NOT NULL DEFAULT 'json_schema',
     timeout_seconds            numeric(6,1) NULL,       -- 空则用来源默认
     extra_body                 jsonb        NOT NULL DEFAULT '{}'::jsonb,

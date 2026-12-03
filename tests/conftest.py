@@ -16,6 +16,15 @@ def _disable_scheduler(monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _disable_notes_embedding(monkeypatch):
+    """测试不出网：关闭随记向量化，关键词路径照常走（单元测不做真实 embedding 调用）。"""
+    from config import settings
+
+    monkeypatch.setattr(settings, "notes_embedding_enabled", False)
+    yield
+
+
 @pytest.fixture()
 def db(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", future=True)

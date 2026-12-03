@@ -283,6 +283,7 @@
 | `delta` | `content` | 正文增量 token |
 | `tool_start` | `tool`、`label`、`kind`、`origin`、`version`、`skill`、`args`、`call_id`（可空） | 模型或斜杠链路发起工具/技能调用；`ask_user` 不发送该事件；联网检索为 `tool=web_search`、`label=联网搜索`、`kind=base` |
 | `tool_result` | `tool`、`label`、`kind`、`origin`、`version`、`skill`、`data`、`call_id`（可空） | 工具/技能返回结果（对象或 `{text}`），按 `call_id` 与调用配对；技能结果含 `outputs/caveats/meta`；联网结果为 `{ok, query, result_count, results:[{title, url, content, published_date（可空）}]}`，失败为 `{ok:false, error}`；`ask_user` 不发送该事件 |
+| `thinking` | `content` | 流式阶段提示（正在理解问题 / 已拿到工具结果正在整理 / 正在继续生成）；仅用于前端折叠展示，不是模型原始思维链，不写入消息状态或 checkpointer |
 | `ask` | `question`、`options[]`、`multiple` | 本轮中途向用户提问并暂停，等回答后再继续；同期回答走 `POST .../messages` |
 | `done` | `conversation_id`、`title`、`last_message_at`、`persona`（可空，`{id,key,name,version_no}`） | 生成完成或本轮暂停等待回答；首条消息自动取前 12 字作标题 |
 | `error` | `message` | 生成失败（固定文案） |
@@ -349,7 +350,7 @@
 | `PUT /api/system/ai-config/providers/{provider_id}` | 路径参数 + JSON | 同创建字段 | 来源对象 | 保存来源；停用前检查其模型是否仍被启用路由引用 |
 | `DELETE /api/system/ai-config/providers/{provider_id}` | 路径参数 | 无 | `{ok:true}` | 删除来源；仍有模型时 409 |
 | `POST /api/system/ai-config/providers/{provider_id}/test` | 路径参数 + JSON | `model_alias`（可空，默认该来源首个模型） | `{provider,model,ok,latency_ms,reply}`；失败 `{ok:false,error}` | 用已存配置发起一次最小对话，不经过路由 |
-| `POST /api/system/ai-config/models` | JSON | `alias`、`provider_id`、`upstream_name`、`supports_text`、`supports_vision`、`supports_tools`、`supports_structured_output`、`structured_method`、`timeout_seconds`（可空）、`extra_body`、`params`、`selectable_for_chat`、`status`、`sort_order`、`remark` | 模型对象（201） | 新建模型；至少声明一种能力，参数只允许 `temperature`/`max_tokens`/`top_p` 等白名单键 |
+| `POST /api/system/ai-config/models` | JSON | `alias`、`provider_id`、`upstream_name`、`supports_text`、`supports_vision`、`supports_tools`、`supports_structured_output`、`supports_embedding`、`structured_method`、`timeout_seconds`（可空）、`extra_body`、`params`、`selectable_for_chat`、`status`、`sort_order`、`remark` | 模型对象（201） | 新建模型；至少声明一种能力，参数只允许 `temperature`/`max_tokens`/`top_p` 等白名单键 |
 | `PUT /api/system/ai-config/models/{model_id}` | 路径参数 + JSON | 同创建字段；`alias` 必须与原值一致 | 模型对象 | 保存模型；停用或减少能力时，若破坏启用路由能力要求则 400 |
 | `DELETE /api/system/ai-config/models/{model_id}` | 路径参数 | 无 | `{ok:true}` | 删除模型；仍被启用路由引用时 409 |
 | `POST /api/system/ai-config/models/{model_id}/test` | 路径参数 | 无 | `{model,provider,ok,latency_ms,reply}`；失败 `{ok:false,error}` | 按当前快照构造同款客户端并发起最小对话 |

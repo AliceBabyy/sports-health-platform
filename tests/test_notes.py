@@ -229,3 +229,42 @@ class _SessionCtx:
 
     def __exit__(self, exc_type, exc, tb):
         return False
+
+
+# ---------- 混合检索（向量不可用时按关键词走） ----------
+
+def test_search_reports_keyword_mode_without_embedding(db):
+    note = service.create_note(db, U1, _note("睡眠复盘", content="昨晚睡了 6 小时"))
+    service.create_note(db, U1, _note("无关", content="买菜"))
+
+    result = service.search_for_ai(db, U1, "睡眠", "all")
+    assert result["retrieval"]["mode"] == "keyword"
+    assert result["total"] == 1
+    assert result["notes"][0]["id"] == note["id"]
+    assert result["notes"][0]["matched_by"] == "keyword"
+    assert result["notes"][0]["matched_in"] == ["title"]
+
+
+def test_rrf_fuse_prefers_two_way_hits():
+    # 两路都命中（id=2）应排在只有单路命中的前面；同分时 id 小的在前
+    keyword_ids = [1, 2, 3]
+    vector_ids = [2, 4]
+    ordered, scores = service.rrf_fuse(keyword_ids, vector_ids, k=60)
+    assert ordered[0] == 2
+    assert scores[2] > scores[1] > 0
+    assert set(ordered) == {1, 2, 3, 4}
+
+
+def test_rrf_fuse_keyword_only_keeps_order():
+    ordered, _ = service.rrf_fuse([7, 8, 9], [], k=60)
+    assert ordered == [7, 8, 9]
+
+
+def test_note_embedding_text_joins_and_truncates():
+    from app.modules.notes import embedding as note_embedding
+
+    text = note_embedding.build_text("标题", "摘要", "正文")
+    assert text == "标题\n摘要\n正文"
+    long_text = note_embedding.build_text("", None, "x" * (note_embedding.NOTE_TEXT_CHARS + 20))
+    assert len(long_text) == note_embedding.NOTE_TEXT_CHARS
+

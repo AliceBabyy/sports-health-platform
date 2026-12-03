@@ -15,6 +15,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Query, Session
 
 from app.core.exceptions import AppError
+from app.modules.notes import embedding as note_embedding
 from app.modules.notes.models import (
     NOTE_TYPE_LABELS,
     NOTE_TYPE_NOTE,
@@ -27,6 +28,7 @@ from app.modules.notes.models import (
 AI_ITEM_CHARS = 1500
 AI_MAX_CHARS = 12000
 AI_DEFAULT_LIMIT = 20
+CANDIDATE_LIMIT = 50          # 混合检索时关键词 / 向量各取多少条候选再融合
 
 _ESCAPE = "\\"
 
@@ -182,6 +184,7 @@ def create_note(db: Session, user_id: int, data) -> dict:
     db.add(row)
     db.commit()
     db.refresh(row)
+    note_embedding.schedule_embed(row.id)
     return to_dict(row)
 
 
@@ -205,6 +208,9 @@ def update_note(db: Session, user_id: int, note_id: int, data) -> dict:
         row.sort = data.sort
     db.commit()
     db.refresh(row)
+    # 只有改动标题 / 摘要 / 正文才需要重算向量；改颜色、置顶、排序不触发
+    if {"title", "summary", "content"} & sent:
+        note_embedding.schedule_embed(row.id)
     return to_dict(row)
 
 
@@ -250,6 +256,20 @@ def _matched_in(title: str, summary: str | None, content: str, keyword: str) -> 
     return fields
 
 
+def rrf_fuse(keyword_ids: list[int], vector_ids: list[int], k: int = 60) -> tuple[list[int], dict[int, float]]:
+    """Reciprocal Rank Fusion：两路候选各按名次给 1/(k+rank)，直接相加。
+
+    只看名次不看原始分数，避免「关键词 0 命中 vs 余弦 0.83」这种量纲不可比的问题。
+    """
+    scores: dict[int, float] = {}
+    for rank, note_id in enumerate(keyword_ids, start=1):
+        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (k + rank)
+    for rank, note_id in enumerate(vector_ids, start=1):
+        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (k + rank)
+    ordered = sorted(scores, key=lambda nid: (-scores[nid], nid))
+    return ordered, scores
+
+
 def search_for_ai(
     db: Session,
     user_id: int,
@@ -257,38 +277,85 @@ def search_for_ai(
     note_type: str = "all",
     limit: int | None = None,
 ) -> dict:
-    """AI 只读取数：关键词命中标题 / 摘要 / 正文，带上下文预算截断。
+    """AI 只读取数：关键词 + 向量双路召回（RRF 合并），带上下文预算截断。
 
-    返回结构固定：`total` / `count` / `matched`（各字段命中条数）/ `budget` / `notes[]`，
-    每条带 `matched_in`，方便模型说明「在哪找到的」；`truncated` 标注正文是否被截断。
+    关键词侧沿用页面口径（标题 > 摘要 > 正文）；向量侧按余弦相似度召回，两路都取
+    `CANDIDATE_LIMIT` 条再做 RRF，所以「说得出意思、但用词不同」的内容也能被捞到。
+    向量不可用（未配路由 / 接口失败）时静默退回纯关键词，不影响回答。
+    返回结构在原有基础上增加 `retrieval` 与每条笔记的 `matched_by`。
     """
     if note_type not in ("all", *NOTE_TYPES):
         raise AppError(400, "随记类型不合法")
     if limit is not None and limit < 1:
         raise AppError(400, "limit 需为正整数")
     keyword = (keyword or "").strip()
+    scope_type = None if note_type == "all" else note_type
 
-    q = _alive(db, user_id, None if note_type == "all" else note_type)
+    vector_hits: list[tuple[int, float]] = []
     if keyword:
-        on_title, on_summary, on_content = _hit_flags(keyword)
-        q = q.filter(or_(on_title, on_summary, on_content))
-        q = q.order_by(
-            case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3),
-        )
-    q = _order_ranked(q)
+        vector_hits = note_embedding.semantic_ids(db, user_id, keyword, scope_type, CANDIDATE_LIMIT)
 
-    total = q.count()
-    rows = q.limit(limit).all() if limit else q.all()
+    if keyword and vector_hits:
+        on_title, on_summary, on_content = _hit_flags(keyword)
+        keyword_rows = (
+            _alive(db, user_id, scope_type)
+            .filter(or_(on_title, on_summary, on_content))
+            .order_by(case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3))
+            .limit(CANDIDATE_LIMIT)
+            .all()
+        )
+        keyword_ids = [row.id for row in keyword_rows]
+        vector_ids = [nid for nid, _ in vector_hits]
+        fused_ids, _scores = rrf_fuse(keyword_ids, vector_ids)
+        if limit:
+            fused_ids = fused_ids[:limit]
+        rows_by_id = {
+            row.id: row
+            for row in db.query(Note).filter(
+                Note.user_id == user_id, Note.deleted_at.is_(None), Note.id.in_(fused_ids)
+            ).all()
+        } if fused_ids else {}
+        selected = [rows_by_id[nid] for nid in fused_ids if nid in rows_by_id]
+        total = len(fused_ids)
+        retrieval = {
+            "mode": "hybrid",
+            "keyword_hits": len(keyword_ids),
+            "vector_hits": len(vector_ids),
+            "fused": len(fused_ids),
+            "rrf_k": 60,
+        }
+        keyword_id_set = set(keyword_ids)
+        vector_id_set = set(vector_ids)
+    else:
+        q = _alive(db, user_id, scope_type)
+        if keyword:
+            on_title, on_summary, on_content = _hit_flags(keyword)
+            q = q.filter(or_(on_title, on_summary, on_content))
+            q = q.order_by(
+                case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3),
+            )
+        q = _order_ranked(q)
+        total = q.count()
+        selected = q.limit(limit).all() if limit else q.all()
+        retrieval = {"mode": "keyword" if keyword else "recent", "vector_hits": 0}
+        keyword_id_set = {row.id for row in selected}
+        vector_id_set = set()
 
     notes: list[dict] = []
     matched = {"title": 0, "summary": 0, "content": 0}
     used = 0
     omitted = 0
-    for row in rows:
+    for row in selected:
         fields = _matched_in(row.title, row.summary, row.content, keyword) if keyword else []
         if keyword:
             for field in fields:
                 matched[field] += 1
+        in_keyword = row.id in keyword_id_set
+        in_vector = row.id in vector_id_set
+        matched_by = ("both" if in_keyword and in_vector
+                      else "keyword" if in_keyword
+                      else "vector" if in_vector
+                      else "recent")
         content = row.content or ""
         truncated = len(content) > AI_ITEM_CHARS
         body = content[:AI_ITEM_CHARS]
@@ -305,6 +372,7 @@ def search_for_ai(
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
             "char_count": char_count(row.content),
             "matched_in": fields,
+            "matched_by": matched_by,
             "content": body,
             "truncated": truncated,
         })
@@ -315,6 +383,7 @@ def search_for_ai(
         "total": total,
         "count": len(notes),
         "matched": matched if keyword else None,
+        "retrieval": retrieval,
         "budget": {
             "max_chars": AI_MAX_CHARS,
             "per_note_chars": AI_ITEM_CHARS,
@@ -324,7 +393,8 @@ def search_for_ai(
         "notes": notes,
         "note": (
             "便签与笔记都存在这里，content 是 Markdown 源码；"
-            "关键词检索按标题 > 摘要 > 正文的优先级排序，matched_in 标明命中字段；"
+            "有关键词时关键词命中与向量召回会合并排序，matched_by 标明来源"
+            "（keyword / vector / both），matched_in 是关键词命中的字段；"
             "正文超过 per_note_chars 会截断（truncated=true），整次返回受 max_chars 限制；"
             "用户问『我记过什么』时才全量取，不要一次把全部笔记正文塞进回答。"
         ),

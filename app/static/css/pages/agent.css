@@ -560,6 +560,50 @@
   letter-spacing: .5px;
 }
 
+/* ---------- 思考提示 ---------- */
+.msg-thinking {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+.msg-thinking summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.msg-thinking summary::-webkit-details-marker { display: none; }
+.msg-thinking summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.thinking-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: tool-pulse 1s ease-in-out infinite;
+}
+.msg-thinking.done .thinking-dot {
+  background: var(--color-border-strong);
+  animation: none;
+}
+.msg-thinking.done .thinking-label { color: var(--color-text-tertiary); }
+.thinking-body {
+  margin: 6px 0 0 15px;
+  padding-left: 10px;
+  border-left: 1px solid var(--color-border-strong);
+  color: var(--color-text-tertiary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
 /* ---------- 工具调用状态 ---------- */
 .tool-trace {
   display: flex;

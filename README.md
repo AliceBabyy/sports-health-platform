@@ -5,7 +5,7 @@
 V2 路线以 `docs/AIplan.md` 为准。已完成模型骨架、三运动的一次性 AI 导入、
 **V2.2 基础问答**与 **V2.3 数据问答**。Agent 独立模块 `app/modules/agent/`，页面
 `/agent`、API `/api/agent`，基于 LangGraph `StateGraph` + `AsyncPostgresSaver`
-checkpointer，支持多会话、多轮对话、SSE 流式与 PostgreSQL 持久化、登录用户隔离。
+checkpointer，支持多会话、多轮对话、SSE 流式与 PostgreSQL 持久化、登录用户隔离；流式回复期间在回答顶部显示阶段思考提示，正文开始后收起，提示只走 SSE、不写入 checkpointer。
 V2.3 把图升级为工具循环（`agent ⇄ tools`），模型按需调用 8 个**只读工具**查询现有
 业务表后基于事实回答，不新建表、不写数据。**V2.4 技能系统**已实现平台代码/声明式/提示词技能、用户私有
 提示词技能、斜杠自然语言触发、参数解析与追问续接、技能管理页和运行审计；**V2.4 多角色**已实现
@@ -20,8 +20,9 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 `/compatible-mode/v1`；`/api/v1` 是原生接口地址，不能直接作为兼容客户端 `base_url`。
 
 `app/ai/models/` 管数据库配置快照、密钥解析与模型选型，`app/ai/prompts/` 管版本化文件提示词，
-`app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口
-（Agent 的只读业务工具在 `app/modules/agent/tools/`）。
+`app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
+（`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 列），
+Agent 的只读业务工具在 `app/modules/agent/tools/`。
 受登录保护的 `GET /api/electronic-trainer/models` 返回当前可选对话模型；
 `POST /api/electronic-trainer/probe` 接收 `{"model": "...", "text": "..."}`
 并验证输出。这两个旧命名接口仅用于连接验证，不读取运动数据，也不写库。
@@ -162,6 +163,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.25 健身计划不限日期（2026-11-30）**：受控写工具 `save_today_workout_plan` 改为 `save_workout_plan`（SSE 标签「保存健身计划」），新增可空 `date`（`YYYY-MM-DD`）：不传按今天，用户说“明天 / 下周三 / 补一下昨天”就落到对应日期的 planned 计划，不再只能写今天；状态仍由代码固定 `planned`，`user_id` 仍从 `RunnableConfig` 注入，入参不含 `status`。防重复改为按日期判断，同一日期已有完全相同的计划才返回 `already_exists`。提示词升级 `agent_chat.v10` 与 `skill_custom_fitness_plan.v2`（旧 v9/v1 文件与映射已删除），“定制健身计划”技能按用户指定日期出方案、确认话术带具体日期。健身教练种子授权与库里 `agent_personas.tool_grants` 已同步改名（`python scripts/seed_agent_personas.py`）；测试 `tests/test_agent_action_tool.py`。
 
 **V2.26 随记（2026-12-01）**：新增「运动训练/计划 → 随记」`/notes`，单表 `notes` 承载两类内容。便签（sticky）直接铺 3 列便签墙，7 种马卡龙浅底色可自选（纸白 / 奶油黄 / 薄荷绿 / 雾霾蓝 / 樱粉 / 香芋紫 / 蜜桃橙），Markdown 渲染、就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表化），超过约 6 行默认收起、点击展开；笔记（note）存长文，页面下半部分页列表只露标题 / 摘要 / 更新时间，查看与编辑走 880 / 980 宽弹窗，正文所见即所得（库里存 Markdown，编辑器产出 HTML 由 `markdown.js` 双向转换），工具条含标题、引用、行内代码、有序 / 无序列表、分割线、链接与插入表格（3×3 起，常驻表格工具条支持上下插行、左右插列、删行、删列、删表格，Tab 跳格且末格自动补行）。「＋ 新建便签」「＋ 新建笔记」紧跟两块标题右侧、靠左排列。便签与笔记都支持置顶：置顶便签单独成「置顶」栏放在便签墙最上方、不参与拖拽，置顶笔记排列表首行并整行加浅强调底色、左侧强调线与「置顶」标签。同页搜索按标题 > 摘要 > 正文的优先级匹配（CASE 排序，不是简单 OR）；便签拖手柄排序写 `sort` 1..N，笔记 `sort` 优先、未填按更新时间倒序；删除一律软删（`deleted_at`），分页、AI 取数与排序重排三处都过滤软删。弹窗点击遮罩不关闭、未保存关闭二次确认。AI 对话每条回答下方新增第三颗「保存为笔记」按钮（书签图标），一键把回答原文落成笔记（标题取首个标题行或首行、摘要取正文前 80 字）；新增只读工具 `get_notes`（标题 / 摘要 / 正文优先级匹配 + 单条 1500 字、整次 12000 字上下文预算），提示词升级 `agent_chat.v11`（旧 v10 文件与映射已删除）。迁移 `python scripts/migrate_user_notes.py`、`python scripts/migrate_user_notes_color.py`、`python scripts/migrate_user_notes_pin.py`；测试 `tests/test_notes.py`。
+
+**V2.29 随记语义检索（2026-12-03）**：`notes` 新增 `embedding vector(1024)` / `embedding_model` / `embedding_at` 与 HNSW 余弦索引（`pgvector`），标题 / 摘要 / 正文拼成检索文本，保存后在线程池异步算向量（同一 id 去重、失败只记日志），只有 `title/summary/content` 变化才重算，改颜色 / 置顶 / 排序不触发。模型侧新增 `embedding` 能力（`ai_models.supports_embedding`）与功能键 `embed.notes`，`/system/ai` 模型表单多一个「向量化」勾选，向量模型不进对话下拉；本地登记 `qwen3.7-text-embedding`（来源 `maas-default`，`POST {base_url}/embeddings`，1024 维）。AI 只读工具 `get_notes` 改为「关键词 + 向量」双路召回：两路各取 50 条做 RRF 融合（k=60，只看名次不看原始分数），返回 `matched_by ∈ {keyword, vector, both, recent}` 与 `retrieval` 元信息；模型没配、超时或维度不符时自动退回纯关键词，页面 `/notes` 搜索保持关键词不变。历史数据用 `python scripts/backfill_notes_embedding.py`（`--limit` / `--dry-run` / `--sleep`）回填，换模型后重跑即可；开关 `notes_embedding_enabled`。迁移 `python scripts/migrate_notes_embedding.py`、`python scripts/migrate_ai_models_embedding.py`；测试 `tests/test_notes.py`。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增
@@ -308,6 +311,9 @@ SECRET_KEY=<随机生成，勿提交仓库>
 #              python scripts\migrate_user_notes.py（随记 notes 单表，便签 + 笔记）
 #              python scripts\migrate_user_notes_color.py（随记便签底色 color 列）
 #              python scripts\migrate_user_notes_pin.py（随记置顶 pinned 列）
+#              python scripts\migrate_notes_embedding.py（随记向量列 + pgvector + HNSW 索引）
+#              python scripts\migrate_ai_models_embedding.py（ai_models 向量化能力列）
+# 回填历史随记向量：python scripts\backfill_notes_embedding.py（可加 --limit 20 / --dry-run）
 ```
 
 ### 3.1 AI 运动报告自动生成（可选）
@@ -360,7 +366,7 @@ sports-health-platform/
 │  │  ├─ overview/         # 运动训练/计划总览：日/周/月聚合 + 单日详情（2026-11 新增）
 │  │  ├─ cycle/            # 生理周期：八阶段推算 + 月历 + 疼痛 / note + 全部记录
 │  │  ├─ state_record/      # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表按天记录 + 月历阶段归并 + 跨表批量删除
-│  │  ├─ notes/            # 随记：便签（sticky）+ 笔记（note）单表，软删 / 排序 / 分页搜索（页面 /notes）
+│  │  ├─ notes/            # 随记：便签（sticky）+ 笔记（note）单表，软删 / 排序 / 分页搜索 + 向量检索（页面 /notes）
 │  │  ├─ report/           # AI 运动报告：周/月事实快照 + 叙事 + 软删除 + 自动生成（页面 /reports）
 │  │  ├─ daily_advice/     # 每日训练建议：今天卡内要点判断 + 硬约束降档 + 00:01 定时生成（/api/daily-advice）
 │  │  ├─ system/           # 系统管理区：聚合 /system 页面与 /api/system API；scheduler/ 定时任务、personas/ 内置角色 CRUD + 工具/技能白名单
@@ -384,6 +390,9 @@ sports-health-platform/
 │  ├─ migrate_user_notes.py     # 2026-12：随记 notes 单表（便签 + 笔记、软删）+ 注释（幂等；与心得 migrate_notes.py 区分）
 │  ├─ migrate_user_notes_color.py  # 2026-12：随记便签底色 color 列 + ck_notes_color（幂等）
 │  ├─ migrate_user_notes_pin.py    # 2026-12：随记置顶 pinned 列 + 索引（幂等）
+│  ├─ migrate_notes_embedding.py   # 2026-12：pgvector + 随记 embedding 三列 + HNSW 索引（幂等）
+│  ├─ migrate_ai_models_embedding.py # 2026-12：ai_models.supports_embedding 能力列（幂等）
+│  ├─ backfill_notes_embedding.py  # 2026-12：历史随记向量回填 / 换模型后重算（--limit / --dry-run / --sleep）
 │  ├─ generate_reports.py       # 报告生成 CLI：--scan 手动补跑上周周报/上月月报（与页面「立即执行」同路径）
 │  └─ schema.sql           # 全量建表 DDL（整改后结构，含中文 COMMENT 段）
 └─ tests/                  # pytest 单测（含运动契约、总览聚合与 AI 运动报告）
@@ -414,7 +423,7 @@ sports-health-platform/
 - 周期配色：日历格底色只按四档状态显示浅蓝绿、浅绿、浅黄、浅粉；阶段保留文字标签，图例与详情使用同一状态配色；窄屏月历保留两字状态名（旺盛/良好/一般/休息）；四档底色（2026-11-11）统一向白混合 50% 再浅一档，圆点与文字深阶保持不变
 - 心得（三表均 1:1 挂记录、仅记录态可填）：共有 `rating/notes`，健身另有 `best_movement/next_steps`，游泳另有 `stroke_insight`，舞蹈另有 `video_effect`；页面字段称呼维持现状
 - 状态记录（2026-11-11 建立，2026-11-26 新增恢复，非运动模块）：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五项各一张表，同类同一天一行（重复新建 409）；字段仅日期、星级（0~5 可空；0=明确最低分，null=未评显示 —）、描述（≤255 可空），无计划态/起止时间/时长/心率/热量，不套运动契约。类型键、中文标签与模型映射集中注册在 `models.py`，页面筛选项与编辑弹窗从服务端类型表生成；跨五表列表在 service 内存合并分页（日期倒序、id 倒序），支持类型筛选；月历复用周期八阶段推算并归并经期/卵泡期·排卵期/黄体三档圆点，非女性账号或无周期记录时阶段置空，页头周期措辞与阶段图例仅女性显示；跨表批量删除每条自带类型定位表。新增记录项的完整开发契约见 [`STATE_RECORD_GUIDELINES.md`](docs/STATE_RECORD_GUIDELINES.md)。性别开放（男女均可记录），无 Excel/JSON/AI 导入入口。页面自上而下三张卡片（月历 / 当日状态 / 全部记录）纵向堆叠、内容随卡片宽度自适应铺满；当日五项就地填写（桌面双列每行 2 项、窄屏单列；内联星级 + 描述 + 保存，有记录可块内删除），全部记录列表行内编辑才弹出表单弹窗。页面 `/state-record`，API `/api/state-record`
-- 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，`color` 决定底色（7 种马卡龙浅色，笔记恒为 `paper`），`pinned` 决定置顶（便签单独成顶栏、笔记排列表首行并加标识），Markdown 渲染 + 就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。表格：编辑器插入 3×3，表格工具条常驻，支持上下插行、左右插列、删行、删列、删表格，Tab / Shift+Tab 跳格、末格 Tab 自动补行。排序：`pinned DESC` → 便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `pinned` 优先，再 `sort`、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算。页面 `/notes`，API `/api/notes`
+- 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，`color` 决定底色（7 种马卡龙浅色，笔记恒为 `paper`），`pinned` 决定置顶（便签单独成顶栏、笔记排列表首行并加标识），Markdown 渲染 + 就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。表格：编辑器插入 3×3，表格工具条常驻，支持上下插行、左右插列、删行、删列、删表格，Tab / Shift+Tab 跳格、末格 Tab 自动补行。排序：`pinned DESC` → 便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `pinned` 优先，再 `sort`、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算；2026-12-03 起再叠一路语义召回：`embedding vector(1024)` 由保存时异步写入（只认 `title/summary/content` 变化），关键词与向量各取 50 条用 RRF（k=60）融合，向量不可用时自动退回纯关键词，页面搜索不受影响。页面 `/notes`，API `/api/notes`
 
 ## 2026-11 改版口径（运动训练/计划）
 

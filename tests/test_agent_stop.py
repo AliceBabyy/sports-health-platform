@@ -264,6 +264,38 @@ def test_stream_graph_runs_to_end_without_signal():
     assert run["partial"] == ""
 
 
+class _CustomGraph:
+    """先发重复阶段提示，再发一段正文，用于验证 custom 转发与去重。"""
+
+    async def astream(self, stream_input, config=None, stream_mode=None):
+        from langchain_core.messages import AIMessageChunk
+
+        yield "custom", {"type": "thinking", "content": "正在理解问题并组织回答"}
+        yield "custom", {"type": "thinking", "content": "正在理解问题并组织回答"}
+        yield "messages", (
+            AIMessageChunk(content="回答正文"),
+            {"langgraph_node": "agent"},
+        )
+
+
+def test_stream_graph_forwards_thinking_once():
+    run = {"stop": asyncio.Event(), "partial": ""}
+
+    async def consume():
+        return [
+            e async for e in service._stream_graph(
+                _CustomGraph(), {"messages": []}, {}, [], run
+            )
+        ]
+
+    events = asyncio.run(consume())
+    thinking = [e for e in events if e.startswith("event: thinking")]
+    assert len(thinking) == 1
+    assert "正在理解问题并组织回答" in thinking[0]
+    assert sum(e.startswith("event: delta") for e in events) == 1
+    assert run["partial"] == "回答正文"
+
+
 # ---------- 历史渲染 ----------
 
 def test_build_turns_marks_last_turn_interrupted():

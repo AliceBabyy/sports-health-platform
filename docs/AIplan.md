@@ -44,6 +44,8 @@ AI 能力分为两种运行方式：
 | V2.25 健身计划不限日期 | 保存工具改为 `save_workout_plan`，日期可选（缺省今天），可保存今天/未来/补录过去的 planned 计划；确认话术与提示词同步 | 已实现 |
 | V2.26 随记与笔记化 | 新增「运动训练/计划 → 随记」`/notes`：便签墙（就地编辑、Markdown、收起展开、拖拽排序）+ 笔记分页（详情/编辑弹窗、所见即所得、插入表格）；AI 回答下方「保存为笔记」；新增只读工具 `get_notes`（标题>摘要>正文 + 上下文预算） | 已实现 |
 | V2.27 每日建议按习惯与计划 | 每日建议先判断「今天是不是训练日」：按近 30 天频率、常做类型、单次时长与一天几种安排，有计划以计划为主线，不再默认每天健身；新增 `recent_load.habit` 与 `last_session`，提示词升级 `daily_advice.v5` | 已实现 |
+| V2.28 会话思考提示 | 流式生成时通过 `custom` 推送「正在理解 / 已拿到工具结果正在整理 / 正在继续生成」阶段提示，前端折叠展示、正文开始后收起；提示只走 SSE，不写入 `MessagesState` 或 checkpointer | 已实现 |
+| V2.29 随记语义检索 | pgvector + `qwen3.7-text-embedding`（1024 维）；保存后异步算向量，历史随记可回填；`get_notes` 关键词 + 向量双路 RRF 召回，标 `matched_by`，向量不可用自动退回关键词 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -686,6 +688,35 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 6. 真实模型冒烟（2026-12-02）：同一真实账号（近 30 天 2 次运动、昨天刚练、`day_hint=rest`）连续生成均为「休息」、部位为空；把 `plans_today` 替换为今天 40 分钟自由泳计划后返回「适合：今天按计划游泳」，不再叠加力量、`body_parts` 为空。均通过 `sanitize`、无警告。
 
 **未做**：当天 00:01 之后新增的计划仍不自动重算，需要点刷新；如需「建计划即重算」，要另行设计触发与防抖。
+
+## V2.28 会话思考提示（已实现，2026-12-03）
+
+**目标**：流式生成时让用户看到当前阶段，减少“干等”；提示只做轻量阶段摘要，不展示模型原始思维链，不写 checkpointer。
+
+### 实现要点
+
+1. `graph.py` 的 `agent` 节点在调用模型前，通过 `get_stream_writer()` 向 `custom` 流写入一条阶段提示：首轮「正在理解问题并组织回答」、工具返回后「已拿到工具结果，正在整理结论」、续写时「正在继续生成回答」。
+2. `service.py::_stream_graph` 的 `stream_mode` 增加 `custom`，只转发 `type=thinking` 的非空文案，并对连续重复文案去重；`thinking` 不进入 `run["partial"]`，不影响停止收口。
+3. 前端 `agent.js` 在 AI 气泡顶部插入 `details.msg-thinking`：生成中展开显示当前阶段，首个正文 `delta` 到达后自动收起为「已思考 N 秒」，用户可手动展开；该节点不进入 `blocks`/`turnText()`，复制回答不包含提示。
+4. `agent.css` 增加思考提示样式：12.5px 灰色小字、脉冲圆点、左侧发丝线、正文最大高度 120px；无提示事件时不占位。
+5. 测试：`tests/test_agent_stop.py` 新增 `custom` 转发与连续重复去重断言；现有 agent 测试 60 项通过。
+
+**未做**：模型原生 `reasoning_content` 透传与落库；当前只做服务端可控的阶段摘要，避免泄露系统提示/工具策略/健康数据与 checkpoint 膨胀。
+
+## V2.29 随记语义检索（已实现，2026-12-03）
+
+**目标**：用户「记得有这件事、但想不起原话」时，`get_notes` 也能靠语义召回；页面搜索保持关键词不变，避免用户输入精确词却拿到语义漂移的结果。
+
+### 实现要点
+
+1. 存储：安装 `pgvector`，`notes` 加 `embedding vector(1024)` / `embedding_model` / `embedding_at`，HNSW 余弦索引只覆盖非空向量；`scripts/migrate_notes_embedding.py` 幂等建列建索引。
+2. 模型能力：`ai_models.supports_embedding` + 功能键 `embed.notes`（`scripts/migrate_ai_models_embedding.py`）；`/system/ai` 模型表单增加「向量化」勾选，路由保存时按能力校验。默认登记 `qwen3.7-text-embedding`（来源 `maas-default`）。
+3. 写入：`create_note` 与改到标题/摘要/正文的 `update_note` 提交后台线程算向量，同一 id 去重；改颜色、置顶、排序不重算；失败只记日志，接口照常成功。
+4. 回填：`scripts/backfill_notes_embedding.py` 按「无向量或 `embedding_model` 与当前路由不一致」筛选，支持 `--limit / --dry-run / --sleep`，已对本地库 6 条历史随记执行完成。
+5. 召回：`search_for_ai` 关键词取 50 条、向量取 50 条，RRF（k=60）融合后走原上下文预算；返回 `retrieval{mode, keyword_hits, vector_hits, fused, rrf_k}` 与每条 `matched_by`。向量不可用时退回关键词，`mode=keyword`。
+6. 开关：`NOTES_EMBEDDING_ENABLED`（默认 true）；关闭后不写不算不召回，已有向量保留。测试统一关闭该开关，单测不出网。
+
+**未做**：页面 `/notes` 搜索不做语义（保持确定性关键词）；不做向量跨用户/跨模块（运动记录、报告）召回；不做模型换维度自动重建（换维度需改列定义 + 重跑迁移与回填）。
 
 ## 拓展功能设想
 

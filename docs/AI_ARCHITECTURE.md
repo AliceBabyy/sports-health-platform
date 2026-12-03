@@ -82,12 +82,13 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 4.2 会话与流式协议
 
-- SSE 事件包括 `start`、`delta`、`tool_start`、`tool_result`、`ask`、`done`、`error`；`start` 带 `resume` 表示本次是从等待回答的 interrupt 恢复；工具事件携带 `tool/label/kind/origin/version/skill/call_id`，`kind` 区分 `base`（查询）、`action`（写入）、`skill`（技能），`call_id` 用于把结果精确配回调用，`tool_result` 额外携带结构化 `data`。工具展示标签（`label`）与类别由服务端下发，前端只保留 `kind → 正在查询/已查询` 等文案映射，不再维护工具名表。
+- SSE 事件包括 `start`、`delta`、`thinking`、`tool_start`、`tool_result`、`ask`、`done`、`error`；`start` 带 `resume` 表示本次是从等待回答的 interrupt 恢复；工具事件携带 `tool/label/kind/origin/version/skill/call_id`，`kind` 区分 `base`（查询）、`action`（写入）、`skill`（技能），`call_id` 用于把结果精确配回调用，`tool_result` 额外携带结构化 `data`。工具展示标签（`label`）与类别由服务端下发，前端只保留 `kind → 正在查询/已查询` 等文案映射，不再维护工具名表。
+- 思考提示：`graph.py` 的 `agent` 节点在每次调用模型前，通过 LangGraph `custom` 流写入一条阶段提示（`正在理解问题并组织回答` / `已拿到工具结果，正在整理结论` / `正在继续生成回答`）；`_stream_graph` 将其转发为 `thinking` 事件。该提示只走 SSE，不写入 `MessagesState`、不进入 checkpointer，也不是模型原始 reasoning；前端在回答顶部折叠展示，首个正文 `delta` 到达后收起为「已思考 N 秒」。
 - 首条消息发送时惰性创建会话；点「新建会话」只回到空白新建态、不落库，因此会话列表里不会出现多个空的新会话。服务端再加一道口径：同一用户的同类会话（普通会话按 `persona_id` 为空的归类、角色会话按同一角色归类）最多保留一个空会话——标题仍为默认且 `last_message_at` 为空时视为空会话，重复新建直接复用这条（可更新模型）。`stream_reply` 一进入本轮就写下 `last_message_at`，所以发送失败、中途停止或续写的会话都不会退回空会话被复用。会话支持列表、新建、重命名、硬删除、置顶/取消置顶和模型选择；列表按置顶优先、最近消息时间倒序。
 - 用户可使用 `/技能名 自由文本` 直接触发技能；服务端同时接受技能键、技能名和斜杠别名。对话页输入 `/` 时前端读取 `GET /api/agent/skills` 的 active 技能并浮出建议，按名称/键/别名过滤，支持键盘选择与插入；参数齐全时注入一次 `AIMessage(tool_calls)` 并以 `aupdate_state(..., as_node="agent")` 续跑工具循环；缺参数时先追问，下一条普通文本自动并入原命令继续解析，不要求重新输入斜杠。
 - `user_id`、会话归属和权限由服务端校验；模型不得指定或伪造用户身份。
 - 工具调用期间前端按类型显示查询/保存/运行状态；技能结果显示技能名、版本、期间、输出表和 caveats，普通工具明细折叠展示，最多渲染 50 行。
-- 前端把一条 AI 回答建模为一个 turn（`blocks` 正文段 + `toolRuns` + `meta`）：发送、重新生成与历史恢复共用 `runStream → applyEvent → finalizeTurn` 一条链路，`delta` 只在下一个动画帧合并渲染，不再各写一套事件分支。
+- 前端把一条 AI 回答建模为一个 turn（`blocks` 正文段 + `toolRuns` + `meta`）：发送、重新生成与历史恢复共用 `runStream → applyEvent → finalizeTurn` 一条链路，`delta` 只在下一个动画帧合并渲染，不再各写一套事件分支。`thinking` 提示单独挂在气泡顶部，不进入 `blocks` 或 `turnText()`，首个正文 `delta` 后收起；历史接口不返回该提示。
 - 中途提问（HITL）：`ask_user` 工具内调用 LangGraph `interrupt()` 挂起，Postgres checkpointer 保存执行位置；前端收到 `ask` 事件在同一 turn 里插入问答卡片。用户作答走后端同一条 `POST .../messages`，服务端先读图状态，识别到挂起的 interrupt 就用 `Command(resume=答案)` 从同一 thread 继续，不新增 HumanMessage——问答与后续正文留在原来那一轮。用户可点「跳过」：前端带 `skip_ask=true`，服务端以 `{answer:null, skipped:true}` 恢复，工具回传 `skipped=true`，模型按已有信息继续并说明缺少的依据，历史 ask 段标记 `skipped=true`。`GET .../messages` 会把 ask 段还原并把当前问题标记为 `pending`，刷新后仍可作答；等待回答期间 `regenerate` 返回 409。工具回答后以 ToolMessage 回到模型，历史里由 ask 段的 `answer`/`skipped` 承载，不额外显示工具行。
 - 问答回改（回到上一题）：连续提问时每张卡片带题号（本轮只有一题时不显示），待答卡片右侧有「上一题」、已答卡片右侧有「修改」，都把对应卡片切成可就地编辑的输入框。保存走 `POST .../messages/ask-update`（`ask_index` 从 1 起，按本轮 ask_user 结果的顺序定位），服务端用 `Command(update={"messages": [同 id 的 ToolMessage]})` 原地替换该题答案：`add_messages` 按 id 覆盖，既不改动消息顺序、不新增消息，也不重跑模型；工具节点随即把当前这道题重新挂起，`interrupt`、`pending` 与后续作答链路都保持原样。回改只在该轮仍停在另一道题上时开放（此时答案还没被保存类工具落库）；本轮结束后接口返回 409 并提示重新执行专项，前端也不会显示入口，避免界面答案与已落库数据不一致。
 - 模型失败返回 `error`，前端保留输入内容以便重试。
@@ -179,11 +180,11 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `get_state_records` | 食欲、肌肉疼痛、炎症、情绪、恢复五类状态记录 |
 | `get_cycle_records` | 周期参考值、月经记录、派生长度、每日疼痛与 note、当前阶段；仅女性账号，其他账号 403 |
 | `get_profile_info` | 昵称、性别、年龄、账号状态、注册时间，专项档案（女性 10 个、男性与未填性别 9 个，不含生理期；每项含最近一套与兼容保留历史（最多 3 套），题目带 `local_key/aspect/label/hint/placeholder/max_length/answer`），以及 `health_profile_meta`（`filled/set_count/skill_count/created_at/updated_at`），不含密码等敏感字段 |
-| `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）按「标题 > 摘要 > 正文」优先级匹配，笔记的标题命中排在便签正文命中之前；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `items[]{id, note_type, title, summary, content, matched_in, sort, updated_at}` 与 `total/matched/truncated/omitted`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文 |
+| `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）同时做关键词（标题 > 摘要 > 正文）与语义向量两路召回并 RRF 合并；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `notes[]{id, note_type, title, summary, content, matched_in, matched_by, truncated}` 与 `total/count/matched/retrieval/budget`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文 |
 
 工具时间范围支持 `days_back` 或 `start_date + end_date`，明细工具支持 `limit`；不传范围参数时查询全部历史。`user_id` 由 `RunnableConfig` 注入，模型不可填写；统计和派生值复用现有业务口径。
 
-`get_notes` 的上下文预算是硬边界，由 `app/modules/notes/service.py` 的 `search_for_ai` 强制：`AI_ITEM_CHARS=1500`、`AI_MAX_CHARS=12000`、`AI_DEFAULT_LIMIT=20`（工具侧再收敛到 10）。`keyword` 走 `LIKE` 并转义通配符，命中位置用 SQL `CASE` 计算后写入 `matched_in ∈ {title, summary, content}`，供模型判断可信度；软删记录（`deleted_at` 非空）在查询前过滤。当前只做关键词匹配，未接入向量检索，预留 `matched_in` 与预算结构以便后续替换排序。
+`get_notes` 的上下文预算是硬边界，由 `app/modules/notes/service.py` 的 `search_for_ai` 强制：`AI_ITEM_CHARS=1500`、`AI_MAX_CHARS=12000`、`AI_DEFAULT_LIMIT=20`（工具侧再收敛到 10）。`keyword` 走 `LIKE` 并转义通配符，命中位置写入 `matched_in ∈ {title, summary, content}`，供模型判断可信度；软删记录（`deleted_at` 非空）在查询前过滤。有 `keyword` 时若向量可用，关键词与向量各取 50 条候选做 RRF 合并（见「六补四」），`matched_by` 标明来源，向量不可用时自动退回纯关键词。
 
 ## 六补、受控写工具
 
@@ -233,6 +234,18 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 用途边界（提示词 + 代码）：只查平台外部的实时信息（新闻、赛事、天气、价格、政策、机构、产品、公开指南等）；用户个人运动、身材、状态、周期与档案数据仍走平台只读工具。未开启时模型不得假装检索或编造“最新”结论。
 - SSE：`tool_start` / `tool_result` 的 `label` 为「联网搜索」、`kind=base`，前端沿用普通只读工具的折叠展示。
 - 页面：`GET /agent` 注入 `web_search_available`（开关与密钥齐备），前端据此启用或置灰按钮；开关状态只存在内存，刷新页面回到关闭。
+
+## 六补四、随记语义检索（embed.notes，V2.27）
+
+随记的向量检索是「AI 取数」能力，不改页面搜索：页面 `/notes` 的搜索框仍按标题 / 摘要 / 正文做确定性关键词匹配，语义召回只服务 `get_notes` 工具。
+
+- 存储：PostgreSQL 16 + `pgvector` 扩展（`CREATE EXTENSION vector`），`notes.embedding vector(1024)` + `embedding_model` + `embedding_at`，索引 `ix_notes_embedding`（HNSW，`vector_cosine_ops`，只覆盖非空向量）。维度由 `app/ai/embedding.py` 的 `EMBEDDING_DIM` 固定，换维度必须同时改列定义与迁移脚本。
+- 模型：`ai_models.supports_embedding` 声明向量化能力，功能键 `embed.notes` 只能路由到带该能力的模型；当前登记 `qwen3.7-text-embedding`（来源 `maas-default`，1024 维）。调用方式为 OpenAI 兼容 `POST {base_url}/embeddings`，密钥仍取自来源配置，不额外引入环境变量。`embedding_ready()` 只做「路由 + 模型 + 密钥」判断，不做真实请求。
+- 写入：`create_note` 落库后、`update_note` 改到 `title/summary/content` 时，把 id 提交到 `ThreadPoolExecutor`（同一 id 去重），后台算向量并写回；只改颜色 / 置顶 / 排序不重算。失败只记 WARNING 日志，不影响接口返回，向量留空等回填。开关 `NOTES_EMBEDDING_ENABLED`（默认 true）关掉后既不写入也不召回。
+- 回填：`scripts/backfill_notes_embedding.py` 选取「没有向量」或「`embedding_model` 与当前路由不一致」的笔记逐条重算，支持 `--limit / --dry-run / --sleep`，幂等可重复执行；线上换模型后跑一次即可。
+- 召回与融合：`search_for_ai` 有关键词且向量可用时，关键词侧按「标题 > 摘要 > 正文」取 `CANDIDATE_LIMIT=50` 条，向量侧按 `embedding <=> query` 取 50 条，用 RRF（`k=60`，只看名次不看原始分数）合并后交给同一套上下文预算裁剪；每条返回 `matched_by ∈ {keyword, vector, both}`，`retrieval` 记录两路命中数与融合数。关键词零命中但语义命中时依然会返回结果。
+- 降级：向量化接口异常、路由未配置或向量列全空时，`semantic_ids` 返回空列表，检索自动退回纯关键词，`retrieval.mode=keyword`，回答不受影响。
+- 测试：单测覆盖 RRF 合并、检索文本拼接与截断、向量关闭时的关键词回退；`conftest` 统一关闭 `notes_embedding_enabled`，测试不出网。
 
 ## 七、AI 运动报告（周报/月报）
 
@@ -404,4 +417,5 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 每日建议提示词 | `app/ai/prompts/daily_advice_v5.txt` |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
+| 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py` |
 | AI 规划 | `docs/AIplan.md` |

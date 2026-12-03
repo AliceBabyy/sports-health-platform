@@ -26,6 +26,7 @@ class ModelIn(BaseModel):
     supports_vision: bool = False
     supports_tools: bool = False
     supports_structured_output: bool = True
+    supports_embedding: bool = False
     structured_method: Literal["json_schema", "function_calling", "json_mode"] = "json_schema"
     timeout_seconds: float | None = Field(default=None, gt=0, le=600)
     extra_body: dict = Field(default_factory=dict)

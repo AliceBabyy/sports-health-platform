@@ -5,7 +5,7 @@
   const App = window.App;
   const $ = id => document.getElementById(id);
   const API = "/api/system/ai-config";
-  const CAP_LABEL = { text: "文本", vision: "图片", tools: "工具", structured_output: "结构化" };
+  const CAP_LABEL = { text: "文本", vision: "图片", tools: "工具", structured_output: "结构化", embedding: "向量化" };
 
   const S = {
     config: window.INIT_AI_CONFIG || { providers: [], models: [], routes: [], features: [] },
@@ -23,7 +23,7 @@
     "pKey", "pName", "pBaseUrl", "pKeyEnv", "pApiKey", "pTimeout", "pRetries", "pHeaders",
     "pStatus", "pRemark", "pKeyState", "pClearKey",
     "mAlias", "mProvider", "mUpstream", "mMethod", "mText", "mVision", "mTools",
-    "mStructured", "mTimeout", "mSort", "mStatus", "mSelectable", "mExtraBody",
+    "mStructured", "mEmbedding", "mTimeout", "mSort", "mStatus", "mSelectable", "mExtraBody",
     "mParams", "mRemark",
     "rHead", "rDesc", "rModel", "rTimeout", "rEnabled", "rRequired", "rOverride",
     "rRemark", "routeIssues",
@@ -214,6 +214,7 @@
     els.mVision.checked = caps.includes("vision");
     els.mTools.checked = caps.includes("tools");
     els.mStructured.checked = caps.includes("structured_output");
+    els.mEmbedding.checked = caps.includes("embedding");
     els.mTimeout.value = m.timeout_seconds == null ? "" : m.timeout_seconds;
     els.mSort.value = m.sort_order || 0;
     els.mStatus.value = m.status;
@@ -243,6 +244,7 @@
     els.mVision.checked = false;
     els.mTools.checked = false;
     els.mStructured.checked = true;
+    els.mEmbedding.checked = false;
     els.mTimeout.value = "";
     els.mSort.value = 0;
     els.mStatus.value = "active";
@@ -264,6 +266,7 @@
       supports_vision: els.mVision.checked,
       supports_tools: els.mTools.checked,
       supports_structured_output: els.mStructured.checked,
+      supports_embedding: els.mEmbedding.checked,
       structured_method: els.mMethod.value,
       timeout_seconds: els.mTimeout.value === "" ? null : Number(els.mTimeout.value),
       extra_body: readJson("mExtraBody", "extra_body"),

@@ -830,8 +830,9 @@ async def _stream_graph(graph, stream_input, config, skills: list[ResolvedSkill]
     iterator = graph.astream(
         stream_input,
         config=config,
-        stream_mode=["messages", "updates"],
+        stream_mode=["messages", "updates", "custom"],
     ).__aiter__()
+    last_thinking = None
 
     try:
         while True:
@@ -859,7 +860,13 @@ async def _stream_graph(graph, stream_input, config, skills: list[ResolvedSkill]
                 except StopAsyncIteration:
                     break
 
-            if mode == "messages":
+            if mode == "custom":
+                if isinstance(data, dict) and data.get("type") == "thinking":
+                    content = str(data.get("content") or "").strip()
+                    if content and content != last_thinking:
+                        last_thinking = content
+                        yield _sse("thinking", {"content": content})
+            elif mode == "messages":
                 message_chunk, metadata = data
                 if metadata.get("langgraph_node") == "agent" and message_chunk.content:
                     if run is not None:

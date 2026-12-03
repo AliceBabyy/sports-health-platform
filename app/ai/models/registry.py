@@ -20,7 +20,7 @@ from database import SessionLocal
 
 logger = logging.getLogger(__name__)
 
-Capability = Literal["text", "vision", "tools", "structured_output"]
+Capability = Literal["text", "vision", "tools", "structured_output", "embedding"]
 
 # 功能键是代码契约：新增功能点在这里登记，管理页只允许维护这些键。
 FEATURES: dict[str, dict] = {
@@ -58,6 +58,11 @@ FEATURES: dict[str, dict] = {
         "label": "每日训练建议",
         "required": frozenset({"text", "structured_output"}),
         "desc": "每日建议正文，必须支持结构化输出",
+    },
+    "embed.notes": {
+        "label": "随记语义检索",
+        "required": frozenset({"embedding"}),
+        "desc": "把便签 / 笔记向量化并做语义召回，必须支持 /embeddings",
     },
 }
 
@@ -132,6 +137,19 @@ class ResolvedModel:
     chat: ChatOpenAI
 
 
+@dataclass
+class ResolvedEmbedding:
+    """向量化模型：只给 /embeddings 用的最小信息，不构造 ChatOpenAI。"""
+    alias: str
+    upstream_name: str
+    provider_key: str
+    feature: str
+    base_url: str
+    api_key: str
+    timeout: float
+    extra_headers: dict
+
+
 _lock = threading.RLock()
 _snapshot: Snapshot | None = None
 _snapshot_at = 0.0
@@ -178,14 +196,15 @@ def _load_snapshot() -> Snapshot:
             )
         for row in db.execute(text(
             "SELECT id, alias, provider_id, upstream_name, supports_text, supports_vision, "
-            "supports_tools, supports_structured_output, structured_method, timeout_seconds, "
-            "extra_body, params, selectable_for_chat, status, sort_order FROM ai_models"
+            "supports_tools, supports_structured_output, supports_embedding, structured_method, "
+            "timeout_seconds, extra_body, params, selectable_for_chat, status, sort_order FROM ai_models"
         )):
             caps = {
                 name for name, enabled in (
                     ("text", row.supports_text), ("vision", row.supports_vision),
                     ("tools", row.supports_tools),
                     ("structured_output", row.supports_structured_output),
+                    ("embedding", row.supports_embedding),
                 ) if enabled
             }
             snap.models[row.alias] = ModelConfig(
@@ -373,6 +392,50 @@ def get_model(name: str | None = None, *, required: str = "text",
     """兼容入口：返回裸 ChatOpenAI；需要结构化方式时用 resolve_model。"""
     return resolve_model(feature, name, required=required, timeout=timeout,
                          extra_body=extra_body).chat
+
+
+def resolve_embedding(feature: str, *, timeout: float | None = None) -> ResolvedEmbedding:
+    """解析向量化模型：功能路由 → 模型（需声明 embedding 能力）→ 来源与密钥。"""
+    if feature not in FEATURES:
+        raise ModelConfigurationError(f"未知 AI 功能键：{feature}")
+    snap = get_snapshot()
+    route = snap.routes.get(feature)
+    if not route or not route.enabled or not route.model_alias:
+        raise ModelConfigurationError(
+            f"功能 {feature} 未配置启用的模型路由，请先在 /system/ai 配置")
+    alias = route.model_alias
+    model_cfg = snap.models.get(alias)
+    if model_cfg is None:
+        raise ModelConfigurationError(f"模型 {alias} 未在 AI 配置中登记（请在 /system/ai 检查别名）")
+    if model_cfg.status != "active":
+        raise ModelConfigurationError(f"模型 {alias} 已停用")
+    if "embedding" not in model_cfg.capabilities:
+        raise ModelConfigurationError(f"模型 {alias} 未声明能力：向量化")
+    provider = snap.providers.get(model_cfg.provider_id)
+    if provider is None:
+        raise ModelConfigurationError(f"模型 {alias} 的来源不存在")
+    if provider.status != "active":
+        raise ModelConfigurationError(f"来源 {provider.name} 已停用")
+    try:
+        api_key = resolve_secret(provider.api_key_env, provider.api_key_cipher)
+    except SecretError as exc:
+        raise ModelConfigurationError(str(exc)) from exc
+    if not api_key:
+        raise ModelConfigurationError(
+            f"来源 {provider.name} 未配置密钥（变量 {provider.api_key_env}）")
+    chosen_timeout = (
+        timeout
+        or (route.timeout_seconds if route else None)
+        or model_cfg.timeout_seconds
+        or provider.timeout_seconds
+        or DEFAULT_TIMEOUT_SECONDS
+    )
+    return ResolvedEmbedding(
+        alias=alias, upstream_name=model_cfg.upstream_name,
+        provider_key=provider.provider_key, feature=feature,
+        base_url=normalize_base_url(provider.base_url), api_key=api_key,
+        timeout=float(chosen_timeout), extra_headers=provider.extra_headers,
+    )
 
 
 def model_capabilities(alias: str) -> frozenset[str]:

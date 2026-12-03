@@ -22,14 +22,14 @@ TOOL_LABELS = {
     "save_workout_plan": "保存健身计划",
     "save_health_profile_aspect": "保存专项健康档案",
     "import_sport_records": "导入运动记录",
+    "update_note": "修改随记",
     "ask_user": "向用户提问",
 }
 
+# 写入类直接从 ACTION_TOOLS 派生，新增受控写工具不会因为漏登记而掉进只读组
 TOOL_KINDS = {
     "ask_user": "interaction",
-    "save_workout_plan": "write",
-    "save_health_profile_aspect": "write",
-    "import_sport_records": "write",
+    **{tool.name: "write" for tool in ACTION_TOOLS},
 }
 
 

@@ -321,6 +321,16 @@ def test_update_note_registered_as_action_tool():
     assert "update_note" in [tool.name for tool in ACTION_TOOLS]
 
 
+def test_tool_catalog_marks_every_action_tool_as_write():
+    from app.modules.agent.tools.catalog import tool_options
+
+    kinds = {item["name"]: item["kind"] for item in tool_options()}
+    for tool in ACTION_TOOLS:
+        assert kinds[tool.name] == "write", tool.name
+    assert kinds["update_note"] == "write"
+    assert kinds["get_notes"] == "read"
+
+
 def test_update_note_changes_only_given_fields(db, monkeypatch):
     target = service.create_note(db, U1, _note("原稿", summary="旧摘要", content="旧正文"))
     result = _run_update(

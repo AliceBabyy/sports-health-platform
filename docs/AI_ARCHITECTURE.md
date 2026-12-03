@@ -210,7 +210,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - `note_id` 必填，其余 `title / summary / content / color / pinned` 只传需要改的字段，schema `extra=forbid`，不接受 `note_type`、`sort`、`user_id`；至少提供一个改动字段。
 - 读取与写入都按 `user_id` 过滤并排除 `deleted_at` 非空，改别人的或已删除的随记一律 404；笔记底色固定，传 `color` 直接 400，便签可改 7 种马卡龙色。
 - 复用 `app/modules/notes/service.py` 的 `update_note` 落库，只有 `title/summary/content` 变化才触发向量重算；计算后与当前值一致时返回 `status=no_change`，避免模型循环重复调用。清空摘要 / 正文用空串。
-- 返回 `status / note_id / note_type / title / changed / updated_at` 与一句 `summary`，不回吐全文；SSE `kind=action`，标签「修改随记」。
+- 返回 `status / note_id / note_type / title / changed / updated_at` 与一句 `summary`，不回吐全文；SSE `kind=action`，标签「修改随记」；角色工具勾选页由 `catalog.py` 归入「写入工具」（`TOOL_KINDS` 直接由 `ACTION_TOOLS` 派生，避免新增写工具漏登记被当成只读）。
 - 提示词 `agent_chat.v12` 新增「随记修改：先定位，再确认，再调用」一节：先用 `get_notes` 定位并复述目标、用户确认后写入、只传改动字段、改写时保留原文结构；删除随记不在工具范围，引导用户到 `/notes` 操作。
 
 ## 六补二、健康档案专项技能与写工具（save_health_profile_aspect）

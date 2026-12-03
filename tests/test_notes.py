@@ -1,11 +1,13 @@
-"""随记单测：CRUD、软删除、便签排序、笔记搜索优先级、AI 取数预算与身份隔离。"""
+"""随记单测：CRUD、软删除、便签排序、笔记搜索优先级、AI 取数预算、关键词优先检索与身份隔离。"""
 import asyncio
 from datetime import datetime
 
 import pytest
 
 from app.core.exceptions import AppError
+from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.definitions import get_notes
+from app.modules.agent.tools.note_actions import update_note_tool
 from app.modules.notes import service
 from app.modules.notes.models import Note
 from app.modules.notes.schemas import NoteIn
@@ -245,19 +247,53 @@ def test_search_reports_keyword_mode_without_embedding(db):
     assert result["notes"][0]["matched_in"] == ["title"]
 
 
-def test_rrf_fuse_prefers_two_way_hits():
-    # 两路都命中（id=2）应排在只有单路命中的前面；同分时 id 小的在前
-    keyword_ids = [1, 2, 3]
-    vector_ids = [2, 4]
-    ordered, scores = service.rrf_fuse(keyword_ids, vector_ids, k=60)
-    assert ordered[0] == 2
-    assert scores[2] > scores[1] > 0
-    assert set(ordered) == {1, 2, 3, 4}
+def test_search_skips_vector_when_keyword_hits_enough(db, monkeypatch):
+    service.create_note(db, U1, _note("睡眠复盘", content="昨晚睡了 6 小时"))
+    service.create_note(db, U1, _note("睡眠计划", content="今晚 11 点睡"))
+    calls = []
+
+    def _fake_semantic(*args, **kwargs):
+        calls.append(args)
+        return []
+
+    monkeypatch.setattr(service.note_embedding, "semantic_ids", _fake_semantic)
+    result = service.search_for_ai(db, U1, "睡眠", "all", limit=2)
+    assert result["retrieval"] == {
+        "mode": "keyword", "order": "keyword_first",
+        "keyword_hits": 2, "vector_hits": 0, "fused": 2,
+    }
+    assert calls == []
+    assert [item["matched_by"] for item in result["notes"]] == ["keyword", "keyword"]
 
 
-def test_rrf_fuse_keyword_only_keeps_order():
-    ordered, _ = service.rrf_fuse([7, 8, 9], [], k=60)
-    assert ordered == [7, 8, 9]
+def test_search_appends_vector_only_to_fill_the_gap(db, monkeypatch):
+    hit = service.create_note(db, U1, _note("睡眠复盘", content="昨晚睡了 6 小时"))
+    semantic = service.create_note(db, U1, _note("作息记录", content="每天 23:00 上床"))
+    monkeypatch.setattr(
+        service.note_embedding, "semantic_ids",
+        lambda *args, **kwargs: [(semantic["id"], 0.91), (hit["id"], 0.88)],
+    )
+    result = service.search_for_ai(db, U1, "睡眠", "all", limit=3)
+    assert result["retrieval"]["mode"] == "hybrid"
+    assert result["retrieval"]["order"] == "keyword_first"
+    assert result["retrieval"]["keyword_hits"] == 1
+    assert result["retrieval"]["vector_hits"] == 1
+    # 关键词命中在前，向量补位在后；同一 id 不会重复
+    assert [item["id"] for item in result["notes"]] == [hit["id"], semantic["id"]]
+    assert [item["matched_by"] for item in result["notes"]] == ["keyword", "vector"]
+
+
+def test_search_uses_vector_when_keyword_has_no_hit(db, monkeypatch):
+    semantic = service.create_note(db, U1, _note("自由泳换气", content="换气节奏是 3 划一次"))
+    monkeypatch.setattr(
+        service.note_embedding, "semantic_ids",
+        lambda *args, **kwargs: [(semantic["id"], 0.83)],
+    )
+    result = service.search_for_ai(db, U1, "呼吸节奏", "all", limit=5)
+    assert result["retrieval"]["mode"] == "hybrid"
+    assert result["retrieval"]["keyword_hits"] == 0
+    assert result["notes"][0]["id"] == semantic["id"]
+    assert result["notes"][0]["matched_by"] == "vector"
 
 
 def test_note_embedding_text_joins_and_truncates():
@@ -267,4 +303,90 @@ def test_note_embedding_text_joins_and_truncates():
     assert text == "标题\n摘要\n正文"
     long_text = note_embedding.build_text("", None, "x" * (note_embedding.NOTE_TEXT_CHARS + 20))
     assert len(long_text) == note_embedding.NOTE_TEXT_CHARS
+
+
+# ---------- 随记修改工具（受控写） ----------
+
+def _run_update(tool_input: dict, user_id: int = U1, db=None, monkeypatch=None):
+    import app.modules.agent.tools.note_actions as note_actions
+
+    if monkeypatch is not None:
+        monkeypatch.setattr(note_actions, "SessionLocal", lambda: _SessionCtx(db))
+    return asyncio.run(update_note_tool.ainvoke(
+        tool_input, config={"configurable": {"user_id": user_id}}
+    ))
+
+
+def test_update_note_registered_as_action_tool():
+    assert "update_note" in [tool.name for tool in ACTION_TOOLS]
+
+
+def test_update_note_changes_only_given_fields(db, monkeypatch):
+    target = service.create_note(db, U1, _note("原稿", summary="旧摘要", content="旧正文"))
+    result = _run_update(
+        {"note_id": target["id"], "title": "新标题", "pinned": True},
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "updated"
+    assert result["changed"] == ["pinned", "title"]
+    assert "标题" in result["summary"] and "置顶" in result["summary"]
+    row = db.get(Note, target["id"])
+    db.refresh(row)
+    assert row.title == "新标题"
+    assert row.pinned is True
+    assert row.summary == "旧摘要" and row.content == "旧正文"
+
+
+def test_update_note_clears_summary_with_empty_string(db, monkeypatch):
+    target = service.create_note(db, U1, _note("有摘要", summary="要清掉", content="正文"))
+    result = _run_update(
+        {"note_id": target["id"], "summary": ""}, db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "updated" and result["changed"] == ["summary"]
+    row = db.get(Note, target["id"])
+    db.refresh(row)
+    assert row.summary is None
+
+
+def test_update_note_reports_no_change(db, monkeypatch):
+    target = service.create_note(db, U1, _note("保持不变", content="正文"))
+    result = _run_update(
+        {"note_id": target["id"], "title": "保持不变"}, db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "no_change"
+    assert result["changed"] == []
+
+
+def test_update_note_rejects_other_users_note(db, monkeypatch):
+    other = service.create_note(db, U2, _note("别人的"))
+    with pytest.raises(AppError):
+        _run_update({"note_id": other["id"], "title": "改"}, db=db, monkeypatch=monkeypatch)
+
+
+def test_update_note_rejects_note_color_but_allows_sticky_color(db, monkeypatch):
+    note = service.create_note(db, U1, _note("笔记"))
+    with pytest.raises(AppError):
+        _run_update({"note_id": note["id"], "color": "mint"}, db=db, monkeypatch=monkeypatch)
+
+    sticky = service.create_note(db, U1, _sticky("便签"))
+    result = _run_update(
+        {"note_id": sticky["id"], "color": "mint"}, db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "updated" and result["color"] == "mint"
+
+
+def test_update_note_requires_a_field_and_user_identity(db, monkeypatch):
+    from app.modules.agent.tools.note_actions import UpdateNoteIn
+
+    with pytest.raises(ValueError):
+        UpdateNoteIn(note_id=1)
+
+    target = service.create_note(db, U1, _note("原稿"))
+    import app.modules.agent.tools.note_actions as note_actions
+
+    monkeypatch.setattr(note_actions, "SessionLocal", lambda: _SessionCtx(db))
+    with pytest.raises(AppError):
+        asyncio.run(update_note_tool.ainvoke(
+            {"note_id": target["id"], "title": "新"}, config={"configurable": {}},
+        ))
 

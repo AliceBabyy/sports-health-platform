@@ -745,6 +745,7 @@ BASE_TOOL_LABELS = {
     "get_profile_info": "个人资料",
     "save_workout_plan": "保存健身计划",
     "import_sport_records": "导入运动记录",
+    "update_note": "修改随记",
     "web_search": "联网搜索",
 }
 

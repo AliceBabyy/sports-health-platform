@@ -221,8 +221,9 @@ async def get_notes(
 ) -> dict:
     """取用户的随记：便签（sticky，短句）与笔记（note，长文），返回标题、摘要、正文、更新时间。
 
-    传 keyword 时同时做关键词（标题 > 摘要 > 正文）与语义向量召回，两路合并排序；
-    返回的 matched_by 标明这条是靠 keyword / vector / both 找到的，matched_in 是关键词命中的字段。
+    传 keyword 时先按关键词（标题 > 摘要 > 正文）召回；关键词命中为空、或不够 limit 时，
+    才用语义向量补足差额，所以关键词命中永远排在语义命中前面。
+    返回的 matched_by 标明每条是靠 keyword / vector 找到的，matched_in 是关键词命中的字段。
     不传 keyword 则按排序值 / 更新时间取最近的全部随记；limit 可选，只要最近 N 条时传。
     正文有上下文预算：单条过长会截断（truncated），整次返回也有字数上限。
     用户问“我之前记过什么 / 笔记里有没有提过 X / 帮我找一下那条便签”时调用。

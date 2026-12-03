@@ -1,4 +1,4 @@
-"""Agent 受控写工具：健身计划、健康档案与运动记录导入。
+"""Agent 受控写工具：健身计划、健康档案、运动记录导入与随记修改。
 
 与只读工具（definitions.py）严格区分：写操作边界由代码强制，不依赖提示词：
 - user_id 从 RunnableConfig 注入，模型不可填、不可伪造；
@@ -23,6 +23,7 @@ from app.modules.training import service as training_service
 from app.modules.training.models import TrainingRecord
 from database import SessionLocal
 from .health_profile_actions import save_health_profile_aspect
+from .note_actions import update_note_tool
 from .sport_import_actions import import_sport_records
 
 
@@ -149,4 +150,9 @@ save_workout_plan_tool = StructuredTool.from_function(
     args_schema=SaveWorkoutPlanIn,
 )
 
-ACTION_TOOLS = [save_workout_plan_tool, save_health_profile_aspect, import_sport_records]
+ACTION_TOOLS = [
+    save_workout_plan_tool,
+    save_health_profile_aspect,
+    import_sport_records,
+    update_note_tool,
+]

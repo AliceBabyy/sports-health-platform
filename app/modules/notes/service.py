@@ -256,20 +256,6 @@ def _matched_in(title: str, summary: str | None, content: str, keyword: str) -> 
     return fields
 
 
-def rrf_fuse(keyword_ids: list[int], vector_ids: list[int], k: int = 60) -> tuple[list[int], dict[int, float]]:
-    """Reciprocal Rank Fusion：两路候选各按名次给 1/(k+rank)，直接相加。
-
-    只看名次不看原始分数，避免「关键词 0 命中 vs 余弦 0.83」这种量纲不可比的问题。
-    """
-    scores: dict[int, float] = {}
-    for rank, note_id in enumerate(keyword_ids, start=1):
-        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (k + rank)
-    for rank, note_id in enumerate(vector_ids, start=1):
-        scores[note_id] = scores.get(note_id, 0.0) + 1.0 / (k + rank)
-    ordered = sorted(scores, key=lambda nid: (-scores[nid], nid))
-    return ordered, scores
-
-
 def search_for_ai(
     db: Session,
     user_id: int,
@@ -277,11 +263,12 @@ def search_for_ai(
     note_type: str = "all",
     limit: int | None = None,
 ) -> dict:
-    """AI 只读取数：关键词 + 向量双路召回（RRF 合并），带上下文预算截断。
+    """AI 只读取数：关键词优先，向量只用来补足关键词没覆盖到的空位。
 
-    关键词侧沿用页面口径（标题 > 摘要 > 正文）；向量侧按余弦相似度召回，两路都取
-    `CANDIDATE_LIMIT` 条再做 RRF，所以「说得出意思、但用词不同」的内容也能被捞到。
-    向量不可用（未配路由 / 接口失败）时静默退回纯关键词，不影响回答。
+    顺序固定为「关键词命中（标题 > 摘要 > 正文）→ 向量命中」，两段之间不交错：
+    - 关键词命中数已经够 limit（或未指定 limit）时，不调用向量接口，省一次 embedding 请求；
+    - 关键词为空或不够 limit 时，才按余弦相似度取差额补在后面，语义相近但用词不同的内容靠这一步捞到；
+    - 向量不可用（未配路由 / 接口失败）时静默退回纯关键词，不影响回答。
     返回结构在原有基础上增加 `retrieval` 与每条笔记的 `matched_by`。
     """
     if note_type not in ("all", *NOTE_TYPES):
@@ -291,53 +278,51 @@ def search_for_ai(
     keyword = (keyword or "").strip()
     scope_type = None if note_type == "all" else note_type
 
-    vector_hits: list[tuple[int, float]] = []
     if keyword:
-        vector_hits = note_embedding.semantic_ids(db, user_id, keyword, scope_type, CANDIDATE_LIMIT)
-
-    if keyword and vector_hits:
         on_title, on_summary, on_content = _hit_flags(keyword)
-        keyword_rows = (
+        keyword_q = (
             _alive(db, user_id, scope_type)
             .filter(or_(on_title, on_summary, on_content))
             .order_by(case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3))
-            .limit(CANDIDATE_LIMIT)
-            .all()
         )
-        keyword_ids = [row.id for row in keyword_rows]
-        vector_ids = [nid for nid, _ in vector_hits]
-        fused_ids, _scores = rrf_fuse(keyword_ids, vector_ids)
-        if limit:
-            fused_ids = fused_ids[:limit]
+        keyword_ids = [row.id for row in _order_ranked(keyword_q).limit(CANDIDATE_LIMIT).all()]
+        vector_ids: list[int] = []
+        # 关键词优先：命中够用就不再花一次向量请求；0 命中或不够 limit 才补
+        if not keyword_ids or (limit is not None and len(keyword_ids) < limit):
+            need = (limit - len(keyword_ids)) if limit is not None else CANDIDATE_LIMIT
+            if need > 0:
+                seen = set(keyword_ids)
+                vector_ids = [
+                    nid
+                    for nid, _ in note_embedding.semantic_ids(
+                        db, user_id, keyword, scope_type, need
+                    )
+                    if nid not in seen
+                ]
+        selected_ids = (keyword_ids + vector_ids)[:limit] if limit else keyword_ids + vector_ids
         rows_by_id = {
             row.id: row
             for row in db.query(Note).filter(
-                Note.user_id == user_id, Note.deleted_at.is_(None), Note.id.in_(fused_ids)
+                Note.user_id == user_id, Note.deleted_at.is_(None), Note.id.in_(selected_ids)
             ).all()
-        } if fused_ids else {}
-        selected = [rows_by_id[nid] for nid in fused_ids if nid in rows_by_id]
-        total = len(fused_ids)
+        } if selected_ids else {}
+        selected = [rows_by_id[nid] for nid in selected_ids if nid in rows_by_id]
+        total = len(selected_ids)
         retrieval = {
-            "mode": "hybrid",
+            "mode": "hybrid" if vector_ids else "keyword",
+            "order": "keyword_first",
             "keyword_hits": len(keyword_ids),
             "vector_hits": len(vector_ids),
-            "fused": len(fused_ids),
-            "rrf_k": 60,
+            "fused": len(selected_ids),
         }
         keyword_id_set = set(keyword_ids)
         vector_id_set = set(vector_ids)
     else:
         q = _alive(db, user_id, scope_type)
-        if keyword:
-            on_title, on_summary, on_content = _hit_flags(keyword)
-            q = q.filter(or_(on_title, on_summary, on_content))
-            q = q.order_by(
-                case((on_title, 0), (on_summary, 1), (on_content, 2), else_=3),
-            )
         q = _order_ranked(q)
         total = q.count()
         selected = q.limit(limit).all() if limit else q.all()
-        retrieval = {"mode": "keyword" if keyword else "recent", "vector_hits": 0}
+        retrieval = {"mode": "recent", "vector_hits": 0}
         keyword_id_set = {row.id for row in selected}
         vector_id_set = set()
 
@@ -352,10 +337,7 @@ def search_for_ai(
                 matched[field] += 1
         in_keyword = row.id in keyword_id_set
         in_vector = row.id in vector_id_set
-        matched_by = ("both" if in_keyword and in_vector
-                      else "keyword" if in_keyword
-                      else "vector" if in_vector
-                      else "recent")
+        matched_by = "keyword" if in_keyword else "vector" if in_vector else "recent"
         content = row.content or ""
         truncated = len(content) > AI_ITEM_CHARS
         body = content[:AI_ITEM_CHARS]
@@ -393,8 +375,8 @@ def search_for_ai(
         "notes": notes,
         "note": (
             "便签与笔记都存在这里，content 是 Markdown 源码；"
-            "有关键词时关键词命中与向量召回会合并排序，matched_by 标明来源"
-            "（keyword / vector / both），matched_in 是关键词命中的字段；"
+            "有关键词时先按关键词命中排序（标题 > 摘要 > 正文），不够时才用向量补在后面，"
+            "matched_by 标明来源（keyword / vector），matched_in 是关键词命中的字段；"
             "正文超过 per_note_chars 会截断（truncated=true），整次返回受 max_chars 限制；"
             "用户问『我记过什么』时才全量取，不要一次把全部笔记正文塞进回答。"
         ),

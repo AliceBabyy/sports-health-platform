@@ -11,7 +11,7 @@ PROMPTS = {
     "sport_import_training.v1": "sport_import_training_v1.txt",
     "sport_import_swim.v1": "sport_import_swim_v1.txt",
     "sport_import_dance.v1": "sport_import_dance_v1.txt",
-    "agent_chat.v12": "agent_chat_v12.txt",
+    "agent_chat.v13": "agent_chat_v13.txt",
     "persona_nutrition.v1": "persona_nutrition_v1.txt",
     "persona_e_trainer.v3": "persona_e_trainer_v3.txt",
     "persona_training_coach.v3": "persona_training_coach_v3.txt",
@@ -31,7 +31,7 @@ PROMPTS = {
     "weekly_report.v1": "weekly_report_v1.txt",
     "monthly_report.v1": "monthly_report_v1.txt",
     "daily_advice.v5": "daily_advice_v5.txt",
-    "skill_custom_fitness_plan.v2": "skill_custom_fitness_plan_v2.txt",
+    "skill_custom_fitness_plan.v3": "skill_custom_fitness_plan_v3.txt",
 }
 
 

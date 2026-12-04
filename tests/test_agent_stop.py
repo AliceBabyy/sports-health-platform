@@ -109,7 +109,7 @@ def test_close_interrupted_turn_keeps_partial_and_rolls_back_dangling():
         HumanMessage(content="给我一周计划", id="h1"),
         AIMessage(content="", tool_calls=[_call("get_profile_info", "c1")], id="a1"),
         ToolMessage(content="{}", tool_call_id="c1", name="get_profile_info", id="t1"),
-        AIMessage(content="", tool_calls=[_call("save_workout_plan", "c2")], id="a2"),
+        AIMessage(content="", tool_calls=[_call("create_training_plans", "c2")], id="a2"),
     ])
     assert asyncio.run(_close_interrupted_turn(graph, {}, "先给结论：")) is True
 

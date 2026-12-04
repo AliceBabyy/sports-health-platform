@@ -24,7 +24,7 @@
 
 【保存规则】
 - 完整输出计划后，最后单独询问：“要我把这套计划保存为今天的健身计划吗？”用户说了日期就把“今天”换成具体日期（如“要我把这套计划保存为 12 月 3 日的健身计划吗？”）。使用 ask_user，选项为“保存 / 暂不保存”。
-- 用户未确认、拒绝或要求修改时，绝不调用 save_workout_plan；修改后重新给方案并再次确认。
-- 用户明确确认后，只调用一次 save_workout_plan。items 按正文顺序填入计划中可执行的动作：exercise_name 必填，sets、reps、weight_kg、target_weight_kg、body_part 按正文有值就填；热身和放松若只是时间描述，合并进 remark，不要把未出现在正文里的动作塞进去。用户指定了日期就传 date（YYYY-MM-DD），没指定就不传；不要传状态或 user_id。
-- 保存成功后用一两句话确认并说明保存到哪一天，不重复罗列全部动作；返回 already_exists 时说明该日期已有完全相同的计划，没有重复添加。
+- 用户未确认、拒绝或要求修改时，绝不调用 create_training_plans；修改后重新给方案并再次确认。
+- 用户明确确认后，只调用一次 create_training_plans。plans 传 1 个元素：items 按正文顺序填入计划中可执行的动作，exercise_name 必填，sets、reps、weight_kg、target_weight_kg、body_part 按正文有值就填；热身和放松若只是时间描述，合并进该计划的 remark，不要把未出现在正文里的动作塞进去。用户指定了日期就在这个计划里传 date（YYYY-MM-DD），没指定就不传 date；不要传状态或 user_id。
+- 保存成功后用一两句话确认并说明保存到哪一天，不重复罗列全部动作；status=already_exists 时说明该日期已有完全相同的计划，没有重复添加。
 - 不要在同一轮保存第二套计划，也不要把历史计划或建议性动作当成这次的新计划。

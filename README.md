@@ -89,7 +89,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
 选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
-历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v12` 末尾「角色设定」+
+历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v13` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
 `/system/personas` 为任意角色自由勾选 `tool_grants` / `skill_grants`（`NULL` 表示全部，空数组表示不使用），
 装配阶段只按显式白名单过滤。未绑定角色的普通会话由同页「通用对话」统一管理，配置落单行表 `agent_chat_defaults`
@@ -167,6 +167,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.29 随记语义检索（2026-12-03）**：`notes` 新增 `embedding vector(1024)` / `embedding_model` / `embedding_at` 与 HNSW 余弦索引（`pgvector`），标题 / 摘要 / 正文拼成检索文本，保存后在线程池异步算向量（同一 id 去重、失败只记日志），只有 `title/summary/content` 变化才重算，改颜色 / 置顶 / 排序不触发。模型侧新增 `embedding` 能力（`ai_models.supports_embedding`）与功能键 `embed.notes`，`/system/ai` 模型表单多一个「向量化」勾选，向量模型不进对话下拉；本地登记 `qwen3.7-text-embedding`（来源 `maas-default`，`POST {base_url}/embeddings`，1024 维）。AI 只读工具 `get_notes` 检索为「关键词 + 向量」混合：关键词按标题 / 摘要 / 正文召回，向量按余弦相似度召回，返回 `matched_by` 与 `retrieval` 元信息；模型没配、超时或维度不符时自动退回纯关键词，页面 `/notes` 搜索保持关键词不变（V2.30 已把顺序改为关键词优先，见下）。历史数据用 `python scripts/backfill_notes_embedding.py`（`--limit` / `--dry-run` / `--sleep`）回填，换模型后重跑即可；开关 `notes_embedding_enabled`。迁移 `python scripts/migrate_notes_embedding.py`、`python scripts/migrate_ai_models_embedding.py`；测试 `tests/test_notes.py`。
 
 **V2.30 关键词优先检索与随记修改（2026-12-03）**：`get_notes` 改为关键词优先、向量补位——关键词命中数已够 `limit`（或调用方没给 `limit`）时不再请求 embedding 接口，命中为空或不够 `limit` 时才计算查询向量，把差额补在关键词结果之后并去重，`retrieval.order=keyword_first`、`matched_by ∈ {keyword, vector}`。新增受控写工具 `update_note`：先用 `get_notes` 定位，用户确认后可改标题 / 摘要 / 正文 / 便签底色 / 置顶；`note_id` 必填、其余按需传，`extra=forbid`，越权或已软删 404，笔记改色 400，值没变化返回 `status=no_change`，复用 notes service 落库且只有文本变化才重算向量。提示词升级 `agent_chat.v12`（旧 v11 文件与映射已删除），新增「随记修改：先定位，再确认，再调用」并同步检索口径；SSE 标签「修改随记」。测试 `tests/test_notes.py`。
+
+**V2.31 健身计划与记录写工具整合（2026-12-03）**：原 `save_workout_plan` 拆成四个受控写工具，统一放在 `app/modules/agent/tools/training_actions.py`：`create_training_plans` 批量新建 planned 计划（`plans[]` 1~10 个，每个 1~30 个动作，日期缺省今天，按日期 + 动作防重复）；`update_training_plans` 只改 planned 的日期 / 备注 / 动作；`delete_training_plans` 批量删除 planned（1~50 个 id，任一条不是计划则整批不删）；`update_training_records` 只改 recorded 的日期 / 备注 / 动作 / 起止时间 / 时长 / 心率 / 热量，不能改状态，改起止未给时长时按起止推导。四个工具都按 `training_id` 校验归属，动作明细整体替换、不传则保留，无变化返回 `no_change`；`user_id` 仍从 `RunnableConfig` 注入，入参不含 `status` / `user_id`。新建已完成记录仍走 `import_sport_records`。工具进入 `ACTION_TOOLS`、工具目录与 SSE 标签（「新建/修改/删除健身计划」「修改健身记录」），健身教练种子授权同步改为四个新工具 + `import_sport_records`；已有库执行 `python scripts/migrate_agent_training_tools.py` 替换旧的 `save_workout_plan` 授权（保留其他工具），再执行 `python scripts/seed_agent_skills.py` 发布技能提示词 v3。提示词升级 `agent_chat.v13`、`skill_custom_fitness_plan.v3`（旧文件与映射已删除），新增计划修改/删除与记录修改的“先定位、再确认”流程。测试 `tests/test_agent_action_tool.py`。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增

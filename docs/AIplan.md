@@ -47,6 +47,7 @@ AI 能力分为两种运行方式：
 | V2.28 会话思考提示 | 流式生成时通过 `custom` 推送「正在理解 / 已拿到工具结果正在整理 / 正在继续生成」阶段提示，前端折叠展示、正文开始后收起；提示只走 SSE，不写入 `MessagesState` 或 checkpointer | 已实现 |
 | V2.29 随记语义检索 | pgvector + `qwen3.7-text-embedding`（1024 维）；保存后异步算向量，历史随记可回填；`get_notes` 关键词 + 向量双路 RRF 召回，标 `matched_by`，向量不可用自动退回关键词 | 已实现 |
 | V2.30 关键词优先检索与随记修改 | `get_notes` 改为关键词优先、向量只补差额且排在后面（命中够用不调向量接口）；新增受控写工具 `update_note`（改标题 / 摘要 / 正文 / 便签底色 / 置顶），提示词升 v12 | 已实现 |
+| V2.31 健身计划与记录写工具整合 | 健身写工具拆成 `create_training_plans`（批量新建）/ `update_training_plans` / `delete_training_plans`（批量删除）与 `update_training_records`；计划只写 planned、记录只改 recorded，提示词升 v13 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -143,7 +144,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v12`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v13`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -732,6 +733,23 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 5. 测试：关键词够用不调向量、向量补位顺序、关键词零命中向量兜底；修改字段落库、空串清空摘要、无变化、越权、笔记改色限制、身份缺失。
 
 **未做**：页面搜索语义化；批量修改随记；删除随记工具；随记修改历史 / 版本对比。
+
+## V2.31 健身计划与记录写工具整合（已实现，2026-12-03）
+
+**目标**：把原先只能新建计划的 `save_workout_plan` 扩成计划 CRUD，并补上健身记录修改；新建已完成记录仍由 `import_sport_records` 负责，避免两个工具都能写记录。
+
+### 实现要点
+
+1. 新文件 `app/modules/agent/tools/training_actions.py` 定义四个受控写工具：`create_training_plans`、`update_training_plans`、`delete_training_plans`、`update_training_records`；`action_definitions.py` 只做装配。
+2. `create_training_plans`：`plans[]` 1~10 个，每个计划含 1~30 个动作、可选日期与备注；日期缺省今天，状态固定 `planned`，按日期 + 动作防重复，返回 `created / already_exists / mixed` 与逐计划结果。
+3. `update_training_plans`：`training_id` 定位本人计划，只改日期 / 备注 / 动作；动作整体替换，不传则保留；已是记录 400；无实际变化返回 `no_change`。
+4. `delete_training_plans`：`training_ids` 1~50 个，只删 `planned`；任一条不存在或已是记录则整批不删并返回 `failed`，避免误删记录。
+5. `update_training_records`：只改 `recorded`，可改日期 / 备注 / 动作 / 起止时间 / 时长 / 心率 / 热量；不能改状态；动作整体替换；改起止时间且未传 `duration_s` 时按起止推导，只改日期或备注不重算时长；无变化返回 `no_change`。备注与起止时间用空串清空，数值字段不传表示保留。
+6. 注册进 `ACTION_TOOLS`、工具目录与 SSE 标签（「新建健身计划」「修改健身计划」「删除健身计划」「修改健身记录」）；`TRAINING_COACH_TOOLS` 同步改为四个新工具 + `import_sport_records`，旧 `save_workout_plan` 不再注册；已有库用 `python scripts/migrate_agent_training_tools.py` 把 `agent_personas` / `agent_chat_defaults` 里的旧授权替换为四个新工具（保留其余授权）。
+7. 提示词升级 `agent_chat.v13`（旧 v12 文件与映射已删除）：健身计划改为批量新建；新增「健身计划修改与删除：先定位，再确认」「健身记录修改：先定位，再确认」；`skill_custom_fitness_plan` 提示词升 v3，保存改为 `create_training_plans`。
+8. 测试 `tests/test_agent_action_tool.py`：四个工具的入参校验、批量新建与防重复、修改 / 删除的归属与状态边界、记录改字段与时长推导、无变化、工具调用入口的 config 注入与省略字段保留；相关角色 / 技能 / 导入测试同步更新。
+
+**未做**：删除健身记录、计划转记录、批量修改记录、练后心得写入、数值字段清空。
 
 ## 拓展功能设想
 

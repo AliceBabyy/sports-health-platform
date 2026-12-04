@@ -153,3 +153,7 @@ def test_tool_registered_as_write_and_training_coach_granted():
     assert options["import_sport_records"]["kind"] == "write"
     assert options["import_sport_records"]["label"] == "导入运动记录"
     assert "import_sport_records" in TRAINING_COACH_TOOLS
+    assert "create_training_plans" in TRAINING_COACH_TOOLS
+    assert "update_training_plans" in TRAINING_COACH_TOOLS
+    assert "delete_training_plans" in TRAINING_COACH_TOOLS
+    assert "update_training_records" in TRAINING_COACH_TOOLS

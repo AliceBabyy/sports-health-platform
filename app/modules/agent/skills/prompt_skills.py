@@ -24,7 +24,7 @@ PLATFORM_PROMPT_SKILLS: dict[str, PlatformPromptSkill] = {
         name="定制健身计划",
         description="结合健身档案、形体矫正与训练数据，定制一次健身计划（可指定日期，默认今天）；先输出文字方案，用户确认后再保存。",
         category="fitness",
-        prompt_id="skill_custom_fitness_plan.v2",
+        prompt_id="skill_custom_fitness_plan.v3",
         slash_alias="定制健身计划",
     ),
 }

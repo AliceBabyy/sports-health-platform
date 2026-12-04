@@ -75,7 +75,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 页面路径为 `/agent`，API 前缀为 `/api/agent`，模块为 `app/modules/agent/`；技能管理页为 `/agent/skills`，角色管理页为 `/agent/personas`；管理员内置技能页为 `/system/skills`，API 为 `/api/system/system-skills`。
 - 当前数据问答图为 `START → agent ⇄ tools → END`；模型通过 `bind_tools` 选择是否进入 `ToolNode`，工具结果以 `ToolMessage` 返回 Agent。健康档案测试的保存工具 `save_health_profile_aspect` 成功后由条件边直接进入 `finalize_profile_save` 固定收口，不再回到 `agent`，避免同一会话自动开始下一个专项。
 - 图按用户技能集与角色/通用对话授权装配：启动时按 `agent_chat_defaults` 的通用对话范围构建常驻 `system_graph`；存在用户私有技能、角色显式工具/技能白名单或通用对话显式白名单时，按 `(user_id, 技能版本指纹, scope 指纹)` 编译独立图并缓存（上限 32）。管理员在 `/system/skills`、`/system/personas` 保存、启停或删除平台技能或修改通用对话后，`refresh_system_graph` 重建常驻系统图并清空按用户图缓存。角色提示词本身只影响 system prompt；`tool_grants` / `skill_grants` 为 `NULL` 时使用全部工具与平台技能，非空时参与图装配。
-- `agent_chat.v12` 提示词的变量为 `today/weekday/now_time/capabilities/persona_block/run_mode`；日期、星期与当前时刻由 `graph.py` 在每次模型调用时用本机时间注入（`%H:%M`，24 小时制），随会话实时变化；`capabilities` 由交互工具（`ask_user` 单独成组）、基础只读工具、受控写工具（单独分组）与当前用户可用技能共同生成，不再在提示词里硬编码工具数量；本轮开启联网时，`graph.py` 还会在 `capabilities` 末尾追加「联网搜索（本轮已开启）」段并把 `web_search` bind 给模型；`persona_block` 由会话绑定的角色版本渲染，普通会话为固定默认句；`run_mode` 取「常规」或「续写」，只由续写接口置为「续写」。
+- `agent_chat.v13` 提示词的变量为 `today/weekday/now_time/capabilities/persona_block/run_mode`；日期、星期与当前时刻由 `graph.py` 在每次模型调用时用本机时间注入（`%H:%M`，24 小时制），随会话实时变化；`capabilities` 由交互工具（`ask_user` 单独成组）、基础只读工具、受控写工具（单独分组）与当前用户可用技能共同生成，不再在提示词里硬编码工具数量；本轮开启联网时，`graph.py` 还会在 `capabilities` 末尾追加「联网搜索（本轮已开启）」段并把 `web_search` bind 给模型；`persona_block` 由会话绑定的角色版本渲染，普通会话为固定默认句；`run_mode` 取「常规」或「续写」，只由续写接口置为「续写」。
 - `recursion_limit=30` 限制工具循环轮数；健身档案 6~10 题加确认、保存需要超过 10 轮，统一留出余量。`MessagesState` 不扩展。
 - 会话元数据存放在 `agent_conversations`（含角色会话的 `persona_id` 与创建时版本号）；消息由独立 `langgraph` schema 的 4 张 checkpointer 表按 `thread_id` 持久化；角色定义存放在 `agent_personas` / `agent_persona_versions`；普通会话范围存放在单行 `agent_chat_defaults`。
 - 前端使用 `fetch` + `ReadableStream` 手动解析 SSE，不使用 EventSource。流式渲染只在开始时把回答起点带入视口，并临时补一屏底部留白、关闭消息区滚动锚定；后续 `delta` 不再滚动，用户可自由滚轮/触控浏览，收口时移除留白并恢复原视口。
@@ -97,19 +97,19 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 会话恢复：选中会话同步进 URL `?conversation_id=` 与 localStorage（`sh.agent.current`）；进入页面先按 URL、再按 localStorage 恢复，且只采用当前会话列表里存在的 id，切换页面或刷新不再退回“新建对话”态。
 - 历史消息读取（`GET .../messages`）：按一轮问答聚合为 `turns`，每轮含 `blocks`（按出现顺序排列的正文段，含带 `tool_calls` 的中转 AIMessage 正文）与 `tool_runs`（`tool/label/kind/call_id/args/data`），工具结果按 `call_id` 精确匹配、缺失时顺序兜底。前端把流式事件与历史结构灌进同一个 turn 对象并用同一套渲染器收口，切换会话后与当次流式视图一致；兼容早期无 ToolMessage 的历史数据（对应工具结果为空，仅显示“已查询”、不渲染明细），并合并工具调用后重插的重复用户消息。最近一轮停在中断处时该轮带 `interrupted=true`，前端据此显示“已停止生成”与「继续」；中断后被续写，两段正文在历史里拼回同一段。
 - 中断：流式期间发送按钮就地变为停止按钮，前端用 `AbortController` 立即断开 SSE，并调用 `POST .../messages/stop` 交给服务端收口。已流出正文只记在进程内运行句柄（`_runs[thread_id]["partial"]`）；停止信号用“下一帧 vs 停止信号”竞速打断 `astream`，被取消的生成器不写 checkpointer、不碰数据库。`stop` 在生成器收尾后用自己的请求 session 收口：回滚“工具调用没配齐结果”的尾部消息（已完整执行完的工具轨迹保留），并把已流出正文写成一条 `additional_kwargs={"interrupted": true}` 的 AIMessage；8 秒内未收尾（如响应头发出前就断连）返回 `settled=false` 并释放占位，避免会话被永久锁住。无进行中的生成时返回 `stopped=false`。
-- 续写：`POST .../messages/continue` 不新增 HumanMessage，在既有状态上以 `configurable.run_mode=续写` 再跑一次 agent；`agent_chat.v12` 的「续写模式」段要求模型接着被中断的半截回答往下写、不重复不重开场。最近一轮已完成或为空返回 400，正等待回答返回 409。前端「继续」按钮与输入框只发“继续/接着/continue”这类短语时都走这条路径；刷新后由 `GET .../messages` 的 `interrupted` 标记恢复该按钮。
+- 续写：`POST .../messages/continue` 不新增 HumanMessage，在既有状态上以 `configurable.run_mode=续写` 再跑一次 agent；`agent_chat.v13` 的「续写模式」段要求模型接着被中断的半截回答往下写、不重复不重开场。最近一轮已完成或为空返回 400，正等待回答返回 409。前端「继续」按钮与输入框只发“继续/接着/continue”这类短语时都走这条路径；刷新后由 `GET .../messages` 的 `interrupted` 标记恢复该按钮。
 - 中断边界：中断只结束本轮会话消息，不撤销已经落库的业务写入（如已保存的健身计划）；“继续”复用已完成的工具结果，不重复调用同一只读工具。
 
 ### 4.3 多角色 Persona
 
 - 角色本身只提供一段提示词，影响语气、关注重点与表达风格；不改变数据事实、安全与免责规则，用户角色定义也不承载代码、SQL、数据源或工具授权。工具与技能可见性由服务端控制：所有已注册工具与平台技能都可以在任意角色或通用对话中自由勾选，不存在“专项测试技能只允许某个角色”的硬边界；角色表 `tool_grants` / `skill_grants` 与通用对话配置只表达管理员显式勾选范围。
-- 平台内置角色为 `nutrition`（营养师）、`e_trainer`（电子私教）、`health_profile_test`（健康档案测试）与 `training_coach`（健身教练），`scope=system`，普通用户只读；平台管理员可在 `/system/personas` 增删改查、排序、启停、编辑提示词并勾选工具/技能。内置角色由 `scripts/seed_agent_personas.py` 从 `persona_nutrition_v1` / `persona_e_trainer_v3` / `persona_training_coach_v3` / `persona_health_profile_test_v3` 幂等写入；种子阶段先走与用户角色相同的 `validate_definition`，提示词超过 `agent_persona_max_chars`（当前 3000 字）直接失败，避免写入运行时无法解析的版本。`training_coach` 种子显式开放档案与运动数据只读工具、`ask_user`、`save_workout_plan`、`import_sport_records`，技能授权 `custom_fitness_plan`（这是推荐配置，非硬限制；V2.22 起所有角色都可自由增删）。`health_profile_test` 另追加 `persona_health_profile_test_guard.v3` 运行约束，独立于角色版本生效；用户角色 `scope=user`，只有名称、键、定位和提示词，仅创建者可见。`health_profile_test` 是正式内置角色名（“测试”是产品命名），其 v3 角色提示词与 v3 guard 均被运行时依赖，不是测试夹具或可清理的废弃提示词。
+- 平台内置角色为 `nutrition`（营养师）、`e_trainer`（电子私教）、`health_profile_test`（健康档案测试）与 `training_coach`（健身教练），`scope=system`，普通用户只读；平台管理员可在 `/system/personas` 增删改查、排序、启停、编辑提示词并勾选工具/技能。内置角色由 `scripts/seed_agent_personas.py` 从 `persona_nutrition_v1` / `persona_e_trainer_v3` / `persona_training_coach_v3` / `persona_health_profile_test_v3` 幂等写入；种子阶段先走与用户角色相同的 `validate_definition`，提示词超过 `agent_persona_max_chars`（当前 3000 字）直接失败，避免写入运行时无法解析的版本。`training_coach` 种子显式开放档案与运动数据只读工具、`ask_user`、`create_training_plans`、`update_training_plans`、`delete_training_plans`、`update_training_records`、`import_sport_records`，技能授权 `custom_fitness_plan`（这是推荐配置，非硬限制；V2.22 起所有角色都可自由增删）。`health_profile_test` 另追加 `persona_health_profile_test_guard.v3` 运行约束，独立于角色版本生效；用户角色 `scope=user`，只有名称、键、定位和提示词，仅创建者可见。`health_profile_test` 是正式内置角色名（“测试”是产品命名），其 v3 角色提示词与 v3 guard 均被运行时依赖，不是测试夹具或可清理的废弃提示词。
 - 角色级白名单口径：`tool_grants` / `skill_grants` 为 `NULL` 时使用全部已注册工具与全部平台技能；非空数组（含空数组）表示显式白名单，空数组即不使用任何工具/技能。管理员可以给任意角色配置任意工具与平台技能，包括 10 个健康档案专项技能、`save_health_profile_aspect`、`custom_fitness_plan` 等原先只对特定角色开放的项，不再有角色范围校验。仅保留数据完整性校验：白名单中的工具/技能必须存在，且 `skill_*` 只能放在 `skill_grants`，不能混入 `tool_grants`。用户角色目前不开放白名单编辑，沿用全部默认范围。
 - 普通会话（`persona_id` 为空）使用单行配置 `agent_chat_defaults`（固定 `id=1`），只保存 `tool_grants` / `skill_grants`，不是角色、不参与新建角色会话选择、不保存提示词；`NULL` 表示全部工具/平台技能，非空数组表示显式范围。`/system/personas` 左栏的「通用对话」伪条目统一管理该配置，保存后调用 `refresh_system_graph` 即时重建常驻图；普通会话在每轮装配时读取当前配置，角色会话仍优先使用角色自己的授权。
 - 角色会话在 `POST /api/agent/conversations` 传入 `persona_id` 创建，同时写入 `persona_version_no`；创建后整段会话固定该角色，**不提供切换接口**。普通会话两列为空，行为与未上线前完全一致。
 - 角色版本只增不改：用户角色保存即生成新版本并立即生效（无草稿/发布两步）；平台角色文案变化由种子脚本新增版本。历史角色会话按创建时版本读取，不随角色改版漂移。
 - 角色停用只禁止新建角色会话，已绑定会话仍按快照继续；删除角色前必须删除引用它的会话，否则 409。
-- 提示词分层：`agent_chat.v12` 基座规则在前，末尾插入「角色设定」并紧跟「规则优先级（最高）」重申角色不得覆盖前述规则；`persona_block` 空时传固定默认句，不留空段。`health_profile_test` 的 `persona_block` 在角色提示词后追加 `persona_health_profile_test_guard.v3`，明确健康档案拆成 10 个专项、一次只做一个专项、每个专项由 AI 在提示词约束下生成 3~10 题（健身档案 6~10 题）、逐题提问、保存后立即结束，已有档案时本批题合并进当前套、总题数可超过 10；用户确认保存后必须直接调用 `save_health_profile_aspect`，不得再次调用 `skill_*` 或重新提问；禁止把目标、饮食、运动、健身、睡眠、生活方式、生理期、形体、伤病、补充混成一套“大杂烩”问卷；旧版本角色会话也受该约束。
+- 提示词分层：`agent_chat.v13` 基座规则在前，末尾插入「角色设定」并紧跟「规则优先级（最高）」重申角色不得覆盖前述规则；`persona_block` 空时传固定默认句，不留空段。`health_profile_test` 的 `persona_block` 在角色提示词后追加 `persona_health_profile_test_guard.v3`，明确健康档案拆成 10 个专项、一次只做一个专项、每个专项由 AI 在提示词约束下生成 3~10 题（健身档案 6~10 题）、逐题提问、保存后立即结束，已有档案时本批题合并进当前套、总题数可超过 10；用户确认保存后必须直接调用 `save_health_profile_aspect`，不得再次调用 `skill_*` 或重新提问；禁止把目标、饮食、运动、健身、睡眠、生活方式、生理期、形体、伤病、补充混成一套“大杂烩”问卷；旧版本角色会话也受该约束。
 - 工具可见性：`app/modules/agent/tools/policy.py` 不再维护角色范围基线，`TOOL_PERSONA_SCOPES` / `PROFILE_TEST_ONLY_TOOLS` 为空集合，`tool_visible` 对所有角色返回 `True`。运行时 `tools_for_persona` 只按 scope 的显式 `tool_grants` / `skill_grants` 过滤：两者都为 `NULL` 时返回全部工具；非空数组严格按数组；空数组不使用。技能侧 `available_skills` 同样只按显式 `skill_grants` 过滤，不再按角色排除健康档案专项技能，`include_restricted` 仅为兼容旧调用保留、当前不影响结果。过滤发生在服务端装配阶段，不依赖提示词；过滤后 `capabilities` 只列当前 scope 可用项。显式白名单会进入图缓存 key。性别另有硬边界：`get_cycle_records` 执行前按用户 `gender` 校验，非女性 403；`profile_cycle` 的斜杠建议、技能列表与运行同样只对女性开放；声明式 `cycle_records` 数据源在取数前校验性别。
 - 页面为 `/agent/personas`（侧栏「AI助手」→「角色管理」）：左侧平台角色/我的角色，右侧提示词编辑；平台角色普通用户只读，用户角色可保存、启停、删除。管理员页面为 `/system/personas`（侧栏「系统设置」→「内置角色」），左侧固定「通用对话」条目管理普通会话的工具/技能范围，下方为可新建/编辑/删除的正式内置角色；可调整排序与状态，并按工具/技能的稳定清单自由勾选。对话页「新建角色会话」点击后弹出角色选择弹窗，从 `INIT_PERSONAS` 选择启用且已发布的角色；侧栏角色会话带「人形图标 + 角色名」徽标。
 - 相关 API：普通用户角色列表/详情/创建/保存/启停/删除 6 个接口；管理员内置角色列表/选项/创建/详情/保存/删除 6 个接口，以及通用对话 `GET/PUT /default-chat` 2 个接口，统一在 `/api/system/system-personas` 下并受 `/api/system` 管理员门禁保护。平台角色普通用户编辑 403、非本人用户角色 403、被会话引用删除 409；通用对话配置立即生效，不新增角色记录。
@@ -119,7 +119,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 5.1 平台技能与用户技能
 
-- `scope=system`：平台技能，对普通用户只读、可版本化，支持代码实现（`kind=code`）、平台内部声明式 DSL（`kind=declarative`）与平台提示词（`kind=prompt`）；当前内置 `lose_weight_analyse`（减重分析）、`recent_swim_review`（游泳复盘）、`custom_fitness_plan`（定制健身计划，提示词技能）、以及 10 个健康档案专项技能 `profile_goal` / `profile_diet` / `profile_exercise` / `profile_fitness` / `profile_sleep` / `profile_lifestyle` / `profile_cycle` / `profile_posture` / `profile_medical` / `profile_extra`，由 `scripts/seed_agent_skills.py` 幂等写入。`custom_fitness_plan` 读取健身档案、形体矫正、伤病与训练数据，先输出文字计划，用户确认后才调用 `save_workout_plan`（可指定日期，默认今天）。10 个专项技能带固定斜杠别名（`/目标档案`、`/饮食档案`、`/运动档案`、`/健身档案`、`/睡眠档案`、`/生活方式`、`/生理期档案`、`/形体矫正`、`/伤病档案`、`/档案补充`），展示名统一加 `测试-` 前缀（如 `测试-目标档案`），斜杠命令保持原样；输入参数只有 `mode ∈ {补齐, 更新}`，执行时返回该专项提示词和已有答案上下文；仅 `health_profile_test` 角色可见可调用。普通用户在 `/agent/skills` 只读；管理员可在 `/system/skills` 维护：代码技能定义由代码注册、只读，名称/描述/分类/斜杠别名/启停可调整；提示词技能与声明式技能可新建、编辑、版本化与删除。平台声明式 DSL 仍只作为平台内部能力维护，不对用户开放创建或编辑；平台提示词技能由管理员维护，未配置角色范围的技能对所有用户生效，`training_coach` 对 `custom_fitness_plan` 的授权只是种子推荐配置（V2.22 起不再有角色硬限制）。
+- `scope=system`：平台技能，对普通用户只读、可版本化，支持代码实现（`kind=code`）、平台内部声明式 DSL（`kind=declarative`）与平台提示词（`kind=prompt`）；当前内置 `lose_weight_analyse`（减重分析）、`recent_swim_review`（游泳复盘）、`custom_fitness_plan`（定制健身计划，提示词技能）、以及 10 个健康档案专项技能 `profile_goal` / `profile_diet` / `profile_exercise` / `profile_fitness` / `profile_sleep` / `profile_lifestyle` / `profile_cycle` / `profile_posture` / `profile_medical` / `profile_extra`，由 `scripts/seed_agent_skills.py` 幂等写入。`custom_fitness_plan` 读取健身档案、形体矫正、伤病与训练数据，先输出文字计划，用户确认后才调用 `create_training_plans`（可指定日期，默认今天）。10 个专项技能带固定斜杠别名（`/目标档案`、`/饮食档案`、`/运动档案`、`/健身档案`、`/睡眠档案`、`/生活方式`、`/生理期档案`、`/形体矫正`、`/伤病档案`、`/档案补充`），展示名统一加 `测试-` 前缀（如 `测试-目标档案`），斜杠命令保持原样；输入参数只有 `mode ∈ {补齐, 更新}`，执行时返回该专项提示词和已有答案上下文；仅 `health_profile_test` 角色可见可调用。普通用户在 `/agent/skills` 只读；管理员可在 `/system/skills` 维护：代码技能定义由代码注册、只读，名称/描述/分类/斜杠别名/启停可调整；提示词技能与声明式技能可新建、编辑、版本化与删除。平台声明式 DSL 仍只作为平台内部能力维护，不对用户开放创建或编辑；平台提示词技能由管理员维护，未配置角色范围的技能对所有用户生效，`training_coach` 对 `custom_fitness_plan` 的授权只是种子推荐配置（V2.22 起不再有角色硬限制）。
 - 管理员保存/启停/删除平台技能后，`runtime.refresh_system_graph()` 重建常驻系统图并清空按用户图缓存，默认用户与角色会话的下一次提问即使用最新技能集，无需重启；图重建失败只记日志，重启后仍按数据库最新状态加载。被内置角色显式 `skill_grants` 引用的技能删除返回 409，避免角色白名单静默失效。
 - `scope=user`：用户私有技能，只支持提示词（`kind=prompt`），仅本人可见、可编辑；不能写代码、SQL、表名或任意列名。声明式 DSL 不对用户开放。
 - 用户技能绑定 `owner_user_id`，斜杠别名和技能键均按用户唯一；系统技能按 `skill_key` 全局唯一。数据库用 `scope-kind` 联合约束保证平台只存 `code/declarative/prompt`、用户只存 `prompt`；API 与管理页不再提供用户类型切换。
@@ -188,22 +188,24 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ## 六补、受控写工具
 
-受控写工具与只读工具物理分离。当前包含健身计划 `save_workout_plan`、运动记录导入 `import_sport_records`、随记修改 `update_note` 与健康档案 `save_health_profile_aspect`；健康档案见下一节。健身计划工具边界由代码强制，不依赖提示词：
+受控写工具与只读工具物理分离。当前包含健身计划 `create_training_plans` / `update_training_plans` / `delete_training_plans`、健身记录修改 `update_training_records`、运动记录导入 `import_sport_records`、随记修改 `update_note` 与健康档案 `save_health_profile_aspect`；健康档案见下一节。健身计划与记录工具定义于 `app/modules/agent/tools/training_actions.py`，边界由代码强制：
 
 - `user_id` 从 `RunnableConfig` 注入，入参 schema 不含 `user_id`、`status`，模型无法指定或伪造身份与状态；
-- 日期由可选入参 `date`（`YYYY-MM-DD`）决定，不传按 `today_local()`；状态固定 `planned`。不限日期，可写今天、未来或补录过去的计划，不支持改/删，也不接受心率、热量、起止时间等记录态字段；
-- 动作明细经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、部位可空（≤32）、重量 0–1000 且禁 NaN/inf、组数 1–99、次数为字符串可空（≤32）；
-- 落库复用 `training.service.create_plan`，不新造写入通道；同一日期已有完全相同的 planned 计划时返回 `already_exists`，不重复落库。
+- 计划工具只写 `planned`：新建可批量 `plans[]`（1~10 个，每个含 1~30 个动作），日期可空（缺省今天），状态固定；修改只接受日期、备注、动作，不接受心率、热量、起止时间等记录态字段；删除支持 1~50 个 `training_id`，只删计划，任一条不存在或已是记录则整批不删；
+- 记录工具只改 `recorded`：可改日期、备注、动作、起止时间、时长、心率与热量，不能改状态，也不能把记录改回计划；
+- 修改与删除都按 `training_id` 定位本人数据，越权或不存在一律 404；动作明细 `items` 是完整列表并整体替换，经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、部位可空（≤32）、重量 0–1000 且禁 NaN/inf、组数 1–99、次数为字符串可空（≤32）；
+- 落库复用训练模块 `create_plan` / `update_plan` / `batch_delete_plans`，不新造写入通道；同一日期已有完全相同的 `planned` 计划时返回 `already_exists`，不重复落库；
+- 修改没有实际变化时返回 `no_change`；修改记录改起止时间且未传 `duration_s` 时按起止推导时长，只改日期或备注不重算时长；清空备注 / 起止时间用空串。
 
-“先询问再写入”是 human-in-the-loop：提示词要求给出动作方案后先询问、用户明确肯定后才调用；工具核心逻辑 `save_workout_plan(db, user_id, payload)` 可注入 db 单测。SSE 事件中该工具 `kind=action`，标签「保存健身计划」，前端显示“正在保存/已保存”。`custom_fitness_plan` 技能把这一流程固定为：先读档案与训练数据 → 输出文字计划 → `ask_user` 询问是否保存（用户没说日期就按今天）→ 用户确认后调用保存工具；未确认不写库。
+“先询问再写入”是 human-in-the-loop：提示词要求给出动作方案后先询问、用户明确肯定后才调用；工具核心逻辑 `create_training_plans(db, user_id, payload)` 等均可注入 db 单测。SSE 事件中四个工具 `kind=action`，标签分别为「新建健身计划」「修改健身计划」「删除健身计划」「修改健身记录」，前端显示正在执行 / 已完成。`custom_fitness_plan` 技能把新建流程固定为：先读档案与训练数据 → 输出文字计划 → `ask_user` 询问是否保存（用户没说日期就按今天）→ 用户确认后调用 `create_training_plans`；未确认不写库。
 
-运动记录导入工具 `import_sport_records` 定义于 `app/modules/agent/tools/sport_import_actions.py`，用于会话内“记一下 / 导入 / 保存”已完成的健身、游泳或舞蹈记录。它与健身计划写入工具严格区分：
+运动记录导入工具 `import_sport_records` 定义于 `app/modules/agent/tools/sport_import_actions.py`，用于会话内“记一下 / 导入 / 保存”已完成的健身、游泳或舞蹈记录。它与健身计划 / 记录修改工具严格区分：
 
 - 一次只处理一种运动：`sport ∈ {training, swim, dance}`，可批量传 1~20 条；`user_id` 从 `RunnableConfig` 注入，入参不含 `user_id`、`status`，模型不能伪造身份或把记录写成计划。
 - 复用三运动 `ai_profile.py` 的 `normalize / validate / persist`：健身走 `json_import.persist_valid_plans`，游泳走 `service.bulk_create_records`，舞蹈走 `json_import.persist_valid_records`；所有记录固定 `recorded`，不新造落库通道。
 - 字段边界：健身 `items[]` 至少 1 个动作；游泳 `distance_m` 必填；舞蹈至少舞种、时长或开始时间之一。日期可空（默认今天，支持今天/昨天/前天或 YYYY-MM-DD）；起止时间支持 `HH:MM` 或完整 ISO；只提供一端时整对丢弃。舞蹈可用 `duration_min`，工具换算为 `duration_s`；游泳可用 `duration_s`，工具换算为 `duration_min`。
 - 任一条记录校验失败则整批不落库，返回 `status=invalid` 与 `failed` 明细；未识别到记录返回 `status=empty`；落库异常返回 `status=failed`。只有 `status=imported` 才表示写入成功。
-- 提示词 `agent_chat.v10` 增加“运动记录导入：只写已完成记录”一节，要求模型只使用用户给出的数值、关键字段不足先问、成功后只报条数与必要警告。SSE 沿用 `kind=action`，标签为「导入运动记录」。
+- 新建记录只走本工具；修改已有记录走 `update_training_records`，计划（含未来日期）走 `create_training_plans`。SSE 沿用 `kind=action`，标签为「导入运动记录」。
 
 随记修改工具 `update_note` 定义于 `app/modules/agent/tools/note_actions.py`，用于会话内改写 / 补充 / 置顶 / 改色用户已有的便签或笔记。边界由代码强制：
 
@@ -211,7 +213,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 读取与写入都按 `user_id` 过滤并排除 `deleted_at` 非空，改别人的或已删除的随记一律 404；笔记底色固定，传 `color` 直接 400，便签可改 7 种马卡龙色。
 - 复用 `app/modules/notes/service.py` 的 `update_note` 落库，只有 `title/summary/content` 变化才触发向量重算；计算后与当前值一致时返回 `status=no_change`，避免模型循环重复调用。清空摘要 / 正文用空串。
 - 返回 `status / note_id / note_type / title / changed / updated_at` 与一句 `summary`，不回吐全文；SSE `kind=action`，标签「修改随记」；角色工具勾选页由 `catalog.py` 归入「写入工具」（`TOOL_KINDS` 直接由 `ACTION_TOOLS` 派生，避免新增写工具漏登记被当成只读）。
-- 提示词 `agent_chat.v12` 新增「随记修改：先定位，再确认，再调用」一节：先用 `get_notes` 定位并复述目标、用户确认后写入、只传改动字段、改写时保留原文结构；删除随记不在工具范围，引导用户到 `/notes` 操作。
+- 提示词 `agent_chat.v13` 保留「随记修改：先定位，再确认，再调用」一节：先用 `get_notes` 定位并复述目标、用户确认后写入、只传改动字段、改写时保留原文结构；删除随记不在工具范围，引导用户到 `/notes` 操作。
 
 ## 六补二、健康档案专项技能与写工具（save_health_profile_aspect）
 
@@ -376,7 +378,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 1. 新增或修改 AI 功能前，必须先阅读本文件、`docs/ARCHITECTURE.md` 和 `docs/AIplan.md`。
 2. 本文件只记录已实现的 AI 架构、功能、工具、接口和开发契约；版本路线、进度和未实现设想写入 `docs/AIplan.md`。
 3. 新增工具必须同步更新工具定义、受控查询、注册清单、提示词、前端事件（如有变化）和测试。
-4. 数据查询工具必须只读，参数仅限业务字段和受控枚举，不接受模型提供的 `user_id`、SQL、表名或列名。受控写工具与只读工具分离：健身计划工具只能写 planned 计划，`user_id` 从 config 注入、状态由代码固定、日期可空（缺省今天），复用训练模块统一落库逻辑并做防重复；运动记录导入工具一次只处理一种运动、只写 recorded，复用三运动 AI 导入的 normalize/validate/persist，任一条校验失败整批不落库；健康档案工具只能写当前专项的一套题，`user_id` 从 config 注入，单批 3~10 题、题号 q1~q10、aspect 属于该专项、至少 1 题有答案、同标题覆盖/新标题追加均由代码强制，并复用档案 service；随记修改工具只能改本人未软删的随记，只接受 `title/summary/content/color/pinned`，笔记底色不可改，复用 notes service 的 update_note 并在无实际变化时返回 no_change。
+4. 数据查询工具必须只读，参数仅限业务字段和受控枚举，不接受模型提供的 `user_id`、SQL、表名或列名。受控写工具与只读工具分离：健身计划工具只写 planned，新建可批量、修改只改日期/备注/动作、删除只删 planned，`user_id` 从 config 注入、状态由代码固定、日期可空（缺省今天），复用训练模块统一落库逻辑并做防重复；健身记录修改工具只改 recorded，不能改状态，动作整体替换、改起止时间未给时长时按起止推导，无变化返回 no_change；运动记录导入工具一次只处理一种运动、只写 recorded，复用三运动 AI 导入的 normalize/validate/persist，任一条校验失败整批不落库；健康档案工具只能写当前专项的一套题，`user_id` 从 config 注入，单批 3~10 题、题号 q1~q10、aspect 属于该专项、至少 1 题有答案、同标题覆盖/新标题追加均由代码强制，并复用档案 service；随记修改工具只能改本人未软删的随记，只接受 `title/summary/content/color/pinned`，笔记底色不可改，复用 notes service 的 update_note 并在无实际变化时返回 no_change。
 5. AI 导入必须复用运动模块现有规范化、校验和落库逻辑，不得绕过统一运动契约或新增重复落库路径。
 6. 提示词维护按 `AGENTS.md`「提示词维护契约」执行：固定 ID 经 loader 加载、变量与能力声明和代码一致、版本替换后删除无引用的旧文件与映射，并同步本文件；模型注册表与结构化 schema 变更同样确认变量、能力声明与代码一致。
 7. 涉及数据库、前端、运动模块或版本进度时，分别按 `AGENTS.md` 同步维护对应文档和代码。
@@ -401,7 +403,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 技能引擎与平台技能 | `app/modules/agent/skills/` |
 | 工具定义（只读） | `app/modules/agent/tools/definitions.py` |
 | 联网搜索工具 | `app/modules/agent/tools/web_search.py` |
-| 受控写工具 | `app/modules/agent/tools/action_definitions.py`、`health_profile_actions.py`、`sport_import_actions.py`、`note_actions.py` |
+| 受控写工具 | `app/modules/agent/tools/action_definitions.py`、`training_actions.py`、`health_profile_actions.py`、`sport_import_actions.py`、`note_actions.py` |
 | 受控查询 | `app/modules/agent/tools/queries.py` |
 | 健康档案专项 | `app/modules/profile/aspects.py`、`aspect_skills.py`、`questionnaire.py`、`skill_runtime.py`、`service.py`、`app/ai/prompts/profile_aspect_skills_v1.txt` |
 | AI 页面 | `app/templates/agent/`、`app/static/js/agent.js`、`agent_skills.js`、`agent_personas.js`、`app/static/css/pages/agent.css`、`agent_skills.css`、`agent_personas.css` |
@@ -416,7 +418,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 内置技能测试 | `tests/test_system_skills.py` |
 | 角色种子与迁移 | `scripts/seed_agent_personas.py`、`scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`、`scripts/migrate_agent_chat_defaults.py`、`scripts/migrate_health_profile_aspects.py`、`scripts/migrate_health_profile_sport.py`、`scripts/migrate_profile_fitness_merge.py` |
 | 角色模板 | `app/ai/prompts/persona_nutrition_v1.txt`、`persona_e_trainer_v3.txt`、`persona_training_coach_v3.txt`、`persona_health_profile_test_v3.txt`、`persona_health_profile_test_guard_v3.txt` |
-| 平台提示词技能 | `app/ai/prompts/skill_custom_fitness_plan_v2.txt`（`custom_fitness_plan`，默认全部角色可选） |
+| 平台提示词技能 | `app/ai/prompts/skill_custom_fitness_plan_v3.txt`（`custom_fitness_plan`，默认全部角色可选） |
 | 报告事实快照 / 叙事 / 服务 / 模型 | `app/modules/report/facts.py`、`ai.py`、`service.py`、`models.py` |
 | 报告提示词 | `app/ai/prompts/weekly_report_v1.txt`、`monthly_report_v1.txt` |
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |

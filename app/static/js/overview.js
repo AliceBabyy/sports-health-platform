@@ -139,7 +139,8 @@
         const r = it.reps != null ? (/^\d+$/.test(String(it.reps)) ? it.reps + '次' : it.reps) : '';
         const spec = w + s + r;
         return '<div class="oi-ex">' + esc(it.exercise_name) +
-          (spec ? '<em class="oi-w">' + esc(spec) + '</em>' : '') + '</div>';
+          (spec ? '<em class="oi-w">' + esc(spec) + '</em>' : '') +
+          (it.remark ? '<span class="oi-ex-remark">' + esc(it.remark) + '</span>' : '') + '</div>';
       }).join('');
       let meta = e.total_sets + ' 组 · ' + e.total_volume + ' kg · ' + e.item_count + ' 动作';
       if (rec && e.duration_s) {
@@ -374,6 +375,7 @@
             sets: it.sets,
             reps: it.reps,
             target_weight_kg: it.target_weight_kg,
+            remark: it.remark,
           };
         }),
         remark: val,

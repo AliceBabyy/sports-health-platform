@@ -64,6 +64,11 @@ FEATURES: dict[str, dict] = {
         "required": frozenset({"embedding"}),
         "desc": "把便签 / 笔记向量化并做语义召回，必须支持 /embeddings",
     },
+    "embed.note_chunks": {
+        "label": "随记块级检索",
+        "required": frozenset({"embedding"}),
+        "desc": "把随记正文块向量化，供块级召回；未配置时回落 embed.notes",
+    },
 }
 
 FEATURE_KEYS = tuple(FEATURES.keys())

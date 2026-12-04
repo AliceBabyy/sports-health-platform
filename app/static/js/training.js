@@ -97,9 +97,12 @@
   }
 
   function itemRowHtml(it, i) {
+    const remark = it.remark
+      ? '<div class="pc-item-remark">' + App.escapeHtml(it.remark) + '</div>'
+      : '';
     return '<tr>' +
       '<td class="num" style="color:var(--color-text-secondary)">' + (i + 1) + '</td>' +
-      '<td>' + App.escapeHtml(it.exercise_name || '—') + '</td>' +
+      '<td>' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
       '<td>' + App.escapeHtml(it.body_part || '—') + '</td>' +
       '<td class="num">' + (it.weight_kg != null ? it.weight_kg : '—') + '</td>' +
       '<td class="num">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td>' +
@@ -284,6 +287,7 @@
       '<input class="input num" type="number" min="1" name="sets" value="' + (it.sets != null ? it.sets : '') + '">' +
       '<input class="input" name="reps" placeholder="如 10+8+6" value="' + App.escapeHtml(it.reps != null ? it.reps : '') + '">' +
       '<input class="input num" type="number" step="0.01" name="target_weight_kg" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '" placeholder="目标重量">' +
+      '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + App.escapeHtml(it.remark || '') + '">' +
       '<button type="button" class="btn btn-sm btn-danger" title="删除行">✕</button>';
     div.querySelector('button').addEventListener('click', function () {
       App.confirmDialog({ title: '删除动作行', message: '删除该行动作？' })
@@ -368,6 +372,7 @@
       const setsRaw = row.querySelector('[name=sets]').value;
       const repsRaw = row.querySelector('[name=reps]').value.trim();
       const targetRaw = row.querySelector('[name=target_weight_kg]').value;
+      const itemRemark = row.querySelector('[name=item_remark]').value.trim();
       items.push({
         exercise_name: name,
         body_part: row.querySelector('[name=body_part]').value.trim() || null,
@@ -375,6 +380,7 @@
         sets: setsRaw === '' ? null : parseInt(setsRaw, 10),
         reps: repsRaw === '' ? null : repsRaw,
         target_weight_kg: targetRaw === '' ? null : parseFloat(targetRaw),
+        remark: itemRemark || null,
       });
     });
     if (!items.length) { App.toast('至少填写一条动作名称', true); return; }

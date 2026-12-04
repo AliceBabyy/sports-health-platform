@@ -486,3 +486,11 @@ def notes_search(db: Session, user_id: int, keyword: str, note_type: str, limit:
     口径与页面一致（软删除过滤、sort 优先、更新时间兜底），不在这里另写排序与匹配规则。
     """
     return notes_search_for_ai(db, user_id, keyword, note_type, limit)
+
+
+def note_chunks(db: Session, user_id: int, note_id: int, keyword: str,
+                chunk_ids: list[int] | None, limit: int) -> dict:
+    """块级只读取数：定位到一条随记后，按块号 / 关键词 / 序号取块。"""
+    from app.modules.notes.chunks import read_chunks
+
+    return read_chunks(db, user_id, note_id, keyword, chunk_ids, limit)

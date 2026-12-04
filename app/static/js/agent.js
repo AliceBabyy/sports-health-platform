@@ -831,6 +831,21 @@
     return line;
   }
 
+  function renderTraceSteps(trace) {
+    const el = document.createElement("details");
+    el.className = "tool-steps";
+    const items = trace.map(step => {
+      const skipped = step.status === "skipped";
+      return '<li class="trace-item' + (skipped ? " skipped" : "") + '">' +
+        '<span class="trace-stage">' + App.escapeHtml(step.label || step.stage || "") + "</span>" +
+        '<span class="trace-detail">' + App.escapeHtml(step.detail || "") + "</span>" +
+        "</li>";
+    }).join("");
+    el.innerHTML = "<summary>过程 " + trace.length + " 步</summary>" +
+      '<ol class="trace-list">' + items + "</ol>";
+    return el;
+  }
+
   function startToolRun(turn, data) {
     const run = {
       tool: data.tool,
@@ -862,6 +877,11 @@
     run.line.classList.remove("loading");
     run.line.classList.add("done");
     run.line.querySelector(".tool-name").textContent = toolEgressLabel(run.kind) + run.label;
+    const trace = run.data && run.data.trace;
+    if (Array.isArray(trace) && trace.length && !run.stepsNode) {
+      run.stepsNode = renderTraceSteps(trace);
+      run.line.after(run.stepsNode);
+    }
     autoScroll();
   }
 
@@ -909,6 +929,8 @@
     collapseThinking(turn);
     if (turn.raf) { cancelAnimationFrame(turn.raf); turn.raf = 0; }
     turn.node.querySelectorAll(".tool-detail").forEach(node => node.remove());
+    turn.node.querySelectorAll(".tool-steps").forEach(node => node.remove());
+    turn.toolRuns.forEach(run => { run.stepsNode = null; });
     const oldActions = turn.node.querySelector(".msg-actions");
     if (oldActions) oldActions.remove();
     const oldNote = turn.bubble.querySelector(".msg-stopped");
@@ -929,6 +951,11 @@
       if (!run.line) {
         run.line = traceLine(run.kind, run.label, true);
         turn.trace.appendChild(run.line);
+      }
+      const trace = run.data && run.data.trace;
+      if (Array.isArray(trace) && trace.length) {
+        run.stepsNode = renderTraceSteps(trace);
+        run.line.after(run.stepsNode);
       }
       const detail = renderToolDetail(run);
       if (detail) turn.bubble.appendChild(detail);

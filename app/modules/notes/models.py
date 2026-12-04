@@ -9,7 +9,9 @@
 """
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import (
+    Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -80,3 +82,69 @@ class Note(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间（ORM onupdate 自动刷新）"
     )
+
+
+class NoteRevision(Base):
+    """AI 局部修改随记前的正文快照，用于追溯与人工恢复；不做页面入口。"""
+
+    __tablename__ = "notes_revisions"
+    __table_args__ = (
+        Index("ix_notes_revisions_note_created", "note_id", "created_at"),
+        {"comment": "随记正文修改快照（AI 局部写前留档）"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    note_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("notes.id", ondelete="CASCADE"), nullable=False,
+        comment="随记 FK，随记物理删除时级联删除",
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False,
+        comment="归属用户 FK",
+    )
+    before_content: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="",
+                                                 comment="修改前的正文（Markdown 源码）")
+    changed_fields: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="",
+                                                 comment="本次改动字段，逗号分隔")
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="ai", server_default="ai",
+                                         comment="写入口：ai / page")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="快照时间")
+
+
+class NoteChunk(Base):
+    """随记正文块：按 Markdown 标题/段落切分，供块级检索与块级定位写入。
+
+    偏移是相对整篇 `notes.content` 的字符下标（左闭右开），块间不重叠；
+    `text_hash` 是块文本的 sha256，用于判断块是否变化、向量能否复用、写入时校验版本。
+    向量列（embedding / embedding_model / embedding_at）由迁移脚本添加，ORM 不映射，
+    保证 SQLite 单测建表不受 pgvector 影响。
+    """
+
+    __tablename__ = "note_chunks"
+    __table_args__ = (
+        UniqueConstraint("note_id", "ordinal", name="uq_note_chunks_note_ordinal"),
+        Index("ix_note_chunks_note_ordinal", "note_id", "ordinal"),
+        {"comment": "随记正文块（Markdown 切块，供块级检索与定位写入）"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    note_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("notes.id", ondelete="CASCADE"), nullable=False,
+        comment="随记 FK，随记物理删除时级联删除",
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False,
+        comment="归属用户 FK",
+    )
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False, comment="块序号，从 0 开始，按正文顺序")
+    heading_path: Mapped[str] = mapped_column(
+        String(400), nullable=False, default="", server_default="",
+        comment="所属标题路径，如“训练计划/下肢”；无标题为空串",
+    )
+    start_offset: Mapped[int] = mapped_column(Integer, nullable=False, comment="块在正文中的起始字符下标（左闭）")
+    end_offset: Mapped[int] = mapped_column(Integer, nullable=False, comment="块在正文中的结束字符下标（右开）")
+    text: Mapped[str] = mapped_column(Text, nullable=False, comment="块文本，等于 content[start_offset:end_offset]")
+    text_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, comment="块文本 sha256，用于版本校验与向量复用"
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")

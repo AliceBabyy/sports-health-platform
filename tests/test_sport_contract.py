@@ -51,6 +51,31 @@ def test_required_api_and_state_contract(client, prefix, payload):
     assert client.get(prefix).json()["total"] == 0
 
 
+def test_training_item_remark_roundtrip(client):
+    payload = {
+        "date": "2026-11-06", "status": "recorded",
+        "remark": "练胸",
+        "items": [{
+            "exercise_name": "杠铃卧推", "body_part": "胸",
+            "weight_kg": 40, "sets": 3, "reps": "10", "remark": "最后一组需保护",
+        }],
+    }
+    created = client.post("/api/training", json=payload)
+    assert created.status_code == 200, created.text
+    body = created.json()
+    assert body["remark"] == "练胸"
+    assert body["items"][0]["remark"] == "最后一组需保护"
+
+    payload["items"][0]["remark"] = "下次加重"
+    updated = client.put(f"/api/training/{body['id']}", json=payload)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["items"][0]["remark"] == "下次加重"
+
+    daily = client.get("/api/training/daily", params={"date": payload["date"]})
+    assert daily.status_code == 200
+    assert daily.json()["list"][0]["items"][0]["remark"] == "下次加重"
+
+
 def test_sport_tables_have_common_columns(db):
     from sqlalchemy import inspect
 
@@ -63,3 +88,4 @@ def test_sport_tables_have_common_columns(db):
         assert any(item["referred_table"] == "users" for item in fk)
     for table in ("training_notes", "swim_notes", "dance_notes"):
         assert {"id", "rating", "notes"} <= {col["name"] for col in inspector.get_columns(table)}
+    assert "remark" in {col["name"] for col in inspector.get_columns("training_records_items")}

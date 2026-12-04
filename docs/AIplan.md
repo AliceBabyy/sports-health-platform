@@ -48,6 +48,10 @@ AI 能力分为两种运行方式：
 | V2.29 随记语义检索 | pgvector + `qwen3.7-text-embedding`（1024 维）；保存后异步算向量，历史随记可回填；`get_notes` 关键词 + 向量双路 RRF 召回，标 `matched_by`，向量不可用自动退回关键词 | 已实现 |
 | V2.30 关键词优先检索与随记修改 | `get_notes` 改为关键词优先、向量只补差额且排在后面（命中够用不调向量接口）；新增受控写工具 `update_note`（改标题 / 摘要 / 正文 / 便签底色 / 置顶），提示词升 v12 | 已实现 |
 | V2.31 健身计划与记录写工具整合 | 健身写工具拆成 `create_training_plans`（批量新建）/ `update_training_plans` / `delete_training_plans`（批量删除）与 `update_training_records`；计划只写 planned、记录只改 recorded，提示词升 v13 | 已实现 |
+| V2.32 AI 导入格式韧性 | 结构化解析失败自动回退 `function_calling` / `json_mode` / 纯文本 JSON；训练导入提示词升 v2，补磅/kg 换算与 `17.5kg3_12` 紧凑格式；重量前置换算为 kg | 已实现 |
+| V2.32 随记正文局部写 | `update_note` 移除 `content` 只改元数据；新增 `patch_note`（append / insert_after_section / replace_section / replace_text），`updated_at` 乐观锁 + 行锁 + 改前 `notes_revisions` 快照，杜绝截断正文整篇覆盖 | 已实现 |
+| V2.33 随记块级 RAG | 新增 `note_chunks`（切块 + 偏移 + sha256 + 块向量），`get_note_chunks` 按块读取，`get_notes` 返回 `outline`，`patch_note` 增加 `replace_chunk` / `append_to_chunk`（块 hash 校验），检索与写入返回 `trace` 过程时间线，提示词升 v14；收尾做块级增量重建（未变块保留 id / 向量）、详情页块视图、超长表格按行与代码按行切块 | 已实现 |
+| V2.34 训练动作级备注 | `training_records_items` 增加 `remark`（动作级一句话备注）；接口 / Excel / JSON / AI 导入（提示词升 v3）/ Agent 训练写工具全链路支持，训练页弹窗与详情同步展示 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -144,7 +148,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v13`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v14`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -750,6 +754,73 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 8. 测试 `tests/test_agent_action_tool.py`：四个工具的入参校验、批量新建与防重复、修改 / 删除的归属与状态边界、记录改字段与时长推导、无变化、工具调用入口的 config 注入与省略字段保留；相关角色 / 技能 / 导入测试同步更新。
 
 **未做**：删除健身记录、计划转记录、批量修改记录、练后心得写入、数值字段清空。
+
+## V2.32 随记正文局部写（已实现，2026-12-04）
+
+**目标**：解决“模型只看到前 1500 字、却用整篇 `content` 覆盖，导致尾部段落丢失”的缺陷。第一步只做局部写止血，块级 RAG 留到下一步。
+
+### 实现要点
+
+1. `update_note` 收窄为元数据工具：只接受 `title / summary / color / pinned`，schema 删除 `content`（传入会被 `extra=forbid` 拒绝），提示词同步说明“改正文必须用 `patch_note`”。
+2. 新增 `app/modules/notes/patch.py`：`PatchNoteIn` + 四种操作 `append` / `insert_after_section` / `replace_section` / `replace_text`；`apply_ops` 是纯函数（可在内存里测“追加不丢尾部”），标题边界与字符偏移由服务端按当前正文重算，不接受模型传偏移。
+3. 语义边界：`append` 在末尾追加、已以该段结尾时跳过（不幂等，靠整篇版本兜底）；`insert_after_section` 在该标题整节结束后插入；`replace_section` 保留标题行、`body` 不含标题、范围到下一个同级或更高级标题；`replace_text` 要求全文唯一命中，0 处或多处都 409。`CONTENT_MAX_LEN=200000`、单条操作文本 20000 字、一次最多 10 个操作。
+4. 并发与版本：写事务内 `SELECT ... FOR UPDATE` 锁 `notes` 行（SQLite 测试库忽略该子句），再比对 `expected_updated_at`（来自 `get_notes` 返回的 `updated_at`），不一致 409 要求重读；条件更新即乐观锁，行锁只防止同一条被并发交叉修改。
+5. 快照与向量：改前把原文写入新表 `notes_revisions`（`note_id`、`user_id`、`before_content`、`changed_fields='content'`、`source='ai'`），提交后再 `schedule_embed` 异步重算向量；`no_change` 不写快照、不重算。只留快照，不做页面回滚入口。
+6. 工具与提示词：`patch_note` 注册进 `ACTION_TOOLS`，`catalog.py` 自动归入「写入工具」，SSE 标签「局部修改随记」；`get_notes` 的返回提示补充“truncated=true 时不要整篇回写”。
+7. 迁移 `scripts/migrate_note_revisions.py`（幂等建表 + 索引 + COMMENT），`schema.sql` 同步 DDL；`scripts/migrate_agent_note_patch_tool.py` 给已授权 `update_note` 的角色/通用对话白名单补上 `patch_note`（`None` 表示全部工具的不动），种子 `TRAINING_COACH_TOOLS` 同步加 `patch_note`。
+8. 测试：追加保留尾部并写快照、整节替换保留标题与后续同级节、节后插入、唯一子串替换的 0/多命中 409、陈旧版本 409、越权 404、重复追加 no_change、`update_note` 拒绝 `content`。
+
+**未做（下一步）**：块级 RAG（`note_chunks`、块级检索与块级定位写入）已在 V2.33 完成；回滚接口、页面侧的修改历史入口仍未做。
+
+## V2.32 AI 导入格式韧性（已实现，2026-12-04）
+
+**目标**：解决健身 AI 导入报“模型返回格式无效”的问题。实际根因不是业务校验，而是模型把 JSON 包进了 Markdown 代码块，`json_schema` 的 strict 解析器直接按 JSON 文本解析失败；同时部分模型会把 `avg_heart_rate`、`calories`、`target_weight_kg` 等可选数值写成空字符串，strict schema 也会拒绝。
+
+### 实现要点
+
+1. `app/ai/runtime/invoke.py` 增加解析回退：配置的 `structured_method` 失败后，依次尝试 `function_calling`（模型需声明 `tools`）、`json_mode`，最后直接调用模型并从文本中剥离代码块、截取首个 `{` 到最后一个 `}` 后按 schema 校验；`invoke_structured` / `invoke_ai_import` / `ainvoke_structured` 三条链路共用。
+2. 训练导入提示词升 `sport_import_training.v2`（旧 v1 文件与映射已删除）：明确只输出纯 JSON、不要 Markdown 代码块、可选字段用 `null`；补充紧凑写法 `动作名17.5kg3_12`（3 组 × 12 次）与 `10磅3*12` 的拆解示例。
+3. 重量单位统一：提示词补充 `磅 / lb / lbs × 0.45359237`、`斤 × 0.5`、`克 / g ÷ 1000`；`ai_normalize.to_weight_kg` 做代码级兜底，训练 schema 的 `weight_kg` / `target_weight_kg` 前置校验会先把 `22.5磅`、`10 lb`、`500g` 等字符串换算成 kg。
+4. `AiTrainingItemOut` / `AiTrainingPlanOut` / `AiTrainingOut` 增加前置清洗：空字符串转 `None`、数字字符串转 int/float、`reps` 数字转字符串、`items`/`plans`/`warnings` 空值转空数组；`date` 为空时由 `normalize` 回退今天。
+5. 测试 `tests/test_ai_import_resilience.py`：代码块剥离、磅/斤/克换算、带空字符串的 fenced JSON、回退方式顺序、function_calling 回退与纯文本 JSON 回退；全量 486 项通过。
+
+**未做**：OCR 图片的视觉模型路由校验；其他运动 schema 的逐字段前置清洗（当前由回退链路兜底）；模型侧自动改写用户单位偏好。
+
+## V2.34 训练动作级备注（已实现，2026-12-04）
+
+**目标**：每个训练动作可以带一句备注，而不是只能写在整条训练备注里。
+
+### 实现要点
+
+1. `training_records_items.remark varchar(255) NULL`，幂等迁移 `scripts/migrate_training_item_remark.py`；与训练主表 `training_records.remark` 并存，不参与容量计算。
+2. 训练入参 `PlanItemIn.remark` 覆盖新建、编辑、JSON 导入；`service._item_dict` / `replace_items` / `copy_plan_to_date` 透传，列表、详情、新建编辑响应、复制到今日都会带上动作备注。
+3. Excel 模板新增「动作备注」列（训练组「备注」仍是整条训练备注）；AI 导入 `AiTrainingItemOut` 增加 `remark`，`normalize` 清洗到 255 字；提示词升 `sport_import_training.v3`（旧 v2 文件与映射已删除），明确“针对单个动作的说明写进该动作的 remark，不要写进整条训练备注”。
+4. Agent 写工具 `TrainingPlanItemIn`、`import_sport_records` 的 `SportImportItemIn` 支持动作 remark；`_item_signature` / `_record_signature` / `_current_items` 纳入该字段，避免修改时丢备注或误判 `no_change`。
+5. 训练页弹窗动作行新增 `item_remark` 输入并映射为接口的 `remark`，避免与计划级 `remark` 重名；计划卡片与详情在动作名下展示备注。
+6. 测试：训练服务往返与复制、JSON 导入、Excel 模板与导入、AI 导入清洗落库、Agent 工具与导入工具、HTTP 接口往返均覆盖动作备注；全量 504 项通过。
+
+**未做**：动作备注的历史版本、搜索与统计；按备注生成训练建议。
+
+## V2.33 随记块级 RAG（已实现，2026-12-04）
+
+**目标**：`get_notes` 单条正文只回 1500 字，长文尾部模型看不到；V2.32 的文本操作能局部写，但模型不知道尾部有哪些小节、也无法用稳定凭据锁住某一段。本版把随记切成带偏移与哈希的块，读能精确取块、写能按块定位，并在工具结果里输出可视化过程。
+
+### 实现要点
+
+1. 表 `note_chunks`：`note_id / user_id / ordinal / heading_path / start_offset / end_offset / text / text_hash / created_at` + `embedding vector(1024) / embedding_model / embedding_at`，唯一键 `(note_id, ordinal)`、`note_id` 级联删除、HNSW 索引；ORM 不映射向量三列，SQLite 测试可建表。迁移 `scripts/migrate_note_chunks.py`，`schema.sql` 同步 DDL 与 COMMENT。
+2. 切块 `app/modules/notes/chunking.py`：按 ATX 标题切节、`heading_path` 用 `/` 连接层级；围栏代码块与表格尽量整块；单块 ≤800 字，超长按空行段落合并、再按句末标点切、最后 4000 字硬切；超长表格按行拆、首块保留表头与分隔行，超长代码按完整行拆，避免切断单元格或代码行；块间不重叠、偏移左闭右开、`text_hash=sha256(text)`；<80 字的短块只与**同一 `heading_path`** 的下一块合并，不跨标题吞小节。
+3. 重建 `app/modules/notes/chunks.py`：`reindex_note` 按 `text_hash` 做最长公共子序列匹配，未变块保留原 `id / 向量` 并按新 `ordinal` 重排，只插入新增块、删除消失块；`flush` 不提交，由调用方决定事务边界。新块按 `text_hash` 复用旧向量，未变块不重复调 embedding；`create_note` / `update_note` 改正文 / `patch_note` / 软删除都维护块表。`backfill_note_chunks.py` 支持 `--limit / --dry-run / --sleep`，换切块规则后重跑对齐。
+4. 块读 `read_chunks`：`chunk_ids` 精确取块；`keyword` 先做块级关键词（`text` / `heading_path`）召回，不够 `limit` 才用块向量补位，关键词命中排前面；都不传按 `ordinal` 列前 `limit`。候选 50、默认 10、上限 30。新只读工具 `get_note_chunks`（`note_id` + `keyword` / `chunk_ids` / `limit`），返回完整块文本与 `text_hash` 凭据，不做 1500 字截断。
+5. 块向量：新功能键 `embed.note_chunks`（label「随记块级检索」），未配置回落 `embed.notes`；`chunk_embedding.py` 负责查询向量、分批（10 块）写入与提交后异步调度，和整篇共用 `notes_embedding_enabled` 开关。
+6. outline：`get_notes` 每条附 `outline[]`（`chunk_id / ordinal / heading_path / start_offset / end_offset / chars / text_hash`，最多 30 块）与 `outline_truncated`，模型据此判断长文后半段，不再凭截断正文猜。
+7. 块写：`patch_note` 增加 `replace_chunk`（`body` 整块替换，标题行需自带）与 `append_to_chunk`（块尾追加），都要 `chunk_id + expected_text_hash`（可只传前 8 位）；校验块归属、hash 前缀、`content[start:end] == text`，按 `start` 降序替换并检查区间重叠；块操作与文本操作禁止混用，由 `PatchNoteIn` 直接拒绝。写后重建块，旧 `chunk_id` 立即失效。块尾本身带空行时，追加内容插在空行之前并保留空行，避免下一节标题粘在句末。
+8. 授权：新增 `scripts/migrate_agent_note_chunk_tools.py`，给显式白名单里有 `get_notes` 的补 `get_note_chunks`（顺带幂等补 `patch_note`），`TRAINING_COACH_TOOLS` 同步。
+9. 过程输出：`get_notes` / `get_note_chunks` / `patch_note` 统一返回 `trace[]`（`stage / label / detail / status`），只含计数、块数、字数、hash 前缀，不含正文；不新增 SSE 事件类型，`tool_result` 原样带给前端，`agent.js` 在工具卡下渲染折叠时间线（`.tool-steps`），`finalizeTurn` 重建历史消息时同样展示。
+10. 页面块视图：新增 `GET /api/notes/{note_id}/chunks`（`chunks.page_chunks`，最多 500 块，返回 `total/truncated`）；随记详情弹窗加「块视图」切换，展示每块 `ordinal / heading_path / 字数 / 偏移 / text_hash 前 8 位` 与块原文，点击块高亮定位，只读。
+11. 提示词升 `agent_chat.v14`（v13 文件与映射已删）：新增「随记块读取：先看 outline，再取块」「块操作与 hash 凭据」「写后块 id 失效」规则。
+12. 测试 `tests/test_note_chunks.py` 20 项：切块覆盖与确定性、围栏伪标题、表格整块、超长表格按行、超长代码按行、增量重建保留未变块 id、插入小节后 id 平移保留、页面块视图、重建与软删、按 id / keyword 读块、越权 404、outline、块替换保留其他块、块追加、块尾空行保留、陈旧 hash 409、块与文本操作混用拒绝、两个工具包装。真实库 6 条笔记 30 块全部有向量，逐块偏移 Python 侧校验一致；真实库块写验收（追加 / 分隔符）通过并还原。
+
+**未做**：块级回滚入口、跨笔记块级语义检索（`get_note_chunks` 只服务单条笔记）、`embed.note_chunks` 的独立路由种子（当前走 `embed.notes` 回落）。
 
 ## 拓展功能设想
 

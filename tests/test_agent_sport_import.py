@@ -24,7 +24,7 @@ U1, U2 = 1, 2
 
 def _train_item(**kw):
     base = {"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40,
-            "sets": 3, "reps": "10+8+6", "target_weight_kg": 50}
+            "sets": 3, "reps": "10+8+6", "target_weight_kg": 50, "remark": "最后一组需保护"}
     base.update(kw)
     return SportImportItemIn(**base)
 
@@ -48,6 +48,7 @@ def test_training_import_writes_recorded_with_items(db):
     assert row.date.isoformat() == day
     assert row.duration_s == 3600
     assert row.items[0].exercise_name == "杠铃卧推"
+    assert row.items[0].remark == "最后一组需保护"
     assert training_service.plan_to_dict(row)["calories"] == 320
 
 

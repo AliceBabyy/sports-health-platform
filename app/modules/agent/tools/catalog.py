@@ -18,6 +18,7 @@ TOOL_LABELS = {
     "get_state_records": "状态记录",
     "get_cycle_records": "生理周期",
     "get_notes": "随记",
+    "get_note_chunks": "随记块",
     "get_profile_info": "个人资料",
     "create_training_plans": "新建健身计划",
     "update_training_plans": "修改健身计划",
@@ -26,6 +27,7 @@ TOOL_LABELS = {
     "save_health_profile_aspect": "保存专项健康档案",
     "import_sport_records": "导入运动记录",
     "update_note": "修改随记",
+    "patch_note": "局部修改随记",
     "ask_user": "向用户提问",
 }
 

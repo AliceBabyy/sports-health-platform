@@ -15,6 +15,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Query, Session
 
 from app.core.exceptions import AppError
+from app.modules.notes import chunk_embedding, chunks as note_chunks
 from app.modules.notes import embedding as note_embedding
 from app.modules.notes.models import (
     NOTE_TYPE_LABELS,
@@ -148,6 +149,11 @@ def _validate(note_type: str, title: str, summary: str | None, content: str) -> 
         raise AppError(400, "摘要最多 255 字")
 
 
+def validate_note_content(note_type: str, title: str, summary: str | None, content: str) -> None:
+    """给局部修改等写入方复用的字段校验，保证和页面编辑同一套规则。"""
+    _validate(note_type, title, summary, content)
+
+
 def _next_sticky_sort(db: Session, user_id: int) -> int:
     current = (
         db.query(func.max(Note.sort))
@@ -182,9 +188,12 @@ def create_note(db: Session, user_id: int, data) -> dict:
         sort=sort,
     )
     db.add(row)
+    db.flush()
+    note_chunks.reindex_note(db, row.id)
     db.commit()
     db.refresh(row)
     note_embedding.schedule_embed(row.id)
+    chunk_embedding.schedule_note(row.id)
     return to_dict(row)
 
 
@@ -206,11 +215,15 @@ def update_note(db: Session, user_id: int, note_id: int, data) -> dict:
         row.pinned = bool(data.pinned)
     if "sort" in sent:
         row.sort = data.sort
+    if "content" in sent:
+        note_chunks.reindex_note(db, row.id)
     db.commit()
     db.refresh(row)
     # 只有改动标题 / 摘要 / 正文才需要重算向量；改颜色、置顶、排序不触发
     if {"title", "summary", "content"} & sent:
         note_embedding.schedule_embed(row.id)
+    if "content" in sent:
+        chunk_embedding.schedule_note(row.id)
     return to_dict(row)
 
 
@@ -220,6 +233,7 @@ def delete_note(db: Session, user_id: int, note_id: int) -> bool:
     if row is None:
         return False
     row.deleted_at = datetime.now()
+    note_chunks.delete_chunks(db, row.id)
     db.commit()
     return True
 
@@ -359,6 +373,57 @@ def search_for_ai(
             "truncated": truncated,
         })
 
+    outlines = note_chunks.outline_by_note(db, [item["id"] for item in notes])
+    for item in notes:
+        outline = outlines.get(item["id"])
+        item["outline"] = outline["chunks"] if outline else []
+        item["outline_truncated"] = bool(outline and outline["truncated"])
+
+    trace: list[dict] = []
+    if keyword:
+        trace.append({
+            "stage": "keyword",
+            "label": "关键词召回",
+            "detail": (
+                f"命中 {len(keyword_ids)} 条（标题 {matched['title']} / 摘要 {matched['summary']}"
+                f" / 正文 {matched['content']}）"
+            ),
+            "status": "done",
+        })
+        if vector_ids:
+            trace.append({
+                "stage": "vector",
+                "label": "向量补位",
+                "detail": f"关键词不够 {limit or '所需'} 条，语义补 {len(vector_ids)} 条并排在后面",
+                "status": "done",
+            })
+        else:
+            trace.append({
+                "stage": "vector",
+                "label": "向量补位",
+                "detail": "关键词已够用，本轮未调用向量接口",
+                "status": "skipped",
+            })
+    else:
+        trace.append({
+            "stage": "recent",
+            "label": "最近随记",
+            "detail": f"按置顶 / 排序 / 更新时间取 {len(notes)} 条（共 {total} 条）",
+            "status": "done",
+        })
+    trace.append({
+        "stage": "outline",
+        "label": "块索引",
+        "detail": f"为 {sum(1 for item in notes if item['outline'])} 条结果附上块定位",
+        "status": "done",
+    })
+    trace.append({
+        "stage": "budget",
+        "label": "上下文预算",
+        "detail": f"正文 {used}/{AI_MAX_CHARS} 字，单条上限 {AI_ITEM_CHARS} 字，省略 {omitted} 条",
+        "status": "done",
+    })
+
     return {
         "keyword": keyword,
         "note_type": note_type,
@@ -366,6 +431,7 @@ def search_for_ai(
         "count": len(notes),
         "matched": matched if keyword else None,
         "retrieval": retrieval,
+        "trace": trace,
         "budget": {
             "max_chars": AI_MAX_CHARS,
             "per_note_chars": AI_ITEM_CHARS,
@@ -378,6 +444,9 @@ def search_for_ai(
             "有关键词时先按关键词命中排序（标题 > 摘要 > 正文），不够时才用向量补在后面，"
             "matched_by 标明来源（keyword / vector），matched_in 是关键词命中的字段；"
             "正文超过 per_note_chars 会截断（truncated=true），整次返回受 max_chars 限制；"
+            "truncated=true 表示你只看到前半段，不要把这半段当全文回写，改正文请用 patch_note；"
+            "outline 是这条随记的块索引（chunk_id / 标题路径 / 字符区间），要看被截断的部分或做块级定位时，"
+            "用 get_note_chunks 按 chunk_ids 或关键词取块；"
             "用户问『我记过什么』时才全量取，不要一次把全部笔记正文塞进回答。"
         ),
     }

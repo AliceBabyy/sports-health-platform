@@ -5,7 +5,8 @@
         {"date": "2026-11-04", "remark": "练胸",
          "avg_heart_rate": 132, "max_heart_rate": 168, "calories": 320,
          "items": [{"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40,
-                    "sets": 3, "reps": "10+8+6", "target_weight_kg": 50}]},
+                    "sets": 3, "reps": "10+8+6", "target_weight_kg": 50,
+                    "remark": "最后一组需保护"}]},
         ...
     ]}
 """
@@ -85,7 +86,10 @@ def _map_error(loc: tuple, err: dict) -> tuple[str, str]:
             return FIELD_CN["items"], "动作列表至少需要 1 条"
         idx = loc[1] + 1
         field = loc[2] if len(loc) > 2 else ""
-        column = FIELD_CN.get(field, field) + f"（第 {idx} 个动作）"
+        if field == "remark":
+            column = f"动作备注（第 {idx} 个动作）"
+        else:
+            column = FIELD_CN.get(field, field) + f"（第 {idx} 个动作）"
     else:
         field = loc[0] if loc else ""
         column = FIELD_CN.get(field, field)

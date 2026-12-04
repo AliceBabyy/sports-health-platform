@@ -32,7 +32,7 @@ U1, U2 = 1, 2
 
 def _item(**kw):
     base = {"exercise_name": "杠铃深蹲", "body_part": "腿", "weight_kg": 70,
-            "sets": 5, "reps": "8", "target_weight_kg": 80}
+            "sets": 5, "reps": "8", "target_weight_kg": 80, "remark": "注意膝盖"}
     base.update(kw)
     return TrainingPlanItemIn(**base)
 
@@ -123,6 +123,7 @@ def test_create_defaults_to_today_planned(db):
     assert plan.status == TR_STATUS_PLANNED
     assert plan.date == today_local()
     assert plan.items[0].exercise_name == "杠铃深蹲"
+    assert plan.items[0].remark == "注意膝盖"
 
 
 def test_create_multiple_plans_and_given_dates(db):
@@ -167,7 +168,7 @@ def test_update_plan_changes_date_remark_and_items(db):
 
     result = update_training_plans(db, U1, _update_plan(
         training_id=plan_id, date="2030-02-02", remark="",
-        items=[_item(exercise_name="硬拉", sets=3, reps="5")],
+        items=[_item(exercise_name="硬拉", sets=3, reps="5", remark="腰带护住")],
     ))
     assert result["status"] == "updated"
     assert set(result["changed"]) == {"date", "remark", "items"}
@@ -176,6 +177,7 @@ def test_update_plan_changes_date_remark_and_items(db):
     assert plan.date.isoformat() == "2030-02-02"
     assert plan.remark is None
     assert plan.items[0].exercise_name == "硬拉"
+    assert plan.items[0].remark == "腰带护住"
     assert plan.status == TR_STATUS_PLANNED
 
 

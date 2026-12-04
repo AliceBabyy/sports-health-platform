@@ -238,6 +238,39 @@ async def get_notes(
 
 
 @tool
+async def get_note_chunks(
+    note_id: int,
+    keyword: str | None = None,
+    chunk_ids: list[int] | None = None,
+    limit: int = 10,
+    config: RunnableConfig = None,
+) -> dict:
+    """读取一条随记的正文块（chunk），用于查看被截断的后半段或给写入做精确定位。
+
+    先调 get_notes 拿到 note_id 与 outline（每条的块索引），再按需取块：
+    - 传 chunk_ids：直接取指定块，适合用户已经在看 outline、或上一轮已定位到某块；
+    - 传 keyword：块内关键词优先，不够 limit 才用块向量补位；
+    - 都不传：按 ordinal 顺序列前 limit 块。
+    每个块返回 chunk_id、heading_path、start_offset/end_offset、text_hash 与完整正文；
+    text_hash 是块版本凭据，改正文时必须与 chunk_id 一起传给 patch_note。
+    用户问“那条笔记后半段写了什么 / 某个小节内容”时调用，不要凭截断正文猜测。
+    """
+    uid = _user_id(config)
+    keyword = (keyword or "").strip()
+    if len(keyword) > 60:
+        raise AppError(400, "keyword 最多 60 字")
+    if limit < 1 or limit > 30:
+        raise AppError(400, "limit 需在 1~30 之间")
+    if chunk_ids is not None:
+        if not chunk_ids:
+            raise AppError(400, "chunk_ids 不能为空列表")
+        if len(chunk_ids) > 20:
+            raise AppError(400, "chunk_ids 一次最多 20 个")
+    with SessionLocal() as db:
+        return queries.note_chunks(db, uid, note_id, keyword, chunk_ids, limit)
+
+
+@tool
 async def get_profile_info(config: RunnableConfig = None) -> dict:
     """取当前登录用户的个人基本信息：昵称、性别、年龄、账号状态、注册时间、健康档案。
 
@@ -260,5 +293,6 @@ ALL_TOOLS = [
     get_state_records,
     get_cycle_records,
     get_notes,
+    get_note_chunks,
     get_profile_info,
 ]

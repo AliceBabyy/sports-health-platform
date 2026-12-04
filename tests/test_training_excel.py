@@ -80,12 +80,12 @@ def test_import_groups_rows_by_date_and_group(db):
     2026-11-04 起导入落 recorded：status=recorded、end_time 写入；同日期可多次导入再建记录。
     """
     content = _make_workbook([
-        ["2026-11-05", "A", "练腿", "深蹲", "腿", 60, 4, "10", 70],
-        ["2026-11-05", "A", None, "腿举", "腿", 80, 3, "12", None],
-        ["2026-11-05", "A", None, "拉伸", None, None, None, None, None],
-        ["2026-11-05", "B", "晚间", "慢跑", None, None, None, None, None],
-        ["2026-11-06", "A", "练胸", "卧推", "胸", 40, 3, "10+8+6", 50],
-        ["2026-11-06", "A", None, "飞鸟", "胸", None, 3, "12", None],
+        ["2026-11-05", "A", "练腿", "深蹲", "腰带", "腿", 60, 4, "10", 70],
+        ["2026-11-05", "A", None, "腿举", None, "腿", 80, 3, "12", None],
+        ["2026-11-05", "A", None, "拉伸", None, None, None, None, None, None],
+        ["2026-11-05", "B", "晚间", "慢跑", None, None, None, None, None, None],
+        ["2026-11-06", "A", "练胸", "卧推", "最后一组需保护", "胸", 40, 3, "10+8+6", 50],
+        ["2026-11-06", "A", None, "飞鸟", None, "胸", None, 3, "12", None],
     ])
     parsed = excel_io.parse_workbook(content)
     valid, errors = excel_io.validate_rows(parsed)
@@ -105,6 +105,7 @@ def test_import_groups_rows_by_date_and_group(db):
                 exercise_name=r["exercise_name"], body_part=r["body_part"],
                 weight_kg=r["weight_kg"], sets=r["sets"], reps=r["reps"],
                 target_weight_kg=r["target_weight_kg"],
+                remark=r["item_remark"],
             )
             for r in rows
         ]
@@ -118,6 +119,8 @@ def test_import_groups_rows_by_date_and_group(db):
     assert p_mid.date == p1.date and p_mid.id != p1.id and p_mid.items[0].exercise_name == "慢跑"
     assert p2.date == date(2026, 11, 6) and p2.remark == "练胸"
     assert p2.items[0].reps == "10+8+6" and p2.items[0].target_weight_kg == 50
+    assert p1.items[0].remark == "腰带"
+    assert p2.items[0].remark == "最后一组需保护"
     # 同日期多计划：再导一次会再建一条，不覆盖
     service.create_plan(db, USER, date(2026, 11, 5), [PlanItemIn(exercise_name="额外动作")], remark=None, status=TR_STATUS_RECORDED)
     assert len(service.get_plans_by_date(db, USER, date(2026, 11, 5))) == 3
@@ -126,12 +129,12 @@ def test_import_groups_rows_by_date_and_group(db):
 def test_validate_rejects_bad_rows_keeps_good():
     """行级校验：日期为空/格式错、动作名空、组数 0 报错，好行不受影响；重量不再做范围限值。"""
     content = _make_workbook([
-        [None, "A", None, "动作A", "腿", 60, 4, "10", None],
-        ["2026-13-99", "A", None, "动作B", "腿", 60, 4, "10", None],
-        ["2026-11-05", "A", None, None, "腿", 60, 4, "10", None],
-        ["2026-11-05", "A", None, "动作C", "腿", 1500, 4, "10", None],
-        ["2026-11-05", "A", None, "动作D", "腿", 60, 0, "10", None],
-        ["2026-11-05", "A", None, "动作E", "腿", 60.25, 4, "10", 60],
+        [None, "A", None, "动作A", None, "腿", 60, 4, "10", None],
+        ["2026-13-99", "A", None, "动作B", None, "腿", 60, 4, "10", None],
+        ["2026-11-05", "A", None, None, None, "腿", 60, 4, "10", None],
+        ["2026-11-05", "A", None, "动作C", None, "腿", 1500, 4, "10", None],
+        ["2026-11-05", "A", None, "动作D", None, "腿", 60, 0, "10", None],
+        ["2026-11-05", "A", None, "动作E", None, "腿", 60.25, 4, "10", 60],
     ])
     parsed = excel_io.parse_workbook(content)
     valid, errors = excel_io.validate_rows(parsed)
@@ -147,8 +150,8 @@ def test_validate_rejects_bad_rows_keeps_good():
 def test_import_parses_times_and_derives_duration(db):
     """开始/结束时间列可留空；填了按计划日期拼成 datetime，训练时长按起止推导。"""
     content = _make_workbook([
-        ["2026-11-05", "A", None, "深蹲", "腿", 60, 4, "10", None, "19:00", "20:00"],
-        ["2026-11-05", "A", None, "腿举", "腿", 80, 3, "12", None, None, None],
+        ["2026-11-05", "A", None, "深蹲", None, "腿", 60, 4, "10", None, "19:00", "20:00"],
+        ["2026-11-05", "A", None, "腿举", None, "腿", 80, 3, "12", None, None, None],
     ])
     parsed = excel_io.parse_workbook(content)
     valid, errors = excel_io.validate_rows(parsed)
@@ -167,7 +170,7 @@ def test_import_parses_times_and_derives_duration(db):
 
 def test_import_rejects_reversed_times():
     content = _make_workbook([
-        ["2026-11-05", "A", None, "深蹲", "腿", 60, 4, "10", None, "20:00", "19:00"],
+        ["2026-11-05", "A", None, "深蹲", None, "腿", 60, 4, "10", None, "20:00", "19:00"],
     ])
     valid, errors = excel_io.validate_rows(excel_io.parse_workbook(content))
     assert valid == []
@@ -177,8 +180,8 @@ def test_import_rejects_reversed_times():
 def test_import_parses_heart_rate_and_calories(db):
     """平均心率 / 最大心率 / 热量列可留空；填了按训练组取首个非空值并落库。"""
     content = _make_workbook([
-        ["2026-11-06", "A", None, "深蹲", "腿", 60, 4, "10", None, None, None, 132, 168, 320],
-        ["2026-11-06", "A", None, "腿举", "腿", 80, 3, "12", None, None, None, None, None, None],
+        ["2026-11-06", "A", None, "深蹲", None, "腿", 60, 4, "10", None, None, None, 132, 168, 320],
+        ["2026-11-06", "A", None, "腿举", None, "腿", 80, 3, "12", None, None, None, None, None, None],
     ])
     parsed = excel_io.parse_workbook(content)
     valid, errors = excel_io.validate_rows(parsed)
@@ -199,7 +202,7 @@ def test_import_parses_heart_rate_and_calories(db):
 
 def test_import_rejects_out_of_range_heart_rate():
     content = _make_workbook([
-        ["2026-11-06", "A", None, "深蹲", "腿", 60, 4, "10", None, None, None, 400, 420, None],
+        ["2026-11-06", "A", None, "深蹲", None, "腿", 60, 4, "10", None, None, None, 400, 420, None],
     ])
     valid, errors = excel_io.validate_rows(excel_io.parse_workbook(content))
     assert valid == []
@@ -223,8 +226,8 @@ def test_import_api_groups_metrics_by_training_group(db):
     try:
         with TestClient(app) as client:
             content = _make_workbook([
-                ["2026-11-07", "A", "练腿", "深蹲", "腿", 60, 4, "10", None, "19:00", "20:00", 128, 165, 300],
-                ["2026-11-07", "A", "练腿", "腿举", "腿", 80, 3, "12", None, None, None, None, None, None],
+                ["2026-11-07", "A", "练腿", "深蹲", None, "腿", 60, 4, "10", None, "19:00", "20:00", 128, 165, 300],
+                ["2026-11-07", "A", "练腿", "腿举", "保护腰", "腿", 80, 3, "12", None, None, None, None, None, None],
             ])
             resp = client.post("/api/training/import",
                                files={"file": ("plan.xlsx", content,
@@ -236,6 +239,7 @@ def test_import_api_groups_metrics_by_training_group(db):
             assert plan.avg_heart_rate == 128 and plan.max_heart_rate == 165
             assert float(plan.calories) == 300.0
             assert plan.duration_s == 3600
+            assert [item.remark for item in plan.items] == [None, "保护腰"]
     finally:
         app.dependency_overrides.clear()
 
@@ -243,12 +247,12 @@ def test_import_api_groups_metrics_by_training_group(db):
 def test_parse_skips_blank_rows_and_ignores_unknown_columns():
     """空行跳过、未知列忽略、整行空白不产生错误。"""
     content = _make_workbook([
-        [None, None, None, None, None, None, None, None, None],
-        ["2026-11-05", "A", None, "有效动作", "腿", 60, 4, "10", None],
+        [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None],
+        ["2026-11-05", "A", None, "有效动作", None, "腿", 60, 4, "10", None],
     ])
     wb = load_workbook(BytesIO(content))
     ws = wb[excel_io.SHEET_NAME]
-    ws["P3"] = "未知列的值"   # 表头之外的列（第 16 列），应被忽略
+    ws["Q3"] = "未知列的值"   # 表头之外的列（第 17 列），应被忽略
     buf = BytesIO()
     wb.save(buf)
     parsed = excel_io.parse_workbook(buf.getvalue())

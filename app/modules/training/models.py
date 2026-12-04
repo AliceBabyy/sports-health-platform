@@ -33,6 +33,7 @@ class TrainingRecordItem(Base):
     sets: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reps: Mapped[str | None] = mapped_column(String(32), nullable=True)
     target_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    remark: Mapped[str | None] = mapped_column(String(255), nullable=True)  # 动作级备注（可空）
 
     record: Mapped[TrainingRecord] = relationship(back_populates="items")
 

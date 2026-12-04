@@ -13,6 +13,7 @@ class PlanItemIn(BaseModel):
     sets: int | None = Field(default=None, ge=1, le=99)          # 组数可空
     reps: str | None = Field(default=None, max_length=32)        # 每组个数，字符串，可空
     target_weight_kg: float | None = Field(default=None, allow_inf_nan=False)  # 期望突破重量，计划/记录均可填，任意数值、保留两位小数
+    remark: str | None = Field(default=None, max_length=255)     # 动作级备注（可空），每个动作一句话
 
 
 class PlanSaveIn(BaseModel):

@@ -9,7 +9,7 @@
 - 同一日期已有完全相同的 planned 计划时不重复创建，返回 already_exists，防止工具循环重复落库。
 """
 from .health_profile_actions import save_health_profile_aspect
-from .note_actions import update_note_tool
+from .note_actions import patch_note_tool, update_note_tool
 from .sport_import_actions import import_sport_records
 from .training_actions import (
     create_training_plans_tool,
@@ -26,4 +26,5 @@ ACTION_TOOLS = [
     import_sport_records,
     save_health_profile_aspect,
     update_note_tool,
+    patch_note_tool,
 ]

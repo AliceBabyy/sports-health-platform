@@ -53,6 +53,8 @@ class TrainingPlanItemIn(BaseModel):
                              description="每组次数，可空（如 8 或 8-10）")
     target_weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
                                            description="目标重量 kg，可空")
+    remark: str | None = Field(default=None, max_length=255,
+                               description="该动作的一句话备注，可空")
 
 
 class TrainingPlanCreateIn(BaseModel):
@@ -137,7 +139,7 @@ def _remark(value: str | None) -> str | None:
 def _item_signature(items) -> tuple:
     return tuple(
         (item.exercise_name, item.body_part, _num(item.weight_kg), item.sets,
-         item.reps or None, _num(item.target_weight_kg))
+         item.reps or None, _num(item.target_weight_kg), _remark(item.remark))
         for item in items
     )
 
@@ -145,7 +147,7 @@ def _item_signature(items) -> tuple:
 def _record_signature(plan: TrainingRecord) -> tuple:
     return tuple(
         (item.exercise_name, item.body_part, _num(item.weight_kg), item.sets,
-         item.reps or None, _num(item.target_weight_kg))
+         item.reps or None, _num(item.target_weight_kg), item.remark or None)
         for item in plan.items
     )
 
@@ -160,6 +162,7 @@ def _current_items(plan: TrainingRecord) -> list[TrainingPlanItemIn]:
             sets=item.sets,
             reps=item.reps,
             target_weight_kg=_num(item.target_weight_kg),
+            remark=item.remark,
         )
         for item in plan.items
     ]
@@ -498,7 +501,7 @@ create_training_plans_tool = StructuredTool.from_function(
     description=(
         "新建一个或多个健身计划（planned）。仅在用户明确确认保存后调用；"
         "plans 传 1~10 个计划，只建一套就传 1 个。每个计划含 items（1~30 个动作，至少 1 个）、"
-        "可选 date（YYYY-MM-DD，默认今天）和 remark。"
+        "可选 date（YYYY-MM-DD，默认今天）和 remark；每个动作可带一句 remark（动作备注）。"
         "同一日期已有完全相同的计划会返回 already_exists，不重复添加。"
         "不要传 status、user_id、表名或 SQL；计划相关字段以外的心率、热量、起止时间不要传。"
     ),
@@ -512,6 +515,7 @@ update_training_plans_tool = StructuredTool.from_function(
         "修改已有健身计划（planned）的日期、备注或动作明细。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
+        "每个动作的 remark 也要原样带上，未传会清空该动作备注。"
         "已是健身记录请用 update_training_records；不传 status、user_id 或记录态字段。"
         "内容与现有计划一致时返回 no_change。"
     ),
@@ -536,6 +540,7 @@ update_training_records_tool = StructuredTool.from_function(
         "修改已有健身记录（recorded）的日期、备注、动作、起止时间、时长、心率或热量。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
+        "每个动作的 remark 也要原样带上，未传会清空该动作备注。"
         "起止时间用 HH:MM 或完整 ISO；改了起止时间又没传 duration_s 时按起止推导时长。"
         "不能改状态，计划请用 update_training_plans；新建记录仍用 import_sport_records。"
         "内容与现有记录一致时返回 no_change。"

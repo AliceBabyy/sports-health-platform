@@ -24,7 +24,7 @@ def test_model_registry_requires_database_configuration(monkeypatch):
 
 
 def test_sport_import_prompts_only_take_date_variables():
-    for prompt_id in ("sport_import_training.v1", "sport_import_swim.v1", "sport_import_dance.v1"):
+    for prompt_id in ("sport_import_training.v3", "sport_import_swim.v1", "sport_import_dance.v1"):
         prompt = load_prompt(prompt_id, today="2026-11-10", weekday="二")
         assert len(prompt.invoke({"input_text": "今天练了胸"}).messages) == 2
         with pytest.raises(ValueError):
@@ -61,6 +61,10 @@ def test_probe_requires_login():
 
 def test_probe_uses_structured_runtime(monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1)
+    monkeypatch.setattr(
+        "app.modules.electronic_trainer.router_api.resolve_model",
+        lambda *args, **kwargs: SimpleNamespace(alias="qwen3.8-flash"),
+    )
     monkeypatch.setattr(
         "app.modules.electronic_trainer.router_api.invoke_structured",
         lambda **kwargs: ProbeOut(answer="ok"),

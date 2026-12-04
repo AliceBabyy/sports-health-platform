@@ -124,6 +124,7 @@ async def import_plans(
                 sets=r["sets"],
                 reps=r["reps"],
                 target_weight_kg=r["target_weight_kg"],
+                remark=r.get("item_remark"),
             )
             for r in rows
         ]

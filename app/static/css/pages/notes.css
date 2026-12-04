@@ -260,6 +260,41 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
 }
 .nm-foot .nm-hint { margin-right: auto; font-size: 11.5px; color: var(--color-text-tertiary); }
 
+/* 详情块视图：切块边界、heading、字数与 text_hash 指纹 */
+.chunk-body { display: flex; flex-direction: column; gap: 10px; }
+.chunk-body[hidden] { display: none; }
+.chunk-summary {
+  padding-bottom: 2px; font-size: 11.5px; color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.chunk-card {
+  padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-card);
+  box-shadow: inset 0 0 0 0.667px var(--color-border); cursor: pointer;
+  transition: box-shadow .15s ease, background .15s ease;
+}
+.chunk-card:hover { background: var(--bg-section); }
+.chunk-card.is-active {
+  background: var(--bg-section);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent, var(--color-primary, #4c7dff));
+}
+.chunk-card-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--color-text-tertiary);
+}
+.chunk-no { font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.chunk-heading { overflow-wrap: anywhere; }
+.chunk-fact { font-variant-numeric: tabular-nums; }
+.chunk-hash {
+  margin-left: auto; padding: 0 5px; border-radius: 4px;
+  background: var(--bg-section); font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: .02em;
+}
+.chunk-text {
+  margin: 7px 0 0; max-height: 220px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  font-family: inherit; font-size: 13px; line-height: 1.75; color: var(--color-text-secondary);
+}
+
 /* 编辑态表单 */
 .nm-form { display: flex; flex-direction: column; gap: 12px; }
 .nm-field { display: flex; flex-direction: column; gap: 5px; }
@@ -353,4 +388,6 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
   .note-search .ns-input { width: 150px; }
   table.tbl td.col-sum { display: none; }
   .note-modal { max-width: calc(100vw - 24px); }
+  #detailNoteHint { display: none; }
+  .nm-foot { flex-wrap: wrap; }
 }

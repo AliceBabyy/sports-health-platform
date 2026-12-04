@@ -5,7 +5,7 @@
 """
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.electronic_trainer.ai_import import ImportProfile
 from app.modules.electronic_trainer.ai_normalize import (
@@ -14,12 +14,13 @@ from app.modules.electronic_trainer.ai_normalize import (
     parse_date,
     to_int,
     to_number,
+    to_weight_kg,
 )
 from app.modules.training import json_import
 
 
 class AiTrainingItemOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
 
     exercise_name: str = Field(description="动作名称，如 杠铃卧推")
     body_part: str | None = Field(default=None, description="训练部位，只在用户明确提到时填写")
@@ -27,10 +28,31 @@ class AiTrainingItemOut(BaseModel):
     sets: int | None = Field(default=None, description="组数")
     reps: str | None = Field(default=None, description="每组次数，保留原始写法，如 10+8+6")
     target_weight_kg: float | None = Field(default=None, description="目标重量，单位 kg，只在用户提到时填写")
+    remark: str | None = Field(default=None, description="该动作的一句话备注，只在用户明确提到时填写")
+
+    @field_validator("exercise_name", mode="before")
+    @classmethod
+    def _name(cls, value):
+        return clean_str(value) or ""
+
+    @field_validator("body_part", "reps", "remark", mode="before")
+    @classmethod
+    def _text(cls, value):
+        return clean_str(value)
+
+    @field_validator("weight_kg", "target_weight_kg", mode="before")
+    @classmethod
+    def _weight(cls, value):
+        return to_weight_kg(value)
+
+    @field_validator("sets", mode="before")
+    @classmethod
+    def _sets(cls, value):
+        return to_int(value)
 
 
 class AiTrainingPlanOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
 
     date: str = Field(description="训练日期，YYYY-MM-DD")
     start_time: str | None = Field(default=None, description="开始时刻 HH:MM；只知道一端时留空")
@@ -41,12 +63,42 @@ class AiTrainingPlanOut(BaseModel):
     calories: float | None = Field(default=None, description="消耗热量，kcal")
     items: list[AiTrainingItemOut] = Field(default_factory=list, description="这次训练做的动作列表")
 
+    @field_validator("date", mode="before")
+    @classmethod
+    def _date(cls, value):
+        return clean_str(value) or ""
+
+    @field_validator("start_time", "end_time", "remark", mode="before")
+    @classmethod
+    def _text(cls, value):
+        return clean_str(value)
+
+    @field_validator("avg_heart_rate", "max_heart_rate", mode="before")
+    @classmethod
+    def _heart_rate(cls, value):
+        return to_int(value)
+
+    @field_validator("calories", mode="before")
+    @classmethod
+    def _calories(cls, value):
+        return to_number(value)
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _items(cls, value):
+        return value or []
+
 
 class AiTrainingOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     plans: list[AiTrainingPlanOut] = Field(default_factory=list, description="训练记录数组")
     warnings: list[str] = Field(default_factory=list, description="需要提醒用户的问题，中文短句")
+
+    @field_validator("plans", "warnings", mode="before")
+    @classmethod
+    def _lists(cls, value):
+        return value or []
 
 
 def _clean_reps(value) -> str | None:
@@ -87,10 +139,11 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
             items.append({
                 "exercise_name": name,
                 "body_part": clean_str(item.get("body_part"), max_length=32),
-                "weight_kg": to_number(item.get("weight_kg")),
+                "weight_kg": to_weight_kg(item.get("weight_kg")),
                 "sets": to_int(item.get("sets")),
                 "reps": _clean_reps(item.get("reps")),
-                "target_weight_kg": to_number(item.get("target_weight_kg")),
+                "target_weight_kg": to_weight_kg(item.get("target_weight_kg")),
+                "remark": clean_str(item.get("remark"), max_length=255),
             })
         if not items:
             warnings.append("有一条记录没有可用的动作，已跳过")
@@ -116,7 +169,7 @@ def persist(db, user_id: int, plans: list) -> tuple[list[int], dict]:
 
 PROFILE = ImportProfile(
     sport="training",
-    prompt_id="sport_import_training.v1",
+    prompt_id="sport_import_training.v3",
     key="plans",
     schema=AiTrainingOut,
     normalize=normalize,

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261202f">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261204a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>随记</h1>
@@ -65,8 +65,10 @@
       <button type="button" class="nm-x" id="btnDetailClose" title="关闭" aria-label="关闭">×</button>
     </div>
     <div class="nm-body md" id="detailNoteBody"></div>
+    <div class="nm-body chunk-body" id="detailChunksBody" hidden></div>
     <div class="nm-foot">
-      <span class="nm-hint">点击遮罩不会关闭，避免误触丢失阅读位置</span>
+      <span class="nm-hint" id="detailNoteHint">点击遮罩不会关闭，避免误触丢失阅读位置</span>
+      <button type="button" class="btn" id="btnDetailChunks">块视图</button>
       <button type="button" class="btn" id="btnDetailClose2">关闭</button>
       <button type="button" class="btn btn-primary" id="btnDetailEdit">编辑</button>
     </div>
@@ -150,5 +152,5 @@ window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
 <script src="/static/js/markdown.js?v=20261202a"></script>
-<script src="/static/js/notes.js?v=20261202f"></script>
+<script src="/static/js/notes.js?v=20261204a"></script>
 {% endblock %}

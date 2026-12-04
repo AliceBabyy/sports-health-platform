@@ -37,6 +37,9 @@
     keyword: (window.INIT_NOTES && window.INIT_NOTES.keyword) || "",
     page: (window.INIT_NOTES && window.INIT_NOTES.page) || 1,
     detail: null,
+    detailMode: "text",      // text | chunks
+    detailChunks: null,
+    detailChunksLoading: false,
     editingNote: null,       // { id:number|null, ... }
     noteOriginal: "",
     saving: false,
@@ -457,12 +460,79 @@
       '<span>' + (n.char_count || 0) + ' 字</span>';
   }
 
+  function setDetailMode(mode) {
+    state.detailMode = mode;
+    const chunks = mode === "chunks";
+    $("detailNoteBody").hidden = chunks;
+    $("detailChunksBody").hidden = !chunks;
+    $("btnDetailChunks").textContent = chunks ? "返回全文" : "块视图";
+    $("detailNoteHint").textContent = chunks
+      ? "块视图显示切块边界与版本指纹，点块可定位高亮"
+      : "点击遮罩不会关闭，避免误触丢失阅读位置";
+    if (chunks) $("detailChunksBody").scrollTop = 0;
+    else $("detailNoteBody").scrollTop = 0;
+  }
+
+  function renderDetailChunks(data) {
+    const chunks = data.chunks || [];
+    if (!chunks.length) {
+      $("detailChunksBody").innerHTML = '<p class="nm-tip">这篇笔记还没有切块，保存一次正文即可生成。</p>';
+      return;
+    }
+    const summary = "共 " + (data.total || chunks.length) + " 块" +
+      (data.truncated ? "，仅显示前 " + chunks.length + " 块" : "") +
+      " · 块内偏移相对整篇正文";
+    let html = '<div class="chunk-summary">' + esc(summary) + "</div>";
+    chunks.forEach(function (chunk) {
+      const heading = chunk.heading_path ? esc(chunk.heading_path) : "正文开头";
+      const hash = String(chunk.text_hash || "").slice(0, 8);
+      html += '<article class="chunk-card" data-chunk-id="' + chunk.chunk_id + '" tabindex="0">' +
+        '<div class="chunk-card-head">' +
+        '<span class="chunk-no">#' + chunk.ordinal + "</span>" +
+        '<span class="chunk-heading">' + heading + "</span>" +
+        '<span class="chunk-fact">' + chunk.chars + " 字</span>" +
+        '<span class="chunk-fact chunk-range">' + chunk.start_offset + "–" + chunk.end_offset + "</span>" +
+        '<span class="chunk-hash">' + esc(hash) + "</span>" +
+        "</div>" +
+        '<pre class="chunk-text">' + esc(chunk.text || "") + "</pre>" +
+        "</article>";
+    });
+    $("detailChunksBody").innerHTML = html;
+  }
+
+  async function loadDetailChunks() {
+    if (state.detailChunks || state.detailChunksLoading || !state.detail) return;
+    state.detailChunksLoading = true;
+    $("detailChunksBody").innerHTML = '<p class="nm-tip">正在读取切块…</p>';
+    try {
+      const data = await App.api("/api/notes/" + state.detail.id + "/chunks");
+      state.detailChunks = data;
+      renderDetailChunks(data);
+    } catch (err) {
+      $("detailChunksBody").innerHTML = '<p class="nm-tip">' + esc(err.message) + "</p>";
+    } finally {
+      state.detailChunksLoading = false;
+    }
+  }
+
+  function toggleDetailChunks() {
+    if (state.detailMode === "chunks") {
+      setDetailMode("text");
+      return;
+    }
+    setDetailMode("chunks");
+    loadDetailChunks();
+  }
+
   function openDetail(note) {
     state.detail = note;
+    state.detailChunks = null;
+    state.detailChunksLoading = false;
     $("detailNoteTitle").textContent = note.title || "无标题笔记";
     $("detailNoteMeta").innerHTML = renderDetailMeta(note);
     $("detailNoteBody").innerHTML = App.md.toHtml(note.content) || '<p class="nm-tip">（这篇笔记还没有正文）</p>';
-    $("detailNoteBody").scrollTop = 0;
+    $("detailChunksBody").innerHTML = "";
+    setDetailMode("text");
     App.openModal("noteDetailModal");
   }
 
@@ -816,6 +886,16 @@
     // 详情弹窗
     $("btnDetailClose").addEventListener("click", function () { App.closeModal("noteDetailModal"); });
     $("btnDetailClose2").addEventListener("click", function () { App.closeModal("noteDetailModal"); });
+    $("btnDetailChunks").addEventListener("click", toggleDetailChunks);
+    $("detailChunksBody").addEventListener("click", function (e) {
+      const card = e.target.closest(".chunk-card");
+      if (!card) return;
+      $("detailChunksBody").querySelectorAll(".chunk-card.is-active").forEach(function (item) {
+        item.classList.remove("is-active");
+      });
+      card.classList.add("is-active");
+      card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
     $("btnDetailEdit").addEventListener("click", function () {
       const note = state.detail;
       App.closeModal("noteDetailModal");

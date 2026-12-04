@@ -307,15 +307,16 @@ def test_platform_persona_prompts_fit_definition_limit():
         assert not errors, f"{prompt_id}: {errors}"
 
 
-def test_prompt_v13_persona_block_and_older_removed():
+def test_prompt_v14_persona_block_and_older_removed():
     assert "agent_chat.v7" not in PROMPTS
     assert "agent_chat.v8" not in PROMPTS
     assert "agent_chat.v9" not in PROMPTS
     assert "agent_chat.v10" not in PROMPTS
     assert "agent_chat.v11" not in PROMPTS
     assert "agent_chat.v12" not in PROMPTS
+    assert "agent_chat.v13" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v13", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v14", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
     assert "角色设定" in text and "当前角色：营养师（v1）" in text
@@ -339,4 +340,5 @@ def test_conversation_persona_pair_constraint(db):
     with pytest.raises(Exception):
         db.commit()
     db.rollback()
+
 

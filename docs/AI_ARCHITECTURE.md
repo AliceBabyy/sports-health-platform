@@ -22,7 +22,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - ORM 使用 psycopg2；Agent checkpointer 使用 psycopg3 异步连接。
 - **模型配置以数据库三表为唯一运行时事实源**：`ai_providers`（来源：`base_url` + 密钥来源 + 默认超时/重试/附加请求头）、`ai_models`（业务别名 → 来源 + 上游模型名 + 能力 + 结构化方式 + 模型级超时 + `extra_body`/通用参数 + 是否进对话下拉）、`ai_feature_routes`（功能键 → 单个模型别名 + 该功能超时 + `params_override`）。`.env` 不再保存模型名、地址、密钥或模型超时，只保留数据库连接、`SECRET_KEY`、导入限制、自动任务与联网搜索等运行配置；新增来源、换地址或换模型只改表。
 - 解析入口统一为 `app/ai/models/registry.py::resolve_model(feature, model_name)`：先按功能键取路由别名（显式 `model_name` 时以显式值为准），再用别名取模型与来源，最后构造 `ChatOpenAI`。数据库不可读、功能未配路由或模型别名未登记时直接报错，不再回落 `.env` 或代码内置模型清单；路由已启用但模型缺失/停用同样报错，不静默换模型。
-- 功能键是代码契约，管理页只能在这 7 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）。能力声明与路由保存都在服务端校验，页面不得绕过。
+- 功能键是代码契约，管理页只能在这 9 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）、`embed.notes` / `embed.note_chunks`（需 `embedding`）。能力声明与路由保存都在服务端校验，页面不得绕过。
 - 别名与上游模型名分离：代码、会话 `model_name`、报告/建议元信息与前端下拉只认别名；真正发给服务商的 `model` 字段取 `upstream_name`。因此同一上游模型可在不同来源下用不同别名，或同一别名换上游名而不影响业务代码。
 - 密钥优先取 `api_key_cipher`（管理页写入时用 `SECRET_KEY` 派生 Fernet 加密，`cryptography` 依赖）；`api_key_env` 仅作为可选的进程环境变量引用，不再读取 `.env` 模型键。接口只返回 `key_state`（`db`/`env`/`missing`）与掩码，不返回明文。
 - `base_url` 按用户填写原样入库；运行时缺协议时补 `https://`，不改写库内值，也不强加 `/v1`（兼容网关根路径与 `/v1` 均可）。`extra_headers` 作为 `default_headers` 透传。
@@ -41,6 +41,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `report.weekly` | AI 周报 | `text` + `structured_output` |
 | `report.monthly` | AI 月报 | `text` + `structured_output` |
 | `advice.daily` | 每日训练建议 | `text` + `structured_output` |
+| `embed.notes` | 随记整篇语义检索 | `embedding` |
+| `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
 - 提示词位于 `app/ai/prompts/`，由加载器统一读取；`SECRET_KEY`、数据库连接与非模型运行配置位于 `.env`。
 - 联网搜索使用 Tavily（`TAVILY_SEARCH_URL` 默认 `https://api.tavily.com/search`），密钥 `TAVILY_API_KEY`、总开关 `WEB_SEARCH_ENABLED`；结果条数/超时/摘要长度由 `WEB_SEARCH_MAX_RESULTS`、`WEB_SEARCH_TIMEOUT_SECONDS`、`WEB_SEARCH_SNIPPET_CHARS` 控制，均由服务端固定，模型不可指定。
@@ -53,7 +55,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 `POST /api/{sport}/ai-import` 接收 multipart 的 `prompt` 和可选多张 `images`，经登录门禁后执行：
 
 1. 校验图片数量和大小，选择模型并加载提示词。
-2. 调用 `invoke_ai_import`，按所解析模型配置的 `structured_method` 强制结构化解码；`json_schema` 方式带 `strict=True`。
+2. 调用 `invoke_ai_import`，按所解析模型配置的 `structured_method` 强制结构化解码；`json_schema` 方式带 `strict=True`。解析失败时自动回退 `function_calling`（模型需声明 `tools`）→ `json_mode` → 纯文本 JSON 提取，兼容模型把 JSON 包在 Markdown 代码块、前后带解释文字或可选字段返回空字符串的情况。
 3. 由运动模块 `ai_profile.py` 执行 `normalize`、`validate`。
 4. 复用 `json_import` 和 `service` 的校验、落库逻辑。
 5. 返回导入结果、警告和新建记录 ID。
@@ -66,6 +68,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 单条记录缺少日期时使用当天日期。
 - 只提供开始时间或结束时间时，整对时间丢弃。
 - 缺少关键字段的记录跳过，并在 `ai.warnings` 中说明。
+- 训练导入的重量统一为 kg：`斤 × 0.5`、`磅 / lb / lbs × 0.45359237`、`克 / g ÷ 1000`；`to_weight_kg` 同时兼容 `17.5kg`、`22.5磅` 等字符串，schema 的前置校验会先换算再校验。紧凑写法 `窄距高位下拉17.5kg3_12` / `侧平举辅助仪10磅3*12` 按「动作名 + 重量 + 组数 + 次数」解析（`_`、`*`、`×` 为组次分隔符）；提示词 `sport_import_training.v3` 明确要求纯 JSON、可选字段用 `null`，给出磅/斤/克换算与紧凑写法示例，并要求把针对单个动作的说明写进该动作的 `remark`（动作备注），不要混进整条训练备注。
+- 训练动作对象新增 `remark`（≤255，可空）：AI 导入 schema `AiTrainingItemOut` 承接并在 `normalize` 清洗，随 JSON 导入统一落 `training_records_items.remark`；Excel 模板对应「动作备注」列。
 - 前端就地展示结果，可批量撤销本次新建记录；校验失败时可回填 JSON 面板手动修正。
 
 ## 四、AI Agent
@@ -75,7 +79,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 页面路径为 `/agent`，API 前缀为 `/api/agent`，模块为 `app/modules/agent/`；技能管理页为 `/agent/skills`，角色管理页为 `/agent/personas`；管理员内置技能页为 `/system/skills`，API 为 `/api/system/system-skills`。
 - 当前数据问答图为 `START → agent ⇄ tools → END`；模型通过 `bind_tools` 选择是否进入 `ToolNode`，工具结果以 `ToolMessage` 返回 Agent。健康档案测试的保存工具 `save_health_profile_aspect` 成功后由条件边直接进入 `finalize_profile_save` 固定收口，不再回到 `agent`，避免同一会话自动开始下一个专项。
 - 图按用户技能集与角色/通用对话授权装配：启动时按 `agent_chat_defaults` 的通用对话范围构建常驻 `system_graph`；存在用户私有技能、角色显式工具/技能白名单或通用对话显式白名单时，按 `(user_id, 技能版本指纹, scope 指纹)` 编译独立图并缓存（上限 32）。管理员在 `/system/skills`、`/system/personas` 保存、启停或删除平台技能或修改通用对话后，`refresh_system_graph` 重建常驻系统图并清空按用户图缓存。角色提示词本身只影响 system prompt；`tool_grants` / `skill_grants` 为 `NULL` 时使用全部工具与平台技能，非空时参与图装配。
-- `agent_chat.v13` 提示词的变量为 `today/weekday/now_time/capabilities/persona_block/run_mode`；日期、星期与当前时刻由 `graph.py` 在每次模型调用时用本机时间注入（`%H:%M`，24 小时制），随会话实时变化；`capabilities` 由交互工具（`ask_user` 单独成组）、基础只读工具、受控写工具（单独分组）与当前用户可用技能共同生成，不再在提示词里硬编码工具数量；本轮开启联网时，`graph.py` 还会在 `capabilities` 末尾追加「联网搜索（本轮已开启）」段并把 `web_search` bind 给模型；`persona_block` 由会话绑定的角色版本渲染，普通会话为固定默认句；`run_mode` 取「常规」或「续写」，只由续写接口置为「续写」。
+- `agent_chat.v14` 提示词的变量为 `today/weekday/now_time/capabilities/persona_block/run_mode`；日期、星期与当前时刻由 `graph.py` 在每次模型调用时用本机时间注入（`%H:%M`，24 小时制），随会话实时变化；`capabilities` 由交互工具（`ask_user` 单独成组）、基础只读工具、受控写工具（单独分组）与当前用户可用技能共同生成，不再在提示词里硬编码工具数量；本轮开启联网时，`graph.py` 还会在 `capabilities` 末尾追加「联网搜索（本轮已开启）」段并把 `web_search` bind 给模型；`persona_block` 由会话绑定的角色版本渲染，普通会话为固定默认句；`run_mode` 取「常规」或「续写」，只由续写接口置为「续写」。
 - `recursion_limit=30` 限制工具循环轮数；健身档案 6~10 题加确认、保存需要超过 10 轮，统一留出余量。`MessagesState` 不扩展。
 - 会话元数据存放在 `agent_conversations`（含角色会话的 `persona_id` 与创建时版本号）；消息由独立 `langgraph` schema 的 4 张 checkpointer 表按 `thread_id` 持久化；角色定义存放在 `agent_personas` / `agent_persona_versions`；普通会话范围存放在单行 `agent_chat_defaults`。
 - 前端使用 `fetch` + `ReadableStream` 手动解析 SSE，不使用 EventSource。流式渲染只在开始时把回答起点带入视口，并临时补一屏底部留白、关闭消息区滚动锚定；后续 `delta` 不再滚动，用户可自由滚轮/触控浏览，收口时移除留白并恢复原视口。
@@ -97,7 +101,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 会话恢复：选中会话同步进 URL `?conversation_id=` 与 localStorage（`sh.agent.current`）；进入页面先按 URL、再按 localStorage 恢复，且只采用当前会话列表里存在的 id，切换页面或刷新不再退回“新建对话”态。
 - 历史消息读取（`GET .../messages`）：按一轮问答聚合为 `turns`，每轮含 `blocks`（按出现顺序排列的正文段，含带 `tool_calls` 的中转 AIMessage 正文）与 `tool_runs`（`tool/label/kind/call_id/args/data`），工具结果按 `call_id` 精确匹配、缺失时顺序兜底。前端把流式事件与历史结构灌进同一个 turn 对象并用同一套渲染器收口，切换会话后与当次流式视图一致；兼容早期无 ToolMessage 的历史数据（对应工具结果为空，仅显示“已查询”、不渲染明细），并合并工具调用后重插的重复用户消息。最近一轮停在中断处时该轮带 `interrupted=true`，前端据此显示“已停止生成”与「继续」；中断后被续写，两段正文在历史里拼回同一段。
 - 中断：流式期间发送按钮就地变为停止按钮，前端用 `AbortController` 立即断开 SSE，并调用 `POST .../messages/stop` 交给服务端收口。已流出正文只记在进程内运行句柄（`_runs[thread_id]["partial"]`）；停止信号用“下一帧 vs 停止信号”竞速打断 `astream`，被取消的生成器不写 checkpointer、不碰数据库。`stop` 在生成器收尾后用自己的请求 session 收口：回滚“工具调用没配齐结果”的尾部消息（已完整执行完的工具轨迹保留），并把已流出正文写成一条 `additional_kwargs={"interrupted": true}` 的 AIMessage；8 秒内未收尾（如响应头发出前就断连）返回 `settled=false` 并释放占位，避免会话被永久锁住。无进行中的生成时返回 `stopped=false`。
-- 续写：`POST .../messages/continue` 不新增 HumanMessage，在既有状态上以 `configurable.run_mode=续写` 再跑一次 agent；`agent_chat.v13` 的「续写模式」段要求模型接着被中断的半截回答往下写、不重复不重开场。最近一轮已完成或为空返回 400，正等待回答返回 409。前端「继续」按钮与输入框只发“继续/接着/continue”这类短语时都走这条路径；刷新后由 `GET .../messages` 的 `interrupted` 标记恢复该按钮。
+- 续写：`POST .../messages/continue` 不新增 HumanMessage，在既有状态上以 `configurable.run_mode=续写` 再跑一次 agent；`agent_chat.v14` 的「续写模式」段要求模型接着被中断的半截回答往下写、不重复不重开场。最近一轮已完成或为空返回 400，正等待回答返回 409。前端「继续」按钮与输入框只发“继续/接着/continue”这类短语时都走这条路径；刷新后由 `GET .../messages` 的 `interrupted` 标记恢复该按钮。
 - 中断边界：中断只结束本轮会话消息，不撤销已经落库的业务写入（如已保存的健身计划）；“继续”复用已完成的工具结果，不重复调用同一只读工具。
 
 ### 4.3 多角色 Persona
@@ -109,7 +113,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 角色会话在 `POST /api/agent/conversations` 传入 `persona_id` 创建，同时写入 `persona_version_no`；创建后整段会话固定该角色，**不提供切换接口**。普通会话两列为空，行为与未上线前完全一致。
 - 角色版本只增不改：用户角色保存即生成新版本并立即生效（无草稿/发布两步）；平台角色文案变化由种子脚本新增版本。历史角色会话按创建时版本读取，不随角色改版漂移。
 - 角色停用只禁止新建角色会话，已绑定会话仍按快照继续；删除角色前必须删除引用它的会话，否则 409。
-- 提示词分层：`agent_chat.v13` 基座规则在前，末尾插入「角色设定」并紧跟「规则优先级（最高）」重申角色不得覆盖前述规则；`persona_block` 空时传固定默认句，不留空段。`health_profile_test` 的 `persona_block` 在角色提示词后追加 `persona_health_profile_test_guard.v3`，明确健康档案拆成 10 个专项、一次只做一个专项、每个专项由 AI 在提示词约束下生成 3~10 题（健身档案 6~10 题）、逐题提问、保存后立即结束，已有档案时本批题合并进当前套、总题数可超过 10；用户确认保存后必须直接调用 `save_health_profile_aspect`，不得再次调用 `skill_*` 或重新提问；禁止把目标、饮食、运动、健身、睡眠、生活方式、生理期、形体、伤病、补充混成一套“大杂烩”问卷；旧版本角色会话也受该约束。
+- 提示词分层：`agent_chat.v14` 基座规则在前，末尾插入「角色设定」并紧跟「规则优先级（最高）」重申角色不得覆盖前述规则；`persona_block` 空时传固定默认句，不留空段。`health_profile_test` 的 `persona_block` 在角色提示词后追加 `persona_health_profile_test_guard.v3`，明确健康档案拆成 10 个专项、一次只做一个专项、每个专项由 AI 在提示词约束下生成 3~10 题（健身档案 6~10 题）、逐题提问、保存后立即结束，已有档案时本批题合并进当前套、总题数可超过 10；用户确认保存后必须直接调用 `save_health_profile_aspect`，不得再次调用 `skill_*` 或重新提问；禁止把目标、饮食、运动、健身、睡眠、生活方式、生理期、形体、伤病、补充混成一套“大杂烩”问卷；旧版本角色会话也受该约束。
 - 工具可见性：`app/modules/agent/tools/policy.py` 不再维护角色范围基线，`TOOL_PERSONA_SCOPES` / `PROFILE_TEST_ONLY_TOOLS` 为空集合，`tool_visible` 对所有角色返回 `True`。运行时 `tools_for_persona` 只按 scope 的显式 `tool_grants` / `skill_grants` 过滤：两者都为 `NULL` 时返回全部工具；非空数组严格按数组；空数组不使用。技能侧 `available_skills` 同样只按显式 `skill_grants` 过滤，不再按角色排除健康档案专项技能，`include_restricted` 仅为兼容旧调用保留、当前不影响结果。过滤发生在服务端装配阶段，不依赖提示词；过滤后 `capabilities` 只列当前 scope 可用项。显式白名单会进入图缓存 key。性别另有硬边界：`get_cycle_records` 执行前按用户 `gender` 校验，非女性 403；`profile_cycle` 的斜杠建议、技能列表与运行同样只对女性开放；声明式 `cycle_records` 数据源在取数前校验性别。
 - 页面为 `/agent/personas`（侧栏「AI助手」→「角色管理」）：左侧平台角色/我的角色，右侧提示词编辑；平台角色普通用户只读，用户角色可保存、启停、删除。管理员页面为 `/system/personas`（侧栏「系统设置」→「内置角色」），左侧固定「通用对话」条目管理普通会话的工具/技能范围，下方为可新建/编辑/删除的正式内置角色；可调整排序与状态，并按工具/技能的稳定清单自由勾选。对话页「新建角色会话」点击后弹出角色选择弹窗，从 `INIT_PERSONAS` 选择启用且已发布的角色；侧栏角色会话带「人形图标 + 角色名」徽标。
 - 相关 API：普通用户角色列表/详情/创建/保存/启停/删除 6 个接口；管理员内置角色列表/选项/创建/详情/保存/删除 6 个接口，以及通用对话 `GET/PUT /default-chat` 2 个接口，统一在 `/api/system/system-personas` 下并受 `/api/system` 管理员门禁保护。平台角色普通用户编辑 403、非本人用户角色 403、被会话引用删除 409；通用对话配置立即生效，不新增角色记录。
@@ -180,7 +184,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `get_state_records` | 食欲、肌肉疼痛、炎症、情绪、恢复五类状态记录 |
 | `get_cycle_records` | 周期参考值、月经记录、派生长度、每日疼痛与 note、当前阶段；仅女性账号，其他账号 403 |
 | `get_profile_info` | 昵称、性别、年龄、账号状态、注册时间，专项档案（女性 10 个、男性与未填性别 9 个，不含生理期；每项含最近一套与兼容保留历史（最多 3 套），题目带 `local_key/aspect/label/hint/placeholder/max_length/answer`），以及 `health_profile_meta`（`filled/set_count/skill_count/created_at/updated_at`），不含密码等敏感字段 |
-| `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）先做关键词（标题 > 摘要 > 正文）召回，命中不够时才用语义向量补位，关键词命中始终排在前面；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `notes[]{id, note_type, title, summary, content, matched_in, matched_by, truncated}` 与 `total/count/matched/retrieval/budget`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文 |
+| `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）先做关键词（标题 > 摘要 > 正文）召回，命中不够时才用语义向量补位，关键词命中始终排在前面；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `notes[]{id, note_type, title, summary, updated_at, char_count, content, matched_in, matched_by, truncated, outline[], outline_truncated}` 与 `total/count/matched/retrieval/budget/trace`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文；`outline` 是块级目录（`chunk_id/ordinal/heading_path/start_offset/end_offset/chars/text_hash`），`truncated=true` 时据此改走 `get_note_chunks`，不要拿截断正文回写 |
+| `get_note_chunks` | 按块读取单条随记：传 `chunk_ids[]` 精确取块（≤20 个）；或传 `keyword`（≤60 字）先做块级关键词召回、不够再补块向量；都不传则按 `ordinal` 列前 `limit`（1~30，默认 10）。返回 `note_id/note_type/title/updated_at/char_count/mode/keyword/count/retrieval/chunks[]/trace`，块内 `text` 完整、不做 1500 字截断；块凭据 `chunk_id + text_hash` 供 `patch_note` 的块操作使用 |
 
 工具时间范围支持 `days_back` 或 `start_date + end_date`，明细工具支持 `limit`；不传范围参数时查询全部历史。`user_id` 由 `RunnableConfig` 注入，模型不可填写；统计和派生值复用现有业务口径。
 
@@ -188,12 +193,12 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ## 六补、受控写工具
 
-受控写工具与只读工具物理分离。当前包含健身计划 `create_training_plans` / `update_training_plans` / `delete_training_plans`、健身记录修改 `update_training_records`、运动记录导入 `import_sport_records`、随记修改 `update_note` 与健康档案 `save_health_profile_aspect`；健康档案见下一节。健身计划与记录工具定义于 `app/modules/agent/tools/training_actions.py`，边界由代码强制：
+受控写工具与只读工具物理分离。当前包含健身计划 `create_training_plans` / `update_training_plans` / `delete_training_plans`、健身记录修改 `update_training_records`、运动记录导入 `import_sport_records`、随记修改 `update_note` / `patch_note` 与健康档案 `save_health_profile_aspect`；健康档案见下一节。健身计划与记录工具定义于 `app/modules/agent/tools/training_actions.py`，边界由代码强制：
 
 - `user_id` 从 `RunnableConfig` 注入，入参 schema 不含 `user_id`、`status`，模型无法指定或伪造身份与状态；
 - 计划工具只写 `planned`：新建可批量 `plans[]`（1~10 个，每个含 1~30 个动作），日期可空（缺省今天），状态固定；修改只接受日期、备注、动作，不接受心率、热量、起止时间等记录态字段；删除支持 1~50 个 `training_id`，只删计划，任一条不存在或已是记录则整批不删；
 - 记录工具只改 `recorded`：可改日期、备注、动作、起止时间、时长、心率与热量，不能改状态，也不能把记录改回计划；
-- 修改与删除都按 `training_id` 定位本人数据，越权或不存在一律 404；动作明细 `items` 是完整列表并整体替换，经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、部位可空（≤32）、重量 0–1000 且禁 NaN/inf、组数 1–99、次数为字符串可空（≤32）；
+- 修改与删除都按 `training_id` 定位本人数据，越权或不存在一律 404；动作明细 `items` 是完整列表并整体替换，经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、部位可空（≤32）、重量 0–1000 且禁 NaN/inf、组数 1–99、次数为字符串可空（≤32）、动作备注可空（≤255）；整体替换时未带的动作备注会被清空，提示词要求先读现有动作再合并；
 - 落库复用训练模块 `create_plan` / `update_plan` / `batch_delete_plans`，不新造写入通道；同一日期已有完全相同的 `planned` 计划时返回 `already_exists`，不重复落库；
 - 修改没有实际变化时返回 `no_change`；修改记录改起止时间且未传 `duration_s` 时按起止推导时长，只改日期或备注不重算时长；清空备注 / 起止时间用空串。
 
@@ -203,17 +208,25 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 - 一次只处理一种运动：`sport ∈ {training, swim, dance}`，可批量传 1~20 条；`user_id` 从 `RunnableConfig` 注入，入参不含 `user_id`、`status`，模型不能伪造身份或把记录写成计划。
 - 复用三运动 `ai_profile.py` 的 `normalize / validate / persist`：健身走 `json_import.persist_valid_plans`，游泳走 `service.bulk_create_records`，舞蹈走 `json_import.persist_valid_records`；所有记录固定 `recorded`，不新造落库通道。
-- 字段边界：健身 `items[]` 至少 1 个动作；游泳 `distance_m` 必填；舞蹈至少舞种、时长或开始时间之一。日期可空（默认今天，支持今天/昨天/前天或 YYYY-MM-DD）；起止时间支持 `HH:MM` 或完整 ISO；只提供一端时整对丢弃。舞蹈可用 `duration_min`，工具换算为 `duration_s`；游泳可用 `duration_s`，工具换算为 `duration_min`。
+- 字段边界：健身 `items[]` 至少 1 个动作，动作可带 `remark`（≤255，动作级备注）；游泳 `distance_m` 必填；舞蹈至少舞种、时长或开始时间之一。日期可空（默认今天，支持今天/昨天/前天或 YYYY-MM-DD）；起止时间支持 `HH:MM` 或完整 ISO；只提供一端时整对丢弃。舞蹈可用 `duration_min`，工具换算为 `duration_s`；游泳可用 `duration_s`，工具换算为 `duration_min`。
 - 任一条记录校验失败则整批不落库，返回 `status=invalid` 与 `failed` 明细；未识别到记录返回 `status=empty`；落库异常返回 `status=failed`。只有 `status=imported` 才表示写入成功。
 - 新建记录只走本工具；修改已有记录走 `update_training_records`，计划（含未来日期）走 `create_training_plans`。SSE 沿用 `kind=action`，标签为「导入运动记录」。
 
-随记修改工具 `update_note` 定义于 `app/modules/agent/tools/note_actions.py`，用于会话内改写 / 补充 / 置顶 / 改色用户已有的便签或笔记。边界由代码强制：
+随记写工具拆成两个，定义于 `app/modules/agent/tools/note_actions.py`：`update_note` 只改元数据，`patch_note` 只做正文局部写。边界由代码强制：
 
-- `note_id` 必填，其余 `title / summary / content / color / pinned` 只传需要改的字段，schema `extra=forbid`，不接受 `note_type`、`sort`、`user_id`；至少提供一个改动字段。
+- `update_note`：`note_id` 必填，只接受 `title / summary / color / pinned`，schema `extra=forbid`，**不再接受 `content`**；传入正文会被 Pydantic 拒绝，避免模型只拿到截断正文就整篇覆盖。
+- `patch_note`：`note_id`、`expected_updated_at`、`operations` 必填，`operations` 最多 10 条、按顺序执行，六种 `op`：
+  - 文本操作四种：`append`（末尾追加，正文已以该段结尾时跳过）、`insert_after_section`（标题锚点整节之后插入）、`replace_section`（按标题整节替换，标题行保留、`body` 不含标题、范围到下一个同级或更高级标题）、`replace_text`（全文唯一子串替换，0 处或多处命中均 409）；
+  - 块操作两种（V2.33）：`replace_chunk`（`chunk_id` + `expected_text_hash` + `body`，整块正文替换为 `body`，块首标题行若要保留需包含在 `body` 里，原块末尾的空行会自动保留）、`append_to_chunk`（`chunk_id` + `expected_text_hash` + `text`，插在该块正文末尾、原有空行之前）。
+  - 块操作与文本操作**禁止在同一次调用混用**，由 `PatchNoteIn` 的 `model_validator` 直接拒绝，避免 offsets 与文本操作互相干扰。
+  - 标题边界与字符偏移全部由服务端在锁内重算，不接受模型给偏移；块操作先校验块属于该 note、`text_hash` 前缀匹配、`content[start:end] == chunk.text`，再按 `start` 降序替换并检查区间重叠；任一块凭据过期返回 409，要求重新 `get_note_chunks`。
 - 读取与写入都按 `user_id` 过滤并排除 `deleted_at` 非空，改别人的或已删除的随记一律 404；笔记底色固定，传 `color` 直接 400，便签可改 7 种马卡龙色。
-- 复用 `app/modules/notes/service.py` 的 `update_note` 落库，只有 `title/summary/content` 变化才触发向量重算；计算后与当前值一致时返回 `status=no_change`，避免模型循环重复调用。清空摘要 / 正文用空串。
-- 返回 `status / note_id / note_type / title / changed / updated_at` 与一句 `summary`，不回吐全文；SSE `kind=action`，标签「修改随记」；角色工具勾选页由 `catalog.py` 归入「写入工具」（`TOOL_KINDS` 直接由 `ACTION_TOOLS` 派生，避免新增写工具漏登记被当成只读）。
-- 提示词 `agent_chat.v13` 保留「随记修改：先定位，再确认，再调用」一节：先用 `get_notes` 定位并复述目标、用户确认后写入、只传改动字段、改写时保留原文结构；删除随记不在工具范围，引导用户到 `/notes` 操作。
+- 两个工具都复用 `app/modules/notes/` 的统一落库：`update_note` 走 `service.update_note`，`patch_note` 走 `notes/patch.py` 的 `patch_note`（`with_for_update()` 锁行 → 比对 `expected_updated_at` → `apply_ops` / `apply_chunk_ops` 纯函数 → `validate_note_content` → 写 `notes_revisions` 快照 → `reindex_note` 重建块 → 提交 → 异步重算向量）；无实际变化返回 `status=no_change`，不写快照、不重算；版本或块 hash 不一致返回 409。
+- 写入后会整体重建 `note_chunks`（删旧块、按新正文重新切块、按 `text_hash` 复用未变块的向量），返回 `reindexed_chunks`；块 id 在重建后可能变化，模型必须重新读取。
+- 返回 `status / note_id / note_type / title / changed|applied|skipped|reindexed_chunks / updated_at / trace` 与一句 `summary`，不回吐全文；SSE `kind=action`，标签分别为「修改随记」「局部修改随记」；角色工具勾选页由 `catalog.py` 归入「写入工具」（`TOOL_KINDS` 直接由 `ACTION_TOOLS` 派生，避免新增写工具漏登记被当成只读）。
+- 过程输出：`get_notes` / `get_note_chunks` / `patch_note` 都返回 `trace[]`，元素为 `{stage, label, detail, status}`，只含计数、块数、字数、hash 前缀，不含正文；`tool_result` 事件原样带给前端，`agent.js` 在工具卡下方渲染折叠时间线，不新增 SSE 事件类型。
+- 提示词 `agent_chat.v14` 的「随记读取与修改：块级定位」一节：先看 `outline` 判断长文，`truncated=true` 时用 `get_note_chunks` 取块，再用 `replace_chunk` / `append_to_chunk` 携带 `chunk_id + text_hash` 写入；元数据走 `update_note`；明确禁止用整篇正文覆盖，409 必须重新读取；删除随记不在工具范围，引导用户到 `/notes` 操作。
+- 角色/通用对话的显式工具白名单：已授权 `update_note` 的用 `scripts/migrate_agent_note_patch_tool.py` 补 `patch_note`；已授权 `get_notes` 的用 `scripts/migrate_agent_note_chunk_tools.py` 补 `get_note_chunks`（`None` 表示全部工具的不处理）；种子 `TRAINING_COACH_TOOLS` 同步包含这些工具；未授权 `update_note` 的角色不会自动获得正文写权限。
 
 ## 六补二、健康档案专项技能与写工具（save_health_profile_aspect）
 
@@ -245,17 +258,33 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - SSE：`tool_start` / `tool_result` 的 `label` 为「联网搜索」、`kind=base`，前端沿用普通只读工具的折叠展示。
 - 页面：`GET /agent` 注入 `web_search_available`（开关与密钥齐备），前端据此启用或置灰按钮；开关状态只存在内存，刷新页面回到关闭。
 
-## 六补四、随记语义检索（embed.notes，V2.27）
+## 六补四、随记语义检索（embed.notes）与块级 RAG（V2.27 / V2.33）
 
-随记的向量检索是「AI 取数」能力，不改页面搜索：页面 `/notes` 的搜索框仍按标题 / 摘要 / 正文做确定性关键词匹配，语义召回只服务 `get_notes` 工具。
+随记的向量检索是「AI 取数」能力，不改页面搜索：页面 `/notes` 的搜索框仍按标题 / 摘要 / 正文做确定性关键词匹配，语义召回只服务 `get_notes` / `get_note_chunks` 工具。
+
+### 整篇检索（V2.27）
 
 - 存储：PostgreSQL 16 + `pgvector` 扩展（`CREATE EXTENSION vector`），`notes.embedding vector(1024)` + `embedding_model` + `embedding_at`，索引 `ix_notes_embedding`（HNSW，`vector_cosine_ops`，只覆盖非空向量）。维度由 `app/ai/embedding.py` 的 `EMBEDDING_DIM` 固定，换维度必须同时改列定义与迁移脚本。
 - 模型：`ai_models.supports_embedding` 声明向量化能力，功能键 `embed.notes` 只能路由到带该能力的模型；当前登记 `qwen3.7-text-embedding`（来源 `maas-default`，1024 维）。调用方式为 OpenAI 兼容 `POST {base_url}/embeddings`，密钥仍取自来源配置，不额外引入环境变量。`embedding_ready()` 只做「路由 + 模型 + 密钥」判断，不做真实请求。
-- 写入：`create_note` 落库后、`update_note` 改到 `title/summary/content` 时，把 id 提交到 `ThreadPoolExecutor`（同一 id 去重），后台算向量并写回；只改颜色 / 置顶 / 排序不重算。失败只记 WARNING 日志，不影响接口返回，向量留空等回填。开关 `NOTES_EMBEDDING_ENABLED`（默认 true）关掉后既不写入也不召回。
+- 写入：`create_note` 落库后、`update_note` 改到 `title/summary` 时、`patch_note` 改到正文后，把 id 提交到 `ThreadPoolExecutor`（同一 id 去重），后台算向量并写回；只改颜色 / 置顶 / 排序不重算。失败只记 WARNING 日志，不影响接口返回，向量留空等回填。开关 `NOTES_EMBEDDING_ENABLED`（默认 true）关掉后既不写入也不召回。
 - 回填：`scripts/backfill_notes_embedding.py` 选取「没有向量」或「`embedding_model` 与当前路由不一致」的笔记逐条重算，支持 `--limit / --dry-run / --sleep`，幂等可重复执行；线上换模型后跑一次即可。
 - 召回顺序（2026-12-03 由 RRF 改为关键词优先）：`search_for_ai` 先用关键词按「标题 > 摘要 > 正文」取 `CANDIDATE_LIMIT=50` 条并沿用置顶 / 排序 / 更新时间兜底；命中数已够 `limit`（或调用方没给 `limit`）时不请求向量接口，关键词为空或不够 `limit` 时才对查询词算一次向量、按 `embedding <=> query` 补足差额并排在关键词结果之后，去重后交给同一套上下文预算裁剪。每条返回 `matched_by ∈ {keyword, vector}`，`retrieval` 记录 `mode`、`order=keyword_first`、两路命中数与合并数。
 - 降级：向量化接口异常、路由未配置或向量列全空时，`semantic_ids` 返回空列表，检索自动退回纯关键词，`retrieval.mode=keyword`，回答不受影响。
 - 测试：单测覆盖「关键词够用不调向量」「不够时向量补位且排在后面」「关键词零命中时向量兜底」、检索文本拼接与截断；`conftest` 统一关闭 `notes_embedding_enabled`，测试不出网。
+
+### 块级 RAG（V2.33）
+
+整篇向量解决「找哪条笔记」，块级 RAG 解决「改哪一段」：单条正文只回 1500 字，长文尾部模型看不到，块表让读取与写入都能落到具体段落。
+
+- 表：`note_chunks`（`id / note_id / user_id / ordinal / heading_path / start_offset / end_offset / text / text_hash / created_at` + `embedding vector(1024) / embedding_model / embedding_at`），唯一键 `(note_id, ordinal)`，`note_id` 级联删除，HNSW 索引 `ix_note_chunks_embedding`。ORM `NoteChunk` 不映射向量三列，SQLite 测试可建表；只有 PostgreSQL 读写向量。
+- 切块（`app/modules/notes/chunking.py`）：按 ATX 标题切节，`heading_path` 用 `/` 连接层级；围栏代码块与表格尽量整块；单块目标 ≤800 字，超长按空行段落合并、段落再按句末标点切、最后 4000 字硬切；超长表格按行拆且首块保留表头与分隔行，超长代码按完整行拆，避免切断单元格 / 代码行；块间不重叠，偏移左闭右开，`content[start:end] == text` 是硬校验（PostgreSQL 不支持 `text[...]`，偏移校验只能在 Python 侧做）。
+- 短块合并只发生在**同一 `heading_path`** 内（<80 字并到下一块），不跨标题合节，避免小节标题被吞掉；因此块数与标题结构相关，不保证固定条数。
+- 重建（`reindex_note`）：按 `text_hash` 对新旧块做最长公共子序列匹配，未变块保留原 `id / 向量`，再按新 `ordinal` 重排；只插入新增块、删除消失块，`flush` 不提交，由调用方决定事务边界。新块按 `text_hash` 复用旧向量，未变块不重复调 embedding。`create_note` / `update_note` 改到正文 / `patch_note` / 软删除都会维护块表。
+- 块读（`read_chunks`）：`chunk_ids` 精确取块；`keyword` 先做块级关键词（`text` / `heading_path`）召回，命中不够 `limit` 时才用块向量补位，关键词命中排前面；都不传按 `ordinal` 列前 `limit`。`CANDIDATE_LIMIT=50`、默认 10、上限 30；`retrieval` 记录 `mode`、`keyword_hits`、`vector_hits`、`merged`，`trace` 记录 locate / ids|keyword / vector / result。
+- 页面块视图：`GET /api/notes/{id}/chunks`（`chunks.page_chunks`）一次返回整篇块与 `total/truncated`，最多 `PAGE_CHUNK_LIMIT=500` 块；随记详情弹窗的「块视图」展示 `ordinal / heading_path / 字数 / 偏移 / text_hash 前 8 位` 与块原文，点击块高亮定位，只读。
+- 块向量：功能键 `embed.note_chunks`（label「随记块级检索」），未配置时回落 `embed.notes`；写入由 `embed_note_chunks_now` 按 `EMBED_BATCH=10` 分批计算，`schedule_note` 在提交后异步触发。块与整篇共用 `notes_embedding_enabled` 开关。
+- outline：`get_notes` 每条附 `outline`（按 `ordinal`，最多 30 块），让模型在不取全文的情况下知道后半段有哪些小节；`outline_truncated=true` 表示还有更多块。
+- 验收口径：真实库 6 条笔记 30 块全部有向量，逐块 `content[start:end] == text` 全部一致；`scripts/backfill_note_chunks.py` 支持 `--limit / --dry-run / --sleep`，换切块规则后重跑即可对齐。
 
 ## 七、AI 运动报告（周报/月报）
 
@@ -378,7 +407,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 1. 新增或修改 AI 功能前，必须先阅读本文件、`docs/ARCHITECTURE.md` 和 `docs/AIplan.md`。
 2. 本文件只记录已实现的 AI 架构、功能、工具、接口和开发契约；版本路线、进度和未实现设想写入 `docs/AIplan.md`。
 3. 新增工具必须同步更新工具定义、受控查询、注册清单、提示词、前端事件（如有变化）和测试。
-4. 数据查询工具必须只读，参数仅限业务字段和受控枚举，不接受模型提供的 `user_id`、SQL、表名或列名。受控写工具与只读工具分离：健身计划工具只写 planned，新建可批量、修改只改日期/备注/动作、删除只删 planned，`user_id` 从 config 注入、状态由代码固定、日期可空（缺省今天），复用训练模块统一落库逻辑并做防重复；健身记录修改工具只改 recorded，不能改状态，动作整体替换、改起止时间未给时长时按起止推导，无变化返回 no_change；运动记录导入工具一次只处理一种运动、只写 recorded，复用三运动 AI 导入的 normalize/validate/persist，任一条校验失败整批不落库；健康档案工具只能写当前专项的一套题，`user_id` 从 config 注入，单批 3~10 题、题号 q1~q10、aspect 属于该专项、至少 1 题有答案、同标题覆盖/新标题追加均由代码强制，并复用档案 service；随记修改工具只能改本人未软删的随记，只接受 `title/summary/content/color/pinned`，笔记底色不可改，复用 notes service 的 update_note 并在无实际变化时返回 no_change。
+4. 数据查询工具必须只读，参数仅限业务字段和受控枚举，不接受模型提供的 `user_id`、SQL、表名或列名。受控写工具与只读工具分离：健身计划工具只写 planned，新建可批量、修改只改日期/备注/动作、删除只删 planned，`user_id` 从 config 注入、状态由代码固定、日期可空（缺省今天），复用训练模块统一落库逻辑并做防重复；健身记录修改工具只改 recorded，不能改状态，动作整体替换、改起止时间未给时长时按起止推导，无变化返回 no_change；运动记录导入工具一次只处理一种运动、只写 recorded，复用三运动 AI 导入的 normalize/validate/persist，任一条校验失败整批不落库；健康档案工具只能写当前专项的一套题，`user_id` 从 config 注入，单批 3~10 题、题号 q1~q10、aspect 属于该专项、至少 1 题有答案、同标题覆盖/新标题追加均由代码强制，并复用档案 service；随记写工具拆成 `update_note`（只改 `title/summary/color/pinned`，不接受正文）与 `patch_note`（四种语义操作局部改正文，带 `expected_updated_at` 乐观锁、改前写 `notes_revisions` 快照、偏移与标题边界由服务端在锁内重算、无变化返回 no_change）。
 5. AI 导入必须复用运动模块现有规范化、校验和落库逻辑，不得绕过统一运动契约或新增重复落库路径。
 6. 提示词维护按 `AGENTS.md`「提示词维护契约」执行：固定 ID 经 loader 加载、变量与能力声明和代码一致、版本替换后删除无引用的旧文件与映射，并同步本文件；模型注册表与结构化 schema 变更同样确认变量、能力声明与代码一致。
 7. 涉及数据库、前端、运动模块或版本进度时，分别按 `AGENTS.md` 同步维护对应文档和代码。
@@ -404,6 +433,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 工具定义（只读） | `app/modules/agent/tools/definitions.py` |
 | 联网搜索工具 | `app/modules/agent/tools/web_search.py` |
 | 受控写工具 | `app/modules/agent/tools/action_definitions.py`、`training_actions.py`、`health_profile_actions.py`、`sport_import_actions.py`、`note_actions.py` |
+| 随记局部写与快照 | `app/modules/notes/patch.py`、`app/modules/notes/models.py`（`NoteRevision` / `NoteChunk`）、`scripts/migrate_note_revisions.py`、`scripts/migrate_note_chunks.py`、`scripts/migrate_agent_note_patch_tool.py`、`scripts/migrate_agent_note_chunk_tools.py` |
+| 随记块级 RAG | `app/modules/notes/chunking.py`（切块 / 表格按行 / 代码按行 / 偏移 / sha256）、`chunks.py`（增量重建 / 块读 / 关键词+向量召回 / outline / 页面块视图）、`chunk_embedding.py`（块向量与功能键回落）、`app/static/js/notes.js`（详情块视图）、`scripts/backfill_note_chunks.py` |
 | 受控查询 | `app/modules/agent/tools/queries.py` |
 | 健康档案专项 | `app/modules/profile/aspects.py`、`aspect_skills.py`、`questionnaire.py`、`skill_runtime.py`、`service.py`、`app/ai/prompts/profile_aspect_skills_v1.txt` |
 | AI 页面 | `app/templates/agent/`、`app/static/js/agent.js`、`agent_skills.js`、`agent_personas.js`、`app/static/css/pages/agent.css`、`agent_skills.css`、`agent_personas.css` |
@@ -427,5 +458,5 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 每日建议提示词 | `app/ai/prompts/daily_advice_v5.txt` |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
-| 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py` |
+| 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |
 | AI 规划 | `docs/AIplan.md` |

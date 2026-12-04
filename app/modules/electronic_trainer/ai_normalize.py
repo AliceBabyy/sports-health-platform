@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 _EMPTY_TOKENS = {"", "-", "—", "null", "none", "n/a", "未知", "未提供", "未提及", "没有", "无", "不祥"}
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
+_WEIGHT_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(kg|公斤|千克|斤|磅|lb|lbs|g|克)?", re.I)
 _TIME_RE = re.compile(r"^(\d{1,2})[:：](\d{1,2})(?:[:：](\d{1,2}))?$")
 _RANGE_RE = re.compile(
     r"^(\d{1,2}[:：]\d{1,2}(?:[:：]\d{1,2})?)\s*[-~～至]\s*(\d{1,2}[:：]\d{1,2}(?:[:：]\d{1,2}))?$"
@@ -43,6 +44,30 @@ def to_number(value) -> float | None:
 def to_int(value) -> int | None:
     number = to_number(value)
     return int(round(number)) if number is not None else None
+
+
+def to_weight_kg(value) -> float | None:
+    """重量统一换算为 kg；兼容 17.5kg、22.5磅、10 lb、500g、2斤 等写法。"""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace(",", "").replace("，", "")
+    match = _WEIGHT_RE.search(text)
+    if not match:
+        return None
+    try:
+        number = float(match.group(1))
+    except ValueError:
+        return None
+    unit = (match.group(2) or "").lower()
+    if unit in ("磅", "lb", "lbs"):
+        return round(number * 0.45359237, 2)
+    if unit == "斤":
+        return number * 0.5
+    if unit in ("g", "克"):
+        return round(number / 1000, 3)
+    return number
 
 
 def clamp_int(value, low: int, high: int) -> int | None:

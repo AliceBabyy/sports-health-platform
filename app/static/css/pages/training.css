@@ -31,6 +31,7 @@
 .pc-items td { font-size: 13px; }
 .pc-items th.num, .pc-items td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pc-empty { text-align: center; color: var(--color-text-secondary); padding: 18px 0; }
+.pc-item-remark { margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--color-text-secondary); font-weight: 400; }
 
 .pc-add { margin-top: 10px; border-top: 1px dashed var(--color-border-strong); padding-top: 9px; }
 .pc-add .btn { color: var(--color-text-secondary); border-style: dashed; }
@@ -71,11 +72,11 @@
 .import-result table.tbl { font-size: 12.5px; }
 .import-result table.tbl th { white-space: nowrap; }
 
-.plan-form-item { display: grid; grid-template-columns: 28px 1.6fr 2.2fr 0.9fr 0.9fr 1fr 0.9fr 36px; gap: 8px; margin-bottom: 8px; align-items: center; }
+.plan-form-item { display: grid; grid-template-columns: 28px 1.4fr 1.25fr 0.8fr 0.7fr 0.9fr 0.85fr 1.6fr 36px; gap: 8px; margin-bottom: 8px; align-items: center; }
 .plan-form-scroll { max-width: 100%; overflow-x: auto; }
-.plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 670px; }
+.plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 880px; }
 .plan-form-item input { width: 100%; }
-.plan-form-head { display: grid; grid-template-columns: 28px 1.6fr 2.2fr 0.9fr 0.9fr 1fr 0.9fr 36px; gap: 8px; margin-bottom: 8px; }
+.plan-form-head { display: grid; grid-template-columns: 28px 1.4fr 1.25fr 0.8fr 0.7fr 0.9fr 0.85fr 1.6fr 36px; gap: 8px; margin-bottom: 8px; }
 .plan-form-item .drag-handle {
   cursor: grab; color: var(--color-text-secondary); display: inline-flex; align-items: center;
   justify-content: center; height: 100%; padding: 6px 0; user-select: none; -webkit-user-select: none;

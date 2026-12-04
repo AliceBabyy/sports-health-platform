@@ -42,6 +42,7 @@ TRAINING_COACH_TOOLS = [
     "get_state_records",
     "get_cycle_records",
     "get_notes",
+    "get_note_chunks",
     "create_training_plans",
     "update_training_plans",
     "delete_training_plans",
@@ -49,6 +50,7 @@ TRAINING_COACH_TOOLS = [
     "import_sport_records",
     "save_health_profile_aspect",
     "update_note",
+    "patch_note",
 ]
 
 PLATFORM_PERSONAS = [

@@ -193,6 +193,24 @@ def test_history_includes_plans_and_records(db):
     assert h["total"] == 1
 
 
+def test_item_remark_roundtrip_and_copy(db):
+    """动作级备注：新建/编辑返回、复制到新日期都保留；与训练主表备注互不影响。"""
+    item = PlanItemIn(exercise_name="杠铃卧推", body_part="胸", weight_kg=40,
+                      sets=3, reps="10", remark="最后一组需保护")
+    plan = service.create_plan(db, USER, date(2026, 11, 4), [item], remark="练胸")
+    data = service.plan_to_dict(plan)
+    assert data["remark"] == "练胸"
+    assert data["items"][0]["remark"] == "最后一组需保护"
+
+    updated = service.update_plan(db, USER, plan.id, date(2026, 11, 4),
+                                  [PlanItemIn(exercise_name="杠铃卧推", remark="下次加重")], remark="练胸")
+    assert service.plan_to_dict(updated)["items"][0]["remark"] == "下次加重"
+
+    copied = service.copy_plan_to_date(db, USER, plan.id, date(2026, 11, 5))
+    assert copied.remark == "练胸"
+    assert copied.items[0].remark == "下次加重"
+
+
 def test_copy_plan_to_date_reuse_old_plan(db):
     """一键设为当日计划（2026-11-04）：以历史记录为模板在目标日期新建 planned 计划，原记录不动。
 

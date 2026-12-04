@@ -21,7 +21,7 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 
 `app/ai/models/` 管数据库配置快照、密钥解析与模型选型，`app/ai/prompts/` 管版本化文件提示词，
 `app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
-（`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 列），
+（`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 与 `note_chunks.embedding` 列），
 Agent 的只读业务工具在 `app/modules/agent/tools/`。
 受登录保护的 `GET /api/electronic-trainer/models` 返回当前可选对话模型；
 `POST /api/electronic-trainer/probe` 接收 `{"model": "...", "text": "..."}`
@@ -62,10 +62,10 @@ checkpoint_blobs / checkpoint_writes / checkpoint_migrations）承载，应用�
 **V2.3 数据问答（2026-11-13；2026-11-14 覆盖全部模块）**：图从线性单节点升级为工具循环——
 `START → agent ⇄ tools → END`，`agent` 用 `bind_tools` 后的模型，条件边按 `tool_calls` 决定进
 `ToolNode` 还是结束，`recursion_limit=10` 防无限循环。工具集中在 `app/modules/agent/tools/`，
-按业务域注册 9 个只读工具：`get_workout_summary`（跨三运动汇总，复用 overview 口径）、
+按业务域注册 10 个只读工具：`get_workout_summary`（跨三运动汇总，复用 overview 口径）、
 `get_fitness_records`（健身明细含动作与容量）、`get_swim_records`（游泳明细含配速/划频）、
 `get_dance_records`（舞蹈明细）、`get_body_measurements`（身材 4 组，`metric=all` 取整表或单指标趋势，
-未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/情绪/恢复）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）、`get_notes`（随记：便签与笔记，关键词按标题 > 摘要 > 正文优先级匹配并标 `matched_in`，单条正文 1500 字、整次 12000 字预算截断）。
+未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/情绪/恢复）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）、`get_notes`（随记：便签与笔记，关键词按标题 > 摘要 > 正文优先级匹配并标 `matched_in`，单条正文 1500 字、整次 12000 字预算截断，附 `outline` 块目录）、`get_note_chunks`（按块读取单条随记：`chunk_ids` 精确取、`keyword` 关键词优先 + 块向量补位、都不传按序号取前 N 块，返回 `text_hash` 供局部写定位）。
 取数范围由模型按用户意图决定：`days_back`、`start_date + end_date`、`limit` 均可选，
 **不传任何范围参数即取全部历史**，已移除原 366 天 / 20 条硬上限；一次拉全量或只拉最近几次
 都由意图决定。`user_id` 经 `RunnableConfig` 服务端注入、模型不可填，工具内部用独立短 session；
@@ -89,7 +89,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
 选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
-历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v13` 末尾「角色设定」+
+历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v14` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
 `/system/personas` 为任意角色自由勾选 `tool_grants` / `skill_grants`（`NULL` 表示全部，空数组表示不使用），
 装配阶段只按显式白名单过滤。未绑定角色的普通会话由同页「通用对话」统一管理，配置落单行表 `agent_chat_defaults`
@@ -169,6 +169,14 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.30 关键词优先检索与随记修改（2026-12-03）**：`get_notes` 改为关键词优先、向量补位——关键词命中数已够 `limit`（或调用方没给 `limit`）时不再请求 embedding 接口，命中为空或不够 `limit` 时才计算查询向量，把差额补在关键词结果之后并去重，`retrieval.order=keyword_first`、`matched_by ∈ {keyword, vector}`。新增受控写工具 `update_note`：先用 `get_notes` 定位，用户确认后可改标题 / 摘要 / 正文 / 便签底色 / 置顶；`note_id` 必填、其余按需传，`extra=forbid`，越权或已软删 404，笔记改色 400，值没变化返回 `status=no_change`，复用 notes service 落库且只有文本变化才重算向量。提示词升级 `agent_chat.v12`（旧 v11 文件与映射已删除），新增「随记修改：先定位，再确认，再调用」并同步检索口径；SSE 标签「修改随记」。测试 `tests/test_notes.py`。
 
 **V2.31 健身计划与记录写工具整合（2026-12-03）**：原 `save_workout_plan` 拆成四个受控写工具，统一放在 `app/modules/agent/tools/training_actions.py`：`create_training_plans` 批量新建 planned 计划（`plans[]` 1~10 个，每个 1~30 个动作，日期缺省今天，按日期 + 动作防重复）；`update_training_plans` 只改 planned 的日期 / 备注 / 动作；`delete_training_plans` 批量删除 planned（1~50 个 id，任一条不是计划则整批不删）；`update_training_records` 只改 recorded 的日期 / 备注 / 动作 / 起止时间 / 时长 / 心率 / 热量，不能改状态，改起止未给时长时按起止推导。四个工具都按 `training_id` 校验归属，动作明细整体替换、不传则保留，无变化返回 `no_change`；`user_id` 仍从 `RunnableConfig` 注入，入参不含 `status` / `user_id`。新建已完成记录仍走 `import_sport_records`。工具进入 `ACTION_TOOLS`、工具目录与 SSE 标签（「新建/修改/删除健身计划」「修改健身记录」），健身教练种子授权同步改为四个新工具 + `import_sport_records`；已有库执行 `python scripts/migrate_agent_training_tools.py` 替换旧的 `save_workout_plan` 授权（保留其他工具），再执行 `python scripts/seed_agent_skills.py` 发布技能提示词 v3。提示词升级 `agent_chat.v13`、`skill_custom_fitness_plan.v3`（旧文件与映射已删除），新增计划修改/删除与记录修改的“先定位、再确认”流程。测试 `tests/test_agent_action_tool.py`。
+
+**V2.32 AI 导入格式韧性（2026-12-04）**：解决健身 AI 导入报“模型返回格式无效”。根因是模型把 JSON 包进 Markdown 代码块，strict `json_schema` 解析器按纯 JSON 失败；部分模型还会把可选数值写成空字符串。`app/ai/runtime/invoke.py` 增加回退链：配置的 `structured_method` 失败后依次尝试 `function_calling`（需 `tools`）、`json_mode`，最后直接调用模型、剥离代码块并截取 JSON 文本再按 schema 校验；`invoke_structured` / `invoke_ai_import` / `ainvoke_structured` 共用。训练导入提示词升 `sport_import_training.v2`（旧 v1 已删除）：明确纯 JSON、可选字段用 `null`，补充紧凑写法 `窄距高位下拉17.5kg3_12`（3 组 × 12 次）和磅/斤/克换算示例；`to_weight_kg` 在代码层把 `22.5磅`、`10 lb`、`500g` 等统一换算为 kg，训练 schema 前置清洗空字符串与数字字符串。测试 `tests/test_ai_import_resilience.py`；全量 486 项通过。
+
+**V2.32 随记正文局部写（2026-12-04）**：修复“`get_notes` 单条正文只回 1500 字、模型却用整篇 `content` 覆盖，导致尾部段落丢失”的问题。`update_note` 收窄为元数据工具，只接受 `title / summary / color / pinned`，schema 删除 `content`（传入直接校验失败）；正文改由新工具 `patch_note` 局部写入，支持四种语义操作：`append`（末尾追加，已以该段结尾时跳过）、`insert_after_section`（在指定标题整节之后插入）、`replace_section`（整节替换，标题行保留、范围到下一个同级或更高级标题）、`replace_text`（全文唯一子串替换，0 处或多处命中都 409）；标题边界与字符偏移由服务端按当前正文重算，不接受模型传偏移。写入流程：事务内 `SELECT ... FOR UPDATE` 锁 `notes` 行 → 比对 `expected_updated_at`（来自 `get_notes` 的 `updated_at`）→ `apply_ops` 纯函数 → 字段校验 → 写 `notes_revisions` 快照 → 提交 → 异步重算向量；版本不一致 409 要求重读，无实际变化返回 `no_change` 且不写快照。新增表 `notes_revisions`（改前正文、`changed_fields`、`source`），只留快照、不做回滚入口；迁移 `python scripts/migrate_note_revisions.py`。工具进入 `ACTION_TOOLS` 与工具目录「写入工具」，SSE 标签「局部修改随记」；已有库执行 `python scripts/migrate_agent_note_patch_tool.py` 给已授权 `update_note` 的角色/通用对话补上 `patch_note`。提示词 `agent_chat.v13` 的随记一节改为「元数据与正文分开，正文只做局部写」，并明确 `truncated=true` 时禁止整篇回写。测试 `tests/test_notes.py` 覆盖追加保留尾部、整节替换、节后插入、唯一替换 0/多命中、陈旧版本、越权、重复追加与 `update_note` 拒绝正文。
+
+**V2.33 随记块级 RAG（2026-12-04）**：解决“正文只回 1500 字，模型既看不到长文尾部、也无法稳定锁住某一段”的问题。新增表 `note_chunks`：正文按 Markdown 标题切成带偏移的块（`heading_path / start_offset / end_offset / text / text_hash=sha256(text)`，单块目标 ≤800 字、块间不重叠、代码块与表格尽量整块、超长表格按行且首块保留表头、超长代码按完整行、短块只在同一标题内合并），块上另存 `embedding vector(1024)` + `embedding_model` + `embedding_at` 与 HNSW 索引；`create_note` / `update_note` 改正文 / `patch_note` / 软删除都会维护块表，`reindex_note` 按 `text_hash` 做增量重建，未变块保留原 `id / ordinal / 向量`，只重建变化窗口。新增只读工具 `get_note_chunks`：按 `chunk_ids` 精确取块，或按 `keyword` 先块级关键词、不够再块向量召回，都不传按 `ordinal` 列前 `limit`（默认 10、上限 30）；`get_notes` 每条新增 `outline[]`（块 id / 标题路径 / 偏移 / 字数 / hash）与 `outline_truncated`，让模型先看目录再取块。`patch_note` 新增块操作 `replace_chunk`（整块替换，标题行需写回 `body`）与 `append_to_chunk`（块尾追加），都要 `chunk_id + expected_text_hash`，校验块归属、hash 前缀、偏移与当前正文一致；块 hash 不符或区间重叠 409，块操作与四种文本操作禁止混用。块向量功能键 `embed.note_chunks`（未配置回落 `embed.notes`），与整篇共用 `notes_embedding_enabled` 开关。三个工具统一返回 `trace[]`（`stage / label / detail / status`，只含计数、块数、字数、hash 前缀），前端 `agent.js` 在工具卡下渲染折叠过程时间线，不新增 SSE 事件类型。页面随记详情新增「块视图」（`GET /api/notes/{note_id}/chunks`），展示每块标题路径、字数、偏移与 `text_hash` 前 8 位，点击块高亮定位，只读。提示词升 `agent_chat.v14`（v13 已删除），新增「先看 outline 再取块」「写后块 id 失效」。迁移 `python scripts/migrate_note_chunks.py`，历史回填 `python scripts/backfill_note_chunks.py`（`--limit / --dry-run / --sleep`），已有库再跑 `python scripts/migrate_agent_note_chunk_tools.py` 给显式工具白名单补块读工具；测试 `tests/test_note_chunks.py`。
+
+**V2.34 训练动作级备注（2026-12-04）**：`training_records_items` 新增 `remark varchar(255)`，每个训练动作可写一句备注。ORM / Pydantic `PlanItemIn` / `service._item_dict`·`replace_items`·`copy_plan_to_date` 全链路透传；新建、编辑、详情、列表、复制到今日均返回并保留。Excel 模板新增「动作备注」列（原「备注」仍是整条训练备注），JSON 导入与 AI 导入动作对象支持 `remark`，AI 导入提示词升 `sport_import_training.v3`（旧 v2 已删除）并要求把针对单个动作的说明写进该动作；Agent 四个训练写工具与 `import_sport_records` 的动作入参同步支持。训练页新建/编辑计划与记录弹窗增加「动作备注」输入（内部名 `item_remark`，避开计划级 `remark`），计划卡片、总览日卡与查看详情在动作名下展示备注；总览弹窗保存整条备注时也会原样回传动作备注，避免覆盖丢失。现有库执行 `python scripts/migrate_training_item_remark.py`；全量 504 项测试通过。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增
@@ -317,7 +325,12 @@ SECRET_KEY=<随机生成，勿提交仓库>
 #              python scripts\migrate_user_notes_pin.py（随记置顶 pinned 列）
 #              python scripts\migrate_notes_embedding.py（随记向量列 + pgvector + HNSW 索引）
 #              python scripts\migrate_ai_models_embedding.py（ai_models 向量化能力列）
+#              python scripts\migrate_note_revisions.py（随记正文修改快照表 notes_revisions）
+#              python scripts\migrate_note_chunks.py（随记块表 note_chunks + 块向量 + HNSW）
+#              python scripts\migrate_agent_note_patch_tool.py（给已授权 update_note 的角色补 patch_note）
+#              python scripts\migrate_agent_note_chunk_tools.py（给已授权 get_notes 的白名单补 get_note_chunks）
 # 回填历史随记向量：python scripts\backfill_notes_embedding.py（可加 --limit 20 / --dry-run）
+# 回填历史随记块：python scripts\backfill_note_chunks.py（可加 --limit 20 / --dry-run）
 ```
 
 ### 3.1 AI 运动报告自动生成（可选）
@@ -370,7 +383,7 @@ sports-health-platform/
 │  │  ├─ overview/         # 运动训练/计划总览：日/周/月聚合 + 单日详情（2026-11 新增）
 │  │  ├─ cycle/            # 生理周期：八阶段推算 + 月历 + 疼痛 / note + 全部记录
 │  │  ├─ state_record/      # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表按天记录 + 月历阶段归并 + 跨表批量删除
-│  │  ├─ notes/            # 随记：便签（sticky）+ 笔记（note）单表，软删 / 排序 / 分页搜索 + 向量检索（页面 /notes）
+│  │  ├─ notes/            # 随记：便签 + 笔记单表，软删 / 排序 / 分页搜索；整篇与块级向量（chunking / chunks / chunk_embedding）；AI 局部写与块写
 │  │  ├─ report/           # AI 运动报告：周/月事实快照 + 叙事 + 软删除 + 自动生成（页面 /reports）
 │  │  ├─ daily_advice/     # 每日训练建议：今天卡内要点判断 + 硬约束降档 + 00:01 定时生成（/api/daily-advice）
 │  │  ├─ system/           # 系统管理区：聚合 /system 页面与 /api/system API；scheduler/ 定时任务、personas/ 内置角色 CRUD + 工具/技能白名单
@@ -396,7 +409,12 @@ sports-health-platform/
 │  ├─ migrate_user_notes_pin.py    # 2026-12：随记置顶 pinned 列 + 索引（幂等）
 │  ├─ migrate_notes_embedding.py   # 2026-12：pgvector + 随记 embedding 三列 + HNSW 索引（幂等）
 │  ├─ migrate_ai_models_embedding.py # 2026-12：ai_models.supports_embedding 能力列（幂等）
+│  ├─ migrate_note_revisions.py    # 2026-12：随记正文修改快照表 notes_revisions + 索引/注释（幂等）
+│  ├─ migrate_note_chunks.py       # 2026-12：随记块表 note_chunks + 块向量三列 + 唯一键/HNSW（幂等）
+│  ├─ migrate_agent_note_patch_tool.py # 2026-12：给已授权 update_note 的角色/通用对话补 patch_note（幂等）
+│  ├─ migrate_agent_note_chunk_tools.py # 2026-12：给已授权 get_notes 的白名单补 get_note_chunks（幂等）
 │  ├─ backfill_notes_embedding.py  # 2026-12：历史随记向量回填 / 换模型后重算（--limit / --dry-run / --sleep）
+│  ├─ backfill_note_chunks.py      # 2026-12：历史随记切块 + 块向量回填（--limit / --dry-run / --sleep）
 │  ├─ generate_reports.py       # 报告生成 CLI：--scan 手动补跑上周周报/上月月报（与页面「立即执行」同路径）
 │  └─ schema.sql           # 全量建表 DDL（整改后结构，含中文 COMMENT 段）
 └─ tests/                  # pytest 单测（含运动契约、总览聚合与 AI 运动报告）
@@ -427,7 +445,7 @@ sports-health-platform/
 - 周期配色：日历格底色只按四档状态显示浅蓝绿、浅绿、浅黄、浅粉；阶段保留文字标签，图例与详情使用同一状态配色；窄屏月历保留两字状态名（旺盛/良好/一般/休息）；四档底色（2026-11-11）统一向白混合 50% 再浅一档，圆点与文字深阶保持不变
 - 心得（三表均 1:1 挂记录、仅记录态可填）：共有 `rating/notes`，健身另有 `best_movement/next_steps`，游泳另有 `stroke_insight`，舞蹈另有 `video_effect`；页面字段称呼维持现状
 - 状态记录（2026-11-11 建立，2026-11-26 新增恢复，非运动模块）：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五项各一张表，同类同一天一行（重复新建 409）；字段仅日期、星级（0~5 可空；0=明确最低分，null=未评显示 —）、描述（≤255 可空），无计划态/起止时间/时长/心率/热量，不套运动契约。类型键、中文标签与模型映射集中注册在 `models.py`，页面筛选项与编辑弹窗从服务端类型表生成；跨五表列表在 service 内存合并分页（日期倒序、id 倒序），支持类型筛选；月历复用周期八阶段推算并归并经期/卵泡期·排卵期/黄体三档圆点，非女性账号或无周期记录时阶段置空，页头周期措辞与阶段图例仅女性显示；跨表批量删除每条自带类型定位表。新增记录项的完整开发契约见 [`STATE_RECORD_GUIDELINES.md`](docs/STATE_RECORD_GUIDELINES.md)。性别开放（男女均可记录），无 Excel/JSON/AI 导入入口。页面自上而下三张卡片（月历 / 当日状态 / 全部记录）纵向堆叠、内容随卡片宽度自适应铺满；当日五项就地填写（桌面双列每行 2 项、窄屏单列；内联星级 + 描述 + 保存，有记录可块内删除），全部记录列表行内编辑才弹出表单弹窗。页面 `/state-record`，API `/api/state-record`
-- 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，`color` 决定底色（7 种马卡龙浅色，笔记恒为 `paper`），`pinned` 决定置顶（便签单独成顶栏、笔记排列表首行并加标识），Markdown 渲染 + 就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。表格：编辑器插入 3×3，表格工具条常驻，支持上下插行、左右插列、删行、删列、删表格，Tab / Shift+Tab 跳格、末格 Tab 自动补行。排序：`pinned DESC` → 便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `pinned` 优先，再 `sort`、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算；2026-12-03 起再叠一路语义召回：`embedding vector(1024)` 由保存时异步写入（只认 `title/summary/content` 变化），检索顺序为关键词优先、向量只补差额并排在后面（关键词够用不调向量接口），向量不可用时自动退回纯关键词，页面搜索不受影响；同轮新增受控写工具 `update_note`，可在对话里改已有随记的标题 / 摘要 / 正文 / 便签底色 / 置顶（笔记改色不支持，删除仍走页面）。页面 `/notes`，API `/api/notes`
+- 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，`color` 决定底色（7 种马卡龙浅色，笔记恒为 `paper`），`pinned` 决定置顶（便签单独成顶栏、笔记排列表首行并加标识），Markdown 渲染 + 就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。表格：编辑器插入 3×3，表格工具条常驻，支持上下插行、左右插列、删行、删列、删表格，Tab / Shift+Tab 跳格、末格 Tab 自动补行。排序：`pinned DESC` → 便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `pinned` 优先，再 `sort`、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算；2026-12-03 起再叠一路语义召回：`embedding vector(1024)` 由保存时异步写入（只认 `title/summary/content` 变化），检索顺序为关键词优先、向量只补差额并排在后面（关键词够用不调向量接口），向量不可用时自动退回纯关键词，页面搜索不受影响；同轮新增受控写工具 `update_note`，可在对话里改已有随记的标题 / 摘要 / 便签底色 / 置顶（笔记改色不支持，删除仍走页面）；V2.32 起 `update_note` 不再接受正文，改正文一律走 `patch_note` 局部写（append / insert_after_section / replace_section / replace_text，带 `updated_at` 版本校验，改前快照落 `notes_revisions`），避免模型只看到截断正文却整篇覆盖。V2.33 再加块级 RAG：正文按 Markdown 标题切成 `note_chunks`（偏移 + `text_hash` + 块向量），`get_note_chunks` 按块读取、`get_notes` 返回 `outline`，`patch_note` 支持 `replace_chunk` / `append_to_chunk`（`chunk_id + expected_text_hash` 校验，块 hash 不符 409），块操作与文本操作不能混用；详情弹窗提供块视图，写入时未变块保留 `chunk_id` 与向量。页面 `/notes`，API `/api/notes`
 
 ## 2026-11 改版口径（运动训练/计划）
 

@@ -45,7 +45,8 @@ def test_training_normalize_cleans_noise_and_persists(db):
         "calories": "320 kcal",
         "items": [
             {"exercise_name": " 杠铃卧推 ", "body_part": "胸", "weight_kg": "40kg",
-             "sets": "3组", "reps": 10, "target_weight_kg": None},
+             "sets": "3组", "reps": 10, "target_weight_kg": None,
+             "remark": " 最后一组需保护 "},
             {"exercise_name": "", "sets": 2},
         ],
     }], "warnings": ["日期可能笔误"]}
@@ -59,6 +60,7 @@ def test_training_normalize_cleans_noise_and_persists(db):
     assert plan["calories"] == 320.0 and plan["avg_heart_rate"] == 132
     item = plan["items"][0]
     assert item["weight_kg"] == 40.0 and item["sets"] == 3 and item["reps"] == "10"
+    assert item["remark"] == "最后一组需保护"
     assert "日期可能笔误" in warnings
 
     valid, errors = training_ai.PROFILE.validate(payload["plans"])
@@ -69,6 +71,7 @@ def test_training_normalize_cleans_noise_and_persists(db):
     assert record.status == TR_STATUS_RECORDED
     assert record.end_time == datetime(2026, 11, 9, 20, 0) and record.duration_s == 3600
     assert [i.exercise_name for i in record.items] == ["杠铃卧推"]
+    assert record.items[0].remark == "最后一组需保护"
 
 
 def test_training_normalize_drops_single_sided_time_and_empty_items():

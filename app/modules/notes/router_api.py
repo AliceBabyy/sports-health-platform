@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
+from app.modules.notes import chunks as note_chunks
 from app.modules.notes import service
 from app.modules.notes.schemas import NoteIn, NoteSortIn
 from database import get_db
@@ -59,6 +60,16 @@ def get_note(
     user: User = Depends(get_current_user),
 ):
     return service.get_note(db, user.id, note_id)
+
+
+@router.get("/{note_id}/chunks")
+def get_note_chunks(
+    note_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """页面块视图：列出整篇切块与定位元信息，只读。"""
+    return note_chunks.page_chunks(db, user.id, note_id)
 
 
 @router.put("/{note_id}")

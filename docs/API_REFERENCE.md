@@ -40,7 +40,7 @@
 | 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 13 | 14 |
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
 | 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 7 | 8 |
-| 随记 notes | `/notes`、`/api/notes` | 1 | 7 | 8 |
+| 随记 notes | `/notes`、`/api/notes` | 1 | 8 | 9 |
 | 个人信息 profile | `/profile`、`/api/profile` | 2 | 8 | 10 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
@@ -95,14 +95,14 @@
 | --- | --- | --- | --- | --- |
 | `GET /training` | Query | `date`（可选，默认今天） | HTML 页面 | 单日视图（含前后翻页与健身档案） |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
-| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg}`（至少 1 条）、`remark`（≤255）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
+| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
 | `POST /api/training/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除计划/记录 |
-| `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作 + 填写说明） |
-| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；失败行不阻断 |
-| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、avg_heart_rate、max_heart_rate、calories、items[]{同新建动作字段}}`（1~200 个，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
-| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划并落库，复用 JSON 导入的校验与写入 |
-| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划，在今日新建 `planned` 计划 |
-| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`、`remark`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作、备注、起止与时长 |
+| `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」列 + 填写说明） |
+| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；每行动作备注随动作落库；失败行不阻断 |
+| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、avg_heart_rate、max_heart_rate、calories、items[]{同新建动作字段，含动作 remark}}`（1~200 个，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
+| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含动作备注）并落库，复用 JSON 导入的校验与写入 |
+| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注与每个动作备注） |
+| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `remark` 动作备注）、`remark`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作（含动作备注）、整条备注、起止与时长 |
 | `DELETE /api/training/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除计划/记录（级联删动作与心得）；不存在 404 |
 | `POST /api/training/{record_id}/complete` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键完成训练：`planned` → `recorded` 并写 `end_time`；已是记录 400 |
 | `GET /api/training/{record_id}/note` | 路径参数 | 路径 `record_id` | `{note: {id, rating, best_movement, notes, next_steps} 或 null}` | 读取练后心得 |
@@ -198,6 +198,7 @@
 | `GET /api/notes` | Query | `page`（默认 1）、`page_size`（1~100，默认 5）、`q`（≤120，可空） | 分页包（A.1），`list` 为随记对象（A.24，**不含 `content`**），另带 `keyword` | 笔记分页；`pinned` 倒序优先，`q` 再按「标题 > 摘要 > 正文」命中优先级排序，然后 `sort`/更新时间；`sort` 未填排最后 |
 | `POST /api/notes` | JSON | `note_type`（`sticky`/`note`）、`title`（≤120，便签可空 / 笔记必填）、`summary`（≤255，可空）、`content`（Markdown，≤200000）、`color`（`paper`/`butter`/`mint`/`sky`/`blossom`/`lilac`/`peach`，默认 `paper`，笔记恒为 `paper`）、`pinned`（布尔，默认 `false`）、`sort`（-99999~99999，可空） | 随记对象（A.24） | 新建；便签未传 `sort` 自动取当前最大 `sort + 1`；笔记无标题 400、便签标题与正文都空 400 |
 | `GET /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | 随记对象（A.24，含 `content`） | 详情；不存在或已软删 404 |
+| `GET /api/notes/{note_id}/chunks` | 路径参数 | 路径 `note_id` | `{note_id, note_type, title, updated_at, char_count, count, total, truncated, chunks[]{chunk_id, ordinal, heading_path, start_offset, end_offset, chars, text_hash, text}}` | 页面块视图：按 `ordinal` 列出整篇切块与定位元信息，最多 500 块；`total` 为实际块数，超出时 `truncated=true`；不存在或已软删 404 |
 | `PUT /api/notes/{note_id}` | 路径参数 + JSON | 路径 `note_id`；体字段同新建（`note_type` 不参与改类型；`title`/`summary`/`content`/`color`/`pinned`/`sort` 未传则保持原值，`sort` 显式 `null` 清空；`color` 仅便签生效） | 随记对象（A.24） | 编辑 / 置顶切换（只传 `pinned`）；标题/正文合法性同新建；不存在或已软删 404 |
 | `DELETE /api/notes/{note_id}` | 路径参数 | 路径 `note_id` | `{ok}` | 软删除：只写 `deleted_at`，不物理删除；不存在或已删 404 |
 
@@ -402,7 +403,7 @@
 | `start_time`、`end_time`、`duration_s` | 起止时间、时长（秒） |
 | `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最大心率、热量 |
 | `item_count`、`total_sets`、`total_volume`、`body_parts_summary` | 动作数、总组数、总容量、部位摘要 |
-| `items[]` | `{id, sort, exercise_name, body_part, weight_kg, sets, reps, target_weight_kg}` |
+| `items[]` | `{id, sort, exercise_name, body_part, weight_kg, sets, reps, target_weight_kg, remark}`；`remark` 为动作级一句话备注，可空 |
 | `note` | `{id, rating, best_movement, notes, next_steps, status_text}` 或 `null`；`status_text` 为旧版自由文本，仅历史数据 |
 
 ### A.5 游泳对象 SwimRecord

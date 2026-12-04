@@ -196,7 +196,8 @@
           const s = it.sets != null ? it.sets : '—';
           const r = it.reps != null ? it.reps : '—';
           const t = it.target_weight_kg != null ? it.target_weight_kg : '—';
-          return '<tr><td>' + esc(it.exercise_name) + '</td><td>' + esc(it.body_part || '—') + '</td>' +
+          const rm = it.remark ? '<div class="dl-item-remark">' + esc(it.remark) + '</div>' : '';
+          return '<tr><td>' + esc(it.exercise_name) + rm + '</td><td>' + esc(it.body_part || '—') + '</td>' +
             '<td class="num">' + esc(w) + '</td><td class="num">' + esc(s) + '</td><td class="num">' + esc(r) + '</td><td class="num">' + esc(t) + '</td></tr>';
         }).join('');
         let html = kvRows(kv);

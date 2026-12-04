@@ -35,6 +35,7 @@ def _item_dict(item: TrainingRecordItem) -> dict:
         "sets": item.sets,
         "reps": item.reps,
         "target_weight_kg": float(item.target_weight_kg) if item.target_weight_kg is not None else None,
+        "remark": item.remark,
     }
 
 
@@ -167,6 +168,7 @@ def replace_items(plan: TrainingRecord, items_payload) -> None:
                 sets=payload.sets,
                 reps=payload.reps or None,
                 target_weight_kg=payload.target_weight_kg,
+                remark=payload.remark or None,
             )
         )
 
@@ -295,6 +297,7 @@ def copy_plan_to_date(db: Session, user_id: int, training_id: int, target_date: 
                 sets=i.sets,
                 reps=i.reps,
                 target_weight_kg=i.target_weight_kg,
+                remark=i.remark,
             )
         )
     db.commit()

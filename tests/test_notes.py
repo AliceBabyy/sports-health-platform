@@ -7,9 +7,9 @@ import pytest
 from app.core.exceptions import AppError
 from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.definitions import get_notes
-from app.modules.agent.tools.note_actions import update_note_tool
+from app.modules.agent.tools.note_actions import patch_note_tool, update_note_tool
 from app.modules.notes import service
-from app.modules.notes.models import Note
+from app.modules.notes.models import Note, NoteRevision
 from app.modules.notes.schemas import NoteIn
 
 U1, U2 = 1, 2
@@ -399,4 +399,177 @@ def test_update_note_requires_a_field_and_user_identity(db, monkeypatch):
         asyncio.run(update_note_tool.ainvoke(
             {"note_id": target["id"], "title": "新"}, config={"configurable": {}},
         ))
+
+
+def test_update_note_schema_has_no_content_field():
+    """正文不能再整篇覆盖：模型只看到截断正文时，只允许走 patch_note。"""
+    from app.modules.agent.tools.note_actions import UpdateNoteIn
+
+    with pytest.raises(ValueError):
+        UpdateNoteIn(note_id=1, content="整篇覆盖")
+
+
+# ---------- 随记局部改正文（patch_note） ----------
+
+LONG_CONTENT = (
+    "## 上肢\n卧推 4 组\n\n"
+    "## 下肢\n深蹲 5 组\n腿举 3 组\n\n"
+    "## 排除\n不跑跳\n"
+)
+
+
+def _run_patch(tool_input: dict, user_id: int = U1, db=None, monkeypatch=None):
+    import app.modules.agent.tools.note_actions as note_actions
+
+    if monkeypatch is not None:
+        monkeypatch.setattr(note_actions, "SessionLocal", lambda: _SessionCtx(db))
+    return asyncio.run(patch_note_tool.ainvoke(
+        tool_input, config={"configurable": {"user_id": user_id}}
+    ))
+
+
+def _patched(note_id: int, updated_at: str, operations: list, **kwargs):
+    return _run_patch(
+        {"note_id": note_id, "expected_updated_at": updated_at, "operations": operations},
+        **kwargs,
+    )
+
+
+def test_patch_note_registered_and_catalogued_as_write():
+    from app.modules.agent.tools.catalog import tool_options
+
+    assert "patch_note" in [tool.name for tool in ACTION_TOOLS]
+    kinds = {item["name"]: item["kind"] for item in tool_options()}
+    assert kinds["patch_note"] == "write"
+    assert kinds["update_note"] == "write"
+
+
+def test_patch_note_append_keeps_tail_and_writes_snapshot(db, monkeypatch):
+    target = service.create_note(db, U1, _note("训练计划", content=LONG_CONTENT))
+    before = service.get_note(db, U1, target["id"])
+    result = _patched(
+        target["id"], before["updated_at"],
+        [{"op": "append", "text": "以上为本周安排"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "updated" and result["applied"] == ["append"]
+    row = db.get(Note, target["id"])
+    db.refresh(row)
+    assert row.content.startswith(LONG_CONTENT.rstrip("\n"))
+    assert row.content.endswith("以上为本周安排")
+    assert "## 下肢" in row.content and "## 排除" in row.content
+    revision = db.query(NoteRevision).filter(NoteRevision.note_id == target["id"]).one()
+    assert revision.before_content == LONG_CONTENT
+    assert revision.changed_fields == "content"
+    assert revision.source == "ai"
+
+
+def test_patch_note_replace_section_keeps_heading_and_next_section(db, monkeypatch):
+    target = service.create_note(db, U1, _note("训练计划", content=LONG_CONTENT))
+    updated_at = service.get_note(db, U1, target["id"])["updated_at"]
+    _patched(
+        target["id"], updated_at,
+        [{"op": "replace_section", "heading": "## 下肢", "body": "只做腿举 3 组"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    content = db.get(Note, target["id"]).content
+    assert "## 下肢\n只做腿举 3 组\n\n## 排除\n不跑跳" in content
+    assert "深蹲" not in content
+    assert "## 上肢\n卧推 4 组" in content
+
+
+def test_patch_note_insert_after_section(db, monkeypatch):
+    target = service.create_note(db, U1, _note("训练计划", content=LONG_CONTENT))
+    updated_at = service.get_note(db, U1, target["id"])["updated_at"]
+    _patched(
+        target["id"], updated_at,
+        [{"op": "insert_after_section", "heading": "上肢", "text": "## 热身\n肩袖拉伸"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    content = db.get(Note, target["id"]).content
+    assert "## 上肢\n卧推 4 组\n\n## 热身\n肩袖拉伸\n\n## 下肢" in content
+
+
+def test_patch_note_ignores_headings_inside_code_fence(db, monkeypatch):
+    content = "## 计划\n```bash\n# 这不是标题\necho hi\n```\n## 排除\n不跑跳"
+    target = service.create_note(db, U1, _note("含代码", content=content))
+    updated_at = service.get_note(db, U1, target["id"])["updated_at"]
+    _patched(
+        target["id"], updated_at,
+        [{"op": "replace_section", "heading": "## 排除", "body": "只走路"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    result = db.get(Note, target["id"]).content
+    assert "```bash\n# 这不是标题\necho hi\n```" in result
+    assert result.endswith("## 排除\n只走路\n")
+
+
+def test_patch_note_replace_text_requires_unique_hit(db, monkeypatch):
+    target = service.create_note(db, U1, _note("重复", content="深蹲 3 组\n深蹲 5 组"))
+    updated_at = service.get_note(db, U1, target["id"])["updated_at"]
+    with pytest.raises(AppError) as exc:
+        _patched(
+            target["id"], updated_at,
+            [{"op": "replace_text", "old_text": "深蹲", "new_text": "硬拉"}],
+            db=db, monkeypatch=monkeypatch,
+        )
+    assert exc.value.status == 409
+
+    missed = service.create_note(db, U1, _note("没有", content="abc"))
+    missed_at = service.get_note(db, U1, missed["id"])["updated_at"]
+    with pytest.raises(AppError) as exc:
+        _patched(
+            missed["id"], missed_at,
+            [{"op": "replace_text", "old_text": "zzz", "new_text": "y"}],
+            db=db, monkeypatch=monkeypatch,
+        )
+    assert exc.value.status == 409
+
+    single = service.create_note(db, U1, _note("唯一", content="abc def"))
+    single_at = service.get_note(db, U1, single["id"])["updated_at"]
+    _patched(
+        single["id"], single_at,
+        [{"op": "replace_text", "old_text": "abc", "new_text": "xyz"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert db.get(Note, single["id"]).content == "xyz def"
+
+
+def test_patch_note_rejects_stale_version_with_409(db, monkeypatch):
+    target = service.create_note(db, U1, _note("计划", content=LONG_CONTENT))
+    with pytest.raises(AppError) as exc:
+        _patched(
+            target["id"], "2000-01-01T00:00:00",
+            [{"op": "append", "text": "尾注"}],
+            db=db, monkeypatch=monkeypatch,
+        )
+    assert exc.value.status == 409
+    assert db.get(Note, target["id"]).content == LONG_CONTENT
+    assert db.query(NoteRevision).count() == 0
+
+
+def test_patch_note_rejects_other_users_note(db, monkeypatch):
+    other = service.create_note(db, U2, _note("别人的", content="正文"))
+    with pytest.raises(AppError) as exc:
+        _patched(
+            other["id"], "2026-01-01T00:00:00",
+            [{"op": "append", "text": "x"}],
+            db=db, monkeypatch=monkeypatch,
+        )
+    assert exc.value.status == 404
+
+
+def test_patch_note_reports_no_change_for_duplicate_append(db, monkeypatch):
+    target = service.create_note(db, U1, _note("已含尾注", content="正文\n\n尾注"))
+    updated_at = service.get_note(db, U1, target["id"])["updated_at"]
+    result = _patched(
+        target["id"], updated_at,
+        [{"op": "append", "text": "尾注"}],
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "no_change"
+    assert result["skipped"] == ["append"]
+    assert db.query(NoteRevision).count() == 0
+    assert db.get(Note, target["id"]).content == "正文\n\n尾注"
+
 

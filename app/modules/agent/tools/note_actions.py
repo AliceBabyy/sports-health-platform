@@ -1,10 +1,10 @@
-"""随记受控写工具：修改已有便签 / 笔记。
+"""随记受控写工具：改元数据（update_note）与局部改正文（patch_note）。
 
 边界由代码强制，不依赖提示词：
 - user_id 从 RunnableConfig 注入，模型不可填；查询与写入都带 user_id 过滤，只能改自己的、未软删的随记；
-- 只接受白名单字段（标题 / 摘要 / 正文 / 便签底色 / 置顶），`extra=forbid`，不接受 note_type、sort、user_id；
-- 至少传一个要改的字段；只有标题 / 摘要 / 正文变化才触发向量重算（复用 notes service 的统一落库逻辑）；
-- 笔记底色固定，传 color 直接拒绝；没有实际变化时返回 no_change，避免模型循环重复调用。
+- update_note 只收标题 / 摘要 / 便签底色 / 置顶，**不接受正文**，避免模型只看到截断正文就整篇覆盖；
+- patch_note 只收语义操作（追加 / 节后插入 / 整节替换 / 唯一子串替换），偏移与标题边界由服务端计算；
+- 正文修改必须带 get_notes 返回的 `updated_at` 做乐观锁，不一致 409；改前写 notes_revisions 快照。
 """
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ from app.modules.notes.models import (
     SUMMARY_MAX_LEN,
     TITLE_MAX_LEN,
 )
+from app.modules.notes.patch import PatchNoteIn
+from app.modules.notes.patch import patch_note as apply_note_patch
 from database import SessionLocal
 
-CONTENT_MAX_LEN = 200_000
-EDITABLE_FIELDS = ("title", "summary", "content", "color", "pinned")
+EDITABLE_FIELDS = ("title", "summary", "color", "pinned")
 FIELD_LABELS = {
     "title": "标题",
     "summary": "摘要",
-    "content": "正文",
     "color": "底色",
     "pinned": "置顶",
 }
@@ -43,8 +43,6 @@ class UpdateNoteIn(BaseModel):
     title: str | None = Field(default=None, max_length=TITLE_MAX_LEN, description="新标题，可空")
     summary: str | None = Field(default=None, max_length=SUMMARY_MAX_LEN,
                                 description="新摘要，可空；传空串表示清空")
-    content: str | None = Field(default=None, max_length=CONTENT_MAX_LEN,
-                                description="新正文（Markdown 源码），可空；传空串表示清空")
     color: Literal[tuple(NOTE_COLORS)] | None = Field(
         default=None, description="便签底色，仅便签可改；笔记固定 paper"
     )
@@ -74,7 +72,6 @@ def update_note(db, user_id: int, payload: UpdateNoteIn) -> dict:
     desired = {
         "title": payload.title,
         "summary": payload.summary,
-        "content": payload.content,
         "color": payload.color,
         "pinned": payload.pinned,
     }
@@ -126,7 +123,6 @@ async def _update_note(
     note_id: int,
     title: str | None = None,
     summary: str | None = None,
-    content: str | None = None,
     color: str | None = None,
     pinned: bool | None = None,
     config: RunnableConfig = None,
@@ -137,7 +133,6 @@ async def _update_note(
         for key, value in {
             "title": title,
             "summary": summary,
-            "content": content,
             "color": color,
             "pinned": pinned,
         }.items()
@@ -152,10 +147,44 @@ update_note_tool = StructuredTool.from_function(
     coroutine=_update_note,
     name="update_note",
     description=(
-        "修改用户已有的一条便签或笔记。先用 get_notes 拿到 note_id，再只传需要改的字段："
-        "title / summary / content / color（仅便签）/ pinned。"
-        "传空串表示清空摘要或正文；不要传 note_type、sort 或用户 id。"
+        "修改用户已有随记的元数据：标题 / 摘要 / 便签底色 / 置顶。"
+        "先用 get_notes 拿到 note_id，只传需要改的字段；传空串表示清空摘要。"
+        "不要传正文、note_type、sort 或用户 id——改正文必须用 patch_note，避免整篇覆盖丢内容。"
         "仅在用户明确要求修改随记后调用，不要擅自改写用户的原文。"
     ),
     args_schema=UpdateNoteIn,
+)
+
+
+async def _patch_note(
+    note_id: int,
+    expected_updated_at: str,
+    operations: list,
+    config: RunnableConfig = None,
+) -> dict:
+    user_id = _user_id(config)
+    payload = PatchNoteIn(
+        note_id=note_id,
+        expected_updated_at=expected_updated_at,
+        operations=operations,
+    )
+    with SessionLocal() as db:
+        return apply_note_patch(db, user_id, payload)
+
+
+patch_note_tool = StructuredTool.from_function(
+    coroutine=_patch_note,
+    name="patch_note",
+    description=(
+        "局部修改用户已有随记的正文，不整篇覆盖。先用 get_notes 拿到 note_id 与 updated_at，"
+        "把 updated_at 原样传给 expected_updated_at；operations 按顺序执行，可选："
+        "replace_chunk（整块替换，chunk_id + expected_text_hash + body）、"
+        "append_to_chunk（块尾追加，chunk_id + expected_text_hash + text）、"
+        "append（追加到末尾）、insert_after_section（在某标题后插入新内容）、"
+        "replace_section（整节替换，标题行保留）、replace_text（唯一子串替换）。"
+        "块操作与文本操作不能混用；块 id/hash 用 get_note_chunks 获取，只对当前版本有效。"
+        "只描述要改的部分，不要把整篇正文传进来；返回 409 表示正文或块已变，"
+        "必须重新读取后再改。仅在用户明确要求修改正文后调用。"
+    ),
+    args_schema=PatchNoteIn,
 )

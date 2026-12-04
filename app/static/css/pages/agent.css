@@ -673,6 +673,41 @@
 }
 .msg-text .md-table tbody tr:last-child td { border-bottom: 0; }
 
+/* ---------- 工具过程 ---------- */
+.tool-steps {
+  margin: -2px 0 2px 15px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  white-space: normal;
+}
+.tool-steps summary {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  color: var(--color-text-secondary);
+}
+.tool-steps summary::-webkit-details-marker { display: none; }
+.tool-steps summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 5px;
+  transition: transform 0.15s ease;
+}
+.tool-steps[open] summary::before { transform: rotate(90deg); }
+.trace-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 1px dashed var(--color-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.trace-item { display: flex; gap: 6px; line-height: 1.5; }
+.trace-stage { flex: none; color: var(--color-text-secondary); }
+.trace-item.skipped .trace-stage,
+.trace-item.skipped .trace-detail { opacity: 0.6; }
+
 /* ---------- 明细折叠 ---------- */
 .tool-detail {
   margin-top: 10px;

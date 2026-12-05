@@ -354,6 +354,48 @@
   box-shadow: none;
 }
 .msg-row.user .msg-bubble { background: var(--bg-section); }
+/* 用户气泡下方常驻操作：编辑、复制；生成中隐藏，避免误触 */
+.msg-user-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.message-list.is-streaming .msg-user-actions { display: none; }
+.msg-user-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.msg-user-act:hover { background: var(--bg-section); color: var(--color-text-secondary); }
+.msg-user-act svg { display: block; }
+.msg-user-act.is-primary { color: var(--color-accent-strong); font-weight: 500; }
+/* 就地编辑：气泡直接变成输入区，确认后才截断后续回答 */
+.msg-row.user.is-editing .msg-body { width: min(560px, 100%); }
+.msg-row.user.is-editing .msg-bubble { width: 100%; padding: 8px 12px; }
+.msg-bubble-input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  max-height: 40vh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  resize: none;
+  outline: none;
+}
 .msg-time {
   padding: 0 2px;
   font-size: 11.5px;

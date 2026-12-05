@@ -277,7 +277,7 @@ def build_turns(
             # 内容相同时并入当前轮，避免同一问题被拆成两轮。
             if (turn is not None and not turn["blocks"] and turn["user"] == m.content):
                 continue
-            turn = {"user": m.content, "blocks": [], "tool_runs": []}
+            turn = {"id": getattr(m, "id", None), "user": m.content, "blocks": [], "tool_runs": []}
             ask_index = {}
             prev_interrupted = False
             turns.append(turn)
@@ -524,6 +524,62 @@ async def prepare_regenerate(db: Session, user_id: int, conversation_id: int, ru
         _release_slot(thread_id, payload.client_msg_id)
         raise
     return row, thread_id, human_content
+
+
+async def prepare_edit(db: Session, user_id: int, conversation_id: int, runtime: dict, payload):
+    """覆盖式编辑某条用户提问：同 id 换文案，删除其后的全部消息，再从该处重新生成。
+
+    `payload.message_id` 有值时按该条 HumanMessage 定位，可编辑任意历史轮次；为空时
+    改最近一条（兼容首轮交互）。编辑更早的一轮会连带作废其后的回答与已执行的写工具
+    结果，业务表没有会话来源、无法按分支撤销，由前端二次确认，后端只保证消息层一致。
+    消息由 checkpointer 承载，经 update_state 原位改写，不直接写框架表。
+    """
+    _validate_model(payload.model_name)
+    row = get_conversation(db, user_id, conversation_id)
+    thread_id = str(row.thread_id)
+    persona, scope = _resolve_chat_scopes(db, row, user_id)
+    _acquire_slot(thread_id, payload.client_msg_id, row)
+    config = {"configurable": {"thread_id": thread_id}}
+    graph = graph_for_user(db, user_id, runtime, scope)
+    state = await graph.aget_state(config)
+    msgs = list(state.values.get("messages", []))
+
+    if _pending_ask(state):
+        _release_slot(thread_id, payload.client_msg_id)
+        raise AppError(409, "当前有等待回答的问题，请先回答或跳过")
+
+    if payload.message_id:
+        human_idx = next(
+            (i for i, m in enumerate(msgs)
+             if getattr(m, "id", None) == payload.message_id and m.type == "human"),
+            None,
+        )
+        if human_idx is None:
+            _release_slot(thread_id, payload.client_msg_id)
+            raise AppError(404, "没有找到这条提问")
+    else:
+        human_idx = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i].type == "human"), None)
+        if human_idx is None:
+            _release_slot(thread_id, payload.client_msg_id)
+            raise AppError(400, "暂无可编辑的消息")
+
+    target = msgs[human_idx]
+    removed = msgs[human_idx + 1:]
+    # 同 id 覆盖保留原位置；只删其后消息，状态里始终留有这条 HumanMessage，
+    # update_state 之后条件边才取得到最后一条并回到 agent（全删会越界）。
+    patch = [
+        *[RemoveMessage(id=m.id) for m in removed if getattr(m, "id", None)],
+        HumanMessage(content=payload.content, id=getattr(target, "id", None)),
+    ]
+    try:
+        await graph.aupdate_state(config, {"messages": patch})
+        if payload.model_name is not None:
+            row.model_name = payload.model_name
+        db.commit()
+    except Exception:
+        _release_slot(thread_id, payload.client_msg_id)
+        raise
+    return row, thread_id
 
 
 def _unfinished_tail(messages) -> list:
@@ -941,7 +997,7 @@ def _finish(db: Session, row: AgentConversation, content: str | None, persona) -
     })
 
 
-async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runtime: dict, payload, human_content: str | None = None, replay: bool = False, continuation: bool = False):
+async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runtime: dict, payload, human_content: str | None = None, replay: bool = False, continuation: bool = False, edited: bool = False):
     # 走进这一轮就记活动时间：只有「新建后从没发过消息」的会话才算空会话，
     # 失败、中断或续写都不会让它退回空会话被「新建」复用；同时让会话列表
     # 按最近一次真实对话排序，而不是等模型回答结束才更新。
@@ -979,7 +1035,7 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
         # 上一轮停在 ask_user 等待回答时，本条消息即答案：用 Command(resume) 从同一
         # thread 继续，不新增 HumanMessage，问答都留在原来那一轮里。
         pending_ask = None
-        if not replay and not continuation:
+        if not replay and not continuation and not edited:
             state = await graph.aget_state({"configurable": {"thread_id": thread_id}})
             pending_ask = _pending_ask(state)
 
@@ -1017,7 +1073,10 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
             yield _finish(db, row, None, persona)
             return
 
-        if replay:
+        if replay or edited:
+            if edited:
+                # 编辑前可能挂着 /技能 的补参待办，旧上下文已作废，一并清掉
+                pending_store.clear(row.id)
             config = {**base_config, "configurable": {**base_config["configurable"], "skill_trigger": "model"}}
             async for event in _stream_graph(graph, {"messages": []}, config, skills, run):
                 yield event

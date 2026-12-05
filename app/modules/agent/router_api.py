@@ -149,6 +149,29 @@ async def regenerate_message(    conversation_id: int,
     )
 
 
+@router.post("/conversations/{conversation_id}/messages/edit")
+async def edit_message(
+    conversation_id: int,
+    payload: schemas.EditIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    # 覆盖式编辑最近一条提问：原位换文案、作废其后回答，再从该处重新生成
+    row, thread_id = await service.prepare_edit(
+        db, user.id, conversation_id, _runtime(request), payload
+    )
+    return StreamingResponse(
+        service.stream_reply(db, row, thread_id, _runtime(request), payload, edited=True),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
 @router.post("/conversations/{conversation_id}/messages/ask-update")
 async def update_ask_answer(
     conversation_id: int,

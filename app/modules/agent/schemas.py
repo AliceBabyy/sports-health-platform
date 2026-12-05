@@ -49,6 +49,19 @@ class ContinueIn(BaseModel):
     web_search: bool = False
 
 
+class EditIn(BaseModel):
+    """覆盖式编辑某条用户提问：原位换文案，其后内容全部作废并重新生成。
+
+    `message_id` 为空时改最近一条（兼容首轮交互）；传了就按该条 HumanMessage 定位，
+    可编辑任意历史轮次。
+    """
+    content: str = Field(min_length=1, max_length=settings.agent_max_input_chars)
+    client_msg_id: str = Field(min_length=1, max_length=64)
+    message_id: str | None = Field(default=None, max_length=64)
+    model_name: str | None = Field(default=None, max_length=64)
+    web_search: bool = False
+
+
 class SkillIn(BaseModel):
     name: str = Field(min_length=1, max_length=48)
     key: str = Field(min_length=1, max_length=48)

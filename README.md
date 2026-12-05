@@ -192,6 +192,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.41 历史提问编辑（2026-12-05）**：把覆盖式编辑从“仅最近一条”放开到任意历史轮次。历史接口的每个 turn 新增 `id`（HumanMessage 消息 id），编辑接口 `EditIn` 增加可选 `message_id`：传了按该条精确定位，不传仍取最近一条（兼容刚发出、尚未重拉历史的气泡）。服务端逻辑不变——目标 HumanMessage 同 `id` 原位换文案、`RemoveMessage` 删除其后全部消息后再以空输入续跑；`message_id` 不存在或不是用户消息返回 404，等待回答或生成中返回 409。前端所有带 id 的用户气泡都可编辑，改旧轮次先弹确认“其后问答会被删除、已保存数据不会撤销”，发送时把该行之后的所有节点一并摘掉再渲染新回答；退出编辑会恢复进入前的输入草稿。测试 `tests/test_agent_edit.py` 增加历史定位与 404 用例。
 
+**V2.42 提问就地编辑与复制（2026-12-05）**：用户气泡下方常显「编辑」「复制」两个小按钮（不再悬浮才出现），生成中整组隐藏。点编辑直接把该气泡变成可编辑输入框（自动增高、Esc 取消、Ctrl/Cmd+Enter 提交），不再借用底部输入框、不再有提示条与二次确认；点「确认重新生成」的那一刻才删除该提问之后的全部问答并发起 `/messages/edit`。新增的用户气泡复制走 `navigator.clipboard` + `execCommand` 兜底，与回答复制共用同一实现。`editState`、`editBanner`、`startEdit/cancelEdit/sendEdit` 与 `.edit-banner` 样式一并清理，模板静态资源升到 `?v=20261205c`。
+
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增
 版本，保存后重建系统图立即生效。`scripts/seed_agent_skills.py` 对已存在的代码技能只同步 `kind` 与代码版本，

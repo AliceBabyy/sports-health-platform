@@ -11,6 +11,7 @@
   let lastUserText = "";
   let activeAsk = null; // 当前唯一等待回答的卡片，主输入框也复用它作答
   let askEdit = null; // 正在回改的已答提问卡片 {block}：一次只允许一张进入编辑态
+  let inlineEdit = null; // 正在就地编辑的用户提问 {node, messageId, text, input}
   let webSearchOn = false; // 本轮联网开关：默认关闭，只对下一次发送（含重生成/续写/作答）生效
   const SKILL_SUGGEST_LIMIT = 20; // 10 个档案专项 + 其他技能，不能按 8 条截断
   const skillPick = { all: [], items: [], index: 0, open: false, loaded: false, loading: false, personaId: null };
@@ -50,6 +51,10 @@
   const ICON_CONTINUE =
     '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' +
     '<path d="M5.2 3.1 12 8l-6.8 4.9z" fill="currentColor"/>' +
+    '</svg>';
+  const ICON_EDIT =
+    '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<path d="M10.6 2.9 13.1 5.4 6 12.5l-3 .8.8-3z" stroke-linejoin="round"/>' +
     '</svg>';
   const ICON_PERSONA =
     '<svg class="s-persona-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
@@ -332,9 +337,26 @@
     return node;
   }
 
+  // 用户气泡下方常驻操作：编辑与复制；编辑时就地换成「确认重新生成 / 取消」
+  const USER_ACTIONS_HTML =
+    '<button type="button" class="msg-user-act" data-act="edit" title="编辑并重新发送" aria-label="编辑并重新发送">' +
+      ICON_EDIT + '<span>编辑</span></button>' +
+    '<button type="button" class="msg-user-act" data-act="copy-user" title="复制这条提问" aria-label="复制这条提问">' +
+      ICON_COPY + '<span>复制</span></button>';
+
   function appendUserBubble(content, options = {}) {
-    return appendNode('<div class="msg-row user"><div class="msg-body"><div class="msg-bubble">' +
-      App.escapeHtml(content) + '</div></div></div>', options);
+    const node = appendNode('<div class="msg-row user"><div class="msg-body">' +
+      '<div class="msg-bubble"></div>' +
+      '<div class="msg-user-actions">' + USER_ACTIONS_HTML + '</div>' +
+      '</div></div>', options);
+    node.querySelector(".msg-bubble").textContent = content;
+    if (options.id) node.dataset.messageId = options.id;
+    return node;
+  }
+
+  function resetUserActions(node) {
+    const actions = node.querySelector(".msg-user-actions");
+    if (actions) actions.innerHTML = USER_ACTIONS_HTML;
   }
 
   function scrollBottom() {
@@ -1021,6 +1043,7 @@
   async function loadMessages(conv) {
     stopPolling();
     endStreamView();
+    inlineEdit = null; // 整表重建后旧节点失效，就地编辑态一并退出
     if (!conv) {
       els.messageList.innerHTML = "";
       syncWelcome(true);
@@ -1039,7 +1062,7 @@
       askEdit = null;
       interruptedTurn = null;
       turns.forEach(item => {
-        if (item.user != null) appendUserBubble(item.user);
+        if (item.user != null) appendUserBubble(item.user, { id: item.id });
         if ((item.blocks || []).length || (item.tool_runs || []).length) {
           const turn = appendAssistantTurn();
           hydrateTurn(turn, item);
@@ -1064,6 +1087,7 @@
   async function selectConversation(id) {
     if (streaming) { App.toast("请等待当前回复完成"); return; }
     closeSkillSuggest();
+    inlineEdit = null;
     currentId = id;
     rememberConversation(id);
     const conv = current();
@@ -1103,6 +1127,7 @@
   async function newChat() {
     if (streaming) return;
     if (currentId === null) { els.chatInput.focus(); return; }
+    inlineEdit = null;
     currentId = null;
     renderedConvId = null;
     rememberConversation(null);
@@ -1502,12 +1527,10 @@
     }
   }
 
-  async function copyAnswer(node) {
-    const text = node.dataset.raw || "";
-    if (!text.trim()) { App.toast("暂无内容可复制", true); return; }
+  async function writeClipboard(text) {
     try {
       await navigator.clipboard.writeText(text);
-      App.toast("已复制");
+      return true;
     } catch (e) {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -1515,10 +1538,28 @@
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); App.toast("已复制"); }
-      catch (err) { App.toast("复制失败", true); }
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
       ta.remove();
+      return ok;
     }
+  }
+
+  async function copyAnswer(node) {
+    const text = node.dataset.raw || "";
+    if (!text.trim()) { App.toast("暂无内容可复制", true); return; }
+    if (await writeClipboard(text)) App.toast("已复制");
+    else App.toast("复制失败", true);
+  }
+
+  // 用户气泡复制：取气泡当前纯文本（正在就地编辑时取输入框内容）
+  async function copyUserMessage(node) {
+    const input = node.querySelector(".msg-bubble-input");
+    const bubble = node.querySelector(".msg-bubble");
+    const text = (input ? input.value : (bubble ? bubble.textContent : "")).trim();
+    if (!text) { App.toast("暂无内容可复制", true); return; }
+    if (await writeClipboard(text)) App.toast("已复制");
+    else App.toast("复制失败", true);
   }
 
   /* ---------- 保存为笔记：把这条回答的原始 Markdown 落成随记（默认 type=note） ---------- */
@@ -1667,6 +1708,7 @@
 
   async function continueTurn(turn) {
     if (streaming || !turn) return;
+    if (inlineEdit) cancelInlineEdit();
     const conv = current();
     if (!conv) return;
     const oldActions = turn.node.querySelector(".msg-actions");
@@ -1702,6 +1744,7 @@
 
   async function send() {
     if (streaming) return;
+    if (inlineEdit) { App.toast("请先完成当前编辑或取消"); return; }
     const text = els.chatInput.value.trim();
     if (!text) return;
     closeSkillSuggest();
@@ -1774,6 +1817,7 @@
   /* ---------- 重新生成：回滚上一轮后用同一原文重放，流式覆盖本次回答 ---------- */
   async function regenerate(aiNode) {
     if (streaming) return;
+    if (inlineEdit) cancelInlineEdit();
     const conv = current();
     if (!conv) return;
     const allAi = els.messageList.querySelectorAll(".msg-row.assistant");
@@ -1801,6 +1845,112 @@
       endStreamView();
       App.toast(turn.failure, true);
       // 后端已回滚上一轮，前端按持久化状态重拉对齐，避免新旧回答混杂
+      await loadMessages(conv);
+      return;
+    }
+    finalizeTurn(turn);
+    if (turn.meta.title) conv.title = turn.meta.title;
+    if (turn.meta.last_message_at) conv.last_message_at = turn.meta.last_message_at;
+    els.chatTitle.textContent = conversationTitle(conv);
+    renderSessions();
+  }
+
+  /* ---------- 提问就地编辑：气泡直接可改，确认后清除其后全部回答并重新生成 ---------- */
+  function autoGrowInput(el) {
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }
+
+  function startInlineEdit(node) {
+    if (streaming || stopping) { App.toast("请等待当前回复完成"); return; }
+    if (inlineEdit) {
+      if (inlineEdit.node === node) { inlineEdit.input.focus(); return; }
+      App.toast("请先完成当前编辑");
+      return;
+    }
+    if (activeAsk) { App.toast("当前有等待回答的问题，请先回答或跳过"); return; }
+    const bubble = node.querySelector(".msg-bubble");
+    if (!bubble) return;
+    const text = bubble.textContent;
+    const input = document.createElement("textarea");
+    input.className = "msg-bubble-input";
+    input.rows = 1;
+    input.value = text;
+    input.setAttribute("aria-label", "编辑这条提问");
+    input.addEventListener("input", () => autoGrowInput(input));
+    input.addEventListener("keydown", e => {
+      if (e.key === "Escape") { e.preventDefault(); cancelInlineEdit(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); submitInlineEdit(node); }
+    });
+    bubble.innerHTML = "";
+    bubble.appendChild(input);
+
+    const actions = node.querySelector(".msg-user-actions");
+    if (actions) {
+      actions.innerHTML =
+        '<button type="button" class="msg-user-act is-primary" data-act="edit-ok">确认重新生成</button>' +
+        '<button type="button" class="msg-user-act" data-act="edit-cancel">取消</button>';
+    }
+    node.classList.add("is-editing");
+    inlineEdit = { node, messageId: node.dataset.messageId || "", text, input };
+    autoGrowInput(input);
+    input.focus();
+    input.setSelectionRange(text.length, text.length);
+  }
+
+  function cancelInlineEdit() {
+    if (!inlineEdit) return;
+    const { node, text } = inlineEdit;
+    inlineEdit = null;
+    node.classList.remove("is-editing");
+    const bubble = node.querySelector(".msg-bubble");
+    if (bubble) bubble.textContent = text;
+    resetUserActions(node);
+  }
+
+  // 确认后：气泡留下新文案，其后所有节点（后续轮次、问答卡片、占位）一并作废再重新生成
+  async function submitInlineEdit(node) {
+    if (!inlineEdit || inlineEdit.node !== node) return;
+    const text = inlineEdit.input.value.trim();
+    if (!text) { App.toast("内容不能为空"); return; }
+    if (text === inlineEdit.text) { App.toast("内容没有变化，直接点「重新生成」即可"); return; }
+    const conv = current();
+    if (!conv) { cancelInlineEdit(); return; }
+    const messageId = inlineEdit.messageId;
+
+    inlineEdit = null;
+    node.classList.remove("is-editing");
+    const bubble = node.querySelector(".msg-bubble");
+    if (bubble) bubble.textContent = text;
+    resetUserActions(node);
+
+    let cursor = node.nextElementSibling;
+    while (cursor) {
+      const next = cursor.nextElementSibling;
+      cursor.remove();
+      cursor = next;
+    }
+    activeAsk = null;
+    interruptedTurn = null;
+    askEdit = null;
+
+    const turn = appendAssistantTurn(true, { scroll: false });
+    setStreamingUI(true);
+    beginStreamView(turn.node);
+
+    const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
+    if (messageId) payload.message_id = messageId;
+    if (els.chatModel.value) payload.model_name = els.chatModel.value;
+
+    await runStream("/api/agent/conversations/" + conv.id + "/messages/edit", payload, turn);
+
+    if (turn.stopped) { await settleStopped(turn); return; }
+    setStreamingUI(false);
+
+    if (turn.failure) {
+      endStreamView();
+      App.toast(turn.failure, true);
+      // 服务端可能已作废旧轮次，按持久化状态重拉对齐
       await loadMessages(conv);
       return;
     }
@@ -2080,6 +2230,15 @@
     els.messageList.addEventListener("click", e => {
       const actBtn = e.target.closest("[data-act]");
       if (!actBtn) return;
+      const userRow = actBtn.closest(".msg-row.user");
+      if (userRow) {
+        const act = actBtn.dataset.act;
+        if (act === "edit") startInlineEdit(userRow);
+        else if (act === "copy-user") copyUserMessage(userRow);
+        else if (act === "edit-ok") submitInlineEdit(userRow);
+        else if (act === "edit-cancel") cancelInlineEdit();
+        return;
+      }
       const node = actBtn.closest(".msg-row.assistant");
       if (!node) return;
       if (actBtn.dataset.act === "copy") copyAnswer(node);

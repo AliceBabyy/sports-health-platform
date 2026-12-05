@@ -1888,7 +1888,7 @@
     const actions = node.querySelector(".msg-user-actions");
     if (actions) {
       actions.innerHTML =
-        '<button type="button" class="msg-user-act is-primary" data-act="edit-ok">确认重新生成</button>' +
+        '<button type="button" class="msg-user-act is-primary" data-act="edit-ok">√发送</button>' +
         '<button type="button" class="msg-user-act" data-act="edit-cancel">取消</button>';
     }
     node.classList.add("is-editing");

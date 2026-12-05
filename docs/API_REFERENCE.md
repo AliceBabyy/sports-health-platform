@@ -22,7 +22,7 @@
 | 分页 | 统一 `{list, total, page, page_size, pages}`；`page ≥ 1`，`page_size` 取 1~100，默认 10 |
 | 日期 | `YYYY-MM-DD`；月份参数 `YYYY-MM` |
 | 时间 | ISO datetime，如 `2026-11-04T19:00:00` |
-| 单位 | 时长存秒 `duration_s`，距离存米 `distance_m`，重量存 kg；界面展示时换算 |
+| 单位 | 时长存秒 `duration_s`，距离存米 `distance_m`，重量存 kg；界面展示时换算。游泳页按「分钟 + 秒」录入，由后端换算 `duration_s` |
 | 两态 | 健身/游泳/舞蹈统一 `status`：`planned`（计划）/ `recorded`（记录）；统计只计 `recorded` |
 | 归属 | 三运动与状态记录按主表 id 定位，一日可多条；身材 4 表按 `(user_id, record_date)` 唯一 |
 | 文件 | xlsx 导入上限 20MB；AI 导入图片最多 3 张、单张 ≤ 2MB，仅 JPG/PNG/WebP |
@@ -94,7 +94,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /training` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 日/周视图（含前后翻页与健身档案） |
+| `GET /training` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案） |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
 | `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
 | `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
@@ -119,29 +119,29 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /swim` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 游泳日/周视图（计划 + 记录两态） |
+| `GET /swim` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 游泳页：周视图常驻在上，下方为选中日详情（计划 + 记录两态） |
 | `GET /api/swim-records` | Query | `page`、`page_size` | 分页包（A.1），`list` 为游泳对象（A.5） | 全部记录分页，日期与 id 倒序 |
 | `GET /api/swim-records/daily` | Query | `date`（必填） | `{date, list:[游泳对象]}` | 某日全部计划与记录 |
 | `GET /api/swim-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为游泳对象（A.5） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
 | `GET /api/swim-records/template` | 无 | 无 | xlsx 文件流（`swim_import_template.xlsx`） | 下载导入模板 |
 | `POST /api/swim-records/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，游泳版） | 每条有效行新建 `recorded` 记录；失败行不阻断 |
-| `POST /api/swim-records/import-json` | JSON | `records[]{date、start_time、end_time、distance_m(必填)、duration_min、main_stroke（中文或 key）、avg_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark}`（≤500 条） | 批量导入结果（A.13，游泳版） | JSON 导入，统一 `recorded` |
+| `POST /api/swim-records/import-json` | JSON | `records[]{date、distance_m(必填)、duration_min、duration_sec（0~59）、main_stroke（中文或 key）、avg_heart_rate、max_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark；start_time、end_time 兼容旧文件}`（≤500 条） | 批量导入结果（A.13，游泳版） | JSON 导入，统一 `recorded`；分/秒落库换算为 `duration_s` |
 | `POST /api/swim-records/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，游泳版） | 文字/图片识别并落库，复用 JSON 导入校验 |
-| `POST /api/swim-records` | JSON | `date`、`start_time`、`end_time`、`status`（默认 `recorded`）、`distance_m`、`duration_s`、`main_stroke`、`remark`（≤255）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`total_strokes`（≥0）、`laps`（≥0）、`calories`、`avg_stroke_rate`（0~200） | 游泳对象（A.5） | 新建泳池记录/计划 |
+| `POST /api/swim-records` | JSON | `date`、`status`（默认 `recorded`）、`distance_m`、`duration_min`（0~1440，整数）、`duration_sec`（0~59，整数）、`duration_s`（兼容直接传秒）、`main_stroke`、`remark`（≤255）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`total_strokes`（≥0）、`laps`（≥0）、`calories`、`avg_stroke_rate`（0~200）；`start_time`、`end_time` 兼容保留 | 游泳对象（A.5） | 新建泳池记录/计划；`duration_min`/`duration_sec` 由后端换算 `duration_s` |
 | `POST /api/swim-records/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除 |
 | `PUT /api/swim-records/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体同新建字段 | 游泳对象（A.5） | 编辑；已记录不能改回计划；不存在 404 |
 | `DELETE /api/swim-records/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除单条；不存在 404 |
 | `GET /api/swim-records/{record_id}/note` | 路径参数 | 路径 `record_id` | `{note: {id, rating, stroke_insight, notes} 或 null}` | 读取练后心得 |
 | `PUT /api/swim-records/{record_id}/note` | 路径参数 + JSON | 路径 `record_id`；体 `rating`（1~5）、`stroke_insight`、`notes` | `{note}` | 写心得（1:1 upsert），仅 `recorded` 可写 |
-| `GET /api/swim-records/stats` | 无 | 无 | `{count, total_distance_m, total_duration_s, avg_pace, avg_heart_rate, stroke_count{}, fastest_pace, slowest_pace, top_stroke, top_stroke_label, latest{date,distance_m,duration_s,pace,main_stroke,main_stroke_label,avg_stroke_rate} 或 null}` | 游泳档案，仅统计 `recorded` |
+| `GET /api/swim-records/stats` | 无 | 无 | `{count, total_distance_m, total_duration_s, avg_pace, avg_heart_rate, max_heart_rate, stroke_count{}, fastest_pace, slowest_pace, top_stroke, top_stroke_label, latest{date,distance_m,duration_s,pace,main_stroke,main_stroke_label,avg_stroke_rate} 或 null}` | 游泳档案，仅统计 `recorded`；`max_heart_rate` 为历史记录最高值 |
 
-> 校验：`recorded` 需距离 + 时长（或完整起止时间由后端推导）；`planned` 需目标距离；结束时间必须晚于开始时间；主泳姿限 `freestyle`/`breaststroke`/`backstroke`/`butterfly`/`mixed`。
+> 校验：`recorded` 需距离 + 时长（`duration_min`/`duration_sec` 合计 >0，或直接传 `duration_s`）；`planned` 需目标距离；结束时间必须晚于开始时间；主泳姿限 `freestyle`/`breaststroke`/`backstroke`/`butterfly`/`mixed`；`avg_heart_rate` / `max_heart_rate` 均为 1~300 的整数，可空。游泳页与详情不再展示起止时间；旧数据仍保留 `start_time`/`end_time`，旧模板/旧 JSON 未填时长时可按起止推导。
 
 ## 6. 舞蹈 dance
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /dance` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 舞蹈日/周视图（计划 + 记录两态） |
+| `GET /dance` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 舞蹈页：周视图常驻在上，下方为选中日详情（计划 + 记录两态） |
 | `GET /api/dance-records` | Query | `page`、`page_size`、`dance_type`（可选筛选） | 分页包（A.1），`list` 为舞蹈对象（A.6） | 全部记录分页，可按舞种筛选 |
 | `GET /api/dance-records/daily` | Query | `date`（必填） | `{date, list:[舞蹈对象]}` | 某日全部计划与记录 |
 | `GET /api/dance-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为舞蹈对象（A.6） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
@@ -415,11 +415,11 @@
 | 字段 | 说明 |
 | --- | --- |
 | `id`、`date`、`status`、`remark` | 主键、日期、两态、备注 |
-| `start_time`、`end_time` | 起止时间 |
-| `distance_m`、`duration_s`、`pace` | 距离、时长、配速（min/100m，派生） |
-| `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最大心率、热量 |
+| `start_time`、`end_time` | 起止时间；兼容历史数据保留，游泳页与详情自 2026-12-05 起不再展示 |
+| `distance_m`、`duration_s`、`pace` | 距离、时长（整数秒）、配速（min/100m，派生）；时长由 `duration_min`/`duration_sec` 换算 |
 | `total_strokes`、`laps`、`avg_stroke_rate` | 总划水、趟数、平均划频（次/分，未填时派生） |
 | `main_stroke`、`main_stroke_label` | 主泳姿 key 与中文名 |
+| `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最高心率、热量 |
 | `note` | `{id, rating, stroke_insight, notes}` 或 `null` |
 
 ### A.6 舞蹈对象 DanceRecord

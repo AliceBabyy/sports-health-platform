@@ -1,7 +1,7 @@
-"""健身训练页面路由：GET /training（日/周视图 + 前后翻页，?date= 指定锚点日；默认今天）。
+"""健身训练页面路由：GET /training（周视图常驻 + 选中日详情，?date= 指定选中日；默认今天）。
 
-2026-11 改版：支持从总览页按 ?date= 跳转到任意一日；「完成训练」仅对当日开放（后端强校验，2026-11-03 移除记录模式）。
-2026-12-05：新增 ?granularity=day|week，周视图按 ISO 周展示七日计划/记录。
+2026-11 改版：支持从总览页按 ?date= 跳转到任意一日；完成训练由 planned 转 recorded（2026-11-03 移除记录模式）。
+2026-12-05：日/周合并——周视图固定在上，?date= 所在 ISO 周常驻，选中日期由下方当日卡片展示详情。
 """
 from datetime import date
 
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import today_local
 from app.core.deps import get_current_user
-from app.core.sport_week import normalize_granularity, page_period
+from app.core.sport_week import page_period
 from app.core.templating import WEEKDAY_CN, render_page
 from app.modules.auth.models import User
 from app.modules.training import service as training_service
@@ -25,17 +25,11 @@ def training_page(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     day: date | None = Query(None, alias="date"),  # 前端链接统一 ?date=（2026-11-03 修：参数名与链接不一致致翻页失效）
-    granularity: str = Query("day"),
 ):
     today = today_local()
     selected = day or today
-    granularity = normalize_granularity(granularity)
-    selected_plans = (
-        training_service.get_plans_by_date(db, user.id, selected)
-        if granularity == "day"
-        else []
-    )
-    period = page_period(selected, granularity)
+    selected_plans = training_service.get_plans_by_date(db, user.id, selected)
+    period = page_period(selected, "week")
     return render_page(
         request,
         "training/index.html",

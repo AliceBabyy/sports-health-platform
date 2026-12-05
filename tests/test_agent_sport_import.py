@@ -56,7 +56,7 @@ def test_swim_import_writes_recorded_and_derives_duration(db):
     day = (today_local() - timedelta(days=2)).isoformat()
     result = import_records(db, U1, _payload("swim", [SportImportRecordIn(
         date=day, distance_m=1500, duration_min=40, main_stroke="自由泳",
-        avg_heart_rate=135, total_strokes=600, laps=30, calories=320,
+        avg_heart_rate=135, max_heart_rate=168, total_strokes=600, laps=30, calories=320,
     )]))
 
     assert result["status"] == "imported"
@@ -65,6 +65,7 @@ def test_swim_import_writes_recorded_and_derives_duration(db):
     assert row.distance_m == 1500
     assert row.duration_s == 2400
     assert row.main_stroke == "freestyle"
+    assert row.max_heart_rate == 168
 
 
 def test_dance_import_accepts_duration_min_and_converts_to_seconds(db):

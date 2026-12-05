@@ -1,7 +1,7 @@
-"""游泳页面路由：GET /swim（日/周视图 + 前后翻页，?date= 指定锚点日；默认今天）。
+"""游泳页面路由：GET /swim（周视图常驻 + 选中日详情，?date= 指定选中日；默认今天）。
 
 2026-11 改版：支持从总览页按 ?date= 跳转；当日视图展示计划与记录两态。
-2026-12-05：新增 ?granularity=day|week，周视图按 ISO 周展示七日计划/记录。
+2026-12-05：日/周合并——周视图固定在上，?date= 所在 ISO 周常驻，选中日期由下方当日卡片展示详情。
 """
 from datetime import date
 
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import today_local
 from app.core.deps import get_current_user
-from app.core.sport_week import normalize_granularity, page_period
+from app.core.sport_week import page_period
 from app.core.templating import WEEKDAY_CN, render_page
 from app.modules.auth.models import User
 from app.modules.swim import service
@@ -25,11 +25,9 @@ def swim_page(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
     day: date | None = Query(None, alias="date"),  # 前端链接统一 ?date=（2026-11-03 修：参数名与链接不一致致翻页失效）
-    granularity: str = Query("day"),
 ):
     selected = day or today_local()
-    granularity = normalize_granularity(granularity)
-    period = page_period(selected, granularity)
+    period = page_period(selected, "week")
     return render_page(
         request,
         "swim/index.html",

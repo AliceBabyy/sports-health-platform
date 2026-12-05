@@ -6,13 +6,12 @@
   let currentPage = 1, editingId = null, formMode = 'recorded';
   let editingRow = null;
   let editingWasRecorded = false;   // 打开编辑弹窗时原行是否已是记录态（决定保存后是否弹庆祝）
-  let durationManual = false;       // 用户是否手改过时长（手改后不再按起止时间自动换算）
   let noteTargetId = null;         // 心得弹窗当前编辑的游泳记录 id
   let starGetRating = null;        // 心得弹窗星级取值器
   let editNoteStars = null;        // 编辑弹窗内心得星级取值器（编辑记录态才有）
-  const viewDate = window.INIT_DATE || App.todayStr();   // 当日视图日期（总览跳转 / 前后翻页）
-  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
-  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
+  let viewDate = window.INIT_DATE || App.todayStr();   // 当前选中日期（周视图选日 / 总览跳转）
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期 = 当前选中日
+  let dailySeq = 0;                // 快速连续选日时只渲染最后一次请求
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';               // 是否从总览点日期格「＋ 计划」过来
   const dailyWrap = document.getElementById('swimDaily');
@@ -20,24 +19,6 @@
 
   function fmtDur(sec) { return sec != null ? App.fmtClock(sec) : '—'; }
   function statusTag(r) { return App.statusTag(r.status); }
-
-  /* 日期 + 时刻 → ISO datetime；缺其一视为未填写 */
-  function isoAt(dateStr, tm) {
-    return (dateStr && tm) ? dateStr + 'T' + tm + ':00' : null;
-  }
-  function timeToMinutes(tm) {
-    const parts = String(tm).split(':');
-    return parseInt(parts[0], 10) * 60 + parseInt(parts[1] || '0', 10);
-  }
-  /* 起止时间齐备且为正时长时，自动换算分钟写回时长（用户手改过时长则不再覆盖） */
-  function autoCalcDuration() {
-    if (durationManual) return;
-    const f = document.getElementById('formSwim');
-    const s = f.elements.start_tm.value, e = f.elements.end_tm.value;
-    if (!s || !e) return;
-    const diff = timeToMinutes(e) - timeToMinutes(s);
-    if (diff > 0) f.elements.duration_min.value = +(diff / 60).toFixed(2);
-  }
 
   /* ---------- 当日视图（表格化：计划/记录分块，列对齐） ---------- */
   function swimDailyButtons(r) {
@@ -49,8 +30,11 @@
     }
     return '<td class="row-actions">' + edit + del + '</td>';
   }
-  function loadDaily() {
-    App.api('/api/swim-records/daily?date=' + viewDate).then(function (res) {
+  function loadDaily(day) {
+    const target = day || viewDate;
+    const seq = ++dailySeq;
+    App.api('/api/swim-records/daily?date=' + target).then(function (res) {
+      if (seq !== dailySeq) return;
       const plans = res.list.filter(r => r.status === 'planned');
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
@@ -71,13 +55,14 @@
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
                 '<td class="num">' + fmtDur(r.duration_s) + '</td>' +
                 '<td class="num">' + (r.pace != null ? r.pace + ' min/100m' : '—') + '</td>' +
                 '<td>' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
+                '<td class="num">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
                 '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
@@ -117,25 +102,44 @@
     if (r.main_stroke_label) main += ' · ' + r.main_stroke_label;
     let meta = '';
     if (recorded) {
-      if (r.duration_s) meta = Math.round(r.duration_s / 60) + ' 分';
+      if (r.duration_s) meta = fmtDur(r.duration_s);
       if (r.pace != null) meta += (meta ? ' · ' : '') + '配速 ' + r.pace;
+      if (r.max_heart_rate != null) meta += (meta ? ' · ' : '') + '最高心率 ' + r.max_heart_rate;
     } else {
-      meta = r.duration_s ? '目标 ' + Math.round(r.duration_s / 60) + ' 分' : '计划';
+      meta = r.duration_s ? '目标 ' + fmtDur(r.duration_s) : '计划';
     }
     return { main: main, meta: meta };
+  }
+
+  function renderWeek() {
+    if (!weekWrap || !weekData) return;
+    weekWrap.innerHTML =
+      '<div class="sw-sum">' + SportWeek.summaryHtml(weekData.stats) + '</div>' +
+      '<div class="sw-scroll"><div class="sw-strip">' +
+      SportWeek.stripHtml(weekData, { today: App.todayStr(), selected: viewDate, item: weekItemInfo }) +
+      '</div></div>';
   }
 
   function loadWeek() {
     if (!weekWrap) return;
     App.api('/api/swim-records/week?date=' + viewDate).then(function (res) {
       weekData = res;
-      defaultNewDate = (App.todayStr() >= res.start && App.todayStr() <= res.end) ? App.todayStr() : viewDate;
-      weekWrap.innerHTML =
-        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
-        '<div class="sw-scroll"><div class="sw-strip">' +
-        SportWeek.stripHtml(res, { today: App.todayStr(), item: weekItemInfo }) +
-        '</div></div>';
+      defaultNewDate = viewDate;
+      renderWeek();
     }).catch(e => App.toast(e.message, true));
+  }
+
+  function selectDay(day) {
+    if (!day || day === viewDate) return;
+    viewDate = day;
+    defaultNewDate = day;
+    renderWeek();
+    const dateLabel = document.getElementById('dayDateLabel');
+    if (dateLabel) dateLabel.textContent = SportWeek.dayLabel(weekData, day);
+    const badge = document.getElementById('dayTodayBadge');
+    if (badge) badge.hidden = day !== App.todayStr();
+    history.replaceState(null, '', location.pathname + '?date=' + day);
+    loadDaily(day);
   }
 
   if (weekWrap) {
@@ -147,6 +151,7 @@
       const row = SportWeek.findItem(weekData, chip.dataset.wid);
       if (row) openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
     });
+    SportWeek.bindDaySelect(weekWrap, selectDay);
   }
 
   /* ---------- 全部记录分页表格（计划行展示目标值） ---------- */
@@ -156,7 +161,7 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('swimBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +
@@ -166,6 +171,7 @@
             '<td class="num">' + fmtDur(r.duration_s) + '</td>' +
             '<td class="num">' + (r.pace != null ? r.pace : '—') + '</td>' +
             '<td class="num">' + (r.avg_heart_rate != null ? r.avg_heart_rate : '—') + '</td>' +
+            '<td class="num">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
             '<td class="num">' + (r.total_strokes != null ? r.total_strokes : '—') + '</td>' +
             '<td>' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
             '<td class="num">' + (r.laps != null ? r.laps : '—') + '</td>' +
@@ -196,15 +202,16 @@
     formMode = mode;
     const f = document.getElementById('formSwim');
     f.elements.distance_m.required = true;                  // 计划/记录都需要距离
-    f.elements.duration_min.required = (mode === 'recorded'); // 计划态时长非必填
+    f.elements.duration_min.required = false;               // 分/秒合计由提交与后端共同校验
+    f.elements.duration_sec.required = false;
     f.elements.main_stroke.required = false;                 // 主泳姿均非必填
     // 计划态隐藏：平均心率 / 总划水 / 趟数 / 平均划频 / 活动卡路里
     document.querySelectorAll('#formSwim .only-record').forEach(function (el) {
       el.style.display = mode === 'planned' ? 'none' : '';
     });
     document.getElementById('modalSwimDesc').textContent = mode === 'planned'
-      ? '计划 = 目标距离（必填）；时长、起止时间与主泳姿选填，完成后可一键「去记录」补全实测。'
-      : '起止时间选填，填了两端会按时长自动换算；配速按距离与时长自动计算。';
+      ? '计划 = 目标距离（必填）；目标时长（分 + 秒）与主泳姿选填，完成后可一键「去记录」补全实测。'
+      : '时长按分钟 + 秒填写，落库自动换算为秒；配速按距离与总时长自动计算。';
   }
 
   function openForm(row, mode, dateOverride) {
@@ -217,23 +224,21 @@
       : (m === 'planned' ? '新建游泳计划' : '新增游泳记录');
     const form = document.getElementById('formSwim');
     form.reset();
-    durationManual = false;
     form.date.value = row ? row.date : (dateOverride || viewDate);
     form.date.max = '';
     applyFormMode(m);
     if (row) {
-      form.elements.start_tm.value = row.start_time ? String(row.start_time).slice(11, 16) : '';
-      form.elements.end_tm.value = row.end_time ? String(row.end_time).slice(11, 16) : '';
       form.elements.remark.value = row.remark || '';
       form.elements.distance_m.value = row.distance_m != null ? row.distance_m : '';
-      form.elements.duration_min.value = row.duration_s != null ? row.duration_s / 60 : '';
+      form.elements.duration_min.value = row.duration_s != null ? Math.floor(row.duration_s / 60) : '';
+      form.elements.duration_sec.value = row.duration_s != null ? row.duration_s % 60 : '';
       form.elements.main_stroke.value = row.main_stroke || '';
       form.elements.avg_heart_rate.value = row.avg_heart_rate != null ? row.avg_heart_rate : '';
+      form.elements.max_heart_rate.value = row.max_heart_rate != null ? row.max_heart_rate : '';
       form.elements.total_strokes.value = row.total_strokes != null ? row.total_strokes : '';
       form.elements.laps.value = row.laps != null ? row.laps : '';
       form.elements.calories.value = row.calories != null ? row.calories : '';
       form.elements.avg_stroke_rate.value = row.avg_stroke_rate != null ? row.avg_stroke_rate : '';
-      durationManual = row.duration_s != null;   // 已有手填时长时不按起止覆盖
     }
     // 编辑「记录态」时：编辑弹窗内联展示心得区块（即使没填也显示）；计划态隐藏
     const noteSec = document.getElementById('swimEditNoteSection');
@@ -248,7 +253,6 @@
       box.innerHTML = App.starWidgetHtml(n.rating || 0);
       editNoteStars = App.bindStars(box, n.rating || 0);
     }
-    autoCalcDuration();   // 行上已有起止但没时长时，打开即按时长换算填好
     App.openModal('modalSwim');
   }
 
@@ -282,31 +286,36 @@
     if (b && !b.disabled) load(parseInt(b.dataset.pg, 10));
   });
 
-  const swimForm = document.getElementById('formSwim');
-  ['date', 'start_tm', 'end_tm'].forEach(function (name) {
-    swimForm.elements[name].addEventListener('change', autoCalcDuration);
-  });
-  swimForm.elements.duration_min.addEventListener('input', function () { durationManual = true; });
-
   document.getElementById('formSwim').addEventListener('submit', function (e) {
     e.preventDefault();
     const form = e.target;
     const planned = formMode === 'planned';
+    const minRaw = String(form.elements.duration_min.value || '').trim();
+    const secRaw = String(form.elements.duration_sec.value || '').trim();
+    const durationMin = minRaw !== '' ? parseInt(minRaw, 10) : null;
+    const durationSec = secRaw !== '' ? parseInt(secRaw, 10) : null;
+    if (durationMin != null && (isNaN(durationMin) || durationMin < 0)) { App.toast('分钟需为不小于 0 的整数', true); return; }
+    if (durationSec != null && (isNaN(durationSec) || durationSec < 0 || durationSec > 59)) { App.toast('秒需为 0~59 的整数', true); return; }
+    const totalDuration = (durationMin || 0) * 60 + (durationSec || 0);
+    if (!planned && totalDuration <= 0) { App.toast('记录态需填写时长（分/秒至少填一项）', true); return; }
     const payload = {
       date: form.date.value,
       status: planned ? 'planned' : 'recorded',
       distance_m: form.elements.distance_m.value !== '' ? parseInt(form.elements.distance_m.value, 10) : null,
-      duration_s: form.elements.duration_min.value !== '' ? Math.round(parseFloat(form.elements.duration_min.value) * 60) : null,
+      // 分 + 秒交给后端换算 duration_s（2026-12-05）
+      duration_min: durationMin,
+      duration_sec: durationSec,
       main_stroke: form.elements.main_stroke.value || null,
       remark: form.elements.remark.value.trim() || null,
       avg_heart_rate: planned ? null : (form.elements.avg_heart_rate.value !== '' ? parseInt(form.elements.avg_heart_rate.value, 10) : null),
+      max_heart_rate: planned ? null : (form.elements.max_heart_rate.value !== '' ? parseInt(form.elements.max_heart_rate.value, 10) : null),
       total_strokes: planned ? null : (form.elements.total_strokes.value !== '' ? parseInt(form.elements.total_strokes.value, 10) : null),
       laps: planned ? null : (form.elements.laps.value !== '' ? parseInt(form.elements.laps.value, 10) : null),
       calories: planned ? null : (form.elements.calories.value !== '' ? parseFloat(form.elements.calories.value) : null),
       avg_stroke_rate: planned ? null : (form.elements.avg_stroke_rate.value !== '' ? parseFloat(form.elements.avg_stroke_rate.value) : null),
-      start_time: isoAt(form.date.value, form.elements.start_tm.value),
-      end_time: isoAt(form.date.value, form.elements.end_tm.value),
-      max_heart_rate: editingRow ? editingRow.max_heart_rate : null,
+      // 起止时间保留历史值、不再展示，避免编辑时把旧数据清空
+      start_time: editingRow ? editingRow.start_time : null,
+      end_time: editingRow ? editingRow.end_time : null,
     };
     const req = editingId
       ? App.api('/api/swim-records/' + editingId, { method: 'PUT', body: payload })
@@ -569,13 +578,13 @@
     if (importCreated > 0) setTimeout(function () { location.reload(); }, 200);
   });
 
-  /* ---------- 初始化 ---------- */
-  if (granularity === 'week') loadWeek();
-  else loadDaily();
+  /* ---------- 初始化：周视图常驻 + 当日详情 ---------- */
+  loadWeek();
+  loadDaily(viewDate);
   load(1);
   /* 从总览点日期格「＋ 计划」过来（?newplan=1）：自动弹出新建计划表单，日期已由 ?date= 带入 */
   if (qs.get('newplan') === '1') {
     openForm(null, 'planned');
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
   }
 })();

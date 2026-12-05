@@ -8,9 +8,9 @@
   let starGetRating = null, starGetVideo = null;  // 心得弹窗两个星级取值器
   let editNoteStars = null, editNoteVideo = null; // 编辑弹窗内心得星级取值器（编辑记录态才有）
   let durationManual = false;   // 用户是否手动改过运动时长（改过则不再自动覆盖）
-  const viewDate = window.INIT_DATE || App.todayStr();
-  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
-  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
+  let viewDate = window.INIT_DATE || App.todayStr();
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期 = 当前选中日
+  let dailySeq = 0;                // 快速连续选日时只渲染最后一次请求
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';
   const dailyWrap = document.getElementById('danceDaily');
@@ -46,8 +46,11 @@
   function starsHtml(r) {
     return r.stars != null ? '<span class="stars" title="' + r.stars + ' 星">' + STAR_TEXT[r.stars] + '</span>' : '—';
   }
-  function loadDaily() {
-    App.api('/api/dance-records/daily?date=' + viewDate).then(function (res) {
+  function loadDaily(day) {
+    const target = day || viewDate;
+    const seq = ++dailySeq;
+    App.api('/api/dance-records/daily?date=' + target).then(function (res) {
+      if (seq !== dailySeq) return;
       const plans = res.list.filter(r => r.status === 'planned');
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
@@ -119,17 +122,35 @@
     return { main: main, meta: meta };
   }
 
+  function renderWeek() {
+    if (!weekWrap || !weekData) return;
+    weekWrap.innerHTML =
+      '<div class="sw-sum">' + SportWeek.summaryHtml(weekData.stats) + '</div>' +
+      '<div class="sw-scroll"><div class="sw-strip">' +
+      SportWeek.stripHtml(weekData, { today: App.todayStr(), selected: viewDate, item: weekItemInfo }) +
+      '</div></div>';
+  }
+
   function loadWeek() {
     if (!weekWrap) return;
     App.api('/api/dance-records/week?date=' + viewDate).then(function (res) {
       weekData = res;
-      defaultNewDate = (App.todayStr() >= res.start && App.todayStr() <= res.end) ? App.todayStr() : viewDate;
-      weekWrap.innerHTML =
-        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
-        '<div class="sw-scroll"><div class="sw-strip">' +
-        SportWeek.stripHtml(res, { today: App.todayStr(), item: weekItemInfo }) +
-        '</div></div>';
+      defaultNewDate = viewDate;
+      renderWeek();
     }).catch(e => App.toast(e.message, true));
+  }
+
+  function selectDay(day) {
+    if (!day || day === viewDate) return;
+    viewDate = day;
+    defaultNewDate = day;
+    renderWeek();
+    const dateLabel = document.getElementById('dayDateLabel');
+    if (dateLabel) dateLabel.textContent = SportWeek.dayLabel(weekData, day);
+    const badge = document.getElementById('dayTodayBadge');
+    if (badge) badge.hidden = day !== App.todayStr();
+    history.replaceState(null, '', location.pathname + '?date=' + day);
+    loadDaily(day);
   }
 
   if (weekWrap) {
@@ -141,6 +162,7 @@
       const row = SportWeek.findItem(weekData, chip.dataset.wid);
       if (row) openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
     });
+    SportWeek.bindDaySelect(weekWrap, selectDay);
   }
 
   /* ---------- 全部记录分页表格 ---------- */
@@ -588,15 +610,15 @@
     el.addEventListener('click', function () { App.closeModal(el.dataset.close); });
   });
 
-  /* ---------- 初始化 ---------- */
+  /* ---------- 初始化：周视图常驻 + 当日详情 ---------- */
   fetch('/api/dance-records/stats').then(r => r.json()).then(function (s) {
     renderFilters(s.dance_types || []);
   }).catch(function () {});
-  if (granularity === 'week') loadWeek();
-  else loadDaily();
+  loadWeek();
+  loadDaily(viewDate);
   load(1);
   if (qs.get('newplan') === '1') {
     openForm(null, 'planned');
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
   }
 })();

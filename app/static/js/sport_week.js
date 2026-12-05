@@ -1,6 +1,7 @@
-/* 运动模块（健身/游泳/舞蹈）周视图公共渲染（2026-12-05）
+/* 运动模块（健身/游泳/舞蹈）周视图公共渲染（2026-12-05，2026-12-05 合并日/周）
    数据源：GET /api/training/week | /api/swim-records/week | /api/dance-records/week?date=
    统一口径：ISO 周（周一~周日），七日逐日展示该模块全部计划/记录；
+   周视图常驻在上，点击某天选中该日，下方日视图展示当天详情；
    每条计划/记录一个可点击 chip（点开编辑弹窗），每天右上角「＋」新建该日计划。 */
 (function () {
   const App = window.App;
@@ -9,11 +10,26 @@
     return Number(iso.slice(5, 7)) + '/' + iso.slice(8, 10);
   }
 
+  function findDay(data, iso) {
+    const days = (data && data.days) || [];
+    for (let i = 0; i < days.length; i++) if (days[i].date === iso) return days[i];
+    return null;
+  }
+
+  /* 周数据中的日期 → 「11月30日 · 周一」 */
+  function dayLabel(data, iso) {
+    if (!iso) return '';
+    const day = findDay(data, iso);
+    const md = Number(iso.slice(5, 7)) + '月' + iso.slice(8, 10) + '日';
+    return day ? md + ' · ' + day.weekday : md;
+  }
+
   /* data: {days:[{date, weekday, plans, records, minutes, kcal, list:[...]}], stats}
-     opts: {today, item(row) -> {main, meta}} */
+     opts: {today, selected, item(row) -> {main, meta}} */
   function stripHtml(data, opts) {
     opts = opts || {};
     const today = opts.today || '';
+    const selected = opts.selected || '';
     return (data.days || []).map(function (day) {
       const chips = (day.list || []).map(function (row) {
         const planned = row.status === 'planned';
@@ -28,13 +44,32 @@
       const foot = ['计 ' + day.plans, '记 ' + day.records];
       if (day.minutes) foot.push(day.minutes + ' 分');
       if (day.kcal) foot.push(day.kcal + ' kcal');
-      return '<div class="sw-day' + (day.date === today ? ' is-today' : '') + '">' +
+      const isSelected = day.date === selected;
+      return '<div class="sw-day' + (day.date === today ? ' is-today' : '') + (isSelected ? ' is-selected' : '') + '"' +
+        ' data-select-day="' + day.date + '" tabindex="0" aria-label="查看 ' + mdShort(day.date) + ' ' + day.weekday + ' 详情"' +
+        (isSelected ? ' aria-current="date"' : '') + '>' +
         '<div class="sw-day-head"><span class="sw-wd">' + day.weekday +
         '<em class="sw-md num">' + mdShort(day.date) + '</em></span>' +
         '<button type="button" class="sw-add" data-add-day="' + day.date + '" title="为这一天新建计划">＋</button></div>' +
         '<div class="sw-day-body">' + (chips || '<span class="sw-empty">—</span>') + '</div>' +
         '<div class="sw-day-foot num">' + foot.join(' · ') + '</div></div>';
     }).join('');
+  }
+
+  /* 点击/回车选中某天；chip 与「＋」由各自模块处理，不触发选中 */
+  function bindDaySelect(wrap, onSelect) {
+    if (!wrap) return;
+    wrap.addEventListener('click', function (e) {
+      if (e.target.closest('[data-wid], [data-add-day]')) return;
+      const day = e.target.closest('[data-select-day]');
+      if (day) onSelect(day.dataset.selectDay);
+    });
+    wrap.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('button')) return;
+      const day = e.target.closest('[data-select-day]');
+      if (day) { e.preventDefault(); onSelect(day.dataset.selectDay); }
+    });
   }
 
   function summaryHtml(stats) {
@@ -57,5 +92,8 @@
     return null;
   }
 
-  window.SportWeek = { stripHtml: stripHtml, summaryHtml: summaryHtml, findItem: findItem };
+  window.SportWeek = {
+    stripHtml: stripHtml, summaryHtml: summaryHtml, findItem: findItem,
+    findDay: findDay, dayLabel: dayLabel, bindDaySelect: bindDaySelect,
+  };
 })();

@@ -17,7 +17,7 @@
 
 输出对象的字段名固定使用下面这些英文名，不要翻译成中文键名（键名写成中文会导致整条记录被丢弃）：
 - 顶层：records（记录数组）、warnings（字符串数组）
-- 每条记录：date、start_time、end_time、distance_m、duration_min、main_stroke、avg_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark
+- 每条记录：date、start_time、end_time、distance_m、duration_min、main_stroke、avg_heart_rate、max_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark
 
 规则：
 1. 只抽取已经游过的记录，不要输出还没发生的计划。

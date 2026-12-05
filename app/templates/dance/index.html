@@ -19,23 +19,25 @@
 </div>
 
 <div class="three-row-stack">
-<div class="card dance-page daily-card">
+<div class="card dance-page sport-week-card" id="weekCard">
   <div class="day-head">
-    <div><div class="day-title">{% if granularity == 'week' %}本周舞蹈{% else %}当日舞蹈{% endif %}</div><div class="day-sub">{% if granularity == 'week' %}{{ period_label }}{% else %}{{ selected_date_str }} · {{ selected_weekday }}{% endif %}</div></div>
+    <div><div class="day-title">本周舞蹈</div><div class="day-sub"><span>周一起始 · 点击任一天查看当天详情</span></div></div>
     <div class="sw-toolbar">
-      <div class="seg sw-seg" id="granularitySeg">
-        <a class="{{ 'active' if granularity == 'day' }}" href="/dance?date={{ selected_date }}&granularity=day">日</a>
-        <a class="{{ 'active' if granularity == 'week' }}" href="/dance?date={{ selected_date }}&granularity=week">周</a>
-      </div>
       <div class="date-nav">
-        <a class="dn-btn" href="/dance?date={{ prev_date }}&granularity={{ granularity }}" title="{{ '上一周' if granularity == 'week' else '前一天' }}">‹</a>
-        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/dance?granularity={{ granularity }}">回到今天</a>{% endif %}</span>
-        <a class="dn-btn" href="/dance?date={{ next_date }}&granularity={{ granularity }}" title="{{ '下一周' if granularity == 'week' else '后一天' }}">›</a>
+        <a class="dn-btn" href="/dance?date={{ prev_date }}" title="上一周">‹</a>
+        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/dance?date={{ today }}">回到今天</a>{% endif %}</span>
+        <a class="dn-btn" href="/dance?date={{ next_date }}" title="下一周">›</a>
       </div>
     </div>
   </div>
-  <div id="danceDaily"{% if granularity == 'week' %} style="display:none"{% endif %}></div>
-  <div id="weekPanel"{% if granularity != 'week' %} style="display:none"{% endif %}></div>
+  <div id="weekPanel"></div>
+</div>
+
+<div class="card dance-page daily-card" id="dayPanel">
+  <div class="day-head">
+    <div><div class="day-title">当日舞蹈 <span class="sw-today-badge" id="dayTodayBadge"{% if not is_today %} hidden{% endif %}>今天</span></div><div class="day-sub"><span id="dayDateLabel">{{ selected_date_str }} · {{ selected_weekday }}</span></div></div>
+  </div>
+  <div id="danceDaily"></div>
 </div>
 
 
@@ -197,7 +199,7 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>window.INIT_DATE = "{{ selected_date }}"; window.INIT_GRANULARITY = "{{ granularity }}";</script>
+<script>window.INIT_DATE = "{{ selected_date }}";</script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>
 <script src="/static/js/dance.js?v=20261205a"></script>
 {% endblock %}

@@ -310,6 +310,7 @@
         if (e.main_stroke_label) meta += e.main_stroke_label + ' · ';
         if (e.calories != null) meta += e.calories + ' kcal · ';
         if (e.avg_heart_rate != null) meta += '心率 ' + e.avg_heart_rate + ' · ';
+        if (e.max_heart_rate != null) meta += '最高心率 ' + e.max_heart_rate + ' · ';
         meta = meta.replace(/ · $/, '');
       } else if (e.main_stroke_label) {
         meta = e.main_stroke_label;

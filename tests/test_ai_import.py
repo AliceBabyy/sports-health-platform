@@ -90,7 +90,8 @@ def test_training_normalize_drops_single_sided_time_and_empty_items():
 def test_swim_normalize_requires_distance_and_normalizes_stroke():
     raw = {"records": [
         {"date": "2026-11-08", "start_time": "19:00", "end_time": "19:40",
-         "distance_m": "1,500 米", "duration_min": "40", "main_stroke": "自由泳"},
+         "distance_m": "1,500 米", "duration_min": "40", "main_stroke": "自由泳",
+         "max_heart_rate": 168},
         {"date": "2026-11-08", "distance_m": None},
     ]}
     payload, warnings = swim_ai.normalize(raw, TODAY)
@@ -104,6 +105,7 @@ def test_swim_normalize_requires_distance_and_normalizes_stroke():
     assert not errors and len(valid) == 1
     assert valid[0]["main_stroke"] == "freestyle"
     assert valid[0]["duration_s"] == 2400
+    assert valid[0]["max_heart_rate"] == 168
 
 
 def test_dance_normalize_clamps_stars_and_skips_empty_records():

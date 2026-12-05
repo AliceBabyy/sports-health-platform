@@ -18,6 +18,10 @@
       .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   }
 
+  function hasBlockChild(node) {
+    return Array.prototype.some.call(node.children, function (c) { return BLOCK_TAGS.has(c.tagName); });
+  }
+
   /* ---------- Markdown → HTML ---------- */
 
   function inline(raw) {
@@ -57,7 +61,10 @@
     return s.split('|').map(c => c.trim());
   }
 
-  function toHtml(src) {
+  /* opts.paraTag：段落容器标签，默认 p（阅读态）；编辑器传 div，
+     让浏览器的列表 / 引用命令在块级层面操作，不生成 <p><ul> 这类非法嵌套。 */
+  function toHtml(src, opts) {
+    const paraTag = (opts && opts.paraTag) || 'p';
     const text = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
     if (!text.trim()) return '';
     const lines = text.split('\n');
@@ -122,7 +129,7 @@
           buf.push(lines[i].trim().replace(/^>\s?/, ''));
           i++;
         }
-        out.push('<blockquote>' + toHtml(buf.join('\n')) + '</blockquote>');
+        out.push('<blockquote>' + toHtml(buf.join('\n'), opts) + '</blockquote>');
         continue;
       }
 
@@ -159,7 +166,7 @@
         buf.push(cur);
         i++;
       }
-      if (buf.length) out.push('<p>' + inline(buf.join('\n')) + '</p>');
+      if (buf.length) out.push('<' + paraTag + '>' + inline(buf.join('\n')) + '</' + paraTag + '>');
     }
 
     return out.join('');
@@ -184,6 +191,8 @@
       if (tag === 'CODE') { s += '`' + n.textContent + '`'; return; }
       if (tag === 'A') { s += '[' + inlineOf(n) + '](' + (n.getAttribute('href') || '') + ')'; return; }
       if (tag === 'IMG') { return; }
+      // 兜底：容器里出现块级子节点时按行分隔，避免整段被拍平成一行
+      if (BLOCK_TAGS.has(tag)) { s += inlineOf(n) + '\n'; return; }
       s += inlineOf(n);
     });
     return s;
@@ -239,15 +248,11 @@
         if (t) out.push('#'.repeat(Number(tag[1])) + ' ' + t);
         return;
       }
-      if (tag === 'P') {
-        const t = inlineOf(n).trim();
-        if (t) out.push(t);
-        return;
-      }
-      if (tag === 'DIV') {
-        // contenteditable 里的 div 可能只包一行文本，也可能真包块级结构
-        const hasBlock = Array.prototype.some.call(n.children, c => BLOCK_TAGS.has(c.tagName));
-        if (hasBlock) { blocksOf(n, out); return; }
+      if (tag === 'P' || tag === 'DIV') {
+        // contenteditable 里的 p / div 可能只包一行文本，也可能真包块级结构；
+        // Chrome 的列表按钮会生成 <p><ul><li>…</li></ul></p> 这类非法嵌套，
+        // 必须继续按块遍历，否则整段会被 inlineOf 拍平成一行，列表点与换行全丢。
+        if (hasBlockChild(n)) { blocksOf(n, out); return; }
         const t = inlineOf(n).trim();
         if (t) out.push(t);
         return;

@@ -4,9 +4,8 @@
 (function () {
   const App = window.App;
   const todayStr = App.todayStr();
-  const viewDate = window.INIT_DATE || todayStr;   // 当前查看日期（总览跳转 / 前后翻页）
-  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
-  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
+  let viewDate = window.INIT_DATE || todayStr;   // 当前选中日期（周视图选日 / 总览跳转）
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期 = 当前选中日
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';        // 是否从总览点日期格「＋ 计划」过来
   const isToday = window.INIT_IS_TODAY === true;    // 仅当日开放「完成训练」（后端强校验）
@@ -130,8 +129,9 @@
     list.innerHTML = rows.map(r => '<div class="ov-row"><span class="k">' + r[0] + '</span><span class="v num">' + r[1] + '</span></div>').join('');
   }
 
-  /* ---------- 周视图（2026-12-05）：ISO 周七日条带，每条计划/记录点开编辑 ---------- */
+  /* ---------- 周视图（常驻在上）：ISO 周七日条带，选中的日期在下方当日卡片展示 ---------- */
   const weekWrap = document.getElementById('weekPanel');
+  let dayRequestSeq = 0;   // 快速连续选日时只渲染最后一次请求
 
   function weekItemInfo(p) {
     const recorded = p.status === 'recorded';
@@ -149,16 +149,45 @@
     return { main: main, meta: meta };
   }
 
+  function shortDate(iso) {
+    return Number(iso.slice(5, 7)) + '月' + iso.slice(8, 10) + '日';
+  }
+
+  function renderWeek() {
+    if (!weekWrap || !state.week) return;
+    weekWrap.innerHTML =
+      '<div class="sw-sum">' + SportWeek.summaryHtml(state.week.stats) + '</div>' +
+      '<div class="sw-scroll"><div class="sw-strip">' +
+      SportWeek.stripHtml(state.week, { today: todayStr, selected: viewDate, item: weekItemInfo }) +
+      '</div></div>';
+  }
+
   function loadWeek() {
     if (!weekWrap) return;
     App.api('/api/training/week?date=' + viewDate).then(function (res) {
       state.week = res;
-      defaultNewDate = (todayStr >= res.start && todayStr <= res.end) ? todayStr : viewDate;
-      weekWrap.innerHTML =
-        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
-        '<div class="sw-scroll"><div class="sw-strip">' +
-        SportWeek.stripHtml(res, { today: todayStr, item: weekItemInfo }) +
-        '</div></div>';
+      defaultNewDate = viewDate;
+      renderWeek();
+    }).catch(e => App.toast(e.message, true));
+  }
+
+  function selectDay(day) {
+    if (!day || day === viewDate) return;
+    viewDate = day;
+    defaultNewDate = day;
+    renderWeek();
+    const dateLabel = document.getElementById('dayDateLabel');
+    if (dateLabel) dateLabel.textContent = SportWeek.dayLabel(state.week, day);
+    const ovDate = document.getElementById('overviewDateLabel');
+    if (ovDate) ovDate.textContent = shortDate(day);
+    const badge = document.getElementById('dayTodayBadge');
+    if (badge) badge.hidden = day !== todayStr;
+    history.replaceState(null, '', location.pathname + '?date=' + day);
+    const seq = ++dayRequestSeq;
+    App.api('/api/training/daily?date=' + day).then(function (res) {
+      if (seq !== dayRequestSeq) return;
+      state.plans = res.list || [];
+      renderDay();
     }).catch(e => App.toast(e.message, true));
   }
 
@@ -171,6 +200,7 @@
       const plan = SportWeek.findItem(state.week, chip.dataset.wid);
       if (plan) openPlan(plan);
     });
+    SportWeek.bindDaySelect(weekWrap, selectDay);
   }
 
   /* ---------- 计划卡：行操作（卡内追加 / 编辑 / 删除 / 完成训练） ---------- */
@@ -779,13 +809,13 @@
     if (importCreated > 0) setTimeout(function () { location.reload(); }, 200);
   });
 
-  /* ---------- 初始化 ---------- */
-  if (granularity === 'week') loadWeek();
-  else renderDay();
+  /* ---------- 初始化：周视图常驻 + 当日详情 ---------- */
+  loadWeek();
+  renderDay();
   loadHistory(1);
   /* 从总览点日期格「＋ 计划」过来（?newplan=1）：自动弹出新建计划表单，日期已由 ?date= 带入 */
   if (qs.get('newplan') === '1') {
     openPlan(null);
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
   }
 })();

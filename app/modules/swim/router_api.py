@@ -211,8 +211,8 @@ def _validate(payload: SwimRecordIn):
     if payload.status == "recorded":
         if payload.distance_m is None:
             raise AppError(400, "记录态需填写距离")
-        if payload.duration_s is None and not (payload.start_time and payload.end_time):
-            raise AppError(400, "记录态需填写时长（或填写起止时间由系统推导）")
+        if not payload.duration_s:
+            raise AppError(400, "记录态需填写时长（分/秒至少填一项）")
         if payload.start_time and payload.end_time and payload.end_time <= payload.start_time:
             raise AppError(400, "结束时间需晚于开始时间")
         if payload.main_stroke is not None and payload.main_stroke not in SWIM_STROKES:

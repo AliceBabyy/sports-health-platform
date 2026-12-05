@@ -19,34 +19,40 @@
 </div>
 
 <div class="three-row-stack">
-    <!-- 日/周切换（2026-12-05）：日面板 = 一个计划一张卡片；周面板 = ISO 周七日条带 -->
-    <div class="card" id="dayPanel">
+    <!-- 周视图常驻在上（2026-12-05 日/周合并）：点击任一天，下方当日卡片展示该日详情 -->
+    <div class="card sport-week-card" id="weekCard">
       <div class="day-head">
         <div>
-          <div class="day-title">{% if granularity == 'week' %}本周训练{% else %}当日训练{% endif %}</div>
-          <div class="day-sub"><span>{% if granularity == 'week' %}{{ period_label }}{% else %}{{ selected_date_str }} · {{ selected_weekday }}{% endif %}</span></div>
-          <div class="day-summary" id="daySummary"{% if granularity == 'week' %} style="display:none"{% endif %}></div>
+          <div class="day-title">本周训练</div>
+          <div class="day-sub"><span>周一起始 · 点击任一天查看当天详情</span></div>
         </div>
         <div class="sw-toolbar">
-          <div class="seg sw-seg" id="granularitySeg">
-            <a class="{{ 'active' if granularity == 'day' }}" href="/training?date={{ selected_date }}&granularity=day">日</a>
-            <a class="{{ 'active' if granularity == 'week' }}" href="/training?date={{ selected_date }}&granularity=week">周</a>
-          </div>
           <div class="date-nav">
-            <a class="dn-btn" href="/training?date={{ prev_date }}&granularity={{ granularity }}" title="{{ '上一周' if granularity == 'week' else '前一天' }}">‹</a>
-            <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/training?granularity={{ granularity }}">回到今天</a>{% endif %}</span>
-            <a class="dn-btn" href="/training?date={{ next_date }}&granularity={{ granularity }}" title="{{ '下一周' if granularity == 'week' else '后一天' }}">›</a>
+            <a class="dn-btn" href="/training?date={{ prev_date }}" title="上一周">‹</a>
+            <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/training?date={{ today }}">回到今天</a>{% endif %}</span>
+            <a class="dn-btn" href="/training?date={{ next_date }}" title="下一周">›</a>
           </div>
         </div>
       </div>
-      <div id="dayPanelBody"{% if granularity == 'week' %} style="display:none"{% endif %}>
+      <div id="weekPanel"></div>
+    </div>
+
+    <!-- 当日详情：由上方周视图选中的日期驱动 -->
+    <div class="card daily-card" id="dayPanel">
+      <div class="day-head">
+        <div>
+          <div class="day-title">当日训练 <span class="sw-today-badge" id="dayTodayBadge"{% if not is_today %} hidden{% endif %}>今天</span></div>
+          <div class="day-sub"><span id="dayDateLabel">{{ selected_date_str }} · {{ selected_weekday }}</span></div>
+          <div class="day-summary" id="daySummary"></div>
+        </div>
+      </div>
+      <div id="dayPanelBody">
         <div id="planWrap" style="margin-top:14px"></div>
         <div class="day-ov">
-          <div class="day-ov-title">训练概览 <span class="sub">{{ selected_date_str }}</span></div>
+          <div class="day-ov-title">训练概览 <span class="sub" id="overviewDateLabel">{{ selected_date_str }}</span></div>
           <div class="ov-list" id="overviewList"></div>
         </div>
       </div>
-      <div id="weekPanel"{% if granularity != 'week' %} style="display:none"{% endif %}></div>
     </div>
 
     <!-- 健身档案：本周/本月累计训练次数与时长（2026-11-04，仿舞蹈档案） -->
@@ -235,7 +241,6 @@
 {% block extra_js %}
 <script>window.INIT_PLANS = {{ today_plans | tojson }};
 window.INIT_DATE = "{{ selected_date }}";
-window.INIT_GRANULARITY = "{{ granularity }}";
 window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>

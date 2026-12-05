@@ -97,7 +97,7 @@ def get_by_date(db: Session, user_id: int, date) -> list[SwimRecord]:
 
 def create_record(db: Session, user_id: int, data) -> SwimRecord:
     _derive_duration(data)
-    row = SwimRecord(user_id=user_id, **data.model_dump())
+    row = SwimRecord(user_id=user_id, **_payload(data))
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -110,11 +110,16 @@ def update_record(db: Session, user_id: int, record_id: int, data) -> SwimRecord
         return None
     validate_status_change(row.status, data.status)
     _derive_duration(data)
-    for k, v in data.model_dump().items():
+    for k, v in _payload(data).items():
         setattr(row, k, v)
     db.commit()
     db.refresh(row)
     return row
+
+
+def _payload(data) -> dict:
+    """表单的 duration_min / duration_sec 只参与换算，不写入主表。"""
+    return data.model_dump(exclude={"duration_min", "duration_sec"})
 
 
 def delete_record(db: Session, user_id: int, record_id: int) -> bool:
@@ -196,7 +201,7 @@ def stats(db: Session, user_id: int) -> dict:
     if not count:
         return {
             "count": 0, "total_distance_m": 0, "total_duration_s": 0, "avg_pace": None,
-            "avg_heart_rate": None, "stroke_count": {},
+            "avg_heart_rate": None, "max_heart_rate": None, "stroke_count": {},
             "fastest_pace": None, "slowest_pace": None,
             "top_stroke": None, "top_stroke_label": None,
             "latest": None,
@@ -205,6 +210,7 @@ def stats(db: Session, user_id: int) -> dict:
     total_duration = sum(r.duration_s for r in rows if r.duration_s)
     avg_pace = calc_pace(total_duration, total_distance)  # 总时长/总距离 → 平均配速
     rates = [r.avg_heart_rate for r in rows if r.avg_heart_rate]
+    max_rates = [r.max_heart_rate for r in rows if r.max_heart_rate]
 
     # 各记录配速（仅取距离/时长齐全的），用于最快/最慢
     paces = [p for r in rows if (p := calc_pace(r.duration_s, r.distance_m)) is not None]
@@ -237,6 +243,7 @@ def stats(db: Session, user_id: int) -> dict:
         "total_duration_s": total_duration,
         "avg_pace": avg_pace,
         "avg_heart_rate": round(sum(rates) / len(rates)) if rates else None,
+        "max_heart_rate": max(max_rates) if max_rates else None,
         "stroke_count": stroke_count,
         "fastest_pace": fastest_pace,
         "slowest_pace": slowest_pace,

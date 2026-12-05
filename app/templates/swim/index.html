@@ -19,23 +19,25 @@
 </div>
 
 <div class="three-row-stack">
-<div class="card swim-page daily-card">
+<div class="card swim-page sport-week-card" id="weekCard">
   <div class="day-head">
-    <div><div class="day-title">{% if granularity == 'week' %}本周游泳{% else %}当日游泳{% endif %}</div><div class="day-sub">{% if granularity == 'week' %}{{ period_label }}{% else %}{{ selected_date_str }} · {{ selected_weekday }}{% endif %}</div></div>
+    <div><div class="day-title">本周游泳</div><div class="day-sub"><span>周一起始 · 点击任一天查看当天详情</span></div></div>
     <div class="sw-toolbar">
-      <div class="seg sw-seg" id="granularitySeg">
-        <a class="{{ 'active' if granularity == 'day' }}" href="/swim?date={{ selected_date }}&granularity=day">日</a>
-        <a class="{{ 'active' if granularity == 'week' }}" href="/swim?date={{ selected_date }}&granularity=week">周</a>
-      </div>
       <div class="date-nav">
-        <a class="dn-btn" href="/swim?date={{ prev_date }}&granularity={{ granularity }}" title="{{ '上一周' if granularity == 'week' else '前一天' }}">‹</a>
-        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/swim?granularity={{ granularity }}">回到今天</a>{% endif %}</span>
-        <a class="dn-btn" href="/swim?date={{ next_date }}&granularity={{ granularity }}" title="{{ '下一周' if granularity == 'week' else '后一天' }}">›</a>
+        <a class="dn-btn" href="/swim?date={{ prev_date }}" title="上一周">‹</a>
+        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/swim?date={{ today }}">回到今天</a>{% endif %}</span>
+        <a class="dn-btn" href="/swim?date={{ next_date }}" title="下一周">›</a>
       </div>
     </div>
   </div>
-  <div id="swimDaily"{% if granularity == 'week' %} style="display:none"{% endif %}></div>
-  <div id="weekPanel"{% if granularity != 'week' %} style="display:none"{% endif %}></div>
+  <div id="weekPanel"></div>
+</div>
+
+<div class="card swim-page daily-card" id="dayPanel">
+  <div class="day-head">
+    <div><div class="day-title">当日游泳 <span class="sw-today-badge" id="dayTodayBadge"{% if not is_today %} hidden{% endif %}>今天</span></div><div class="day-sub"><span id="dayDateLabel">{{ selected_date_str }} · {{ selected_weekday }}</span></div></div>
+  </div>
+  <div id="swimDaily"></div>
 </div>
 
 
@@ -49,6 +51,8 @@
     <div class="archive-item"><div class="archive-label">最快配速</div><div class="archive-value num">{{ stats.fastest_pace if stats.fastest_pace is not none else '—' }}<small>min/100m</small></div></div>
     <div class="archive-divider"></div>
     <div class="archive-item"><div class="archive-label">最慢配速</div><div class="archive-value num">{{ stats.slowest_pace if stats.slowest_pace is not none else '—' }}<small>min/100m</small></div></div>
+    <div class="archive-divider"></div>
+    <div class="archive-item"><div class="archive-label">最高心率</div><div class="archive-value num">{{ stats.max_heart_rate if stats.max_heart_rate is not none else '—' }}<small>bpm</small></div><div class="archive-sub">历史记录最高值</div></div>
   </div>
   {% if stats.latest %}<div class="sp-latest-plain">最近一次：{{ stats.latest.date }} · {{ stats.latest.distance_m or '—' }} m · {{ stats.latest.main_stroke_label or '—' }}</div>{% endif %}
 </div>
@@ -65,7 +69,7 @@
     <table class="tbl">
       <thead>
         <tr>
-          <th>日期 <input type="checkbox" class="batch-all" id="swimSelectAll" aria-label="选择本页全部游泳"></th><th>类型</th><th>距离</th><th>时长</th><th>配速</th><th>平均心率</th><th>总划水</th><th>主泳姿</th><th>趟数</th><th>平均划频</th><th>活动卡路里</th><th>操作</th>
+          <th>日期 <input type="checkbox" class="batch-all" id="swimSelectAll" aria-label="选择本页全部游泳"></th><th>类型</th><th>距离</th><th>时长</th><th>配速</th><th>平均心率</th><th>最高心率</th><th>总划水</th><th>主泳姿</th><th>趟数</th><th>平均划频</th><th>活动卡路里</th><th>操作</th>
         </tr>
       </thead>
       <tbody id="swimBody"></tbody>
@@ -83,10 +87,7 @@
     <form id="formSwim">
       <div class="form-grid-3">
         <div class="form-item"><label class="field-label">日期</label><input class="input" type="date" name="date" required></div>
-        <div class="form-item"><label class="field-label">开始时间</label><input class="input" type="time" name="start_tm"></div>
-        <div class="form-item"><label class="field-label">结束时间</label><input class="input" type="time" name="end_tm"></div>
         <div class="form-item"><label class="field-label">距离 (m)</label><input class="input num" type="number" name="distance_m" min="1"></div>
-        <div class="form-item"><label class="field-label">时长 (分钟)</label><input class="input num" type="number" name="duration_min" min="1" step="0.1"></div>
         <div class="form-item"><label class="field-label">主泳姿</label>
           <select class="select" name="main_stroke">
             <option value="">未填写</option>
@@ -97,8 +98,11 @@
             <option value="mixed">混合</option>
           </select>
         </div>
+        <div class="form-item"><label class="field-label">时长（分）</label><input class="input num" type="number" name="duration_min" min="0" step="1" placeholder="如 40"></div>
+        <div class="form-item"><label class="field-label">时长（秒）</label><input class="input num" type="number" name="duration_sec" min="0" max="59" step="1" placeholder="0~59"></div>
         <div class="form-item full"><label class="field-label">备注</label><input class="input" name="remark" maxlength="255" placeholder="如：重点练换气节奏 / 泳镜漏水"></div>
-        <div class="form-item only-record"><label class="field-label">平均心率 (bpm)</label><input class="input num" type="number" name="avg_heart_rate" min="1"></div>
+        <div class="form-item only-record"><label class="field-label">平均心率 (bpm)</label><input class="input num" type="number" name="avg_heart_rate" min="1" max="300"></div>
+        <div class="form-item only-record"><label class="field-label">最高心率 (bpm)</label><input class="input num" type="number" name="max_heart_rate" min="1" max="300"></div>
         <div class="form-item only-record"><label class="field-label">总划水次数</label><input class="input num" type="number" name="total_strokes" min="0"></div>
         <div class="form-item only-record"><label class="field-label">趟数</label><input class="input num" type="number" name="laps" min="0"></div>
         <div class="form-item only-record"><label class="field-label">平均划频 (次/分)</label><input class="input num" type="number" step="0.1" min="0" name="avg_stroke_rate" placeholder="选填，留空自动估算"></div>
@@ -110,7 +114,7 @@
         <div class="form-item" style="margin-bottom:10px"><label class="field-label">泳姿是否有感悟 / 进步</label><textarea class="input" id="swimEditStrokeInsight" rows="2"></textarea></div>
         <div class="form-item" style="margin-bottom:6px"><label class="field-label">其他</label><textarea class="input" id="swimEditOther" rows="2"></textarea></div>
       </div>
-      <div class="readonly-note">配速 = 时长 ÷ 距离 × 100，由系统自动计算；平均划频可手填，不填时由总划水次数 ÷（时长/60）自动估算。</div>
+      <div class="readonly-note">时长按「分 + 秒」填写，落库统一换算为秒；配速 = 时长 ÷ 距离 × 100，由系统自动计算。平均划频可手填，不填时由总划水次数 ÷（时长/60）自动估算。</div>
       <div class="modal-actions">
         <button type="button" class="btn" data-close="modalSwim">取消</button>
         <button type="submit" class="btn btn-primary">保存</button>
@@ -135,14 +139,14 @@
       <div id="importJsonPane" style="display:none">
         <div class="form-item">
           <label class="field-label">粘贴 JSON（{&quot;records&quot;: [...]}）</label>
-          <textarea class="input" id="importJsonText" rows="8" style="font-family:monospace;font-size:12px" placeholder='{"records":[{"date":"2026-11-03","start_time":"19:00","end_time":"19:40","distance_m":1500,"duration_min":40,"main_stroke":"自由泳"}]}'></textarea>
+          <textarea class="input" id="importJsonText" rows="8" style="font-family:monospace;font-size:12px" placeholder='{"records":[{"date":"2026-11-03","distance_m":1500,"duration_min":40,"duration_sec":30,"main_stroke":"自由泳","avg_heart_rate":135,"max_heart_rate":168}]}'></textarea>
         </div>
-        <div class="modal-note">格式：{&quot;records&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;start_time&quot;:&quot;19:00&quot;,&quot;end_time&quot;:&quot;19:40&quot;,&quot;distance_m&quot;:1500,&quot;duration_min&quot;:40,&quot;main_stroke&quot;:&quot;自由泳&quot;,&quot;avg_heart_rate&quot;:135,&quot;total_strokes&quot;:600,&quot;laps&quot;:30,&quot;avg_stroke_rate&quot;:24,&quot;calories&quot;:320,&quot;remark&quot;:&quot;可选&quot;}]}，最多 500 条；起止时间可留空，未填时长时按起止自动推导。</div>
+        <div class="modal-note">格式：{&quot;records&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;distance_m&quot;:1500,&quot;duration_min&quot;:40,&quot;duration_sec&quot;:30,&quot;main_stroke&quot;:&quot;自由泳&quot;,&quot;avg_heart_rate&quot;:135,&quot;max_heart_rate&quot;:168,&quot;total_strokes&quot;:600,&quot;laps&quot;:30,&quot;avg_stroke_rate&quot;:24,&quot;calories&quot;:320,&quot;remark&quot;:&quot;可选&quot;}]}，最多 500 条；时长按分 + 秒填写，落库自动换算为秒。</div>
       </div>
       <div id="importAiPane" style="display:none">
         <div class="form-item">
           <label class="field-label">说说这次游泳（可再补几张截图）</label>
-          <textarea class="input" id="aiPromptText" rows="4" maxlength="2000" placeholder="例如：今天下午游了 1500 米自由泳，40 分钟，平均心率 135。"></textarea>
+          <textarea class="input" id="aiPromptText" rows="4" maxlength="2000" placeholder="例如：今天下午游了 1500 米自由泳，40 分钟，平均心率 135，最高心率 168。"></textarea>
         </div>
         <div class="form-item" style="margin-top:12px">
           <label class="field-label">图片（可空，最多 3 张，单张 ≤ 2MB）</label>
@@ -188,7 +192,7 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>window.INIT_DATE = "{{ selected_date }}"; window.INIT_GRANULARITY = "{{ granularity }}";</script>
+<script>window.INIT_DATE = "{{ selected_date }}";</script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>
-<script src="/static/js/swim.js?v=20261205a"></script>
+<script src="/static/js/swim.js?v=20261205b"></script>
 {% endblock %}

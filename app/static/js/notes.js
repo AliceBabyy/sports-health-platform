@@ -142,7 +142,8 @@
 
     if (state.editingSticky) {
       const editor = $("stickyEditor");
-      editor.innerHTML = App.md.toHtml(state.editingSticky.content || "");
+      // 编辑器内段落用 div：列表 / 引用按钮由浏览器在块级层面操作，不产生 <p><ul> 嵌套
+      editor.innerHTML = App.md.toHtml(state.editingSticky.content || "", { paraTag: "div" });
       updateStickyCount();
       editor.focus();
       const range = document.createRange();
@@ -337,8 +338,9 @@
       }
     });
 
-    // 拖拽只在按手柄时开启，避免正文里的文字选不中
+    // 拖拽只在按手柄时开启，避免正文里的文字选不中；工具条按钮不抢焦点，保住正文选区
     grid.addEventListener("mousedown", function (e) {
+      if (e.target.closest(".md-btn")) { e.preventDefault(); return; }
       const card = e.target.closest(".note-card");
       if (!card || card.classList.contains("is-editing")) return;
       card.draggable = !!e.target.closest(".nc-grip");
@@ -557,7 +559,7 @@
     $("editNoteTitleInput").value = note ? (note.title || "") : "";
     $("editNoteSummary").value = note ? (note.summary || "") : "";
     $("editNoteSort").value = note && note.sort != null ? note.sort : "";
-    $("noteEditor").innerHTML = App.md.toHtml(note ? note.content : "");
+    $("noteEditor").innerHTML = App.md.toHtml(note ? note.content : "", { paraTag: "div" });
     state.noteOriginal = snapshotNote();
     updateNoteHint();
     App.openModal("noteEditModal");
@@ -913,6 +915,10 @@
     $("noteEditor").addEventListener("keyup", syncTableHint);
     $("noteEditor").addEventListener("mouseup", syncTableHint);
     $("noteEditor").addEventListener("click", syncTableHint);
+    $("noteToolbar").addEventListener("mousedown", function (e) {
+      // 同便签工具条：按钮不抢焦点，选区留在正文
+      if (e.target.closest(".md-btn")) e.preventDefault();
+    });
     $("noteToolbar").addEventListener("click", function (e) {
       const btn = e.target.closest("[data-cmd]");
       if (btn) editorExec(btn.dataset.cmd);

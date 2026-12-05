@@ -1,11 +1,11 @@
 """游泳记录 Excel 导入模板与解析校验（2026-11-04 新增，思路参考 training/excel_io.py）。
 
 模板约定（第一行为表头）：
-    日期 | 开始时间 | 结束时间 | 距离(m) | 时长(分钟) | 主泳姿 | 平均心率(bpm) | 总划水次数 | 趟数 | 平均划频(次/分) | 活动卡路里(kcal) | 备注
+    日期 | 距离(m) | 时长(分) | 时长(秒) | 主泳姿 | 平均心率(bpm) | 最高心率(bpm) | 总划水次数 | 趟数 | 平均划频(次/分) | 活动卡路里(kcal) | 备注
 
 - 每行代表一条游泳记录；导入的数据一律按「记录」状态保存（status=recorded）。
-- 日期、距离必填；时长建议填写（用于配速）；未填时长但填了开始/结束时间时，按起止自动推导。
-- 开始/结束时间填 HH:MM 或 HH:MM:SS，可留空；两者都不填不影响导入。
+- 日期、距离必填；时长按分 + 秒填写，落库换算为总秒数（2026-12-05）。只填分钟也兼容。
+- 旧模板的「开始时间 / 结束时间 / 时长(分钟)」列与无最高心率列仍可导入：未填时长但起止齐备时按起止推导。
 - 主泳姿列填中文：自由泳/蛙泳/仰泳/蝶泳/混合（可留空）。
 - 行级校验失败只记录该行错误，不阻断其他行。
 """
@@ -24,19 +24,22 @@ DATE_HEADER = "日期"
 
 # 模板表头（顺序即列顺序）
 HEADERS = [
-    "日期", "开始时间", "结束时间", "距离(m)", "时长(分钟)", "主泳姿", "平均心率(bpm)",
+    "日期", "距离(m)", "时长(分)", "时长(秒)", "主泳姿", "平均心率(bpm)", "最高心率(bpm)",
     "总划水次数", "趟数", "平均划频(次/分)", "活动卡路里(kcal)", "备注",
 ]
 
-# 表头文本 → 内部 key
+# 表头文本 → 内部 key（保留旧模板的开始/结束时间与「时长(分钟)」列）
 COL_KEYS = {
     "日期": "date",
     "开始时间": "start_time",
     "结束时间": "end_time",
     "距离(m)": "distance_m",
+    "时长(分)": "duration_min",
     "时长(分钟)": "duration_min",
+    "时长(秒)": "duration_sec",
     "主泳姿": "main_stroke",
     "平均心率(bpm)": "avg_heart_rate",
+    "最高心率(bpm)": "max_heart_rate",
     "总划水次数": "total_strokes",
     "趟数": "laps",
     "平均划频(次/分)": "avg_stroke_rate",
@@ -53,8 +56,10 @@ MAX_IMPORT_ROWS = 5000
 # 数值合理范围
 RANGES: dict[str, tuple[float, float]] = {
     "distance_m": (1, 100000),
-    "duration_min": (0.1, 1440),
+    "duration_min": (0, 1440),
+    "duration_sec": (0, 59),
     "avg_heart_rate": (1, 300),
+    "max_heart_rate": (1, 300),
     "total_strokes": (0, 100000),
     "laps": (0, 10000),
     "avg_stroke_rate": (0, 200),
@@ -82,13 +87,13 @@ def build_template() -> BytesIO:
     help_lines = [
         "1. 每行代表一条游泳记录；第一行表头请勿修改，请勿新增列。",
         "2. 日期必填（格式 YYYY-MM-DD，例如 2026-11-03）。",
-        "3. 距离(m)必填；时长(分钟)建议填写（用于计算配速）。",
-        "4. 开始时间 / 结束时间填 HH:MM 或 HH:MM:SS，可留空；未填时长时按起止时间自动推导。",
+        "3. 距离(m)必填；时长分「时长(分)」与「时长(秒)」两列填写，落库自动换算为总秒数，用于计算配速。",
+        "4. 时长(秒)填 0~59 的整数；只填分钟也可以（秒留空按 0 计）。",
         "5. 主泳姿填中文：自由泳 / 蛙泳 / 仰泳 / 蝶泳 / 混合，可留空。",
-        "6. 平均心率、总划水次数、趟数、平均划频、活动卡路里、备注均可留空。",
-        "7. 数值范围：距离 1~100000m，时长 0.1~1440 分钟，心率 1~300bpm。",
+        "6. 平均心率、最高心率、总划水次数、趟数、平均划频、活动卡路里、备注均可留空。",
+        "7. 数值范围：距离 1~100000m，时长 0~1440 分 + 0~59 秒，心率 1~300bpm。",
         "8. 导入的数据将直接作为「已完成记录」保存，不会改动已存在的记录。",
-        "9. 示例：2026-11-03 / 19:00 / 19:40 / 1500 / 40 / 自由泳 / 135 / 600 / 30 / 24 / 320 / 今天状态不错",
+        "9. 示例：2026-11-03 / 1500 / 40 / 30 / 自由泳 / 135 / 168 / 600 / 30 / 24 / 320 / 今天状态不错",
     ]
     for line in help_lines:
         ws_help.append([line])
@@ -174,7 +179,7 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
 
         # 数值列
         values: dict = {}
-        for key in ("distance_m", "duration_min", "avg_heart_rate", "total_strokes", "laps", "avg_stroke_rate", "calories"):
+        for key in ("distance_m", "duration_min", "duration_sec", "avg_heart_rate", "max_heart_rate", "total_strokes", "laps", "avg_stroke_rate", "calories"):
             raw = cells.get(key)
             if raw is None:
                 continue
@@ -186,7 +191,7 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
             if not (lo <= value <= hi):
                 row_errors.append(_err(item, _column_label(key), f"超出合理范围（{lo:g}~{hi:g}）"))
                 continue
-            if key in ("distance_m", "avg_heart_rate", "total_strokes", "laps"):
+            if key in ("distance_m", "avg_heart_rate", "max_heart_rate", "total_strokes", "laps", "duration_sec"):
                 value = int(value)
             values[key] = value
 
@@ -224,8 +229,11 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
         if start_time and end_time and end_time <= start_time:
             row_errors.append(_err(item, "结束时间", "结束时间需晚于开始时间"))
 
-        # 时长：手填优先；未填但起止齐备时按起止推导
-        duration_s = int(round(values["duration_min"] * 60)) if "duration_min" in values else None
+        # 时长：分 + 秒优先；兼容旧「时长(分钟)」列；未填但起止齐备时按起止推导
+        duration_s = None
+        if "duration_min" in values or "duration_sec" in values:
+            total = values.get("duration_min", 0) * 60 + values.get("duration_sec", 0)
+            duration_s = int(round(total)) if total > 0 else None
         if duration_s is None and start_time and end_time:
             duration_s = int((end_time - start_time).total_seconds())
 
@@ -243,6 +251,7 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
                 "duration_s": duration_s,
                 "main_stroke": main_stroke,
                 "avg_heart_rate": values.get("avg_heart_rate"),
+                "max_heart_rate": values.get("max_heart_rate"),
                 "total_strokes": values.get("total_strokes"),
                 "laps": values.get("laps"),
                 "avg_stroke_rate": values.get("avg_stroke_rate"),

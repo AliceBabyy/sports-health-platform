@@ -167,7 +167,7 @@ CREATE TABLE swim_records (
     end_time       timestamp     NULL,
     remark         varchar(255)  NULL,                          -- 备注（计划/记录均可填）
     distance_m     integer       NULL,                          -- 距离（计划/记录态必填）
-    duration_s     integer       NULL,                          -- 存秒（记录态必填，计划态可空）
+    duration_s     integer       NULL,                          -- 存整数秒（分钟+秒换算；记录态必填，计划态可空）
     avg_heart_rate integer       NULL,
     max_heart_rate integer       NULL,
     total_strokes  integer       NULL,
@@ -865,12 +865,12 @@ COMMENT ON TABLE swim_records IS '游泳记录/计划（配速/划频为派生�
 COMMENT ON COLUMN swim_records.id IS '主键';
 COMMENT ON COLUMN swim_records.user_id IS '用户 FK，删除账号时级联删除';
 COMMENT ON COLUMN swim_records.date IS '记录日期';
-COMMENT ON COLUMN swim_records.start_time IS '开始时间（可空）';
-COMMENT ON COLUMN swim_records.end_time IS '结束时间（可空）';
+COMMENT ON COLUMN swim_records.start_time IS '开始时间（可空；兼容历史数据，游泳页不展示）';
+COMMENT ON COLUMN swim_records.end_time IS '结束时间（可空；兼容历史数据，游泳页不展示）';
 COMMENT ON COLUMN swim_records.status IS 'planned|recorded（计划态需距离，记录态需距离和时长）';
 COMMENT ON COLUMN swim_records.remark IS '备注（计划/记录均可填）';
 COMMENT ON COLUMN swim_records.distance_m IS '距离（米，计划/记录态必填，接口校验）';
-COMMENT ON COLUMN swim_records.duration_s IS '时长（秒，界面按分钟录入；记录态必填，计划态可空）';
+COMMENT ON COLUMN swim_records.duration_s IS '时长（整数秒，界面按分钟+秒录入，接口 duration_min/duration_sec 换算；记录态必填，计划态可空）';
 COMMENT ON COLUMN swim_records.avg_heart_rate IS '平均心率';
 COMMENT ON COLUMN swim_records.max_heart_rate IS '最高心率（可空）';
 COMMENT ON COLUMN swim_records.total_strokes IS '总划次';

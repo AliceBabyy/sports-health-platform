@@ -1,8 +1,9 @@
-"""运动模块周视图（2026-12-05）：ISO 周窗口、逐日计划/记录、仅记录计分钟。"""
+"""运动模块周视图（2026-12-05）：ISO 周窗口、逐日计划/记录、仅记录计分钟；2026-12-05 日/周合并为周视图常驻 + 选中日详情。"""
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from app.core.constants import TR_STATUS_PLANNED, TR_STATUS_RECORDED, monday_of
@@ -28,7 +29,12 @@ def client(db):
     user = User(id=11, username="week", password_hash="unused", display_name="Week")
     db.add(user)
     db.commit()
-    app.dependency_overrides[get_current_user] = lambda: user
+
+    def fake_user(request: Request):
+        request.state.user = user
+        return user
+
+    app.dependency_overrides[get_current_user] = fake_user
     app.dependency_overrides[get_db] = lambda: db
     try:
         with TestClient(app) as test_client:
@@ -124,9 +130,20 @@ def test_page_period_week_context():
     assert period["granularity"] == "week"
     assert period["period_start"] == "2026-11-30"
     assert period["period_end"] == "2026-12-06"
-    assert period["prev_date"] == "2026-11-23"
-    assert period["next_date"] == "2026-12-07"
+    assert period["prev_date"] == "2026-11-25"
+    assert period["next_date"] == "2026-12-09"
     assert period["period_label"] == "11月30日 – 12月06日"
     assert period["in_period"] is True    # 2026-12-05 落在该周
     assert page_period(ANCHOR - timedelta(days=14), "week")["in_period"] is False
+
+
+def test_sport_pages_render_merged_week_and_day(client):
+    """三运动页固定周视图在上、选中日详情在下，不再出现日/周切换。"""
+    for path in ("/training", "/swim", "/dance"):
+        res = client.get(path, params={"date": "2026-12-02"})
+        assert res.status_code == 200, (path, res.text)
+        html = res.text
+        assert 'id="weekPanel"' in html and 'id="dayPanel"' in html
+        assert 'id="granularitySeg"' not in html and "sw-seg" not in html
+        assert 'id="dayDateLabel"' in html
 

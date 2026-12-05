@@ -110,9 +110,9 @@ class SportImportRecordIn(BaseModel):
     duration_s: int | None = Field(default=None, ge=1,
                                    description="舞蹈时长（秒）；只知道分钟时改用 duration_min")
 
-    # 心率与热量：健身/舞蹈通用；游泳不写最大心率
+    # 心率与热量：三运动通用
     avg_heart_rate: int | None = Field(default=None, ge=1, le=300, description="平均心率，可空")
-    max_heart_rate: int | None = Field(default=None, ge=1, le=300, description="最大心率，可空")
+    max_heart_rate: int | None = Field(default=None, ge=1, le=300, description="最高心率，可空")
     calories: float | None = Field(default=None, ge=0, allow_inf_nan=False,
                                    description="消耗热量 kcal，可空")
 
@@ -136,7 +136,7 @@ def _clean_record(sport: str, record: SportImportRecordIn) -> dict:
     elif sport == "swim":
         if data.get("duration_min") is None and data.get("duration_s") is not None:
             data["duration_min"] = data["duration_s"] / 60
-        for key in _ITEM_FIELDS | _DANCE_FIELDS | {"duration_s", "max_heart_rate"}:
+        for key in _ITEM_FIELDS | _DANCE_FIELDS | {"duration_s"}:
             data.pop(key, None)
     else:
         if data.get("duration_s") is None and data.get("duration_min") is not None:
@@ -150,8 +150,6 @@ def _clean_record(sport: str, record: SportImportRecordIn) -> dict:
         else _SWIM_FIELDS if sport == "swim"
         else _DANCE_FIELDS
     )
-    if sport == "swim":
-        allowed -= {"max_heart_rate"}
     return {key: value for key, value in data.items() if key in allowed}
 
 

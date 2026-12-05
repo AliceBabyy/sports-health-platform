@@ -1,8 +1,8 @@
-"""运动模块统一的周颗粒度窗口与聚合（2026-12-05）。
+"""运动模块统一的周窗口与聚合（2026-12-05，2026-12-05 合并日/周）。
 
-健身/游泳/舞蹈页面在日视图之外统一提供周视图：
+健身/游泳/舞蹈页面统一为「周视图在上 + 选中日详情在下」：
 - 周口径固定为 ISO 周（周一 00:00 ~ 周日），锚点日落在哪一周就取哪一周；
-- 七日逐日返回该运动全部计划/记录（完整对象，可直接打开编辑弹窗）；
+- 七日逐日返回该运动全部计划/记录（完整对象，可直接打开编辑弹窗），页面常驻展示；
 - 日汇总与周汇总只把 recorded 计入时长与热量，planned 单独计数；
 - 页面路由的区间标签、前后步进也由这里统一生成，避免三个模块各写一套。
 """
@@ -31,7 +31,7 @@ def week_bounds(anchor: date) -> tuple[date, date, list[date]]:
 def page_period(anchor: date, granularity: str) -> dict:
     """页面头部周期上下文：标题区间、前后步进日、今天是否落在区间内。
 
-    日视图步进 ±1 天，周视图步进 ±7 天（跳到上一周/下一周的周一）。
+    周视图步进 ±7 天并保留当前星期；日视图步进 ±1 天。
     """
     granularity = normalize_granularity(granularity)
     today = today_local()
@@ -43,8 +43,8 @@ def page_period(anchor: date, granularity: str) -> dict:
             "period_start": start.isoformat(),
             "period_end": end.isoformat(),
             "period_label": label,
-            "prev_date": (start - timedelta(days=7)).isoformat(),
-            "next_date": (start + timedelta(days=7)).isoformat(),
+            "prev_date": (anchor - timedelta(days=7)).isoformat(),
+            "next_date": (anchor + timedelta(days=7)).isoformat(),
             "in_period": start <= today <= end,
         }
     return {

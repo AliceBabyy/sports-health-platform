@@ -220,13 +220,11 @@
         sub.innerHTML = '<span class="dl-sub">' + App.statusTag(row.status) + esc(row.date) + '</span>';
         body.innerHTML = kvRows([
           ['距离', row.distance_m != null ? row.distance_m + ' m' : '—'],
-          ['时段', (row.start_time || row.end_time)
-            ? ((row.start_time ? row.start_time.substring(11, 16) : '') + (row.start_time && row.end_time ? '–' : '') + (row.end_time ? row.end_time.substring(11, 16) : ''))
-            : '—'],
           ['时长', this.fmtClock(row.duration_s)],
           ['配速', row.pace != null ? row.pace + ' min/100m' : '—'],
           ['主泳姿', row.main_stroke_label || '—'],
           ['平均心率', row.avg_heart_rate != null ? row.avg_heart_rate + ' bpm' : '—'],
+          ['最高心率', row.max_heart_rate != null ? row.max_heart_rate + ' bpm' : '—'],
           ['总划水', row.total_strokes != null ? row.total_strokes + ' 次' : '—'],
           ['趟数', row.laps != null ? row.laps + ' 趟' : '—'],
           ['平均划频', row.avg_stroke_rate != null ? row.avg_stroke_rate + ' 次/分' : '—'],

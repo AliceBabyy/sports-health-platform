@@ -2,14 +2,14 @@
 
 请求格式：
     {"records": [
-        {"date": "2026-11-03", "start_time": "19:00", "end_time": "19:40",
-         "distance_m": 1500, "duration_min": 25, "main_stroke": "自由泳",
-         "avg_heart_rate": 135, "total_strokes": 600, "laps": 30,
+        {"date": "2026-11-03", "distance_m": 1500, "duration_min": 40, "duration_sec": 30,
+         "main_stroke": "自由泳", "avg_heart_rate": 135, "max_heart_rate": 168,
+         "total_strokes": 600, "laps": 30,
          "avg_stroke_rate": 24, "calories": 320, "remark": "今天状态不错"},
         ...
     ]}
-- start_time / end_time 可填 "HH:MM"（与 date 拼装）或完整 ISO 时间（2026-11-03T19:00:00），可留空。
-- 未填 duration_min 但填了起止时间时，按起止自动推导时长。
+- 时长按「分钟 + 秒」填写，落库自动换算为总秒数（2026-12-05）；只填 duration_min 也兼容。
+- start_time / end_time 为旧字段，仍兼容 "HH:MM" 或完整 ISO 时间；未填时长但起止齐备时按起止推导。
 导入一律按记录状态保存。
 """
 from datetime import date, datetime
@@ -28,9 +28,11 @@ class JsonImportRecordIn(BaseModel):
     start_time: datetime | None = None
     end_time: datetime | None = None
     distance_m: int = Field(ge=1)
-    duration_min: float | None = Field(default=None, ge=0.1)
+    duration_min: float | None = Field(default=None, ge=0, le=1440)
+    duration_sec: int | None = Field(default=None, ge=0, le=59)
     main_stroke: str | None = None
     avg_heart_rate: int | None = Field(default=None, ge=1, le=300)
+    max_heart_rate: int | None = Field(default=None, ge=1, le=300)
     total_strokes: int | None = Field(default=None, ge=0)
     laps: int | None = Field(default=None, ge=0)
     avg_stroke_rate: float | None = Field(default=None, ge=0, le=200)
@@ -43,9 +45,11 @@ FIELD_CN = {
     "start_time": "开始时间",
     "end_time": "结束时间",
     "distance_m": "距离(m)",
-    "duration_min": "时长(分钟)",
+    "duration_min": "时长(分)",
+    "duration_sec": "时长(秒)",
     "main_stroke": "主泳姿",
     "avg_heart_rate": "平均心率(bpm)",
+    "max_heart_rate": "最高心率(bpm)",
     "total_strokes": "总划水次数",
     "laps": "趟数",
     "avg_stroke_rate": "平均划频(次/分)",
@@ -85,7 +89,10 @@ def validate_json_records(raw_records: list) -> tuple[list[dict], list[dict]]:
             errors.append({"sheet": "JSON", "row": idx, "column": "结束时间", "reason": "结束时间需晚于开始时间"})
             continue
 
-        duration_s = int(round(rec.duration_min * 60)) if rec.duration_min is not None else None
+        duration_s = None
+        if rec.duration_min is not None or rec.duration_sec is not None:
+            total = (rec.duration_min or 0) * 60 + (rec.duration_sec or 0)
+            duration_s = int(round(total)) if total > 0 else None
         if duration_s is None and rec.start_time and rec.end_time:
             duration_s = int((rec.end_time - rec.start_time).total_seconds())
 
@@ -97,6 +104,7 @@ def validate_json_records(raw_records: list) -> tuple[list[dict], list[dict]]:
             "duration_s": duration_s,
             "main_stroke": main_stroke,
             "avg_heart_rate": rec.avg_heart_rate,
+            "max_heart_rate": rec.max_heart_rate,
             "total_strokes": rec.total_strokes,
             "laps": rec.laps,
             "avg_stroke_rate": rec.avg_stroke_rate,

@@ -22,11 +22,12 @@ class AiSwimRecordOut(BaseModel):
     start_time: str | None = Field(default=None, description="开始时刻 HH:MM；只知道一端时留空")
     end_time: str | None = Field(default=None, description="结束时刻 HH:MM；只知道一端时留空")
     distance_m: int | None = Field(default=None, description="游泳距离，单位米")
-    duration_min: float | None = Field(default=None, description="游泳时长，单位分钟")
+    duration_min: float | None = Field(default=None, description="游泳时长，单位分钟，可带小数（30 秒 = 0.5）")
     main_stroke: Literal["自由泳", "蛙泳", "仰泳", "蝶泳", "混合"] | None = Field(
         default=None, description="主泳姿，只能是这五个之一"
     )
     avg_heart_rate: int | None = Field(default=None, description="平均心率，bpm")
+    max_heart_rate: int | None = Field(default=None, description="最高心率，bpm")
     total_strokes: int | None = Field(default=None, description="总划水次数")
     laps: int | None = Field(default=None, description="趟数")
     avg_stroke_rate: float | None = Field(default=None, description="平均划频，次/分")
@@ -74,6 +75,7 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
             "duration_min": to_number(record.get("duration_min")),
             "main_stroke": clean_str(record.get("main_stroke")),
             "avg_heart_rate": to_int(record.get("avg_heart_rate")),
+            "max_heart_rate": to_int(record.get("max_heart_rate")),
             "total_strokes": to_int(record.get("total_strokes")),
             "laps": to_int(record.get("laps")),
             "avg_stroke_rate": to_number(record.get("avg_stroke_rate")),

@@ -178,7 +178,13 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.34 训练动作级备注（2026-12-04）**：`training_records_items` 新增 `remark varchar(255)`，每个训练动作可写一句备注。ORM / Pydantic `PlanItemIn` / `service._item_dict`·`replace_items`·`copy_plan_to_date` 全链路透传；新建、编辑、详情、列表、复制到今日均返回并保留。Excel 模板新增「动作备注」列（原「备注」仍是整条训练备注），JSON 导入与 AI 导入动作对象支持 `remark`，AI 导入提示词升 `sport_import_training.v3`（旧 v2 已删除）并要求把针对单个动作的说明写进该动作；Agent 四个训练写工具与 `import_sport_records` 的动作入参同步支持。训练页新建/编辑计划与记录弹窗增加「动作备注」输入（内部名 `item_remark`，避开计划级 `remark`），计划卡片、总览日卡与查看详情在动作名下展示备注；总览弹窗保存整条备注时也会原样回传动作备注，避免覆盖丢失。现有库执行 `python scripts/migrate_training_item_remark.py`；全量 504 项测试通过。
 
-**V2.35 运动页周颗粒度（2026-12-05）**：健身 `/training`、游泳 `/swim`、舞蹈 `/dance` 在日视图外统一增加周视图，页面参数 `granularity=day|week`（默认日），周口径固定 ISO 周（周一~周日），`date` 为锚点日、前后步进 ±7 天。新增 `GET /api/training/week`、`/api/swim-records/week`、`/api/dance-records/week?date=`，统一返回 `{start, end, days[7], stats}`，每日带该运动完整计划/记录列表（可直接打开原编辑弹窗）与 `plans/records/minutes/kcal` 汇总；计划只计数，时长与热量只累计 `recorded`。三页共用 `app/core/sport_week.py`、`static/js/sport_week.js`、`static/css/pages/sport_week.css`：七日条带、每条独立 chip、每天「＋」按该日新建计划、保存后仍停留当前周。运动模块契约同步写入 `docs/SPORT_MODULE_GUIDELINES.md`，新增运动模块必须一并提供 `/week` 与日/周切换。测试 `tests/test_sport_week.py`。
+**V2.35 运动页周颗粒度（2026-12-05）**：健身 `/training`、游泳 `/swim`、舞蹈 `/dance` 在日视图外统一增加周视图，页面参数 `granularity=day|week`（默认日），周口径固定 ISO 周（周一~周日），`date` 为锚点日、前后步进 ±7 天。新增 `GET /api/training/week`、`/api/swim-records/week`、`/api/dance-records/week?date=`，统一返回 `{start, end, days[7], stats}`，每日带该运动完整计划/记录列表（可直接打开原编辑弹窗）与 `plans/records/minutes/kcal` 汇总；计划只计数，时长与热量只累计 `recorded`。三页共用 `app/core/sport_week.py`、`static/js/sport_week.js`、`static/css/pages/sport_week.css`：七日条带、每条独立 chip、每天「＋」按该日新建计划、保存后仍停留当前周。运动模块契约同步写入 `docs/SPORT_MODULE_GUIDELINES.md`，新增运动模块必须一并提供 `/week` 与日/周切换。测试 `tests/test_sport_week.py`。（已于 V2.37 合并为周视图常驻 + 选中日详情，`granularity` 与日/周切换已移除。）
+
+**V2.36 游泳时长精确到秒（2026-12-05）**：游泳页表单与详情不再展示开始/结束时间，只保留「时长（分）+ 时长（秒）」；秒限 0~59 整数，前端只提交 `duration_min` / `duration_sec`，由 `SwimRecordIn` 统一换算 `duration_s` 整数秒落库，配速、划频、周汇总与总览继续沿用秒级口径。游泳 Excel 模板改为「时长(分) / 时长(秒)」两列，JSON 导入支持 `duration_sec`；旧模板的起止时间列、旧 JSON 的 `start_time` / `end_time` 与数据库列保留兼容，仅在未填时长时用于推导。详情弹窗移除「时段」行，周 chip / 列表 / 详情统一显示到秒。契约同步更新 `AGENTS.md`、`docs/SPORT_MODULE_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md`、`docs/API_REFERENCE.md` 与 `docs/数据库建表设计.md`；`tests/test_swim_time.py` 覆盖分秒换算与旧格式兼容，全量 521 项测试通过。
+
+**V2.37 运动页日/周合并（2026-12-05）**：健身 `/training`、游泳 `/swim`、舞蹈 `/dance` 取消日/周切换，统一为「周视图常驻在上 + 选中日详情在下」。周视图始终展示 `date` 所在 ISO 周七日条带，点击任一天即切换 `?date=` 并在下方日卡片展示当天完整计划/记录，选中列用 `--color-accent-strong` 高亮；页头周步进 ±7 天并保留当前星期。`granularity=day|week` 页面参数与三页日/周分段开关移除；`sport_week.js` 增加选中日、日期标签与键盘（Enter/Space）选日，`sport_week.css` 增加选中态与「今天」徽标。`/api/{sport}/week` 与 `app/core/sport_week.py` 周窗口、汇总口径保持不变。契约同步更新 `AGENTS.md`、`docs/SPORT_MODULE_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md` 与 `docs/API_REFERENCE.md`；全量 522 项测试通过。
+
+**V2.38 游泳最高心率（2026-12-05）**：游泳 `max_heart_rate` 走通数据层到页面全链路。数据库 `swim_records.max_heart_rate`、ORM、`SwimRecordIn`、`to_dict` 与新建/编辑接口原有能力保留；Excel 模板新增「最高心率(bpm)」列（旧模板无此列仍可导入），JSON 导入新增同名字段，AI 导入 schema 与提示词、Agent `import_sport_records` 均接收该字段。游泳表单新增「最高心率 (bpm)」，全部记录、当日记录表、周 chip、查看详情、总览日卡与游泳档案「历史最高值」同步展示；`/api/swim-records/stats` 增加 `max_heart_rate`。游泳分/秒提交链路由 `tests/test_swim_time.py` 覆盖回归，确认 `duration_min + duration_sec` 可正常落库为 `duration_s`；旧进程需重启后生效。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增
@@ -267,7 +273,7 @@ V1 范围：注册/登录认证 + 模块（身材数据 BD / 状态记录 SR / �
 >   当日详情弹窗内置每条 remark 编辑框，可直接保存并联动刷新。
 > - 三运动页「全部记录」查看详情（2026-11-04）：健身/游泳/舞蹈「全部记录」卡片操作列统一新增
 >   「查看详情」按钮，点击弹窗展示该条完整信息——健身含动作明细表（动作/部位/重量/组数/次数/目标
->   重量）+ 容量/心得，游泳与舞蹈展示全部字段（含时段与时长，字段无值显示 —，计划态同）；
+>   重量）+ 容量/心得，游泳展示距离/时长/配速/泳姿/心率/划频/热量（不再展示时段），舞蹈展示全部字段（含上课时段与时长，字段无值显示 —，计划态同）；
 >   心得区块仅记录态且确有内容才展示；共用公共
 >   弹窗（base.html `#modalDetail`）与 `App.openDetail(kind, row)`（common.js），数据直接取行内
 >   全量 JSON，无需额外请求。
@@ -379,9 +385,9 @@ sports-health-platform/
 │  ├─ modules/
 │  │  ├─ auth/             # 登录/注册/登出/会话（users 表含性别年龄）
 │  │  ├─ body/             # 身材数据：4 表拆分 upsert + 未填继承 + 五档趋势 + BMI + 剪影 + Excel 导入/导出
-│  │  ├─ training/         # 训练计划（「完成训练」一键转记录）/历史 + 日/周视图 + Excel/JSON 导入
-│  │  ├─ swim/             # 游泳记录/计划 + 配速/划频计算 + 日/周视图 + Excel/JSON 导入
-│  │  ├─ dance/            # 舞蹈记录/计划 + 舞种汇总 + 日/周视图 + Excel/JSON 导入
+│  │  ├─ training/         # 训练计划（「完成训练」一键转记录）/历史 + 周视图/选中日详情 + Excel/JSON 导入
+│  │  ├─ swim/             # 游泳记录/计划 + 配速/划频计算 + 周视图/选中日详情 + Excel/JSON 导入
+│  │  ├─ dance/            # 舞蹈记录/计划 + 舞种汇总 + 周视图/选中日详情 + Excel/JSON 导入
 │  │  ├─ overview/         # 运动训练/计划总览：日/周/月聚合 + 单日详情（2026-11 新增）
 │  │  ├─ cycle/            # 生理周期：八阶段推算 + 月历 + 疼痛 / note + 全部记录
 │  │  ├─ state_record/      # 状态记录：食欲/肌肉疼痛/炎症/情绪/恢复五表按天记录 + 月历阶段归并 + 跨表批量删除
@@ -432,7 +438,7 @@ sports-health-platform/
 - 趋势五档：d30=最近 30 天（含今天）逐日当日值；month=本月 1 号至今天逐日当日值；d45=最近 45 天（含今天）逐日当日值；half_year=近 6 个月每月 1/10/20 号、窗口 [锚点-10 天,锚点] 11 天均值；year=近 12 个月每月 1/15 号、窗口 [锚点-15 天,锚点] 16 天均值；无记录断线不插值；基础+围度 11 维可趋势，目标值不参与
 - 训练负荷宽松化：动作名称必填，部位/重量/组数/每组个数可空；每组个数为字符串（如 "10+8+6"），容量 = Σ 重量×组数×个数首段数字；期望突破重量计划/记录均可填；重量与目标重量（含身材体重/目标体重）取任意数值、保留两位小数，不做范围限值（仅组数 1~99）
 - 新运动模块的统一必填项：计划态和记录态均需日期；其他必填业务字段及默认展示以 [`SPORT_MODULE_GUIDELINES.md`](docs/SPORT_MODULE_GUIDELINES.md) 的需求确认清单为准，现有三模块规则不直接套用于新模块。
-- 运动页颗粒度（2026-12-05）：三个运动页统一提供日/周视图，页面参数 `granularity=day|week`（默认 `day`）；周视图固定 ISO 周（周一~周日），`date` 为锚点日、前后步进 ±7 天；`GET /api/{sport}/week?date=` 逐日返回完整计划/记录，`stats` 中计划只计数、时长与热量只累计记录态。新增运动模块必须同时实现日/周两种颗粒度与共用周聚合（`app/core/sport_week.py`）。
+- 运动页视图（2026-12-05 日/周合并）：三个运动页固定「周视图常驻在上 + 选中日详情在下」，`date` 为选中日；周视图固定 ISO 周（周一~周日），点击任一天切换选中日并刷新下方详情，页头周步进 ±7 天且保留当前星期；`GET /api/{sport}/week?date=` 逐日返回完整计划/记录，`stats` 中计划只计数、时长与热量只累计记录态。新增运动模块必须实现周视图与选中日详情，并复用共用周聚合（`app/core/sport_week.py`）与周视图脚本。
 - 三运动页共用可收缩双栏；表格宽于卡片时只在表格区域横向滚动，健身动作表和编辑弹窗的动作字段同样如此。
 - 弹窗填写框（2026-11-10 统一）：所有弹窗内的多行文本框随内容行数自动增高，初始高度由 `rows` 决定，长到 `min(300px, 42vh)` 后在框内滚动；删空内容会缩回初始高度。实现见 `app/static/js/common.js` 的 `autoGrowTextareas` 与 `app/static/css/base.css` 的 `.modal textarea`。
 - 八阶段（2026-11-12 分段推算，2026-11-30 拆出排卵窗口）：月经记录只存起止日期——经期长度 = 结束日 − 开始日 + 1（未填结束日为 null），周期长度 = 下一条记录开始日 − 本条开始日（无下一条为 null），两个值均实时派生、不落库；阶段以「段」为唯一计算单元，段内排卵日 = 段长 − 14（黄体固定 14 天）；经期后到排卵前第 4 天为卵泡期（随段长伸缩），排卵前 3 天为排卵前期，排卵日 1 天，排卵后 1~2 天为排卵后期，其后 3~6 天黄体前期、7~10 天黄体中期、11~14 天黄体后期
@@ -474,9 +480,9 @@ sports-health-platform/
   `state.anchor`（日 ±1 天、周 ±7 天、月 ±1 月，跨月夹到目标月最后一天），`?mode=&date=` 同步；
   标签按 `res.start/res.end` 渲染区间，区间不含今天才显示「回到今天」；周视图每日卡在周几右侧
   加灰色「月/日」。切日/周/月视图不改锚点，因此从周视图切到日视图仍落在原来的那一天。
-- **单日页/周视图**：健身/游泳/舞蹈页支持 `?date=` 参数 + 前后翻页导航，默认当天；
-  2026-12-05 起再支持 `granularity=week`（ISO 周七日条带，`/api/{sport}/week?date=`）；
-  总览跳转某日即某日；非当日健身计划不开放「完成训练」（后端同口径校验）。
+- **运动页周视图 + 选中日详情**：健身/游泳/舞蹈页以 `?date=` 为选中日，周视图常驻在上、当日详情在下，默认今天；
+  2026-12-05 起日/周合并，不再使用 `granularity` 参数（旧链接仍可访问），点击周内任一天即切换选中日；
+  总览跳转某日即某日；健身计划「完成训练」不限当日（后端校验状态与归属）。
 - **清理**：删除旧的健身周计划接口，跨运动总览统一从 `/api/overview` 读取；
   对应测试 `test_week_plans_multi` 改造为 `test_overview_week_includes_training`，
   新增 `tests/test_overview.py`（聚合口径/单日详情/计划态）。

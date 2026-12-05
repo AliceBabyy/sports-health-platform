@@ -20,6 +20,7 @@
   --color-text-tertiary: #9aa4b2;  /* 三级文字：单位、变化量小字、卡片脚注、引线 */
   --color-border: rgba(27, 36, 52, 0.05);         /* 普通分割线（卡片描边/表格行线/弹窗分组等；比发丝档加深一点） */
   --color-border-strong: rgba(27, 36, 52, 0.09);  /* 强描边：输入框/按钮（加深一点） */
+  --color-divider: #dfe3e8;                        /* 分区隔线：竖向/横向分割两块内容 */
   --color-focus-ring: rgba(27, 36, 52, 0.08);     /* 输入框聚焦外圈 */
   --color-shadow-soft: rgba(27, 36, 52, 0.08);    /* 轻投影（与焦点环同值但语义不同，勿合并） */
   --color-mask: rgba(27, 36, 52, 0.38);           /* 弹窗遮罩 */
@@ -91,6 +92,15 @@
   --color-chart-grid: #eeeeee;              /* 网格线（总览堆叠柱） */
   --color-chart-grid-light: rgba(27, 36, 52, 0.026); /* 网格线（体态趋势线） */
   --color-accent-area: rgba(23, 179, 166, 0.26);     /* 面积渐变起点，终点为透明 */
+  /* 多指标对比配色（身材「相对变化率趋势」8 条线，按 body 趋势指标顺序取用） */
+  --chart-series-1: #17b3a6;  /* 体重（品牌蓝绿） */
+  --chart-series-2: #4e79a7;  /* 体脂率 */
+  --chart-series-3: #e08a3c;  /* 臂围 */
+  --chart-series-4: #59a14f;  /* 胸围 */
+  --chart-series-5: #a06bb0;  /* 腰围 */
+  --chart-series-6: #d0687e;  /* 臀围 */
+  --chart-series-7: #6e8ca0;  /* 大腿围 */
+  --chart-series-8: #b08a2e;  /* 小腿围 */
 
   /* 阴影 */
   --shadow-card: none; /* 面板卡片完全无阴影（扁平，仅发丝描边定型） */

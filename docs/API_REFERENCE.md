@@ -44,11 +44,11 @@
 | 个人信息 profile | `/profile`、`/api/profile` | 2 | 8 | 10 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
-| AI 助手 agent | `/agent`、`/api/agent` | 3 | 30 | 33 |
+| AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
 | 系统管理 system | `/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 4 | 35 | 39 |
-| **合计** | — | **24** | **162** | **186** |
+| **合计** | — | **24** | **163** | **187** |
 
 ## 2. 全局与认证
 
@@ -77,7 +77,7 @@
 | `DELETE /api/body-metrics` | Query | `record_date`（必填） | `{ok, deleted}` | 删除某日 4 组全部记录，`deleted` 为删除行数 |
 | `DELETE /api/body-metrics/{group}/{record_date}` | 路径参数 | 路径 `group`（仅 `basic`/`girth`）、`record_date` | `{ok, group, record_date, deleted}` | 删除某日单个分组记录（基础/围度拆分视图按行删除）；该日该组无记录 404 |
 | `GET /api/body-metrics/latest` | 无 | 无 | 身材快照（A.8） | 各维度最新值、较上次差值与 BMI |
-| `GET /api/body-metrics/trend` | Query | `metric`（默认 `weight`；可选 `weight`/`body_fat`/`arm`/`chest`/`waist`/`hip`/`thigh`/`calf`）、`range`（默认 `month`；可选 `d30`/`month`/`d45`/`half_year`/`year`） | `{range, points:[{date, value 或 null}]}` | 趋势序列；窗口内无记录为 `null`，前端断线 |
+| `GET /api/body-metrics/trend` | Query | `metric`（默认 `weight`；可选 `weight`/`body_fat`/`arm`/`chest`/`waist`/`hip`/`thigh`/`calf`）、`range`（默认 `month`；可选 `d30`/`month`/`d45`/`half_year`/`year`）、`anchor`（可空，窗口末日 `YYYY-MM-DD`，缺省今天，不得晚于今天） | `{range, anchor, label, prev_anchor, next_anchor, points:[{date, value 或 null}]}` | 趋势序列；`label` 为窗口文案，`prev_anchor`/`next_anchor` 为前后区间末日（`next_anchor` 为 `null` 表示已是最新），窗口内无记录为 `null`，前端断线 |
 
 ### 3.1 分组与字段
 
@@ -254,9 +254,10 @@
 | `PUT /api/agent/conversations/{conversation_id}` | 路径参数 + JSON | 路径 `conversation_id`；体 `title`（1~64） | 会话对象（A.11） | 重命名会话；不存在 404 |
 | `PUT /api/agent/conversations/{conversation_id}/pin` | 路径参数 + JSON | 路径 `conversation_id`；体 `pinned`（布尔） | 会话对象（A.11） | 置顶或取消置顶；置顶会话在列表最前，取消后按最近消息时间排序；不存在 404 |
 | `DELETE /api/agent/conversations/{conversation_id}` | 路径参数 | 路径 `conversation_id` | `{ok}` | 硬删除会话与 checkpointer 线程；生成中 409，不存在 404 |
-| `GET /api/agent/conversations/{conversation_id}/messages` | 路径参数 | 路径 `conversation_id` | `{conversation_id, generating, turns:[{user, interrupted（可空）, blocks:[{type:"text", content} \| {type:"ask", question, options[], multiple, answer（可空）, skipped（可空）, pending（可空）, call_id}], tool_runs:[{tool, label, kind, call_id（可空）, args, data（可空）}]}]}` | 按一轮问答聚合读取历史：`blocks` 为按出现顺序排列的正文段与中途提问段，`tool_runs` 携带工具标签与类别并按 `call_id` 配对结果；`generating=true` 表示该会话正在本进程生成；当前正等待回答的 ask 段带 `pending=true`，用户跳过的 ask 段带 `skipped=true` 且 `answer` 为空；最近一轮被用户中断时带 `interrupted=true` |
+| `GET /api/agent/conversations/{conversation_id}/messages` | 路径参数 | 路径 `conversation_id` | `{conversation_id, generating, turns:[{id, user, interrupted（可空）, blocks:[{type:"text", content} \| {type:"ask", question, options[], multiple, answer（可空）, skipped（可空）, pending（可空）, call_id}], tool_runs:[{tool, label, kind, call_id（可空）, args, data（可空）}]}]}` | 按一轮问答聚合读取历史：`id` 为该轮 HumanMessage 的消息 id，编辑历史提问时原样回传给 `messages/edit`；`blocks` 为按出现顺序排列的正文段与中途提问段，`tool_runs` 携带工具标签与类别并按 `call_id` 配对结果；`generating=true` 表示该会话正在本进程生成；当前正等待回答的 ask 段带 `pending=true`，用户跳过的 ask 段带 `skipped=true` 且 `answer` 为空；最近一轮被用户中断时带 `interrupted=true` |
 | `POST /api/agent/conversations/{conversation_id}/messages` | 路径参数 + JSON | 路径 `conversation_id`；体 `content`（1~2000）、`client_msg_id`（1~64）、`model_name`（可选）、`skip_ask`（可选，默认 false）、`web_search`（可选，默认 false） | `text/event-stream`，事件见 12.1 | 发送消息并以 SSE 流式返回回复；若该会话正等待 `ask_user` 回答，则 `content` 作为答案用 `Command(resume)` 恢复同一轮，不新增用户消息；`skip_ask=true` 表示跳过该问题，服务端以 `{answer:null, skipped:true}` 恢复，模型按已有信息继续；`web_search=true` 表示本轮开启联网，服务端才把 `web_search` 工具 bind 给模型；前置校验失败以 JSON 返回 400/404/409 |
 | `POST /api/agent/conversations/{conversation_id}/messages/regenerate` | 路径参数 + JSON | 路径 `conversation_id`；体 `client_msg_id`（1~64）、`model_name`（可选）、`web_search`（可选，默认 false） | `text/event-stream`，事件见 12.1 | 重新生成最近一轮：回滚上一条 AI 回答后流式覆盖；该会话正等待回答时返回 409；前置校验失败以 JSON 返回 400/404/409 |
+| `POST /api/agent/conversations/{conversation_id}/messages/edit` | 路径参数 + JSON | 路径 `conversation_id`；体 `content`（1~2000）、`client_msg_id`（1~64）、`message_id`（可选，目标 HumanMessage id）、`model_name`（可选）、`web_search`（可选，默认 false） | `text/event-stream`，事件见 12.1 | 覆盖式编辑某条提问：按 `message_id` 定位（为空则取最近一条），把同一条用户消息原位换成 `content`，其后的工具轨迹、问答卡片与回答全部删除后从该处重新生成（旧内容不保留、不新增分支）；编辑历史轮次会作废其后的数据写入且不会撤销已落库业务数据；消息不存在或不是用户消息 404，无用户消息 400，该会话正等待回答或正在生成时 409 |
 | `POST /api/agent/conversations/{conversation_id}/messages/ask-update` | 路径参数 + JSON | 路径 `conversation_id`；体 `ask_index`（1~20，本轮第几题）、`answer`（1~2000） | `{ok, ask_index, question, answer, skipped, pending（可空；对象：question、options[]、multiple）}` | 回改本轮某道已答提问：按本轮 ask_user 结果的顺序定位该题，原地替换工具结果（不新增消息、不重跑模型），并以 `Command(update)` 让当前待答问题保持挂起；该轮已结束（无挂起提问）返回 409，题号不存在返回 404，生成中 409 |
 | `POST /api/agent/conversations/{conversation_id}/messages/stop` | 路径参数 | 路径 `conversation_id` | `{conversation_id, stopped, settled, closed, title, last_message_at（可空）, partial}` | 中断该会话当前生成：置停止信号、等生成器收尾后回滚断在半途的工具调用，并把已流出正文作为一条中断回答留下；无进行中的生成时 `stopped=false`；8 秒内未收尾则 `settled=false` 并释放占位 |
 | `POST /api/agent/conversations/{conversation_id}/messages/continue` | 路径参数 + JSON | 路径 `conversation_id`；体 `client_msg_id`（1~64）、`model_name`（可选）、`web_search`（可选，默认 false） | `text/event-stream`，事件见 12.1 | 续写最近一轮被中断的回答：不新增用户消息，在既有状态上以「续写」模式再跑一次模型；最近一轮已完成或为空返回 400，正等待回答返回 409 |

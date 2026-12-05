@@ -11,6 +11,20 @@
   const GROUP_LABELS = window.GROUP_LABELS || {};
 
   /* ---------- 趋势图 ---------- */
+  let trendSeq = 0;       // 请求序号：翻页/切档后丢弃过期响应
+  let trendAnchor = null; // 当前窗口末日；null = 最新窗口
+
+  // 翻页状态由服务端给（label 与前后锚点），前端不重复推月份
+  function updateTrendNav(data) {
+    document.getElementById('trendWindowLabel').textContent = data.label || '';
+    const prev = document.getElementById('trendPrev');
+    const next = document.getElementById('trendNext');
+    prev.dataset.anchor = data.prev_anchor || '';
+    next.dataset.anchor = data.next_anchor || '';
+    prev.disabled = !data.prev_anchor;
+    next.disabled = !data.next_anchor;
+  }
+
   function renderTrend(data) {
     const dates = data.points.map(p => p.date.slice(5));
     const values = data.points.map(p => (p.value == null ? null : p.value));
@@ -76,9 +90,174 @@
   }
 
   function loadTrend(metric, range) {
-    App.api('/api/body-metrics/trend?metric=' + metric + '&range=' + range)
-      .then(renderTrend)
+    const seq = ++trendSeq;
+    let url = '/api/body-metrics/trend?metric=' + metric + '&range=' + range;
+    if (trendAnchor) url += '&anchor=' + trendAnchor;
+    App.api(url)
+      .then(function (data) {
+        if (seq !== trendSeq) return;      // 已翻页/切档，丢弃过期响应
+        trendAnchor = data.anchor || null;
+        updateTrendNav(data);
+        renderTrend(data);
+      })
       .catch(e => App.toast(e.message, true));
+  }
+
+  /* ---------- 相对变化率趋势：多指标叠加，X 轴与颗粒度跟随左侧趋势折线 ----------
+     每条线以自己区间内首个非空记录为 0%，值为 (v / v0 - 1) × 100%，
+     把 kg / cm / % 压到同一量纲，只比较涨跌步调，不比较绝对幅度。 */
+  const cmpEl = document.getElementById('compareChart');
+  const cmpEmptyEl = document.getElementById('cmpEmpty');
+  const cmpEmptyTextEl = document.getElementById('cmpEmptyText');
+  const cmpPickerEl = document.getElementById('cmpPicker');
+  const cmpHintEl = document.getElementById('cmpHint');
+  const TREND_KEYS = window.TREND_KEYS || [];
+  let cmpChart = null;
+  let cmpSelected = ['weight', 'waist'];   // 默认对比体重与腰围
+  let cmpSeq = 0;                           // 请求序号：切区间/改勾选后丢弃过期响应
+
+  function currentRange() {
+    return document.querySelector('#rangeSeg button.active').dataset.range;
+  }
+
+  function cmpColor(key) {
+    return App.cssVar('--chart-series-' + (TREND_KEYS.indexOf(key) + 1), '#17b3a6');
+  }
+
+  function renderCompare(results) {
+    const shown = results.filter(function (r) {
+      return r.points.some(function (p) { return p.value != null; });
+    });
+    if (!shown.length) {
+      if (cmpChart) cmpChart.clear();
+      cmpEmptyTextEl.textContent = cmpSelected.length ? '所选指标在该区间暂无记录' : '勾选下方指标查看相对变化率趋势';
+      cmpEmptyEl.hidden = false;
+      return;
+    }
+    cmpEmptyEl.hidden = true;
+
+    const dates = shown[0].points.map(p => p.date);
+    const series = [];
+    const rawByKey = {};
+    shown.forEach(function (r) {
+      const first = r.points.find(p => p.value != null);
+      if (!first || !first.value) return;         // 首值为 0 无法计算变化率，跳过该线
+      const base = first.value;
+      const raw = {};
+      const data = r.points.map(function (p) {
+        if (p.value == null) return null;
+        raw[p.date] = p.value;
+        return +((p.value / base - 1) * 100).toFixed(2);
+      });
+      rawByKey[r.key] = raw;
+      series.push({
+        name: LABELS[r.key] || r.key,
+        key: r.key,
+        type: 'line',
+        data: data,
+        connectNulls: true,                        // 无记录点跳过、相邻有值点连线，与左侧趋势图一致
+        symbol: 'circle',
+        symbolSize: 4,
+        showSymbol: true,
+        lineStyle: { width: 2, color: cmpColor(r.key) },
+        itemStyle: { color: cmpColor(r.key) },
+        emphasis: { focus: 'series' }
+      });
+    });
+    if (!series.length) {
+      if (cmpChart) cmpChart.clear();
+      cmpEmptyTextEl.textContent = '所选指标在该区间暂无记录';
+      cmpEmptyEl.hidden = false;
+      return;
+    }
+
+    // Y 轴对称包含 0 基线；最小可视范围 ±2%，避免把日间噪声放大成锯齿
+    let peak = 0;
+    series.forEach(function (s) {
+      s.data.forEach(function (v) { if (v != null) peak = Math.max(peak, Math.abs(v)); });
+    });
+    const bound = Math.max(2, Math.ceil(peak + 1));
+
+    series[0].markLine = {
+      silent: true, symbol: 'none', label: { show: false },
+      lineStyle: { type: 'dashed', color: App.cssVar('--color-border-strong', 'rgba(27, 36, 52, 0.09)'), width: 1 },
+      data: [{ yAxis: 0 }]
+    };
+
+    const borderColor = App.cssVar('--color-border', 'rgba(27, 36, 52, 0.05)');
+    if (!cmpChart) cmpChart = echarts.init(cmpEl);
+    cmpChart.setOption({
+      animation: false,
+      grid: { left: 48, right: 18, top: 34, bottom: 28 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: App.cssVar('--bg-card', '#ffffff'),
+        borderColor: borderColor,
+        textStyle: { color: App.cssVar('--color-text', '#1f2430'), fontSize: 12 },
+        formatter: function (ps) {
+          const day = dates[ps[0].dataIndex];
+          let html = day;
+          ps.forEach(function (p) {
+            if (p.value == null) return;
+            const key = series[p.seriesIndex].key;
+            const raw = rawByKey[key] ? rawByKey[key][day] : null;
+            const unit = UNITS[key] || '';
+            html += '<br/>' + p.marker + p.seriesName + '：' +
+              (raw != null ? raw + ' ' + unit + ' · ' : '') +
+              (p.value > 0 ? '+' : '') + p.value.toFixed(1) + '%';
+          });
+          return html;
+        }
+      },
+      xAxis: {
+        type: 'category', data: dates.map(d => d.slice(5)), boundaryGap: false,
+        axisLine: { lineStyle: { color: borderColor } },
+        axisTick: { show: false },
+        axisLabel: { color: App.cssVar('--color-text-secondary', '#6b7280'), fontSize: 11 }
+      },
+      yAxis: {
+        type: 'value', min: -bound, max: bound,
+        splitLine: { lineStyle: { color: App.cssVar('--color-chart-grid-light', 'rgba(27, 36, 52, 0.026)') } },
+        axisLabel: {
+          color: App.cssVar('--color-text-secondary', '#6b7280'),
+          fontSize: 11,
+          formatter: function (v) { return (v > 0 ? '+' : '') + v + '%'; }
+        }
+      },
+      series: series
+    }, true);
+  }
+
+  function loadCompare() {
+    const range = currentRange();
+    if (!cmpSelected.length) {
+      cmpSeq++;                    // 使在途请求失效，避免晚到的结果把空态覆盖回折线
+      if (cmpChart) cmpChart.clear();
+      cmpEmptyEl.hidden = false;
+      cmpEmptyTextEl.textContent = '勾选下方指标查看相对变化率趋势';
+      return;
+    }
+    const seq = ++cmpSeq;
+    const anchor = trendAnchor;          // 两张图共用当前窗口
+    const suffix = anchor ? '&anchor=' + anchor : '';
+    Promise.all(cmpSelected.map(function (key) {
+      // 每个指标单独取数：接口仍为单指标，最多 8 个并发请求
+      return App.api('/api/body-metrics/trend?metric=' + key + '&range=' + range + suffix)
+        .then(function (d) { return { key: key, points: d.points || [] }; })
+        .catch(function () { return { key: key, points: [] }; });
+    })).then(function (results) {
+      if (seq !== cmpSeq) return;
+      renderCompare(results);
+    });
+  }
+
+  function syncChips() {
+    Array.prototype.forEach.call(cmpPickerEl.querySelectorAll('.cmp-chip'), function (chip) {
+      const on = cmpSelected.indexOf(chip.dataset.metric) >= 0;
+      chip.classList.toggle('active', on);
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    cmpHintEl.textContent = cmpSelected.length ? '已选 ' + cmpSelected.length + ' 项' : '未选指标';
   }
 
   /* ---------- 全部记录（基础数据 / 围度 两段切换，各自独立分页） ---------- */
@@ -327,13 +506,32 @@
 
   /* ---------- 指标/档位切换 ---------- */
   document.getElementById('metricSelect').addEventListener('change', function () {
-    loadTrend(this.value, document.querySelector('#rangeSeg button.active').dataset.range);
+    loadTrend(this.value, currentRange());
   });
   document.getElementById('rangeSeg').addEventListener('click', function (e) {
     const b = e.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, c => c.classList.remove('active'));
     b.classList.add('active');
+    trendAnchor = null;            // 换档位回到最新窗口，长度不同不沿用旧锚点
     loadTrend(document.getElementById('metricSelect').value, b.dataset.range);
+    loadCompare();                 // 相对变化率图共用同一区间，随档位一起刷新
+  });
+  function stepTrend(btn) {
+    if (btn.disabled || !btn.dataset.anchor) return;
+    trendAnchor = btn.dataset.anchor;
+    loadTrend(document.getElementById('metricSelect').value, currentRange());
+    loadCompare();
+  }
+  document.getElementById('trendPrev').addEventListener('click', function () { stepTrend(this); });
+  document.getElementById('trendNext').addEventListener('click', function () { stepTrend(this); });
+  cmpPickerEl.addEventListener('click', function (e) {
+    const chip = e.target.closest('button[data-metric]');
+    if (!chip) return;
+    const key = chip.dataset.metric;
+    const i = cmpSelected.indexOf(key);
+    if (i >= 0) cmpSelected.splice(i, 1); else cmpSelected.push(key);
+    syncChips();
+    loadCompare();
   });
 
   /* 关闭按钮 */
@@ -438,9 +636,18 @@
   });
 
   /* ---------- 初始化 ---------- */
-  if (window.INIT_TREND) renderTrend(window.INIT_TREND);
+  if (window.INIT_TREND) {
+    trendAnchor = window.INIT_TREND.anchor || null;
+    updateTrendNav(window.INIT_TREND);
+    renderTrend(window.INIT_TREND);
+  }
+  syncChips();
+  loadCompare();
   const initial = readHash();
   setActiveView(initial.view);
   loadRecords(initial.page);
-  window.addEventListener('resize', function () { if (chart) chart.resize(); });
+  window.addEventListener('resize', function () {
+    if (chart) chart.resize();
+    if (cmpChart) cmpChart.resize();
+  });
 })();

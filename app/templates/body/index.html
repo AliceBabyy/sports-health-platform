@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/stat_card.html" import stat_card %}
 {% block title %}身材数据 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css?v=20261205a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css?v=20261205f">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>身材数据</h1>
@@ -35,29 +35,83 @@
       delta_dir=('down' if bf.delta is not none and bf.delta < 0 else 'up' if bf.delta is not none and bf.delta > 0 else 'flat')) }}
 </div>
 
-<div class="two-col">
-  <div class="card chart-card">
-    <div class="card-title">趋势折线 <span class="sub">五档口径 · 无记录点断线不插值</span></div>
-    <div class="chart-toolbar">
-      <select class="input" id="metricSelect" style="width:150px">
-        {% for key in trend_keys %}<option value="{{ key }}">{{ body_labels[key] }}</option>{% endfor %}
-      </select>
+<!-- 身体围度快照：六项围度各一张卡，与上方基础指标卡同一套样式 -->
+<div class="stat-grid girth-grid">
+  {% for key, label in [('chest','胸围'),('arm','臂围'),('waist','腰围'),('hip','臀围'),('thigh','大腿围'),('calf','小腿围')] %}
+  {% set g = snapshot.get(key, {}) %}
+  {% set t = snapshot.get('target_' + key, {}) %}
+  {{ stat_card(label, g.value, 'cm',
+      (('目标 ' + (t.value|string) + ' cm') if t.value is not none else ('最近记录 ' + (g.record_date or '—'))),
+      delta=(('↑' if g.delta is not none and g.delta > 0 else '↓' if g.delta is not none and g.delta < 0 else '—') + (g.delta|abs|round(1)|string if g.delta is not none else '')),
+      delta_dir=('up' if g.delta is not none and g.delta > 0 else 'down' if g.delta is not none and g.delta < 0 else 'flat')) }}
+  {% endfor %}
+</div>
+
+<!-- 两张趋势图同卡、竖线分隔：区间档位是公共控件，同时驱动两侧 -->
+<div class="card trend-card">
+  <div class="card-title">
+    <span>趋势折线图 <span class="sub"></span></span>
+    <div class="trend-controls">
+      <div class="trend-nav" id="trendNav">
+        <button type="button" class="btn btn-sm trend-step" id="trendPrev" aria-label="上一区间"
+                data-anchor="{{ initial_trend.prev_anchor or '' }}"{% if not initial_trend.prev_anchor %} disabled{% endif %}>‹</button>
+        <span class="trend-window" id="trendWindowLabel">{{ initial_trend.label }}</span>
+        <button type="button" class="btn btn-sm trend-step" id="trendNext" aria-label="下一区间"
+                data-anchor="{{ initial_trend.next_anchor or '' }}"{% if not initial_trend.next_anchor %} disabled{% endif %}>›</button>
+      </div>
       <div class="seg" id="rangeSeg">
-        <button data-range="d30" class="active">30天</button>
-         <button data-range="d45">45天</button>
+        <button data-range="d30">30天</button>
+        <button data-range="d45">45天</button>
         <button data-range="month">月</button>
-        <button data-range="half_year">半年</button>
+        <button data-range="half_year" class="active">半年</button>
         <button data-range="year">一年</button>
       </div>
     </div>
-    <div id="trendChart" style="height: 300px; width: 100%"></div>
-    <div class="chart-legend">
-      <span>当前 <b class="num" id="lgCurrent">—</b></span>
-      <span>区间均值 <b class="num" id="lgAvg">—</b></span>
-      <span>有记录 <b class="num" id="lgCount">—</b> 个点</span>
-    </div>
   </div>
 
+  <div class="trend-split">
+    <section class="trend-panel">
+      <div class="panel-head">
+        <span class="panel-title">趋势折线 <span class="sub">绝对读数</span></span>
+        <select class="input" id="metricSelect" style="width:140px">
+          {% for key in trend_keys %}<option value="{{ key }}">{{ body_labels[key] }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="chart-box"><div id="trendChart"></div></div>
+      <div class="chart-legend">
+        <span>当前 <b class="num" id="lgCurrent">—</b></span>
+        <span>区间均值 <b class="num" id="lgAvg">—</b></span>
+        <span>有记录 <b class="num" id="lgCount">—</b> 个点</span>
+      </div>
+    </section>
+
+    <div class="trend-divider" aria-hidden="true"></div>
+
+    <!-- 相对变化率：多指标勾选叠加，X 轴与颗粒度跟随左侧趋势折线 -->
+    <section class="trend-panel">
+      <div class="panel-head">
+        <span class="panel-title">相对变化率趋势 <span class="sub">各自区间首个记录为 0%</span></span>
+        <span class="panel-hint" id="cmpHint">已选 0 项</span>
+      </div>
+      <div class="chart-box">
+        <div id="compareChart"></div>
+        <div class="empty-state cmp-empty" id="cmpEmpty" hidden><div class="icon">📈</div><span id="cmpEmptyText">勾选下方指标查看相对变化率趋势</span></div>
+      </div>
+      <div class="cmp-picker" id="cmpPicker">
+        {% for key in trend_keys %}
+        <button type="button" class="cmp-chip" data-metric="{{ key }}" aria-pressed="false" style="--dot: var(--chart-series-{{ loop.index }})">
+          <span class="cmp-dot"></span>{{ body_labels[key] }}
+        </button>
+        {% endfor %}
+      </div>
+      <div class="chart-legend cmp-legend">
+        <span>0% 为各自区间起点 · 只看涨跌步调，不比较绝对数值</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="two-col body-detail equal">
   <div class="card silhouette-card">
     <div class="card-title">身材维度 <span class="sub">最近记录 {{ snapshot.chest.record_date or '—' }}</span></div>
     <div class="silhouette-body">
@@ -105,42 +159,40 @@
       </div>
     </div>
     <div class="silhouette-foot">
-      <span>引线标注当前维度 · 数值旁为与上次记录的差值</span>
-      <span>目标值在「期望指标 / 目标围度」记录中维护</span>
     </div>
   </div>
-</div>
 
-<!-- 达成成就：7 项指标「首次记录 → 最新记录」变化对比，展示已完成的成就（不与目标比较） -->
-<div class="card goals-card">
-  <div class="card-title">达成成就 <span class="sub">首次记录 → 最新记录 | 数据比对</span></div>
-  <div class="goals-body">
-    {% if achievements["has_data"] %}
-    <div class="goals-grid">
-      {% for g in achievements["items"] %}
-      <div class="goal-item">
-        <div class="goal-top">
-          <span class="goal-label">{{ g.label }}</span>
+  <!-- 达成成就：7 项指标「首次记录 → 最新记录」变化对比，展示已完成的成就（不与目标比较） -->
+  <div class="card goals-card">
+    <div class="card-title">达成成就 <span class="sub">首次记录 → 最新记录 | 数据比对</span></div>
+    <div class="goals-body">
+      {% if achievements["has_data"] %}
+      <div class="goals-grid">
+        {% for g in achievements["items"] %}
+        <div class="goal-item">
+          <div class="goal-top">
+            <span class="goal-label">{{ g.label }}</span>
+          </div>
+          <div class="goal-change">
+            <span class="goal-num">
+              <b class="num">{{ g.start if g.start is not none else '—' }}</b>{% if g.start is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
+            </span>
+            <span class="goal-arrow-wrap">
+              <span class="goal-delta{{ ' ' + g.direction if g.has_change else ' muted' }}">{{ g.change_msg if g.has_change else '暂无完整对比' }}</span>
+              <span class="goal-arrow">→</span>
+            </span>
+            <span class="goal-num">
+              <b class="num">{{ g.current if g.current is not none else '—' }}</b>{% if g.current is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
+            </span>
+          </div>
+          <div class="goal-foot">{% if g.start_date %}<span class="goal-since">自 {{ g.start_date }} 起</span>{% endif %}</div>
         </div>
-        <div class="goal-change">
-          <span class="goal-num">
-            <b class="num">{{ g.start if g.start is not none else '—' }}</b>{% if g.start is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
-          </span>
-          <span class="goal-arrow-wrap">
-            <span class="goal-delta{{ ' ' + g.direction if g.has_change else ' muted' }}">{{ g.change_msg if g.has_change else '暂无完整对比' }}</span>
-            <span class="goal-arrow">→</span>
-          </span>
-          <span class="goal-num">
-            <b class="num">{{ g.current if g.current is not none else '—' }}</b>{% if g.current is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
-          </span>
-        </div>
-        <div class="goal-foot">{% if g.start_date %}<span class="goal-since">自 {{ g.start_date }} 起</span>{% endif %}</div>
+        {% endfor %}
       </div>
-      {% endfor %}
+      {% else %}
+      <div class="empty-state" style="padding:20px 0"><div class="icon">🏆</div>暂无数据，可在上方「基础记录 / 围度记录」中添加后查看变化</div>
+      {% endif %}
     </div>
-    {% else %}
-    <div class="empty-state" style="padding:20px 0"><div class="icon">🏆</div>暂无数据，可在上方「基础记录 / 围度记录」中添加后查看变化</div>
-    {% endif %}
   </div>
 </div>
 
@@ -281,7 +333,8 @@ window.BODY_KEYS = {{ body_keys | tojson }};
 window.BODY_GROUPS = {{ body_groups | tojson }};
 window.GROUP_LABELS = {{ group_labels | tojson }};
 window.CARD_KEYS = {{ card_keys | tojson }};
+window.TREND_KEYS = {{ trend_keys | tojson }};
 </script>
 <script src="/static/vendor/echarts.min.js?v=20261031"></script>
-<script src="/static/js/body.js?v=20261205a"></script>
+<script src="/static/js/body.js?v=20261205c"></script>
 {% endblock %}

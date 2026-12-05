@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.constants import BODY_GROUPS, BODY_LABELS, BODY_KEYS, TREND_KEYS, TREND_RANGES
+from app.core.constants import BODY_GROUPS, BODY_LABELS, BODY_KEYS, TREND_KEYS, TREND_RANGES, today_local
 from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
@@ -189,11 +189,21 @@ def latest(
 def trend(
     metric: str = Query("weight"),
     range: str = Query("month"),  # noqa: A002
+    anchor: str | None = Query(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """趋势数据：anchor 为窗口末日（YYYY-MM-DD，缺省今天），响应带 label 与前后区间锚点，用于逐段翻页。"""
     if metric not in TREND_KEYS:
         raise AppError(400, "不支持的指标（身高、颈围、肩宽与目标值不参与趋势）")
     if range not in TREND_RANGES:
         raise AppError(400, "不支持的档位")
-    return trend_service.build_trend(db, user.id, metric, range)
+    anchor_date = None
+    if anchor:
+        try:
+            anchor_date = date.fromisoformat(anchor)
+        except ValueError:
+            raise AppError(400, "anchor 需为 YYYY-MM-DD")
+        if anchor_date > today_local():
+            raise AppError(400, "anchor 不能晚于今天")
+    return trend_service.build_trend(db, user.id, metric, range, anchor_date)

@@ -1,4 +1,4 @@
-"""趋势聚合单测（BD-10~14）：30 天/月/一月半/半年/年五档、锚点窗口均值、null 断线、同日覆盖取最后（4 表：体重在 body_basic_records）。"""
+"""趋势聚合单测（BD-10~14）：30 天/月/一月半/半年/年五档、锚点窗口均值、null 断线、同日覆盖取最后（4 表：体重在 body_basic_records）、区间前后翻页。"""
 from datetime import date, timedelta
 
 import pytest
@@ -104,3 +104,84 @@ def test_d45_daily_points(db):
 def test_unknown_range_raises(db, range_key):
     with pytest.raises(ValueError):
         trend_service.build_trend(db, USER, "weight", range_key)
+
+
+def test_d30_anchor_pages_back(db):
+    """30 天档指定锚点：窗口整体回退 30 天，next_anchor 指回最新窗口。"""
+    today = today_local()
+    anchor = today - timedelta(days=30)
+    _add(db, anchor, 60.0)
+    res = trend_service.build_trend(db, USER, "weight", "d30", anchor)
+    assert res["anchor"] == anchor.isoformat()
+    assert res["points"][0]["date"] == (anchor - timedelta(days=29)).isoformat()
+    assert res["points"][-1]["date"] == anchor.isoformat()
+    assert res["points"][-1]["value"] == 60.0
+    assert res["prev_anchor"] == (anchor - timedelta(days=30)).isoformat()
+    assert res["next_anchor"] == today.isoformat()
+
+
+def test_month_anchor_previous_month_is_full(db):
+    today = today_local()
+    prev_end = today.replace(day=1) - timedelta(days=1)
+    _add(db, prev_end, 61.0)
+    res = trend_service.build_trend(db, USER, "weight", "month", prev_end)
+    assert res["points"][0]["date"] == prev_end.replace(day=1).isoformat()
+    assert len(res["points"]) == prev_end.day          # 历史月取整月，不只到今天
+    assert res["points"][-1]["value"] == 61.0
+    assert res["label"] == f"{prev_end.year}年{prev_end.month}月"
+    assert res["prev_anchor"] == (prev_end.replace(day=1) - timedelta(days=1)).isoformat()
+    assert res["next_anchor"] == today.isoformat()     # 回到最新（本月截至今天）
+
+
+def test_month_latest_has_no_next(db):
+    today = today_local()
+    res = trend_service.build_trend(db, USER, "weight", "month")
+    assert res["anchor"] == today.isoformat()
+    assert res["label"] == f"{today.year}年{today.month}月"
+    assert res["next_anchor"] is None
+    assert res["prev_anchor"] is not None
+
+
+def test_half_year_anchor_previous_block(db):
+    """半年档回退 6 个月：历史整段含 6×3 个锚点，next 回到最新窗口。"""
+    today = today_local()
+    prev_end = today.replace(day=1) - timedelta(days=1)
+    res = trend_service.build_trend(db, USER, "weight", "half_year", prev_end)
+    assert len(res["points"]) == 18
+    assert date.fromisoformat(res["points"][0]["date"]).day == 1
+    assert res["next_anchor"] == today.isoformat()
+
+
+def test_year_anchor_previous_block(db):
+    today = today_local()
+    prev_end = today.replace(day=1) - timedelta(days=1)
+    res = trend_service.build_trend(db, USER, "weight", "year", prev_end)
+    assert len(res["points"]) == 24
+    assert res["next_anchor"] == today.isoformat()
+
+
+def test_future_anchor_clamped_to_today(db):
+    today = today_local()
+    res = trend_service.build_trend(db, USER, "weight", "d30", today + timedelta(days=15))
+    assert res["anchor"] == today.isoformat()
+    assert res["next_anchor"] is None
+
+
+def test_trend_endpoint_rejects_invalid_anchor(db):
+    """接口层：非法格式与未来日期都返回 400，不进入聚合。"""
+    from types import SimpleNamespace
+
+    from app.core.exceptions import AppError
+    from app.modules.body.router_api import trend as trend_endpoint
+
+    user = SimpleNamespace(id=USER)
+    with pytest.raises(AppError):
+        trend_endpoint(metric="weight", range="month", anchor="2026-13-01", db=db, user=user)
+    with pytest.raises(AppError):
+        trend_endpoint(
+            metric="weight",
+            range="month",
+            anchor=(today_local() + timedelta(days=1)).isoformat(),
+            db=db,
+            user=user,
+        )

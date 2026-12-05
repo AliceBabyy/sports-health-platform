@@ -46,6 +46,16 @@ def daily_swim(
     return {"date": day.isoformat(), "list": [service.to_dict(r) for r in rows]}
 
 
+@router.get("/week")
+def week_swim(
+    day: date = Query(..., alias="date"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """周视图（2026-12-05）：锚点日所在 ISO 周，七日逐日返回完整游泳对象。"""
+    return service.week(db, user.id, day)
+
+
 # 注意：静态路径必须注册在 /{record_id} 之前，否则会被动态路由遮蔽。
 
 @router.get("/template")

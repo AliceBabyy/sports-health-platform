@@ -26,10 +26,14 @@ MAX_IMPORT_BYTES = 20 * 1024 * 1024  # 导入文件上限 20MB
 def list_metrics(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
+    group: str | None = Query(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return body_service.list_records(db, user.id, page, page_size)
+    """记录分页列表：不传 group 时按日期合并 4 组；传 basic/girth 时只返回该组所属表的记录。"""
+    if group is not None and group not in BODY_GROUPS:
+        raise AppError(400, "未知分组")
+    return body_service.list_records(db, user.id, page, page_size, group)
 
 
 # ---------- Excel 导入导出（仅身材模块） ----------
@@ -140,6 +144,23 @@ def update_group_record(
         name = "基础记录" if group == "basic" else "围度记录"
         raise AppError(404, f"{record_date.isoformat()} 无{name}，无法更新")
     return {"ok": True, "group": group, "record_date": record_date.isoformat()}
+
+
+@router.delete("/{group}/{record_date}")
+def delete_group_record(
+    group: str,
+    record_date: date,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """删除某日单个分组记录（基础记录 / 围度记录），供拆分视图按行删除；该日该组无记录 → 404。"""
+    if group not in ("basic", "girth"):
+        raise AppError(400, "仅支持基础记录(basic)与围度记录(girth)的删除")
+    deleted = body_service.delete_group_record(db, user.id, group, record_date)
+    if not deleted:
+        name = "基础记录" if group == "basic" else "围度记录"
+        raise AppError(404, f"{record_date.isoformat()} 无{name}")
+    return {"ok": True, "group": group, "record_date": record_date.isoformat(), "deleted": deleted}
 
 
 @router.delete("")

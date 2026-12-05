@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}状态记录 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261126b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261205a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>状态记录</h1>
@@ -111,5 +111,5 @@ window.STATE_TYPES = {{ state_types | tojson }};
 window.STATE_TYPE_LABELS = {{ state_type_labels | tojson }};
 window.TODAY_STR = '{{ today_str }}';
 </script>
-<script src="/static/js/state_record.js?v=20261130a"></script>
+<script src="/static/js/state_record.js?v=20261205a"></script>
 {% endblock %}

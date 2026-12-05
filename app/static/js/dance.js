@@ -9,6 +9,8 @@
   let editNoteStars = null, editNoteVideo = null; // 编辑弹窗内心得星级取值器（编辑记录态才有）
   let durationManual = false;   // 用户是否手动改过运动时长（改过则不再自动覆盖）
   const viewDate = window.INIT_DATE || App.todayStr();
+  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';
   const dailyWrap = document.getElementById('danceDaily');
@@ -103,6 +105,44 @@
     else openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
   });
 
+  /* ---------- 周视图（2026-12-05）：ISO 周七日条带，每条计划/记录点开编辑 ---------- */
+  const weekWrap = document.getElementById('weekPanel');
+  let weekData = null;
+
+  function weekItemInfo(r) {
+    const recorded = r.status === 'recorded';
+    let main = (r.dance_type || '舞蹈') + (r.stars != null ? ' ★' + r.stars : '');
+    let meta = '';
+    if (r.start_time || r.end_time) meta = timeRange(r);
+    if (recorded && r.duration_s) meta += (meta ? ' · ' : '') + Math.round(r.duration_s / 60) + ' 分';
+    else if (!recorded && !meta) meta = '计划';
+    return { main: main, meta: meta };
+  }
+
+  function loadWeek() {
+    if (!weekWrap) return;
+    App.api('/api/dance-records/week?date=' + viewDate).then(function (res) {
+      weekData = res;
+      defaultNewDate = (App.todayStr() >= res.start && App.todayStr() <= res.end) ? App.todayStr() : viewDate;
+      weekWrap.innerHTML =
+        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
+        '<div class="sw-scroll"><div class="sw-strip">' +
+        SportWeek.stripHtml(res, { today: App.todayStr(), item: weekItemInfo }) +
+        '</div></div>';
+    }).catch(e => App.toast(e.message, true));
+  }
+
+  if (weekWrap) {
+    weekWrap.addEventListener('click', function (e) {
+      const addBtn = e.target.closest('[data-add-day]');
+      if (addBtn) { openForm(null, 'planned', addBtn.dataset.addDay); return; }
+      const chip = e.target.closest('[data-wid]');
+      if (!chip) return;
+      const row = SportWeek.findItem(weekData, chip.dataset.wid);
+      if (row) openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
+    });
+  }
+
   /* ---------- 全部记录分页表格 ---------- */
   function load(page) {
     currentPage = page || 1;
@@ -178,7 +218,7 @@
     }
   }
 
-  function openForm(row, mode) {
+  function openForm(row, mode, dateOverride) {
     editingId = row ? row.id : null;
     editingWasRecorded = row ? row.status === 'recorded' : false;
     const m = mode || (row && row.status) || 'recorded';
@@ -188,7 +228,7 @@
     const form = document.getElementById('formDance');
     form.reset();
     durationManual = false;
-    form.date.value = row ? row.date : viewDate;
+    form.date.value = row ? row.date : (dateOverride || viewDate);
     applyFormMode(m);
     if (row) {
       form.elements.remark.value = row.remark || '';
@@ -221,8 +261,8 @@
     App.openModal('modalDance');
   }
 
-  document.getElementById('btnAddDance').addEventListener('click', function () { openForm(null, 'recorded'); });
-  document.getElementById('btnAddDancePlan').addEventListener('click', function () { openForm(null, 'planned'); });
+  document.getElementById('btnAddDance').addEventListener('click', function () { openForm(null, 'recorded', defaultNewDate); });
+  document.getElementById('btnAddDancePlan').addEventListener('click', function () { openForm(null, 'planned', defaultNewDate); });
 
   // 起止时间联动自动算时长
   document.getElementById('formDance').elements.start_tm.addEventListener('change', autoCalcDuration);
@@ -552,10 +592,11 @@
   fetch('/api/dance-records/stats').then(r => r.json()).then(function (s) {
     renderFilters(s.dance_types || []);
   }).catch(function () {});
-  loadDaily();
+  if (granularity === 'week') loadWeek();
+  else loadDaily();
   load(1);
   if (qs.get('newplan') === '1') {
     openForm(null, 'planned');
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
   }
 })();

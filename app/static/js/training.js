@@ -5,12 +5,15 @@
   const App = window.App;
   const todayStr = App.todayStr();
   const viewDate = window.INIT_DATE || todayStr;   // 当前查看日期（总览跳转 / 前后翻页）
+  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';        // 是否从总览点日期格「＋ 计划」过来
   const isToday = window.INIT_IS_TODAY === true;    // 仅当日开放「完成训练」（后端强校验）
 
   const state = {
     plans: window.INIT_PLANS || [],   // 当日计划列表（planned 在前、recorded 沉底）
+    week: null,                       // 周视图数据（GET /api/training/week）
     editingPlanId: null,              // 计划编辑器：null=新建，否则编辑该 id
     completingPlanId: null,           // 待完成训练的计划 id
     editingPlanWasRecorded: false,    // 打开编辑器时该计划是否已是记录态（决定保存时是否顺带存心得）
@@ -127,6 +130,49 @@
     list.innerHTML = rows.map(r => '<div class="ov-row"><span class="k">' + r[0] + '</span><span class="v num">' + r[1] + '</span></div>').join('');
   }
 
+  /* ---------- 周视图（2026-12-05）：ISO 周七日条带，每条计划/记录点开编辑 ---------- */
+  const weekWrap = document.getElementById('weekPanel');
+
+  function weekItemInfo(p) {
+    const recorded = p.status === 'recorded';
+    let minutes = 0;
+    if (recorded) {
+      if (p.duration_s) minutes = Math.round(p.duration_s / 60);
+      else if (p.start_time && p.end_time) {
+        minutes = Math.max(0, Math.round((Date.parse(p.end_time) - Date.parse(p.start_time)) / 60000));
+      }
+    }
+    const main = p.remark || p.body_parts_summary || (recorded ? '训练记录' : '训练计划');
+    let meta = (p.item_count || 0) + ' 动作 · ' + (p.total_sets || 0) + ' 组';
+    if (minutes) meta += ' · ' + minutes + ' 分';
+    else if (p.start_time) meta += ' · ' + String(p.start_time).slice(11, 16);
+    return { main: main, meta: meta };
+  }
+
+  function loadWeek() {
+    if (!weekWrap) return;
+    App.api('/api/training/week?date=' + viewDate).then(function (res) {
+      state.week = res;
+      defaultNewDate = (todayStr >= res.start && todayStr <= res.end) ? todayStr : viewDate;
+      weekWrap.innerHTML =
+        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
+        '<div class="sw-scroll"><div class="sw-strip">' +
+        SportWeek.stripHtml(res, { today: todayStr, item: weekItemInfo }) +
+        '</div></div>';
+    }).catch(e => App.toast(e.message, true));
+  }
+
+  if (weekWrap) {
+    weekWrap.addEventListener('click', function (e) {
+      const addBtn = e.target.closest('[data-add-day]');
+      if (addBtn) { openPlan(null, false, false, addBtn.dataset.addDay); return; }
+      const chip = e.target.closest('[data-wid]');
+      if (!chip) return;
+      const plan = SportWeek.findItem(state.week, chip.dataset.wid);
+      if (plan) openPlan(plan);
+    });
+  }
+
   /* ---------- 计划卡：行操作（卡内追加 / 编辑 / 删除 / 完成训练） ---------- */
   document.getElementById('planWrap').addEventListener('click', function (e) {
     const btn = e.target.closest('[data-act]');
@@ -204,7 +250,7 @@
 
   /* ---------- 新建/编辑计划（顶部「＋ 新建计划」=新建整个计划，「＋ 新建记录」=直接补录一条训练记录；
      卡内「＋ 添加训练动作」=编辑该计划并追加动作行） ---------- */
-  function openPlan(plan, appendMode, recordMode) {
+  function openPlan(plan, appendMode, recordMode, dateOverride) {
     state.editingPlanId = plan ? plan.id : null;
     state.recordMode = !!recordMode && !plan;   // 仅新建记录场景生效
     document.getElementById('modalPlanTitle').textContent = plan
@@ -216,7 +262,7 @@
     const form = document.getElementById('formPlan');
     form.reset();
     const dateInput = form.elements.date;
-    dateInput.value = plan ? plan.date : viewDate;
+    dateInput.value = plan ? plan.date : (dateOverride || viewDate);
     dateInput.max = '';
     // 2026-11-04 起放开日期锁定：计划可挪期、记录可补录/改期（planned 与 recorded 均可改）
     const rowsWrap = document.getElementById('planRows');
@@ -335,8 +381,8 @@
     if (pos.after) pos.row.after(src); else pos.row.before(src);
     App.toast('动作顺序已调整，保存后生效');
   });
-  document.getElementById('btnNewPlan').addEventListener('click', function () { openPlan(null); });
-  document.getElementById('btnNewRecord').addEventListener('click', function () { openPlan(null, false, true); });
+  document.getElementById('btnNewPlan').addEventListener('click', function () { openPlan(null, false, false, defaultNewDate); });
+  document.getElementById('btnNewRecord').addEventListener('click', function () { openPlan(null, false, true, defaultNewDate); });
   document.getElementById('btnAddRow').addEventListener('click', function () { addPlanRow({}); });
 
   /* ---------- 起止时间与时长（计划/记录通用；只填日期不填时刻视为未填） ---------- */
@@ -734,11 +780,12 @@
   });
 
   /* ---------- 初始化 ---------- */
-  renderDay();
+  if (granularity === 'week') loadWeek();
+  else renderDay();
   loadHistory(1);
   /* 从总览点日期格「＋ 计划」过来（?newplan=1）：自动弹出新建计划表单，日期已由 ?date= 带入 */
   if (qs.get('newplan') === '1') {
     openPlan(null);
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
   }
 })();

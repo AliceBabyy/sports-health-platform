@@ -11,6 +11,8 @@
   let starGetRating = null;        // 心得弹窗星级取值器
   let editNoteStars = null;        // 编辑弹窗内心得星级取值器（编辑记录态才有）
   const viewDate = window.INIT_DATE || App.todayStr();   // 当日视图日期（总览跳转 / 前后翻页）
+  const granularity = window.INIT_GRANULARITY === 'week' ? 'week' : 'day';   // 日/周颗粒度（2026-12-05）
+  let defaultNewDate = viewDate;   // 顶部「新建」默认日期：日视图=锚点日；周视图=本周含今天则今天，否则周一
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';               // 是否从总览点日期格「＋ 计划」过来
   const dailyWrap = document.getElementById('swimDaily');
@@ -105,6 +107,48 @@
     else openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
   });
 
+  /* ---------- 周视图（2026-12-05）：ISO 周七日条带，每条计划/记录点开编辑 ---------- */
+  const weekWrap = document.getElementById('weekPanel');
+  let weekData = null;
+
+  function weekItemInfo(r) {
+    const recorded = r.status === 'recorded';
+    let main = r.distance_m != null ? r.distance_m + ' m' : '游泳';
+    if (r.main_stroke_label) main += ' · ' + r.main_stroke_label;
+    let meta = '';
+    if (recorded) {
+      if (r.duration_s) meta = Math.round(r.duration_s / 60) + ' 分';
+      if (r.pace != null) meta += (meta ? ' · ' : '') + '配速 ' + r.pace;
+    } else {
+      meta = r.duration_s ? '目标 ' + Math.round(r.duration_s / 60) + ' 分' : '计划';
+    }
+    return { main: main, meta: meta };
+  }
+
+  function loadWeek() {
+    if (!weekWrap) return;
+    App.api('/api/swim-records/week?date=' + viewDate).then(function (res) {
+      weekData = res;
+      defaultNewDate = (App.todayStr() >= res.start && App.todayStr() <= res.end) ? App.todayStr() : viewDate;
+      weekWrap.innerHTML =
+        '<div class="sw-sum">' + SportWeek.summaryHtml(res.stats) + '</div>' +
+        '<div class="sw-scroll"><div class="sw-strip">' +
+        SportWeek.stripHtml(res, { today: App.todayStr(), item: weekItemInfo }) +
+        '</div></div>';
+    }).catch(e => App.toast(e.message, true));
+  }
+
+  if (weekWrap) {
+    weekWrap.addEventListener('click', function (e) {
+      const addBtn = e.target.closest('[data-add-day]');
+      if (addBtn) { openForm(null, 'planned', addBtn.dataset.addDay); return; }
+      const chip = e.target.closest('[data-wid]');
+      if (!chip) return;
+      const row = SportWeek.findItem(weekData, chip.dataset.wid);
+      if (row) openForm(row, row.status === 'planned' ? 'planned' : 'recorded');
+    });
+  }
+
   /* ---------- 全部记录分页表格（计划行展示目标值） ---------- */
   function load(page) {
     currentPage = page || 1;
@@ -163,7 +207,7 @@
       : '起止时间选填，填了两端会按时长自动换算；配速按距离与时长自动计算。';
   }
 
-  function openForm(row, mode) {
+  function openForm(row, mode, dateOverride) {
     editingId = row ? row.id : null;
     editingRow = row || null;
     editingWasRecorded = row ? row.status === 'recorded' : false;
@@ -174,7 +218,7 @@
     const form = document.getElementById('formSwim');
     form.reset();
     durationManual = false;
-    form.date.value = row ? row.date : viewDate;
+    form.date.value = row ? row.date : (dateOverride || viewDate);
     form.date.max = '';
     applyFormMode(m);
     if (row) {
@@ -208,8 +252,8 @@
     App.openModal('modalSwim');
   }
 
-  document.getElementById('btnAddSwim').addEventListener('click', function () { openForm(null, 'recorded'); });
-  document.getElementById('btnAddSwimPlan').addEventListener('click', function () { openForm(null, 'planned'); });
+  document.getElementById('btnAddSwim').addEventListener('click', function () { openForm(null, 'recorded', defaultNewDate); });
+  document.getElementById('btnAddSwimPlan').addEventListener('click', function () { openForm(null, 'planned', defaultNewDate); });
 
   document.getElementById('swimBody').addEventListener('click', function (e) {
     const btn = e.target.closest('button[data-act]');
@@ -526,11 +570,12 @@
   });
 
   /* ---------- 初始化 ---------- */
-  loadDaily();
+  if (granularity === 'week') loadWeek();
+  else loadDaily();
   load(1);
   /* 从总览点日期格「＋ 计划」过来（?newplan=1）：自动弹出新建计划表单，日期已由 ?date= 带入 */
   if (qs.get('newplan') === '1') {
     openForm(null, 'planned');
-    history.replaceState(null, '', location.pathname + '?date=' + viewDate);
+    history.replaceState(null, '', location.pathname + '?date=' + viewDate + (granularity === 'week' ? '&granularity=week' : ''));
   }
 })();

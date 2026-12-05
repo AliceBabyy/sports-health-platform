@@ -94,6 +94,17 @@ def delete_record(db: Session, user_id: int, record_id: int) -> bool:
     return True
 
 
+def week(db: Session, user_id: int, anchor) -> dict:
+    """周视图（2026-12-05）：ISO 周七日逐日返回完整舞蹈对象，供舞蹈页日/周切换。"""
+    from app.core.sport_week import build_week
+
+    return build_week(
+        db, user_id, DanceRecord, anchor, to_dict,
+        minutes_of=lambda r: int(r.duration_s or 0) // 60,
+        kcal_of=lambda r: float(r.calories) if r.calories is not None else 0.0,
+    )
+
+
 def stats(db: Session, user_id: int) -> dict:
     """顶部汇总：累计课程/总时长/平均心率/最激烈心率/平均星级/总卡路里/舞种分布/本月上课次数（仅统计记录态）。"""
     rows = (

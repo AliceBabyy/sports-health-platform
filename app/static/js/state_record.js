@@ -26,6 +26,7 @@
     cal: window.INIT_CAL,
     daily: window.INIT_DAILY || {},
     selected: window.TODAY_STR,
+    renderedDay: window.TODAY_STR, // 当前 DOM 中「当日状态」对应的日期，防止换日瞬间把旧输入写到新日期
     page: 1,
     filterType: '',
     checked: {},   // key = id:type → {id, type}
@@ -95,38 +96,49 @@
   /* ---------- 右栏当日详情（各记录项就地填写） ---------- */
   function blockTitle(type) { return '今日' + (TYPE_LABELS[type] || '') + '状况'; }
 
-  function renderDetail() {
-    const day = dateOf(state.selected);
+  function renderDetail(dayStr) {
+    dayStr = dayStr || state.selected;
+    const day = dateOf(dayStr);
     const weekday = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][(day.getDay() + 6) % 7];
-    const dayInfo = (state.cal.days.find(d => d.date === state.selected) || {});
+    const dayInfo = (state.cal.days.find(d => d.date === dayStr) || {});
     const phaseTag = dayInfo.phase_group
       ? '<span class="tag no-dot ' + PHASE_GROUP_TAG[dayInfo.phase_group] + '">' + esc(PHASE_SHORT[dayInfo.phase_key] || dayInfo.phase_label) + '</span>'
       : '<span class="tag tag-gray no-dot">未推算</span>';
 
     let html = '<div class="dd-head"><span class="dd-date num">' + (day.getMonth() + 1) + '月' + day.getDate() + '日</span>' + phaseTag + '</div>' +
-      '<div class="dd-meta">' + weekday + (state.selected === window.TODAY_STR ? ' · 今天' : '') + '</div>';
+      '<div class="dd-meta">' + weekday + (dayStr === window.TODAY_STR ? ' · 今天' : '') + '</div>';
 
     let blocks = '';
     TYPES.forEach(function (type) {
       const rec = state.daily[type];
       blocks += '<div class="dd-block" data-type="' + type + '">' +
         '<div class="dd-title"><span class="left">' + esc(blockTitle(type)) + '</span>' +
-        (rec ? '<button class="btn btn-sm dd-del" data-del="' + type + '">删除</button>' : '') +
+          '<span class="dd-tools">' +
+            '<span class="dd-status" data-status="' + type + '"></span>' +
+            '<button class="btn btn-sm dd-del" data-del="' + type + '"' + (rec ? '' : ' hidden') + '>删除</button>' +
+          '</span>' +
         '</div>' +
         '<div class="dd-inline">' +
           '<div class="dd-star-row" data-star-box="' + type + '"></div>' +
           '<textarea class="input dd-remark" data-remark="' + type + '" rows="2" maxlength="255" placeholder="' + esc(BLOCK_PLACEHOLDER[type]) + '"></textarea>' +
-          '<div class="dd-actions"><button class="btn btn-sm btn-primary" data-save="' + type + '">保存</button></div>' +
         '</div></div>';
     });
     html += '<div class="dd-grid">' + blocks + '</div>';
 
     document.getElementById('dayDetail').innerHTML = html;
+    state.renderedDay = dayStr;
 
     // 回填当日已有记录；星级三态：null=未评，0=最低分，1~5
     state.starCur = {};
     TYPES.forEach(function (type) {
       const rec = state.daily[type];
+      const s = ensureSave(type);
+      clearTimeout(s.timer);
+      clearTimeout(s.slowTimer);
+      clearTimeout(s.hintTimer);
+      s.timer = null;
+      // 以服务端当前值作为「上次已保存」基线，避免补存时重复提交未改动的块
+      s.last = rec ? { date: dayStr, star: rec.star, remark: rec.remark || null } : null;
       const cur = rec ? rec.star : null;
       state.starCur[type] = cur;
       const box = document.querySelector('[data-star-box="' + type + '"]');
@@ -154,20 +166,117 @@
     if (val) val.textContent = cur === 0 ? '0 分' : '';
   }
 
-  /* 就地保存：有记录走 PUT，无记录走 POST；star 为 null=未评、0=最低分 */
-  function saveInline(type) {
+  /* ---------- 自动保存 ----------
+     停顿 800ms 落库；切换日期 / 失焦 / 离开页面前立即补存。
+     保存成功后只回写本块状态，不重绘「当日状态」——整块重绘会把其他还没保存的输入一起清空。 */
+  const SAVE_DELAY = 800;
+  const HINT_MS = 1600;
+  const saveState = {}; // type → {timer, hintTimer, busy, pending, last, promise}
+
+  function ensureSave(type) {
+    return saveState[type] || (saveState[type] = {
+      timer: null, slowTimer: null, hintTimer: null, busy: false, pending: false, last: null, promise: null,
+    });
+  }
+
+  function readPayload(type) {
+    const el = document.querySelector('[data-remark="' + type + '"]');
+    return {
+      // 以 DOM 实际对应的日期为准：换日加载中旧块仍可编辑时，写回的仍是旧日期
+      date: state.renderedDay,
+      type: type,
+      star: state.starCur[type],
+      remark: el ? ((el.value || '').trim() || null) : null,
+    };
+  }
+
+  /* 块内极小状态提示：保存中… / 已保存（1.6s 自动消失）/ 保存失败可点击重试 */
+  function setHint(type, kind, text) {
+    const el = document.querySelector('[data-status="' + type + '"]');
+    if (!el) return;
+    const s = ensureSave(type);
+    clearTimeout(s.hintTimer);
+    el.className = 'dd-status' + (kind ? ' ' + kind : '');
+    el.textContent = text || '';
+    if (kind === 'saved') {
+      s.hintTimer = setTimeout(function () {
+        el.className = 'dd-status';
+        el.textContent = '';
+      }, HINT_MS);
+    }
+  }
+
+  function applySaved(type, row, day) {
+    if (day === state.renderedDay) {
+      state.daily[type] = row;
+      const del = document.querySelector('[data-del="' + type + '"]');
+      if (del) del.hidden = false;
+    }
+    // 月历圆点就地补上，不重拉整月
+    const cell = (state.cal.days || []).find(function (d) { return d.date === day; });
+    if (cell && !cell.has_record) {
+      cell.has_record = true;
+      renderCalendar();
+    }
+  }
+
+  /* 有记录走 PUT，无记录走 POST；同类型串行，输入期间的改动排队补存 */
+  function doSave(type, keepalive) {
+    const s = ensureSave(type);
+    clearTimeout(s.timer);
+    s.timer = null;
+    if (s.busy) { s.pending = true; return s.promise || Promise.resolve(); }
+
+    const payload = readPayload(type);
     const rec = state.daily[type];
-    const star = state.starCur[type];
-    const remark = (document.querySelector('[data-remark="' + type + '"]').value || '').trim() || null;
-    if (star == null && !remark) { App.toast('请先选择星级或填写描述', true); return; }
-    const payload = { date: state.selected, type: type, star: star, remark: remark };
-    const req = rec
-      ? App.api('/api/state-record/' + rec.id, { method: 'PUT', body: payload })
-      : App.api('/api/state-record', { method: 'POST', body: payload });
-    req.then(function () {
-      App.toast(rec ? '记录已保存' : '记录已新增');
-      reloadAll();
-    }).catch(err => App.toast(err.message, true));
+    if (!rec && payload.star == null && !payload.remark) { setHint(type, '', ''); return Promise.resolve(); }
+    if (s.last && s.last.date === payload.date && s.last.star === payload.star && s.last.remark === payload.remark) {
+      return Promise.resolve();
+    }
+
+    s.busy = true;
+    // 快请求不闪烁提示，超过 300ms 才显示「保存中…」
+    clearTimeout(s.slowTimer);
+    s.slowTimer = setTimeout(function () {
+      if (s.busy) setHint(type, 'saving', '保存中…');
+    }, 300);
+    const opts = rec
+      ? { method: 'PUT', body: payload }
+      : { method: 'POST', body: payload };
+    if (keepalive) opts.keepalive = true;
+
+    s.promise = App.api('/api/state-record' + (rec ? '/' + rec.id : ''), opts)
+      .then(function (row) {
+        clearTimeout(s.slowTimer);
+        s.last = payload;
+        applySaved(type, row, payload.date);
+        if (payload.date === state.renderedDay) {
+          setHint(type, 'saved', '已保存');
+          loadList(state.page);
+        }
+      })
+      .catch(function (err) {
+        clearTimeout(s.slowTimer);
+        if (payload.date === state.renderedDay) setHint(type, 'error', '保存失败，点此重试');
+        App.toast(err.message, true);
+      })
+      .then(function () {
+        s.busy = false;
+        s.promise = null;
+        if (s.pending) { s.pending = false; return doSave(type); }
+      });
+    return s.promise;
+  }
+
+  function scheduleSave(type, delay) {
+    const s = ensureSave(type);
+    clearTimeout(s.timer);
+    s.timer = setTimeout(function () { doSave(type); }, delay == null ? SAVE_DELAY : delay);
+  }
+
+  /* 切日、删除、离开页面前补存全部改动；返回 Promise 供需要「先存后删」的流程等待 */
+  function flushAll(keepalive) {
+    return Promise.all(TYPES.map(function (type) { return doSave(type, keepalive); }));
   }
 
   function delInline(type) {
@@ -176,16 +285,19 @@
     App.confirmDialog({ title: '删除记录', message: '确定删除这条记录吗？删除后不可恢复。' })
       .then(function (ok) {
         if (!ok) return;
-        App.api('/api/state-record/' + rec.id + '?type=' + type, { method: 'DELETE' })
-          .then(function () { App.toast('已删除'); reloadAll(); })
-          .catch(err => App.toast(err.message, true));
+        flushAll().then(function () {
+          App.api('/api/state-record/' + rec.id + '?type=' + type, { method: 'DELETE' })
+            .then(function () { App.toast('已删除'); reloadAll(); })
+            .catch(err => App.toast(err.message, true));
+        });
       });
   }
 
   function loadDaily(day) {
     App.api('/api/state-record/daily?date=' + day).then(function (res) {
+      if (day !== state.selected) return; // 快速切换日期时丢弃过期响应，避免渲染错日数据
       state.daily = res.records || {};
-      renderDetail();
+      renderDetail(day);
     }).catch(e => App.toast(e.message, true));
   }
 
@@ -268,13 +380,13 @@
     App.confirmDialog({ title: '删除所选', message: '确定删除选中的 ' + items.length + ' 条记录？删除后不可恢复。' })
       .then(function (ok) {
         if (!ok) return;
-        App.api('/api/state-record/batch-delete', { method: 'POST', body: { items } })
-          .then(function (res) {
-            App.toast('已删除 ' + (res.deleted || []).length + ' 条');
-            state.checked = {};
-            reloadAll();
-          })
-          .catch(err => App.toast(err.message, true));
+        flushAll().then(function () {
+          return App.api('/api/state-record/batch-delete', { method: 'POST', body: { items } });
+        }).then(function (res) {
+          App.toast('已删除 ' + (res.deleted || []).length + ' 条');
+          state.checked = {};
+          reloadAll();
+        }).catch(err => App.toast(err.message, true));
       });
   });
 
@@ -291,44 +403,63 @@
       App.confirmDialog({ title: '删除记录', message: '确定删除这条记录吗？删除后不可恢复。' })
         .then(function (ok) {
           if (!ok) return;
-          App.api('/api/state-record/' + id + '?type=' + type, { method: 'DELETE' })
-            .then(function () { App.toast('已删除'); reloadAll(); })
-            .catch(err => App.toast(err.message, true));
+          flushAll().then(function () {
+            App.api('/api/state-record/' + id + '?type=' + type, { method: 'DELETE' })
+              .then(function () { App.toast('已删除'); reloadAll(); })
+              .catch(err => App.toast(err.message, true));
+          });
         });
       return;
     }
     openForm(JSON.parse(btn.dataset.row));
   });
 
-  /* 内联表单：星级 / 0 分 / 保存 / 删除 */
+  /* 内联表单：星级 / 0 分 / 状态提示（失败重试）/ 删除 */
   document.getElementById('dayDetail').addEventListener('click', function (e) {
     const starEl = e.target.closest('.sw-star');
     if (starEl) {
       const type = starEl.closest('.dd-block').dataset.type;
       state.starCur[type] = parseInt(starEl.dataset.v, 10);
       paintInline(type);
+      scheduleSave(type, 0);
       return;
     }
     const zeroBtn = e.target.closest('[data-zero]');
     if (zeroBtn) {
       state.starCur[zeroBtn.dataset.zero] = 0;
       paintInline(zeroBtn.dataset.zero);
+      scheduleSave(zeroBtn.dataset.zero, 0);
       return;
     }
-    const saveBtn = e.target.closest('[data-save]');
-    if (saveBtn) { saveInline(saveBtn.dataset.save); return; }
+    const retry = e.target.closest('.dd-status.error');
+    if (retry) { doSave(retry.dataset.status); return; }
     const delBtn = e.target.closest('[data-del]');
     if (delBtn) delInline(delBtn.dataset.del);
   });
 
-  /* 描述框输入时随内容自适应增高；中文输入法组字结束后补一次 */
+  /* 描述框输入时随内容自适应增高 + 防抖自动保存；中文输入法组字中不落库，组字结束再排一次 */
   document.getElementById('dayDetail').addEventListener('input', function (e) {
     const el = e.target.closest('.dd-remark');
-    if (el && !e.isComposing) fitRemark(el);
+    if (!el) return;
+    fitRemark(el);
+    if (!e.isComposing) scheduleSave(el.dataset.remark);
   });
   document.getElementById('dayDetail').addEventListener('compositionend', function (e) {
     const el = e.target.closest('.dd-remark');
-    if (el) fitRemark(el);
+    if (!el) return;
+    fitRemark(el);
+    scheduleSave(el.dataset.remark);
+  });
+  /* 失焦立即补存，不等防抖计时 */
+  document.getElementById('dayDetail').addEventListener('focusout', function (e) {
+    const el = e.target.closest('.dd-remark');
+    if (el) doSave(el.dataset.remark);
+  });
+
+  /* 关页/切后台前补存（keepalive 让请求在页面卸载后仍能发出） */
+  window.addEventListener('pagehide', function () { flushAll(true); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flushAll(true);
   });
 
   /* ---------- 详情弹窗（复用 base.html 通用 #modalDetail） ---------- */
@@ -397,8 +528,12 @@
       remark: form.elements.remark.value.trim() || null,
     };
     const req = state.editingId
-      ? App.api('/api/state-record/' + state.editingId, { method: 'PUT', body: payload })
-      : App.api('/api/state-record', { method: 'POST', body: payload });
+      ? flushAll().then(function () {
+          return App.api('/api/state-record/' + state.editingId, { method: 'PUT', body: payload });
+        })
+      : flushAll().then(function () {
+          return App.api('/api/state-record', { method: 'POST', body: payload });
+        });
     req.then(function () {
       App.closeModal('modalRecord');
       App.toast(state.editingId ? '记录已保存' : '记录已新增');
@@ -409,17 +544,27 @@
   /* ---------- 月历交互 ---------- */
   document.getElementById('calGrid').addEventListener('click', function (e) {
     const cell = e.target.closest('.cal-day[data-date]');
-    if (!cell) return;
-    state.selected = cell.dataset.date;
-    renderCalendar();
-    loadDaily(state.selected);
+    if (!cell || cell.dataset.date === state.selected) return;
+    const target = cell.dataset.date;
+    // 先把当前日期的输入补存完再换日，换日会重绘当日块
+    flushAll().then(function () {
+      state.selected = target;
+      renderCalendar();
+      loadDaily(target);
+    });
   });
 
-  document.getElementById('btnPrevMonth').addEventListener('click', function () { loadMonth(addMonths(monthStr(state.cal.year, state.cal.month), -1)); });
-  document.getElementById('btnNextMonth').addEventListener('click', function () { loadMonth(addMonths(monthStr(state.cal.year, state.cal.month), 1)); });
+  document.getElementById('btnPrevMonth').addEventListener('click', function () {
+    flushAll().then(function () { loadMonth(addMonths(monthStr(state.cal.year, state.cal.month), -1)); });
+  });
+  document.getElementById('btnNextMonth').addEventListener('click', function () {
+    flushAll().then(function () { loadMonth(addMonths(monthStr(state.cal.year, state.cal.month), 1)); });
+  });
   document.getElementById('btnGoToday').addEventListener('click', function () {
-    state.selected = window.TODAY_STR;
-    loadMonth(window.TODAY_STR.slice(0, 7));
+    flushAll().then(function () {
+      state.selected = window.TODAY_STR;
+      loadMonth(window.TODAY_STR.slice(0, 7));
+    });
   });
 
   /* ---------- 类型筛选 ---------- */

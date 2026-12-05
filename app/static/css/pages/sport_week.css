@@ -1,0 +1,108 @@
+/* 运动模块（健身/游泳/舞蹈）日/周切换公共样式（2026-12-05）
+   周视图：ISO 周七日条带，每日一列，列内每条计划/记录一个可点击 chip。 */
+.sw-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* .seg 内用 <a> 做服务端切换（base.css 只定义了 button 样式） */
+.sw-seg a {
+  border: 0;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.sw-seg a.active {
+  background: var(--bg-card);
+  color: var(--color-primary);
+  box-shadow: 0 1px 2px var(--color-shadow-soft);
+}
+
+.sw-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+.sw-sum-label { color: var(--color-text-secondary); }
+.sw-sum-value { font-variant-numeric: tabular-nums; }
+
+.sw-scroll { overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+.sw-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(140px, 1fr));
+  gap: 10px;
+  min-width: 1020px;
+}
+
+.sw-day {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  padding: 10px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 150px;
+}
+.sw-day.is-today { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent-soft); }
+
+.sw-day-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.sw-wd { font-size: 13px; color: var(--color-text); white-space: nowrap; }
+.sw-md { margin-left: 5px; font-style: normal; font-size: 11px; color: var(--color-text-secondary); }
+.sw-add {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+.sw-add:hover { color: var(--color-primary); background: var(--color-accent-soft); }
+
+.sw-day-body { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.sw-empty { color: var(--color-text-secondary); font-size: 12px; }
+
+.sw-chip {
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--bg-section);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.sw-chip:hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.sw-chip-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.sw-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+.sw-dot.plan { background: var(--state-plan); }
+.sw-dot.rec { background: var(--state-record); }
+.sw-tag { font-size: 10.5px; color: var(--color-text-secondary); flex: 0 0 auto; }
+.sw-main { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-meta {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 11px;
+}
+
+.sw-day-foot {
+  border-top: 1px dashed var(--color-border);
+  padding-top: 6px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}

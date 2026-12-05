@@ -130,10 +130,19 @@ def delete_day(db: Session, user_id: int, record_date: date) -> int:
     return total
 
 
-def list_records(db: Session, user_id: int, page: int = 1, page_size: int = 10):
-    """按日期合并 4 组记录：同一 record_date 的 4 组行合并为一行（values 含全部已填字段）。"""
+def list_records(
+    db: Session, user_id: int, page: int = 1, page_size: int = 10, group: str | None = None
+):
+    """记录分页列表。
+
+    - group 为空：按日期合并 4 组记录为一行（values 含全部已填字段）；
+    - group=basic/girth：只取该组所属表，按日期倒序分页，values 仅含该组字段。
+      页面「全部记录」分基础数据 / 围度两段展示，两表互不干扰（某日只记基础时不会出现在围度列表）。
+    """
     page = max(1, int(page))
     page_size = max(1, min(100, int(page_size)))
+    if group is not None:
+        return _list_group_records(db, user_id, group, page, page_size)
 
     merged: dict[date, dict[str, float]] = {}
     for group, keys in BODY_GROUPS.items():
@@ -160,6 +169,48 @@ def list_records(db: Session, user_id: int, page: int = 1, page_size: int = 10):
         "page_size": page_size,
         "pages": ceil(total / page_size) if total else 0,
     }
+
+
+def _list_group_records(db: Session, user_id: int, group: str, page: int, page_size: int) -> dict:
+    """单组分页列表：只查该组所属表，日期倒序；values 仅含该组已填字段。"""
+    if group not in GROUP_MODELS:
+        raise ValueError(f"未知分组：{group}")
+    model = GROUP_MODELS[group]
+    keys = BODY_GROUPS[group]
+    rows = (
+        db.query(model.record_date, *[getattr(model, BODY_COLUMNS[k]) for k in keys])
+        .filter(model.user_id == user_id)
+        .order_by(model.record_date.desc())
+        .all()
+    )
+    items = []
+    for row in rows:
+        values = {k: _to_float(row[i + 1]) for i, k in enumerate(keys) if row[i + 1] is not None}
+        if not values:  # 整行空值（历史脏数据）不进入列表
+            continue
+        items.append({"record_date": row[0].isoformat(), "values": values})
+    total = len(items)
+    return {
+        "list": items[(page - 1) * page_size : page * page_size],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": ceil(total / page_size) if total else 0,
+    }
+
+
+def delete_group_record(db: Session, user_id: int, group: str, record_date: date) -> int:
+    """删除某日单个分组的记录（基础 basic / 围度 girth），返回删除行数。"""
+    if group not in GROUP_MODELS:
+        raise ValueError(f"未知分组：{group}")
+    model = GROUP_MODELS[group]
+    deleted = (
+        db.query(model)
+        .filter(model.user_id == user_id, model.record_date == record_date)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return deleted
 
 
 def all_group_rows(db: Session, user_id: int, groups: tuple[str, ...] = ("basic", "girth")):

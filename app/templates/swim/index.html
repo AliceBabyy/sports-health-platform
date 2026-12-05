@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}游泳记录 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/swim.css?v=20261104e">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/pages/swim.css?v=20261104e">
+<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261205a">
+{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>游泳</h1>
@@ -18,14 +21,21 @@
 <div class="three-row-stack">
 <div class="card swim-page daily-card">
   <div class="day-head">
-    <div><div class="day-title">当日游泳</div><div class="day-sub">{{ selected_date_str }} · {{ selected_weekday }}</div></div>
-    <span class="date-nav">
-      <a class="dn-btn" href="/swim?date={{ prev_date }}" title="前一天">‹</a>
-      <span class="dn-label num">{{ selected_date }}{% if not is_today %} · <a class="dn-today" href="/swim">回到今天</a>{% endif %}</span>
-      <a class="dn-btn" href="/swim?date={{ next_date }}" title="后一天">›</a>
-    </span>
+    <div><div class="day-title">{% if granularity == 'week' %}本周游泳{% else %}当日游泳{% endif %}</div><div class="day-sub">{% if granularity == 'week' %}{{ period_label }}{% else %}{{ selected_date_str }} · {{ selected_weekday }}{% endif %}</div></div>
+    <div class="sw-toolbar">
+      <div class="seg sw-seg" id="granularitySeg">
+        <a class="{{ 'active' if granularity == 'day' }}" href="/swim?date={{ selected_date }}&granularity=day">日</a>
+        <a class="{{ 'active' if granularity == 'week' }}" href="/swim?date={{ selected_date }}&granularity=week">周</a>
+      </div>
+      <div class="date-nav">
+        <a class="dn-btn" href="/swim?date={{ prev_date }}&granularity={{ granularity }}" title="{{ '上一周' if granularity == 'week' else '前一天' }}">‹</a>
+        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/swim?granularity={{ granularity }}">回到今天</a>{% endif %}</span>
+        <a class="dn-btn" href="/swim?date={{ next_date }}&granularity={{ granularity }}" title="{{ '下一周' if granularity == 'week' else '后一天' }}">›</a>
+      </div>
+    </div>
   </div>
-  <div id="swimDaily"></div>
+  <div id="swimDaily"{% if granularity == 'week' %} style="display:none"{% endif %}></div>
+  <div id="weekPanel"{% if granularity != 'week' %} style="display:none"{% endif %}></div>
 </div>
 
 
@@ -178,6 +188,7 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script>window.INIT_DATE = "{{ selected_date }}";</script>
-<script src="/static/js/swim.js?v=20261201a"></script>
+<script>window.INIT_DATE = "{{ selected_date }}"; window.INIT_GRANULARITY = "{{ granularity }}";</script>
+<script src="/static/js/sport_week.js?v=20261205a"></script>
+<script src="/static/js/swim.js?v=20261205a"></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 """身材 4 表拆分单测：分组 upsert（同日覆盖）、新日期未填字段继承最近非空值、
-最新快照跨组合并、按日期合并列表、按日删除 4 组。"""
+最新快照跨组合并、按日期合并列表 / 按分组单表列表、按日删除 4 组 / 按分组单表删除。"""
 from datetime import date
 
 from app.modules.body import service as body_service
@@ -74,6 +74,43 @@ def test_list_records_merges_by_date(db):
     assert by_date["2026-10-20"]["waist"] == 68.0
     assert by_date["2026-10-20"]["arm"] == 30.0
     assert by_date["2026-10-20"]["calf"] == 35.0
+
+
+def test_list_records_group_reads_only_its_table(db):
+    """按 group 取列表：基础 / 围度分表返回；某日只记基础时不会出现在围度列表。"""
+    body_service.upsert_group(db, USER, "basic", _d("2026-10-20"), {"weight": 60.0, "height": 170.0})
+    body_service.upsert_group(db, USER, "girth", _d("2026-10-20"), {"waist": 68.0})
+    body_service.upsert_group(db, USER, "basic", _d("2026-10-21"), {"weight": 61.0})
+
+    basic = body_service.list_records(db, USER, 1, 10, "basic")
+    assert basic["total"] == 2
+    assert [r["record_date"] for r in basic["list"]] == ["2026-10-21", "2026-10-20"]
+    assert basic["list"][1]["values"] == {"weight": 60.0, "height": 170.0}  # 不含围度字段
+
+    girth = body_service.list_records(db, USER, 1, 10, "girth")
+    assert girth["total"] == 1
+    assert girth["list"][0]["record_date"] == "2026-10-20"
+    assert girth["list"][0]["values"] == {"waist": 68.0}
+
+
+def test_list_records_group_pagination(db):
+    for i in range(12):
+        body_service.upsert_group(db, USER, "basic", _d(f"2026-10-{i + 1:02d}"), {"weight": 60.0 + i})
+    first = body_service.list_records(db, USER, 1, 10, "basic")
+    second = body_service.list_records(db, USER, 2, 10, "basic")
+    assert first["total"] == 12 and first["pages"] == 2
+    assert len(first["list"]) == 10 and len(second["list"]) == 2
+    assert second["list"][0]["record_date"] == "2026-10-02"
+
+
+def test_delete_group_record_only_removes_that_group(db):
+    """按分组删除只删当前表：基础被删后围度仍在。"""
+    body_service.upsert_group(db, USER, "basic", _d("2026-10-20"), {"weight": 60.0})
+    body_service.upsert_group(db, USER, "girth", _d("2026-10-20"), {"waist": 68.0})
+    assert body_service.delete_group_record(db, USER, "basic", _d("2026-10-20")) == 1
+    assert body_service.list_records(db, USER, 1, 10, "basic")["total"] == 0
+    assert body_service.list_records(db, USER, 1, 10, "girth")["total"] == 1
+    assert body_service.delete_group_record(db, USER, "basic", _d("2026-10-20")) == 0
 
 
 def test_delete_day_removes_all_groups(db):

@@ -313,6 +313,24 @@ def history(db: Session, user_id: int, page: int = 1, page_size: int = 10):
     return paginate(q, page, page_size, order_by=(TrainingRecord.date.desc(), TrainingRecord.id.desc()))
 
 
+def _week_minutes(plan: TrainingRecord) -> int:
+    """周视图分钟口径：与总览一致，duration_s 优先，缺失时按 recorded 的起止时间推导。"""
+    if plan.status != TR_STATUS_RECORDED:
+        return 0
+    return int(_derive_duration_s(plan.start_time, plan.end_time, plan.duration_s) or 0) // 60
+
+
+def week(db: Session, user_id: int, anchor: date) -> dict:
+    """周视图（2026-12-05）：ISO 周七日逐日返回完整训练对象，供健身页日/周切换。"""
+    from app.core.sport_week import build_week
+
+    return build_week(
+        db, user_id, TrainingRecord, anchor, plan_to_dict,
+        minutes_of=_week_minutes,
+        kcal_of=lambda r: float(r.calories) if r.calories is not None else 0.0,
+    )
+
+
 def stats(db: Session, user_id: int) -> dict:
     """健身档案（2026-11-04，仿舞蹈档案）：本周/本月累计训练次数与训练时长，仅统计记录态。
 

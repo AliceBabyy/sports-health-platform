@@ -37,6 +37,8 @@
 .silhouette-foot b { color: var(--color-text); }
 
 .records-card { margin-top: 18px; }
+/* 全部记录：标题左侧说明 + 右侧「基础数据 / 围度」分段切换 */
+.records-card .card-title { gap: 10px; flex-wrap: wrap; }
 .records-card .tbl td { padding: 8px 10px; }
 .row-actions { display: flex; gap: 6px; }
 

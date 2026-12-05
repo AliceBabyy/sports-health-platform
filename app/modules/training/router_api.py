@@ -35,6 +35,16 @@ def daily_training(
     }
 
 
+@router.get("/week")
+def week_training(
+    day: date = Query(..., alias="date"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """周视图（2026-12-05）：锚点日所在 ISO 周，七日逐日返回完整训练对象。"""
+    return service.week(db, user.id, day)
+
+
 @router.post("")
 def create_plan(
     payload: PlanCreateIn,

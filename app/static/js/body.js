@@ -1,14 +1,14 @@
-/* 身材数据页（4 表拆分）：趋势折线、合并记录表格、4 组添加弹窗（基础/期望/围度/目标围度）。
-   新记录未填字段由服务端沿用该维度最近一次非空值；同日重复保存=覆盖当日该组。 */
+/* 身材数据页（4 表拆分）：趋势折线、基础数据 / 围度 两段记录表格、4 组添加弹窗（基础/期望/围度/目标围度）。
+   全部记录按表分段查看：基础数据只列基础表、围度只列围度表，两段各自独立分页；
+   某日只记了一组时，另一组列表不会出现该日期。新记录未填字段由服务端沿用该维度最近一次非空值；同日重复保存=覆盖当日该组。 */
 (function () {
   const App = window.App;
   const chartEl = document.getElementById('trendChart');
   let chart = null;
   const LABELS = window.BODY_LABELS || {};
+  const UNITS = window.BODY_UNITS || {};
   const GROUPS = window.BODY_GROUPS || {};
   const GROUP_LABELS = window.GROUP_LABELS || {};
-  // 表格列（主要维度）
-  const TABLE_COLS = ['height', 'weight', 'body_fat', 'arm', 'chest', 'waist', 'hip', 'thigh', 'calf'];
 
   /* ---------- 趋势图 ---------- */
   function renderTrend(data) {
@@ -81,34 +81,81 @@
       .catch(e => App.toast(e.message, true));
   }
 
-  /* ---------- 记录表格（按日期合并 4 组） ---------- */
-  let currentPage = 1;
-  let rowValues = {};        // 最近一次加载页：record_date → values（编辑弹窗预填用）
-  let editState = null;      // 编辑模式：{ group, record_date }；null = 添加模式
+  /* ---------- 全部记录（基础数据 / 围度 两段切换，各自独立分页） ---------- */
+  // 视图 → 列：基础表 3 项、围度表 6 项（与添加/编辑弹窗字段一致）；标签与单位取自服务端常量
+  const VIEWS = {
+    basic: { cols: ['height', 'weight', 'body_fat'], empty: '暂无基础数据，点击上方「＋ 基础记录」添加' },
+    girth: { cols: ['arm', 'chest', 'waist', 'hip', 'thigh', 'calf'], empty: '暂无围度记录，点击上方「＋ 围度记录」添加' },
+  };
+  const viewPages = { basic: 1, girth: 1 };     // 各段独立页码
+  const viewRows = { basic: {}, girth: {} };    // 各段当前页：record_date → values（编辑弹窗预填用）
+  let activeView = 'basic';
+  let editState = null;                         // 编辑模式：{ group, record_date }；null = 添加模式
+
+  // 当前段与页码写入 hash（#basic/2），刷新或保存后仍停在原段原页
+  function readHash() {
+    const parts = (location.hash || '').replace('#', '').split('/');
+    return {
+      view: VIEWS[parts[0]] ? parts[0] : 'basic',
+      page: Math.max(1, parseInt(parts[1], 10) || 1),
+    };
+  }
+  function syncHash() {
+    history.replaceState(null, '', '#' + activeView + '/' + viewPages[activeView]);
+  }
+
+  function renderHead() {
+    const cols = VIEWS[activeView].cols;
+    const head = ['<th>日期</th>'].concat(cols.map(function (k) {
+      const unit = UNITS[k] ? ' (' + UNITS[k] + ')' : '';
+      return '<th>' + (LABELS[k] || k) + unit + '</th>';
+    })).concat(['<th>操作</th>']);
+    document.getElementById('recHead').innerHTML = '<tr>' + head.join('') + '</tr>';
+  }
+
+  function setActiveView(view) {
+    activeView = view;
+    document.querySelectorAll('#recSeg button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.view === view);
+    });
+    renderHead();
+  }
 
   function loadRecords(page) {
-    currentPage = page || 1;
-    rowValues = {};
-    App.api('/api/body-metrics?page=' + currentPage + '&page_size=10').then(function (res) {
+    const view = activeView;
+    viewPages[view] = Math.max(1, page || 1);
+    viewRows[view] = {};
+    App.api('/api/body-metrics?group=' + view + '&page=' + viewPages[view] + '&page_size=10').then(function (res) {
+      if (view !== activeView) return;   // 已切换视图，丢弃过期响应
+      if (!res.list.length && res.page > 1 && res.total > 0) { loadRecords(res.page - 1); return; }
+      viewPages[view] = res.page;
       document.getElementById('recTotal').textContent = res.total;
+      const cols = VIEWS[view].cols;
       const tbody = document.getElementById('recBody');
-      if (res.list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11"><div class="empty-state"><div class="icon">📭</div>暂无身材记录，点击上方四个按钮按类别添加</div></td></tr>';
+      if (!res.list.length) {
+        tbody.innerHTML = '<tr><td colspan="' + (cols.length + 2) + '"><div class="empty-state"><div class="icon">📭</div>' + VIEWS[view].empty + '</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           const vals = r.values || {};
-          rowValues[r.record_date] = vals;
-          const cells = TABLE_COLS.map(k => '<td class="num">' + (vals[k] != null ? vals[k] : '—') + '</td>').join('');
+          viewRows[view][r.record_date] = vals;
+          const cells = cols.map(k => '<td class="num">' + (vals[k] != null ? vals[k] : '—') + '</td>').join('');
           return '<tr><td class="num">' + r.record_date + '</td>' + cells +
             '<td class="row-actions">' +
-            '<button class="btn btn-sm" data-act="edit-basic" data-date="' + r.record_date + '">编辑基础</button>' +
-            '<button class="btn btn-sm" data-act="edit-girth" data-date="' + r.record_date + '">编辑围度</button>' +
+            '<button class="btn btn-sm" data-act="edit" data-date="' + r.record_date + '">编辑</button>' +
             '<button class="btn btn-sm btn-danger" data-act="del" data-date="' + r.record_date + '">删除</button>' +
             '</td></tr>';
         }).join('');
       }
       renderPagination(res);
+      syncHash();
     }).catch(e => App.toast(e.message, true));
+  }
+
+  function focusList(group) {
+    // 新增成功后回到该段第一页（新记录按日期倒序在最前）
+    activeView = group;
+    viewPages[group] = 1;
+    syncHash();
   }
 
   function renderPagination(res) {
@@ -148,7 +195,7 @@
 
   function openEdit(group, recordDate) {
     const form = document.getElementById(GROUP_FORMS[group]);
-    const vals = rowValues[recordDate] || {};
+    const vals = (viewRows[group] || {})[recordDate] || {};
     form.reset();
     form.record_date.value = recordDate;
     form.record_date.max = App.todayStr();
@@ -237,6 +284,7 @@
           .then(function () {
             App.closeModal(GROUP_MODALS[group]);
             App.toast('已保存（留空项已沿用最近数据）');
+            focusList(group);
             setTimeout(function () { location.reload(); }, 400);
           })
           .catch(err => App.toast(err.message, true));
@@ -244,23 +292,32 @@
     });
   });
 
-  /* ---------- 操作列：编辑基础 / 编辑围度 / 删除（按日期删 4 组） ---------- */
+  /* ---------- 操作列：编辑 / 删除（只作用于当前段所属表） ---------- */
   document.getElementById('recBody').addEventListener('click', function (e) {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const date = btn.dataset.date;
+    const group = activeView;
     if (btn.dataset.act === 'del') {
-      App.confirmDialog({ title: '删除身材记录', message: '确定删除 ' + date + ' 的全部身材记录吗？删除后不可恢复。' })
+      const name = EDIT_GROUPS[group];
+      App.confirmDialog({ title: '删除' + name + '记录', message: '确定删除 ' + date + ' 的' + name + '记录吗？删除后不可恢复。' })
         .then(function (ok) {
           if (!ok) return;
-          App.api('/api/body-metrics?record_date=' + date, { method: 'DELETE' })
+          App.api('/api/body-metrics/' + group + '/' + date, { method: 'DELETE' })
             .then(function () { App.toast('已删除'); setTimeout(function () { location.reload(); }, 400); })
             .catch(err => App.toast(err.message, true));
         });
       return;
     }
-    if (btn.dataset.act === 'edit-basic') openEdit('basic', date);
-    else if (btn.dataset.act === 'edit-girth') openEdit('girth', date);
+    if (btn.dataset.act === 'edit') openEdit(group, date);
+  });
+
+  /* ---------- 分段切换：基础数据 / 围度 ---------- */
+  document.getElementById('recSeg').addEventListener('click', function (e) {
+    const btn = e.target.closest('button[data-view]');
+    if (!btn || btn.dataset.view === activeView) return;
+    setActiveView(btn.dataset.view);
+    loadRecords(viewPages[activeView]);
   });
 
   document.getElementById('recPagination').addEventListener('click', function (e) {
@@ -382,6 +439,8 @@
 
   /* ---------- 初始化 ---------- */
   if (window.INIT_TREND) renderTrend(window.INIT_TREND);
-  loadRecords(1);
+  const initial = readHash();
+  setActiveView(initial.view);
+  loadRecords(initial.page);
   window.addEventListener('resize', function () { if (chart) chart.resize(); });
 })();

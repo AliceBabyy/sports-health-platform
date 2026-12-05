@@ -34,10 +34,10 @@
 | --- | --- | --- | --- | --- |
 | 全局与入口 | `/` | 1 | 0 | 1 |
 | 认证 auth | `/login`、`/register`、`/logout` | 5 | 0 | 5 |
-| 身材数据 body | `/body`、`/api/body-metrics` | 1 | 9 | 10 |
-| 健身训练 training | `/training`、`/api/training` | 1 | 15 | 16 |
-| 游泳 swim | `/swim`、`/api/swim-records` | 1 | 13 | 14 |
-| 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 13 | 14 |
+| 身材数据 body | `/body`、`/api/body-metrics` | 1 | 10 | 11 |
+| 健身训练 training | `/training`、`/api/training` | 1 | 16 | 17 |
+| 游泳 swim | `/swim`、`/api/swim-records` | 1 | 14 | 15 |
+| 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 14 | 15 |
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
 | 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 7 | 8 |
 | 随记 notes | `/notes`、`/api/notes` | 1 | 8 | 9 |
@@ -48,7 +48,7 @@
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
 | 系统管理 system | `/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 4 | 35 | 39 |
-| **合计** | — | **23** | **157** | **180** |
+| **合计** | — | **24** | **162** | **186** |
 
 ## 2. 全局与认证
 
@@ -68,13 +68,14 @@
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /body` | 无 | 无 | HTML 页面 | 身材页：最新快照、达成成就、初始趋势 |
-| `GET /api/body-metrics` | Query | `page`、`page_size` | `{list:[{record_date, values{指标key: 数值}}], total, page, page_size, pages}` | 按日期合并 4 组记录，日期倒序分页 |
+| `GET /api/body-metrics` | Query | `page`、`page_size`、`group`（可空；`basic`/`girth`） | `{list:[{record_date, values{指标key: 数值}}], total, page, page_size, pages}` | 记录分页列表：不传 `group` 按日期合并 4 组；传 `basic`/`girth` 只返回该组所属表的记录，日期倒序 |
 | `GET /api/body-metrics/template` | 无 | 无 | xlsx 文件流（`body_import_template.xlsx`） | 下载导入模板（基础记录/维度记录两 Sheet + 填写说明） |
 | `POST /api/body-metrics/import` | Multipart | `file`（.xlsx，≤20MB） | `{ok, imported, failed[]{sheet,row,column,reason}}` | 导入 Excel；同日同组覆盖，留空列沿用该字段最近非空值 |
 | `GET /api/body-metrics/export` | 无 | 无 | xlsx 文件流（`身材数据_YYYY-MM-DD.xlsx`） | 导出全部基础记录与维度记录，表头与导入模板一致 |
 | `POST /api/body-metrics/{group}` | 路径参数 + JSON | 路径 `group`（`basic`/`goal`/`girth`/`target`）；体 `record_date`、`values{指标key: 数值}`（至少 1 项） | `{ok, group, record_date}` | 按组添加或覆盖；新日期未填字段继承最近非空值 |
 | `PUT /api/body-metrics/{group}/{record_date}` | 路径参数 + JSON | 路径 `group`（仅 `basic`/`girth`）、`record_date`；体 `values` | `{ok, group, record_date}` | 单条更新，仅覆盖提交字段；该日无记录 404 |
 | `DELETE /api/body-metrics` | Query | `record_date`（必填） | `{ok, deleted}` | 删除某日 4 组全部记录，`deleted` 为删除行数 |
+| `DELETE /api/body-metrics/{group}/{record_date}` | 路径参数 | 路径 `group`（仅 `basic`/`girth`）、`record_date` | `{ok, group, record_date, deleted}` | 删除某日单个分组记录（基础/围度拆分视图按行删除）；该日该组无记录 404 |
 | `GET /api/body-metrics/latest` | 无 | 无 | 身材快照（A.8） | 各维度最新值、较上次差值与 BMI |
 | `GET /api/body-metrics/trend` | Query | `metric`（默认 `weight`；可选 `weight`/`body_fat`/`arm`/`chest`/`waist`/`hip`/`thigh`/`calf`）、`range`（默认 `month`；可选 `d30`/`month`/`d45`/`half_year`/`year`） | `{range, points:[{date, value 或 null}]}` | 趋势序列；窗口内无记录为 `null`，前端断线 |
 
@@ -93,8 +94,9 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /training` | Query | `date`（可选，默认今天） | HTML 页面 | 单日视图（含前后翻页与健身档案） |
+| `GET /training` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 日/周视图（含前后翻页与健身档案） |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
+| `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
 | `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
 | `POST /api/training/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除计划/记录 |
 | `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」列 + 填写说明） |
@@ -117,9 +119,10 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /swim` | Query | `date`（可选，默认今天） | HTML 页面 | 游泳单日视图（计划 + 记录两态） |
+| `GET /swim` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 游泳日/周视图（计划 + 记录两态） |
 | `GET /api/swim-records` | Query | `page`、`page_size` | 分页包（A.1），`list` 为游泳对象（A.5） | 全部记录分页，日期与 id 倒序 |
 | `GET /api/swim-records/daily` | Query | `date`（必填） | `{date, list:[游泳对象]}` | 某日全部计划与记录 |
+| `GET /api/swim-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为游泳对象（A.5） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
 | `GET /api/swim-records/template` | 无 | 无 | xlsx 文件流（`swim_import_template.xlsx`） | 下载导入模板 |
 | `POST /api/swim-records/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，游泳版） | 每条有效行新建 `recorded` 记录；失败行不阻断 |
 | `POST /api/swim-records/import-json` | JSON | `records[]{date、start_time、end_time、distance_m(必填)、duration_min、main_stroke（中文或 key）、avg_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark}`（≤500 条） | 批量导入结果（A.13，游泳版） | JSON 导入，统一 `recorded` |
@@ -138,9 +141,10 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /dance` | Query | `date`（可选，默认今天） | HTML 页面 | 舞蹈单日视图（计划 + 记录两态） |
+| `GET /dance` | Query | `date`（可选，默认今天）、`granularity`（`day`/`week`，默认 `day`） | HTML 页面 | 舞蹈日/周视图（计划 + 记录两态） |
 | `GET /api/dance-records` | Query | `page`、`page_size`、`dance_type`（可选筛选） | 分页包（A.1），`list` 为舞蹈对象（A.6） | 全部记录分页，可按舞种筛选 |
 | `GET /api/dance-records/daily` | Query | `date`（必填） | `{date, list:[舞蹈对象]}` | 某日全部计划与记录 |
+| `GET /api/dance-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为舞蹈对象（A.6） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
 | `GET /api/dance-records/template` | 无 | 无 | xlsx 文件流（`dance_record_import_template.xlsx`） | 下载导入模板 |
 | `POST /api/dance-records/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，舞蹈版） | 每行新建一条 `recorded` 记录；失败行不阻断 |
 | `POST /api/dance-records/import-json` | JSON | `records[]{date、start_time、end_time、dance_type、stars(1~5)、teacher、style、duration_s、avg_heart_rate、max_heart_rate、calories、remark}`（≤500 条） | 批量导入结果（A.13，舞蹈版） | JSON 导入，统一 `recorded` |
@@ -647,6 +651,17 @@
 | `sort` | 排序权重，越小越靠前；`null` 表示未排序，落到更新时间倒序 |
 | `char_count` | 正文字数（非空白字符） |
 | `created_at` / `updated_at` | 创建 / 更新时间 |
+
+### A.25 周视图包 SportWeek
+
+| 字段 | 说明 |
+| --- | --- |
+| `granularity` | 固定 `week` |
+| `date` | 请求传入的锚点日 |
+| `start` / `end` | 锚点日所在 ISO 周的周一 / 周日 |
+| `days[]` | 固定 7 项，周一起；字段 `date`、`weekday`（周一~周日）、`plans`、`records`、`minutes`、`kcal`、`list[]` |
+| `days[].list[]` | 该日全部计划/记录，元素为对应运动对象（训练 A.4 / 游泳 A.5 / 舞蹈 A.6），可直接打开编辑 |
+| `stats` | 周合计 `{plans, records, minutes, kcal}`；`plans` 只计数，`minutes` / `kcal` 只累计 `recorded` |
 
 ## 18. 维护
 

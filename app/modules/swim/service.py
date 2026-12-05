@@ -167,6 +167,17 @@ def upsert_note(db: Session, user_id: int, record_id: int, *, rating, stroke_ins
     return note
 
 
+def week(db: Session, user_id: int, anchor) -> dict:
+    """周视图（2026-12-05）：ISO 周七日逐日返回完整游泳对象，供游泳页日/周切换。"""
+    from app.core.sport_week import build_week
+
+    return build_week(
+        db, user_id, SwimRecord, anchor, to_dict,
+        minutes_of=lambda r: int(r.duration_s or 0) // 60,
+        kcal_of=lambda r: float(r.calories) if r.calories is not None else 0.0,
+    )
+
+
 def stats(db: Session, user_id: int) -> dict:
     """游泳档案聚合（SW-03）：仅统计记录态。
 

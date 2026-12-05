@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/stat_card.html" import stat_card %}
 {% block title %}身材数据 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css?v=20261205a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>身材数据</h1>
@@ -43,9 +43,9 @@
         {% for key in trend_keys %}<option value="{{ key }}">{{ body_labels[key] }}</option>{% endfor %}
       </select>
       <div class="seg" id="rangeSeg">
-        <button data-range="d30">30天</button>
+        <button data-range="d30" class="active">30天</button>
+         <button data-range="d45">45天</button>
         <button data-range="month">月</button>
-        <button data-range="d45" class="active">一月半</button>
         <button data-range="half_year">半年</button>
         <button data-range="year">一年</button>
       </div>
@@ -145,14 +145,16 @@
 </div>
 
 <div class="card records-card">
-  <div class="card-title">全部记录 <span class="sub">共 <b class="num" id="recTotal">0</b> 条 · 单位 cm / kg / %</span></div>
+  <div class="card-title">
+    <span>全部记录 <span class="sub">共 <b class="num" id="recTotal">0</b> 条 </span></span>
+    <span class="seg" id="recSeg">
+      <button type="button" data-view="basic" class="active">基础数据</button>
+      <button type="button" data-view="girth">围度</button>
+    </span>
+  </div>
   <div class="table-wrap">
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th>日期</th><th>身高</th><th>体重</th><th>体脂率</th><th>臂围</th><th>胸围</th><th>腰围</th><th>臀围</th><th>大腿围</th><th>小腿围</th><th>操作</th>
-        </tr>
-      </thead>
+    <table class="tbl" id="recTable">
+      <thead id="recHead"></thead>
       <tbody id="recBody"></tbody>
     </table>
   </div>
@@ -274,11 +276,12 @@
 <script>
 window.INIT_TREND = {{ initial_trend | tojson }};
 window.BODY_LABELS = {{ body_labels | tojson }};
+window.BODY_UNITS = {{ body_units | tojson }};
 window.BODY_KEYS = {{ body_keys | tojson }};
 window.BODY_GROUPS = {{ body_groups | tojson }};
 window.GROUP_LABELS = {{ group_labels | tojson }};
 window.CARD_KEYS = {{ card_keys | tojson }};
 </script>
 <script src="/static/vendor/echarts.min.js?v=20261031"></script>
-<script src="/static/js/body.js?v=20261126a"></script>
+<script src="/static/js/body.js?v=20261205a"></script>
 {% endblock %}

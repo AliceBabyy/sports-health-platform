@@ -148,7 +148,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v14`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v15`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -821,6 +821,22 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 12. 测试 `tests/test_note_chunks.py` 20 项：切块覆盖与确定性、围栏伪标题、表格整块、超长表格按行、超长代码按行、增量重建保留未变块 id、插入小节后 id 平移保留、页面块视图、重建与软删、按 id / keyword 读块、越权 404、outline、块替换保留其他块、块追加、块尾空行保留、陈旧 hash 409、块与文本操作混用拒绝、两个工具包装。真实库 6 条笔记 30 块全部有向量，逐块偏移 Python 侧校验一致；真实库块写验收（追加 / 分隔符）通过并还原。
 
 **未做**：块级回滚入口、跨笔记块级语义检索（`get_note_chunks` 只服务单条笔记）、`embed.note_chunks` 的独立路由种子（当前走 `embed.notes` 回落）。
+
+## V2.39 对话新建笔记与便签（已实现，2026-12-05）
+
+**目标**：此前 Agent 只能检索和修改已有随记，用户说“记一下 / 保存为笔记 / 新建便签”时没有创建入口。本版新增一个受控写工具，让普通对话和已授权角色都能把内容保存为笔记或便签。
+
+### 实现要点
+
+1. 新工具 `create_note`（`app/modules/agent/tools/note_actions.py`）：单工具用 `note_type ∈ {note, sticky}` 区分长文笔记与短句便签；`title / summary / content / color / pinned` 可选；schema `extra=forbid`，不接受 `user_id / sort / deleted_at / status`。
+2. 类型边界：`note` 标题可省略，缺省时取正文首个标题行或首行（去掉 Markdown 标记、最多 40 字），标题与正文不能同时为空；`sticky` 标题可空、正文必填、没有摘要，支持 7 种马卡龙底色，笔记底色固定 `paper`；非法组合由 `model_validator` 拒绝。
+3. 落库复用 `service.create_note`，创建后自动 `reindex_note` 切块，并按现有逻辑异步排队整篇 / 块向量；不另写落库或向量通道。返回 `status=created / note_id / note_type / title / summary_text / color / pinned / char_count / created_at / updated_at / summary`，后续修改用 `update_note` / `patch_note`。
+4. 注册与展示：加入 `ACTION_TOOLS`，`catalog.TOOL_KINDS` 自动归为 `write`；`catalog.TOOL_LABELS` 与 `service.BASE_TOOL_LABELS` 登记「新建随记」，SSE `kind=action`。
+5. 授权迁移 `scripts/migrate_agent_note_create_tool.py`：显式白名单里已有 `update_note` 或 `patch_note` 的角色补 `create_note`；通用对话显式白名单已有 `get_notes` 的补 `create_note`；`None`（全部工具）不动，幂等；种子 `TRAINING_COACH_TOOLS` 同步。
+6. 提示词升 `agent_chat.v15`（v14 文件与映射已删）：新增「随记新建：先判断类型，再保存」，明确只在用户要求保存时调用、按用户说法选类型、标题缺失时取正文首行、便签不传摘要 / 颜色仅便签可用，以及创建后用 `note_id` 继续修改而不是重复新建。
+7. 测试 `tests/test_notes.py` 增加：注册为写工具、笔记显式标题落库、标题派生、便签空标题与底色、schema 拒绝（空笔记 / 笔记改色 / 便签带摘要 / 伪造 `user_id`）、缺少身份、写入工具归类。
+
+**未做**：重复内容去重 / 幂等键、批量创建、创建后自动生成摘要、从对话附件直接建笔记。
 
 ## 拓展功能设想
 

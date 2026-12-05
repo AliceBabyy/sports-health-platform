@@ -7,7 +7,12 @@ import pytest
 from app.core.exceptions import AppError
 from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.definitions import get_notes
-from app.modules.agent.tools.note_actions import patch_note_tool, update_note_tool
+from app.modules.agent.tools.note_actions import (
+    CreateNoteIn,
+    create_note_tool,
+    patch_note_tool,
+    update_note_tool,
+)
 from app.modules.notes import service
 from app.modules.notes.models import Note, NoteRevision
 from app.modules.notes.schemas import NoteIn
@@ -306,6 +311,86 @@ def test_note_embedding_text_joins_and_truncates():
 
 
 # ---------- 随记修改工具（受控写） ----------
+
+def _run_create(tool_input: dict, user_id: int = U1, db=None, monkeypatch=None):
+    import app.modules.agent.tools.note_actions as note_actions
+
+    if monkeypatch is not None:
+        monkeypatch.setattr(note_actions, "SessionLocal", lambda: _SessionCtx(db))
+    return asyncio.run(create_note_tool.ainvoke(
+        tool_input, config={"configurable": {"user_id": user_id}}
+    ))
+
+
+def test_create_note_registered_as_write_tool():
+    from app.modules.agent.tools.catalog import tool_options
+
+    assert "create_note" in [tool.name for tool in ACTION_TOOLS]
+    kinds = {item["name"]: item["kind"] for item in tool_options()}
+    assert kinds["create_note"] == "write"
+
+
+def test_create_note_saves_note_with_explicit_title(db, monkeypatch):
+    result = _run_create(
+        {
+            "note_type": "note",
+            "title": "训练复盘",
+            "summary": "本周总结",
+            "content": "# 训练复盘\n\n深蹲 80kg。",
+            "pinned": True,
+        },
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["status"] == "created"
+    assert result["note_id"] and result["note_type"] == "note"
+    assert result["title"] == "训练复盘" and result["pinned"] is True
+    row = db.get(Note, result["note_id"])
+    db.refresh(row)
+    assert row.user_id == U1
+    assert row.summary == "本周总结" and "深蹲 80kg" in row.content
+
+
+def test_create_note_derives_title_from_heading(db, monkeypatch):
+    result = _run_create(
+        {"content": "## 下肢训练\n\n- 深蹲\n- 硬拉"},
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["title"] == "下肢训练"
+    assert result["char_count"] > 0
+
+
+def test_create_sticky_accepts_blank_title_and_color(db, monkeypatch):
+    result = _run_create(
+        {"note_type": "sticky", "content": "记得拉伸", "color": "mint"},
+        db=db, monkeypatch=monkeypatch,
+    )
+    assert result["note_type"] == "sticky" and result["title"] == ""
+    assert result["color"] == "mint"
+    row = db.get(Note, result["note_id"])
+    db.refresh(row)
+    assert row.user_id == U1 and row.summary is None
+
+
+def test_create_note_schema_rejects_bad_fields():
+    with pytest.raises(ValueError):
+        CreateNoteIn(note_type="note", title="", content="")
+    with pytest.raises(ValueError):
+        CreateNoteIn(note_type="note", title="标题", color="mint")
+    with pytest.raises(ValueError):
+        CreateNoteIn(note_type="sticky", content="短句", summary="不该有摘要")
+    with pytest.raises(ValueError):
+        CreateNoteIn(note_type="sticky", content="短句", user_id=1)
+
+
+def test_create_note_requires_user_identity(db, monkeypatch):
+    import app.modules.agent.tools.note_actions as note_actions
+
+    monkeypatch.setattr(note_actions, "SessionLocal", lambda: _SessionCtx(db))
+    with pytest.raises(AppError):
+        asyncio.run(create_note_tool.ainvoke(
+            {"note_type": "sticky", "content": "无身份"}, config={"configurable": {}},
+        ))
+
 
 def _run_update(tool_input: dict, user_id: int = U1, db=None, monkeypatch=None):
     import app.modules.agent.tools.note_actions as note_actions

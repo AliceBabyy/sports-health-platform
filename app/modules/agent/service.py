@@ -749,6 +749,7 @@ BASE_TOOL_LABELS = {
     "delete_training_plans": "删除健身计划",
     "update_training_records": "修改健身记录",
     "import_sport_records": "导入运动记录",
+    "create_note": "新建随记",
     "update_note": "修改随记",
     "patch_note": "局部修改随记",
     "web_search": "联网搜索",

@@ -89,7 +89,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
 选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
-历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v14` 末尾「角色设定」+
+历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v15` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
 `/system/personas` 为任意角色自由勾选 `tool_grants` / `skill_grants`（`NULL` 表示全部，空数组表示不使用），
 装配阶段只按显式白名单过滤。未绑定角色的普通会话由同页「通用对话」统一管理，配置落单行表 `agent_chat_defaults`
@@ -185,6 +185,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.37 运动页日/周合并（2026-12-05）**：健身 `/training`、游泳 `/swim`、舞蹈 `/dance` 取消日/周切换，统一为「周视图常驻在上 + 选中日详情在下」。周视图始终展示 `date` 所在 ISO 周七日条带，点击任一天即切换 `?date=` 并在下方日卡片展示当天完整计划/记录，选中列用 `--color-accent-strong` 高亮；页头周步进 ±7 天并保留当前星期。`granularity=day|week` 页面参数与三页日/周分段开关移除；`sport_week.js` 增加选中日、日期标签与键盘（Enter/Space）选日，`sport_week.css` 增加选中态与「今天」徽标。`/api/{sport}/week` 与 `app/core/sport_week.py` 周窗口、汇总口径保持不变。契约同步更新 `AGENTS.md`、`docs/SPORT_MODULE_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md` 与 `docs/API_REFERENCE.md`；全量 522 项测试通过。
 
 **V2.38 游泳最高心率（2026-12-05）**：游泳 `max_heart_rate` 走通数据层到页面全链路。数据库 `swim_records.max_heart_rate`、ORM、`SwimRecordIn`、`to_dict` 与新建/编辑接口原有能力保留；Excel 模板新增「最高心率(bpm)」列（旧模板无此列仍可导入），JSON 导入新增同名字段，AI 导入 schema 与提示词、Agent `import_sport_records` 均接收该字段。游泳表单新增「最高心率 (bpm)」，全部记录、当日记录表、周 chip、查看详情、总览日卡与游泳档案「历史最高值」同步展示；`/api/swim-records/stats` 增加 `max_heart_rate`。游泳分/秒提交链路由 `tests/test_swim_time.py` 覆盖回归，确认 `duration_min + duration_sec` 可正常落库为 `duration_s`；旧进程需重启后生效。
+
+**V2.39 对话新建笔记与便签（2026-12-05）**：新增受控写工具 `create_note`，用户可在对话里直接说“记一下 / 保存为笔记 / 新建便签”把内容落库。单工具用 `note_type` 区分 `note`（长文笔记）与 `sticky`（短句便签）：笔记标题可省略、缺省取正文首个标题行或首行，正文与标题不能同时为空；便签标题可空、正文必填、没有摘要，支持 7 种马卡龙底色；笔记底色固定 `paper`；schema `extra=forbid`，不接受 `user_id / sort / deleted_at / status`。新建复用 `service.create_note` 的统一落库，创建后自动切块并异步排队整篇 / 块向量，返回 `note_id` 供后续 `update_note` / `patch_note` 使用，不另写写入通道。工具进入 `ACTION_TOOLS`，角色勾选页由 `TOOL_KINDS` 自动归为「写入工具」，SSE 标签「新建随记」。提示词升 `agent_chat.v15`（v14 文件与映射已删），新增「随记新建：先判断类型，再保存」，明确只在用户要求保存时调用。已有库执行 `python scripts/migrate_agent_note_create_tool.py`：有随记写权限的角色补 `create_note`，通用对话显式白名单有 `get_notes` 的补 `create_note`；种子 `TRAINING_COACH_TOOLS` 同步。测试 `tests/test_notes.py` 覆盖笔记 / 便签落库、标题派生、schema 拒绝、身份注入与写入工具归类。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增

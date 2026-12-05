@@ -49,6 +49,7 @@ TRAINING_COACH_TOOLS = [
     "update_training_records",
     "import_sport_records",
     "save_health_profile_aspect",
+    "create_note",
     "update_note",
     "patch_note",
 ]

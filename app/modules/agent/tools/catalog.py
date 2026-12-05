@@ -26,6 +26,7 @@ TOOL_LABELS = {
     "update_training_records": "修改健身记录",
     "save_health_profile_aspect": "保存专项健康档案",
     "import_sport_records": "导入运动记录",
+    "create_note": "新建随记",
     "update_note": "修改随记",
     "patch_note": "局部修改随记",
     "ask_user": "向用户提问",

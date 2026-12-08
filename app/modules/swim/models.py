@@ -15,6 +15,7 @@ class SwimRecord(SportRecordMixin, Base):
     main_stroke: Mapped[str | None] = mapped_column(String(16), nullable=True)
     laps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     avg_stroke_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    practice_plan: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     note: Mapped["SwimNote | None"] = relationship(back_populates="record", cascade="all, delete-orphan", uselist=False)
 

@@ -46,7 +46,7 @@ PROFILES: dict[str, ImportProfile] = {
 _ITEM_FIELDS = {"items"}
 _SWIM_FIELDS = {
     "distance_m", "duration_min", "main_stroke",
-    "total_strokes", "laps", "avg_stroke_rate",
+    "total_strokes", "laps", "avg_stroke_rate", "practice_plan",
 }
 _DANCE_FIELDS = {"dance_type", "stars", "teacher", "style", "duration_s"}
 _COMMON_FIELDS = {
@@ -87,6 +87,8 @@ class SportImportRecordIn(BaseModel):
     remark: str | None = Field(default=None, max_length=255, description="备注，可空")
 
     # 健身
+    warm_up: str | None = Field(default=None, max_length=255,
+                                description="健身热身动作，可空；只用于健身")
     items: list[SportImportItemIn] | None = Field(
         default=None, max_length=30, description="健身动作列表；健身记录至少 1 个动作"
     )
@@ -101,6 +103,8 @@ class SportImportRecordIn(BaseModel):
     laps: int | None = Field(default=None, ge=0, description="趟数，可空")
     avg_stroke_rate: float | None = Field(default=None, ge=0, le=200, allow_inf_nan=False,
                                           description="平均划频（次/分），可空")
+    practice_plan: str | None = Field(default=None, max_length=2000,
+                                      description="游泳练习计划/分组安排，可多行，可空；只用于游泳")
 
     # 舞蹈
     dance_type: str | None = Field(default=None, max_length=32, description="舞种，如 爵士")
@@ -136,17 +140,17 @@ def _clean_record(sport: str, record: SportImportRecordIn) -> dict:
     elif sport == "swim":
         if data.get("duration_min") is None and data.get("duration_s") is not None:
             data["duration_min"] = data["duration_s"] / 60
-        for key in _ITEM_FIELDS | _DANCE_FIELDS | {"duration_s"}:
+        for key in _ITEM_FIELDS | _DANCE_FIELDS | {"duration_s", "warm_up"}:
             data.pop(key, None)
     else:
         if data.get("duration_s") is None and data.get("duration_min") is not None:
             data["duration_s"] = max(1, round(data["duration_min"] * 60))
-        for key in _ITEM_FIELDS | _SWIM_FIELDS:
+        for key in _ITEM_FIELDS | _SWIM_FIELDS | {"warm_up"}:
             data.pop(key, None)
 
     # 公共字段与当前运动字段之外的键不应存在；这里再收口一次，便于后续扩展时发现漏删。
     allowed = _COMMON_FIELDS | (
-        _ITEM_FIELDS if sport == "training"
+        _ITEM_FIELDS | {"warm_up"} if sport == "training"
         else _SWIM_FIELDS if sport == "swim"
         else _DANCE_FIELDS
     )
@@ -259,8 +263,8 @@ import_sport_records = StructuredTool.from_function(
         "把用户在对话中明确要求导入的、已经完成的健身/游泳/舞蹈记录写入平台（recorded）。"
         "只在用户说“记一下 / 导入 / 保存到运动记录”时调用；只是分享、询问或假设计划时不要调用。"
         "一次只选一种运动，可批量传多条记录；不要传 user_id、status、表名或 SQL。"
-        "健身填 items[]（exercise_name 必填，可带 body_part/weight_kg/sets/reps/target_weight_kg/remark，remark 是该动作的一句话备注）；"
-        "游泳填 distance_m（必填），可带 duration_min/main_stroke/total_strokes/laps/avg_stroke_rate；"
+        "健身填 warm_up（热身动作，可空）与 items[]（exercise_name 必填，可带 body_part/weight_kg/sets/reps/target_weight_kg/remark，remark 是该动作的一句话备注）；"
+        "游泳填 distance_m（必填），可带 duration_min/main_stroke/total_strokes/laps/avg_stroke_rate/practice_plan；"
         "舞蹈填 dance_type/stars/teacher/style/duration_s；只知道分钟时用 duration_min。"
         "日期可空（默认今天），支持今天/昨天/前天或 YYYY-MM-DD；起止时间用 HH:MM 或完整 ISO。"
         "只使用用户给出的数值，不要编造；关键字段不足时先问用户。"

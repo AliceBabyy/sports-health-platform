@@ -13,6 +13,7 @@ class TrainingRecord(SportRecordMixin, Base):
     __table_args__ = (Index("ix_training_records_user_date_id", "user_id", "date", "id"),)
 
     status: Mapped[SportStatus] = mapped_column(status_type, nullable=False, default=SportStatus.PLANNED)
+    warm_up: Mapped[str | None] = mapped_column(String(255), nullable=True)  # 热身动作（可空）
     items: Mapped[list["TrainingRecordItem"]] = relationship(
         back_populates="record", cascade="all, delete-orphan", order_by="TrainingRecordItem.sort"
     )

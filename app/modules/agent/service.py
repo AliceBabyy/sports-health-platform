@@ -195,6 +195,34 @@ async def delete_conversation(db: Session, user_id: int, conversation_id: int, r
     db.commit()
 
 
+async def delete_persona_and_conversations(
+    db: Session, user_id: int, persona_id: int, runtime: dict, delete_conversations: bool = False
+) -> int:
+    """删除用户角色；存在角色会话时必须显式确认，确认后与会话一起硬删除。"""
+    # 延迟导入避免 service 与 personas.management 的模块级循环依赖。
+    from app.modules.agent.personas.management import _own_persona
+
+    persona = _own_persona(db, user_id, persona_id)
+    rows = db.query(AgentConversation).filter(
+        AgentConversation.persona_id == persona.id
+    ).order_by(AgentConversation.id.asc()).all()
+    if rows and not delete_conversations:
+        raise AppError(409, f"该角色已有 {len(rows)} 个角色会话，请确认一并删除相关会话")
+
+    # 先整体检查，避免删到一半才发现某个会话仍在生成。
+    for row in rows:
+        if str(row.thread_id) in _running:
+            raise AppError(409, "该角色有会话正在生成，暂不能删除")
+
+    for row in rows:
+        await runtime["saver"].adelete_thread(str(row.thread_id))
+        pending_store.clear(row.id)
+        db.delete(row)
+    db.delete(persona)
+    db.commit()
+    return len(rows)
+
+
 def _message_text(content) -> str:
     """AI 消息正文可能是字符串或多段内容块，统一取文本部分。"""
     if isinstance(content, str):
@@ -804,6 +832,7 @@ BASE_TOOL_LABELS = {
     "update_training_plans": "修改健身计划",
     "delete_training_plans": "删除健身计划",
     "update_training_records": "修改健身记录",
+    "update_swim_plans": "修改游泳计划",
     "import_sport_records": "导入运动记录",
     "create_note": "新建随记",
     "update_note": "修改随记",
@@ -931,10 +960,11 @@ async def _stream_graph(graph, stream_input, config, skills: list[ResolvedSkill]
                         yield _sse("thinking", {"content": content})
             elif mode == "messages":
                 message_chunk, metadata = data
-                if metadata.get("langgraph_node") == "agent" and message_chunk.content:
+                text = _message_text(message_chunk.content)
+                if metadata.get("langgraph_node") == "agent" and text:
                     if run is not None:
-                        run["partial"] += _message_text(message_chunk.content)
-                    yield _sse("delta", {"content": message_chunk.content})
+                        run["partial"] += text
+                    yield _sse("delta", {"content": text})
             elif mode == "updates":
                 for node, update in data.items():
                     if node == "__interrupt__":

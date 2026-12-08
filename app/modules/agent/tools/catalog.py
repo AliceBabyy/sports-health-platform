@@ -24,6 +24,7 @@ TOOL_LABELS = {
     "update_training_plans": "修改健身计划",
     "delete_training_plans": "删除健身计划",
     "update_training_records": "修改健身记录",
+    "update_swim_plans": "修改游泳计划",
     "save_health_profile_aspect": "保存专项健康档案",
     "import_sport_records": "导入运动记录",
     "create_note": "新建随记",

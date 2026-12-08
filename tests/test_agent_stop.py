@@ -296,6 +296,35 @@ def test_stream_graph_forwards_thinking_once():
     assert run["partial"] == "回答正文"
 
 
+class _ContentBlockGraph:
+    """工具绑定后部分模型返回 content blocks，而不是纯字符串。"""
+
+    async def astream(self, stream_input, config=None, stream_mode=None):
+        from langchain_core.messages import AIMessageChunk
+
+        yield "messages", (
+            AIMessageChunk(content=[{"type": "text", "text": "回答正文", "index": 0}]),
+            {"langgraph_node": "agent"},
+        )
+
+
+def test_stream_graph_normalizes_content_blocks():
+    run = {"stop": asyncio.Event(), "partial": ""}
+
+    async def consume():
+        return [
+            e async for e in service._stream_graph(
+                _ContentBlockGraph(), {"messages": []}, {}, [], run
+            )
+        ]
+
+    events = asyncio.run(consume())
+    assert len(events) == 1
+    assert "回答正文" in events[0]
+    assert "[object Object]" not in events[0]
+    assert run["partial"] == "回答正文"
+
+
 # ---------- 历史渲染 ----------
 
 def test_build_turns_marks_last_turn_interrupted():

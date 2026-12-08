@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}游泳记录 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/swim.css?v=20261104e">
+<link rel="stylesheet" href="/static/css/pages/swim.css?v=20261208a">
 <link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261205a">
 {% endblock %}
 {% block content %}
@@ -69,7 +69,7 @@
     <table class="tbl">
       <thead>
         <tr>
-          <th>日期 <input type="checkbox" class="batch-all" id="swimSelectAll" aria-label="选择本页全部游泳"></th><th>类型</th><th>距离</th><th>时长</th><th>配速</th><th>平均心率</th><th>最高心率</th><th>总划水</th><th>主泳姿</th><th>趟数</th><th>平均划频</th><th>活动卡路里</th><th>操作</th>
+          <th>日期 <input type="checkbox" class="batch-all" id="swimSelectAll" aria-label="选择本页全部游泳"></th><th>类型</th><th>距离</th><th>时长</th><th>配速</th><th>平均心率</th><th>最高心率</th><th>总划水</th><th>主泳姿</th><th>趟数</th><th>平均划频</th><th>活动卡路里</th><th>练习计划</th><th>操作</th>
         </tr>
       </thead>
       <tbody id="swimBody"></tbody>
@@ -101,6 +101,7 @@
         <div class="form-item"><label class="field-label">时长（分）</label><input class="input num" type="number" name="duration_min" min="0" step="1" placeholder="如 40"></div>
         <div class="form-item"><label class="field-label">时长（秒）</label><input class="input num" type="number" name="duration_sec" min="0" max="59" step="1" placeholder="0~59"></div>
         <div class="form-item full"><label class="field-label">备注</label><input class="input" name="remark" maxlength="255" placeholder="如：重点练换气节奏 / 泳镜漏水"></div>
+        <div class="form-item full"><label class="field-label">练习计划</label><textarea class="input" name="practice_plan" rows="3" maxlength="2000" placeholder="如：热身 200m 自由泳；主项 4×400m 自由泳，组间休息 30 秒（可换行）" style="min-height:84px;resize:vertical;line-height:1.5"></textarea></div>
         <div class="form-item only-record"><label class="field-label">平均心率 (bpm)</label><input class="input num" type="number" name="avg_heart_rate" min="1" max="300"></div>
         <div class="form-item only-record"><label class="field-label">最高心率 (bpm)</label><input class="input num" type="number" name="max_heart_rate" min="1" max="300"></div>
         <div class="form-item only-record"><label class="field-label">总划水次数</label><input class="input num" type="number" name="total_strokes" min="0"></div>
@@ -114,7 +115,7 @@
         <div class="form-item" style="margin-bottom:10px"><label class="field-label">泳姿是否有感悟 / 进步</label><textarea class="input" id="swimEditStrokeInsight" rows="2"></textarea></div>
         <div class="form-item" style="margin-bottom:6px"><label class="field-label">其他</label><textarea class="input" id="swimEditOther" rows="2"></textarea></div>
       </div>
-      <div class="readonly-note">时长按「分 + 秒」填写，落库统一换算为秒；配速 = 时长 ÷ 距离 × 100，由系统自动计算。平均划频可手填，不填时由总划水次数 ÷（时长/60）自动估算。</div>
+      <div class="readonly-note">时长按「分 + 秒」填写，落库统一换算为秒；配速 = 时长 ÷ 距离 × 100，由系统自动计算。平均划频可手填，不填时由总划水次数 ÷（时长/60）自动估算。练习计划支持多行，适合写热身、分组和技术安排。</div>
       <div class="modal-actions">
         <button type="button" class="btn" data-close="modalSwim">取消</button>
         <button type="submit" class="btn btn-primary">保存</button>
@@ -141,7 +142,7 @@
           <label class="field-label">粘贴 JSON（{&quot;records&quot;: [...]}）</label>
           <textarea class="input" id="importJsonText" rows="8" style="font-family:monospace;font-size:12px" placeholder='{"records":[{"date":"2026-11-03","distance_m":1500,"duration_min":40,"duration_sec":30,"main_stroke":"自由泳","avg_heart_rate":135,"max_heart_rate":168}]}'></textarea>
         </div>
-        <div class="modal-note">格式：{&quot;records&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;distance_m&quot;:1500,&quot;duration_min&quot;:40,&quot;duration_sec&quot;:30,&quot;main_stroke&quot;:&quot;自由泳&quot;,&quot;avg_heart_rate&quot;:135,&quot;max_heart_rate&quot;:168,&quot;total_strokes&quot;:600,&quot;laps&quot;:30,&quot;avg_stroke_rate&quot;:24,&quot;calories&quot;:320,&quot;remark&quot;:&quot;可选&quot;}]}，最多 500 条；时长按分 + 秒填写，落库自动换算为秒。</div>
+        <div class="modal-note">格式：{&quot;records&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;distance_m&quot;:1500,&quot;duration_min&quot;:40,&quot;duration_sec&quot;:30,&quot;main_stroke&quot;:&quot;自由泳&quot;,&quot;avg_heart_rate&quot;:135,&quot;max_heart_rate&quot;:168,&quot;total_strokes&quot;:600,&quot;laps&quot;:30,&quot;avg_stroke_rate&quot;:24,&quot;calories&quot;:320,&quot;remark&quot;:&quot;可选&quot;,&quot;practice_plan&quot;:&quot;练习计划，可换行，可选&quot;}]}，最多 500 条；时长按分 + 秒填写，落库自动换算为秒。</div>
       </div>
       <div id="importAiPane" style="display:none">
         <div class="form-item">
@@ -194,5 +195,5 @@
 {% block extra_js %}
 <script>window.INIT_DATE = "{{ selected_date }}";</script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>
-<script src="/static/js/swim.js?v=20261205b"></script>
+<script src="/static/js/swim.js?v=20261208b"></script>
 {% endblock %}

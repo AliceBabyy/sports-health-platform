@@ -16,6 +16,7 @@ def _raw_plans() -> list:
         {
             "date": "2026-11-07",
             "remark": "练胸",
+            "warm_up": "快走5分钟 + 肩袖激活2组",
             "items": [
                 {"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40, "sets": 3, "reps": "10+8+6", "target_weight_kg": 50, "remark": "最后一组需保护"},
                 {"exercise_name": "哑铃飞鸟", "body_part": "胸", "weight_kg": 15, "sets": 3, "reps": "12"},
@@ -30,22 +31,23 @@ def _raw_plans() -> list:
 
 
 def test_json_import_valid_plans(db):
-    """正常导入：每个有效计划新建一条记录（status=recorded、end_time 写入），备注与动作字段落库正确。"""
+    """正常导入：每个有效计划新建一条记录（status=recorded，未填结束时间保持为空），备注与动作字段落库正确。"""
     valid, errors = json_import.validate_json_plans(_raw_plans())
     assert not errors
     assert len(valid) == 2
 
-    created = []
-    for plan_in in valid:
-        created.append(service.create_plan(db, USER, plan_in.date, plan_in.items, remark=plan_in.remark, status=TR_STATUS_RECORDED))
+    created_ids, _ = json_import.persist_valid_plans(db, USER, valid)
+    created = [service.get_plan(db, USER, plan_id) for plan_id in created_ids]
     p1, p2 = sorted(created, key=lambda p: p.date)
     assert p1.date == date(2026, 11, 7) and p1.remark == "练胸"
-    assert p1.status == TR_STATUS_RECORDED and p1.end_time is not None
+    assert p1.warm_up == "快走5分钟 + 肩袖激活2组"
+    assert p1.status == TR_STATUS_RECORDED and p1.end_time is None
     assert [i.exercise_name for i in p1.items] == ["杠铃卧推", "哑铃飞鸟"]
     assert p1.items[0].reps == "10+8+6" and p1.items[0].target_weight_kg == 50
     assert p1.items[0].remark == "最后一组需保护"
     assert p1.items[1].remark is None
     assert p2.date == date(2026, 11, 8) and p2.remark is None
+    assert p2.warm_up is None
     assert p2.items[0].weight_kg == 70
 
 
@@ -132,6 +134,7 @@ def test_json_import_rejects_non_object_and_oversize_fields():
         {
             "date": "2026-11-10",
             "remark": "x" * 300,
+            "warm_up": "y" * 300,
             "items": [
                 {"exercise_name": "长动作名" * 40, "body_part": "部位" * 20, "weight_kg": 1500, "sets": 0,
                  "remark": "x" * 300},
@@ -143,6 +146,7 @@ def test_json_import_rejects_non_object_and_oversize_fields():
     reasons = {e["column"]: e["reason"] for e in errors}
     assert reasons["计划"] == "计划项必须是对象"
     assert "过长" in reasons["备注"]
+    assert "过长" in reasons["热身动作"]
     assert "过长" in reasons["动作名称（第 1 个动作）"]
     assert "过长" in reasons["动作备注（第 1 个动作）"]
     assert "重量 kg（第 1 个动作）" not in reasons   # 重量任意数值，不做范围限值

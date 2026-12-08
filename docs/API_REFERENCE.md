@@ -97,14 +97,14 @@
 | `GET /training` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案） |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
 | `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
-| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
+| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
 | `POST /api/training/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除计划/记录 |
-| `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」列 + 填写说明） |
-| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；每行动作备注随动作落库；失败行不阻断 |
-| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、avg_heart_rate、max_heart_rate、calories、items[]{同新建动作字段，含动作 remark}}`（1~200 个，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
-| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含动作备注）并落库，复用 JSON 导入的校验与写入 |
-| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注与每个动作备注） |
-| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `remark` 动作备注）、`remark`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作（含动作备注）、整条备注、起止与时长 |
+| `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」「热身动作」列 + 填写说明） |
+| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；备注与热身动作取组内首个非空值，每行动作备注随动作落库；失败行不阻断 |
+| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、warm_up、avg_heart_rate、max_heart_rate、calories、items[]{同新建动作字段，含动作 remark}}`（1~200 个，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
+| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含热身动作与动作备注）并落库，复用 JSON 导入的校验与写入 |
+| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注、热身动作与每个动作备注） |
+| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `remark` 动作备注）、`remark`、`warm_up`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作（含动作备注）、整条备注、热身动作、起止与时长 |
 | `DELETE /api/training/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除计划/记录（级联删动作与心得）；不存在 404 |
 | `POST /api/training/{record_id}/complete` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键完成训练：`planned` → `recorded` 并写 `end_time`；已是记录 400 |
 | `GET /api/training/{record_id}/note` | 路径参数 | 路径 `record_id` | `{note: {id, rating, best_movement, notes, next_steps} 或 null}` | 读取练后心得 |
@@ -124,10 +124,10 @@
 | `GET /api/swim-records/daily` | Query | `date`（必填） | `{date, list:[游泳对象]}` | 某日全部计划与记录 |
 | `GET /api/swim-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为游泳对象（A.5） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
 | `GET /api/swim-records/template` | 无 | 无 | xlsx 文件流（`swim_import_template.xlsx`） | 下载导入模板 |
-| `POST /api/swim-records/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，游泳版） | 每条有效行新建 `recorded` 记录；失败行不阻断 |
-| `POST /api/swim-records/import-json` | JSON | `records[]{date、distance_m(必填)、duration_min、duration_sec（0~59）、main_stroke（中文或 key）、avg_heart_rate、max_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark；start_time、end_time 兼容旧文件}`（≤500 条） | 批量导入结果（A.13，游泳版） | JSON 导入，统一 `recorded`；分/秒落库换算为 `duration_s` |
+| `POST /api/swim-records/import` | Multipart | `file`（.xlsx，≤20MB；列含 `练习计划`，可换行） | 批量导入结果（A.13，游泳版） | 每条有效行新建 `recorded` 记录；失败行不阻断 |
+| `POST /api/swim-records/import-json` | JSON | `records[]{date、distance_m(必填)、duration_min、duration_sec（0~59）、main_stroke（中文或 key）、avg_heart_rate、max_heart_rate、total_strokes、laps、avg_stroke_rate、calories、remark、practice_plan；start_time、end_time 兼容旧文件}`（≤500 条） | 批量导入结果（A.13，游泳版） | JSON 导入，统一 `recorded`；分/秒落库换算为 `duration_s` |
 | `POST /api/swim-records/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，游泳版） | 文字/图片识别并落库，复用 JSON 导入校验 |
-| `POST /api/swim-records` | JSON | `date`、`status`（默认 `recorded`）、`distance_m`、`duration_min`（0~1440，整数）、`duration_sec`（0~59，整数）、`duration_s`（兼容直接传秒）、`main_stroke`、`remark`（≤255）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`total_strokes`（≥0）、`laps`（≥0）、`calories`、`avg_stroke_rate`（0~200）；`start_time`、`end_time` 兼容保留 | 游泳对象（A.5） | 新建泳池记录/计划；`duration_min`/`duration_sec` 由后端换算 `duration_s` |
+| `POST /api/swim-records` | JSON | `date`、`status`（默认 `recorded`）、`distance_m`、`duration_min`（0~1440，整数）、`duration_sec`（0~59，整数）、`duration_s`（兼容直接传秒）、`main_stroke`、`remark`（≤255）、`practice_plan`（≤2000，可换行）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`total_strokes`（≥0）、`laps`（≥0）、`calories`、`avg_stroke_rate`（0~200）；`start_time`、`end_time` 兼容保留 | 游泳对象（A.5） | 新建泳池记录/计划；`duration_min`/`duration_sec` 由后端换算 `duration_s` |
 | `POST /api/swim-records/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除 |
 | `PUT /api/swim-records/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体同新建字段 | 游泳对象（A.5） | 编辑；已记录不能改回计划；不存在 404 |
 | `DELETE /api/swim-records/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除单条；不存在 404 |
@@ -135,7 +135,7 @@
 | `PUT /api/swim-records/{record_id}/note` | 路径参数 + JSON | 路径 `record_id`；体 `rating`（1~5）、`stroke_insight`、`notes` | `{note}` | 写心得（1:1 upsert），仅 `recorded` 可写 |
 | `GET /api/swim-records/stats` | 无 | 无 | `{count, total_distance_m, total_duration_s, avg_pace, avg_heart_rate, max_heart_rate, stroke_count{}, fastest_pace, slowest_pace, top_stroke, top_stroke_label, latest{date,distance_m,duration_s,pace,main_stroke,main_stroke_label,avg_stroke_rate} 或 null}` | 游泳档案，仅统计 `recorded`；`max_heart_rate` 为历史记录最高值 |
 
-> 校验：`recorded` 需距离 + 时长（`duration_min`/`duration_sec` 合计 >0，或直接传 `duration_s`）；`planned` 需目标距离；结束时间必须晚于开始时间；主泳姿限 `freestyle`/`breaststroke`/`backstroke`/`butterfly`/`mixed`；`avg_heart_rate` / `max_heart_rate` 均为 1~300 的整数，可空。游泳页与详情不再展示起止时间；旧数据仍保留 `start_time`/`end_time`，旧模板/旧 JSON 未填时长时可按起止推导。
+> 校验：`recorded` 需距离 + 时长（`duration_min`/`duration_sec` 合计 >0，或直接传 `duration_s`）；`planned` 需目标距离；结束时间必须晚于开始时间；主泳姿限 `freestyle`/`breaststroke`/`backstroke`/`butterfly`/`mixed`；`avg_heart_rate` / `max_heart_rate` 均为 1~300 的整数，可空。`practice_plan` 为练习计划长文本（≤2000 字，可换行），与 `remark` 独立，计划/记录两态均可填，不参与配速/时长统计。
 
 ## 6. 舞蹈 dance
 
@@ -266,7 +266,7 @@
 | `POST /api/agent/personas` | JSON | `name`（1~48）、`key`（1~48）、`description`（≤200）、`definition{schema_version,prompt}` | 角色对象（A.20） | 创建用户私有角色，保存即生成 v1 并生效；定义或键/名冲突 400 |
 | `PUT /api/agent/personas/{persona_id}` | 路径参数 + JSON | 路径 `persona_id`；体同 `POST` | 角色对象（A.20） | 保存用户角色：定义变化才新增版本并立即生效，已有角色会话仍用旧版本；平台角色 403 |
 | `POST /api/agent/personas/{persona_id}/status` | 路径参数 + JSON | 路径 `persona_id`；体 `status`（`active`/`disabled`） | 角色对象（A.20） | 启用/停用角色；停用只禁止新建角色会话，已绑定会话仍可继续；平台角色 403 |
-| `DELETE /api/agent/personas/{persona_id}` | 路径参数 | 路径 `persona_id` | `{ok}` | 删除用户角色及其版本；被角色会话引用时 409，平台角色 403 |
+| `DELETE /api/agent/personas/{persona_id}` | 路径参数 + Query | 路径 `persona_id`；`delete_conversations`（可选，默认 `false`） | `{ok, deleted_conversations}` | 删除用户角色及其版本；存在角色会话且未确认时 409，`delete_conversations=true` 时先硬删除该角色全部会话与 checkpointer 线程，再删除角色；平台角色 403 |
 | `GET /api/agent/skills` | 无 | 无 | `{list:[技能对象（A.14）]}` | 当前用户可见的平台技能与自己的私有技能；非女性账号不返回「测试-生理期档案」 |
 | `GET /api/agent/skills/available` | Query | `persona_id`（可选，角色会话传） | `{list:[技能对象（A.14）]}` | 输入框斜杠建议按当前角色过滤；无角色时按普通会话范围，受限专项技能不返回；非女性账号不返回生理期专项；此路由必须位于 `/{skill_id}` 之前 |
 | `GET /api/agent/skills/runs` | Query | `limit`（默认 20，最大 100） | `{list:[技能运行记录（A.15）]}` | 当前用户全部技能运行记录；此路由必须位于 `/{skill_id}` 之前 |
@@ -404,7 +404,7 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `id`、`date`、`status`、`remark` | 主键、日期、两态、备注 |
+| `id`、`date`、`status`、`remark`、`warm_up` | 主键、日期、两态、备注、热身动作（≤255，可空） |
 | `start_time`、`end_time`、`duration_s` | 起止时间、时长（秒） |
 | `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最大心率、热量 |
 | `item_count`、`total_sets`、`total_volume`、`body_parts_summary` | 动作数、总组数、总容量、部位摘要 |
@@ -415,7 +415,7 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `id`、`date`、`status`、`remark` | 主键、日期、两态、备注 |
+| `id`、`date`、`status`、`remark`、`practice_plan` | 主键、日期、两态、备注、练习计划（≤2000，可换行，计划/记录均可填） |
 | `start_time`、`end_time` | 起止时间；兼容历史数据保留，游泳页与详情自 2026-12-05 起不再展示 |
 | `distance_m`、`duration_s`、`pace` | 距离、时长（整数秒）、配速（min/100m，派生）；时长由 `duration_min`/`duration_sec` 换算 |
 | `total_strokes`、`laps`、`avg_stroke_rate` | 总划水、趟数、平均划频（次/分，未填时派生） |
@@ -592,6 +592,7 @@
 | `current_version_no` / `version_no` | 当前生效版本 / 本次返回版本 |
 | `published` | 返回版本是否已发布 |
 | `can_edit` / `can_delete` | 当前用户是否可编辑/删除；平台角色均为否 |
+| `conversation_count` | 当前用户角色被角色会话引用的数量；平台角色固定为 0，供删除前确认是否一并删除会话 |
 | `definition` | 角色定义 `{schema_version:1, prompt}`；平台角色只读展示 |
 | `updated_at` | 更新时间 |
 

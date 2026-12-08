@@ -122,9 +122,12 @@ def test_week_api_smoke(client, prefix, payload):
     assert body["stats"]["records"] == 1
 
 
-def test_page_period_week_context():
+def test_page_period_week_context(monkeypatch):
+    from app.core import sport_week
     from app.core.sport_week import normalize_granularity, page_period
 
+    # 固定“今天”为锚点日，避免用当前系统日期跑测试时 in_period 随日期漂移
+    monkeypatch.setattr(sport_week, "today_local", lambda: ANCHOR)
     period = page_period(ANCHOR, "week")
     assert normalize_granularity("month") == "day"
     assert period["granularity"] == "week"

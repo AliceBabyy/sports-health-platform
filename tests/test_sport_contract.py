@@ -55,6 +55,7 @@ def test_training_item_remark_roundtrip(client):
     payload = {
         "date": "2026-11-06", "status": "recorded",
         "remark": "练胸",
+        "warm_up": "快走5分钟 + 肩袖激活2组",
         "items": [{
             "exercise_name": "杠铃卧推", "body_part": "胸",
             "weight_kg": 40, "sets": 3, "reps": "10", "remark": "最后一组需保护",
@@ -64,16 +65,20 @@ def test_training_item_remark_roundtrip(client):
     assert created.status_code == 200, created.text
     body = created.json()
     assert body["remark"] == "练胸"
+    assert body["warm_up"] == "快走5分钟 + 肩袖激活2组"
     assert body["items"][0]["remark"] == "最后一组需保护"
 
     payload["items"][0]["remark"] = "下次加重"
+    payload["warm_up"] = "划船机5分钟"
     updated = client.put(f"/api/training/{body['id']}", json=payload)
     assert updated.status_code == 200, updated.text
     assert updated.json()["items"][0]["remark"] == "下次加重"
+    assert updated.json()["warm_up"] == "划船机5分钟"
 
     daily = client.get("/api/training/daily", params={"date": payload["date"]})
     assert daily.status_code == 200
     assert daily.json()["list"][0]["items"][0]["remark"] == "下次加重"
+    assert daily.json()["list"][0]["warm_up"] == "划船机5分钟"
 
 
 def test_sport_tables_have_common_columns(db):

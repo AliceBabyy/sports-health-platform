@@ -47,6 +47,7 @@ TRAINING_COACH_TOOLS = [
     "update_training_plans",
     "delete_training_plans",
     "update_training_records",
+    "update_swim_plans",
     "import_sport_records",
     "save_health_profile_aspect",
     "create_note",

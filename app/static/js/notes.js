@@ -26,6 +26,10 @@
   const ICON_PIN =
     '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
     '<path d="M6 2.2h4M7 2.2v4L5.2 8.4v1.3h5.6V8.4L9 6.2v-4M8 9.7v4.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_COPY =
+    '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<rect x="5.3" y="5.3" width="8" height="8" rx="1.2"/>' +
+    '<path d="M3.2 10.7V3.7c0-.7.5-1.2 1.2-1.2h6.9" stroke-linecap="round"/></svg>';
 
   const state = {
     stickies: Array.isArray(window.INIT_STICKIES) ? window.INIT_STICKIES.slice() : [],
@@ -51,6 +55,36 @@
     return String(iso).replace("T", " ").slice(0, 16);
   }
 
+  async function writeClipboard(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      // 局域网 HTTP 不是安全上下文，navigator.clipboard 不可用时走后备方案
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.pointerEvents = "none";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  async function copySticky(s) {
+    const title = (s.title || "").trim();
+    const content = (s.content || "").trim();
+    const text = title && content ? title + "\n\n" + content : (content || title);
+    if (!text) { App.toast("这条便签没有可复制的内容", true); return; }
+    const ok = await writeClipboard(text);
+    App.toast(ok ? "便签已复制" : "复制失败，请手动选择文字", !ok);
+  }
+
   function $(id) { return document.getElementById(id); }
 
   /* ================= 便签 ================= */
@@ -65,6 +99,7 @@
           : '<span class="nc-grip" title="拖动调整顺序">⠿</span>') +
         '<div class="nc-title' + (s.title ? "" : " is-empty") + '" title="' + esc(s.title) + '">' + esc(s.title) + '</div>' +
         '<div class="nc-tools">' +
+          '<button type="button" class="nc-tool" data-sticky-act="copy" title="复制" aria-label="复制便签">' + ICON_COPY + '</button>' +
           '<button type="button" class="nc-tool' + (pinned ? " is-on" : "") + '" data-sticky-act="pin" title="' +
             (pinned ? "取消置顶" : "置顶") + '" aria-label="' + (pinned ? "取消置顶" : "置顶") + '">' + ICON_PIN + '</button>' +
           '<button type="button" class="nc-tool" data-sticky-act="edit" title="编辑" aria-label="编辑">' + ICON_EDIT + '</button>' +
@@ -209,11 +244,13 @@
   function setStickyColor(color) {
     if (!state.editingSticky) return;
     state.editingSticky.color = color;
-    const card = document.querySelector("#noteGrid .note-card.is-editing");
-    if (card) card.className = "note-card is-editing" + (color !== "paper" ? " is-color-" + color : "");
-    document.querySelectorAll("#noteGrid .nc-color").forEach(function (b) {
-      b.classList.toggle("is-active", b.dataset.color === color);
-    });
+    const card = document.querySelector(".note-card.is-editing");
+    if (card) {
+      card.className = "note-card is-editing" + (color !== "paper" ? " is-color-" + color : "");
+      card.querySelectorAll(".nc-color").forEach(function (b) {
+        b.classList.toggle("is-active", b.dataset.color === color);
+      });
+    }
   }
 
   function leaveStickyEditor() {
@@ -310,41 +347,49 @@
 
   function bindStickyGrid() {
     const grid = $("noteGrid");
+    const pinnedGrid = $("pinnedGrid");
 
-    grid.addEventListener("input", function (e) {
-      if (e.target.id === "stickyEditor") updateStickyCount();
+    // 置顶栏也是独立的便签网格，复制 / 置顶 / 编辑 / 删除都要能响应
+    [grid, pinnedGrid].forEach(function (container) {
+      if (!container) return;
+
+      container.addEventListener("input", function (e) {
+        if (e.target.id === "stickyEditor") updateStickyCount();
+      });
+
+      container.addEventListener("click", function (e) {
+        const colorBtn = e.target.closest("[data-color]");
+        if (colorBtn) { setStickyColor(colorBtn.dataset.color); return; }
+        const cmdBtn = e.target.closest("[data-sticky-cmd]");
+        if (cmdBtn) { stickyExec(cmdBtn.dataset.stickyCmd); return; }
+        const actBtn = e.target.closest("[data-sticky-act]");
+        if (!actBtn) return;
+        const act = actBtn.dataset.stickyAct;
+        if (act === "save") { saveSticky(); return; }
+        if (act === "cancel") { leaveStickyEditor(); return; }
+        const card = actBtn.closest(".note-card");
+        const id = Number(card && card.dataset.id);
+        const s = state.stickies.find(function (item) { return item.id === id; });
+        if (!s) return;
+        if (act === "copy") copySticky(s);
+        else if (act === "edit") startStickyEdit(s);
+        else if (act === "delete") deleteSticky(s);
+        else if (act === "pin") toggleStickyPin(s);
+        else if (act === "more") {
+          state.expanded[id] = !state.expanded[id];
+          renderStickies();
+        }
+      });
+
+      // 拖拽只在按手柄时开启，避免正文里的文字选不中；工具条按钮不抢焦点，保住正文选区
+      container.addEventListener("mousedown", function (e) {
+        if (e.target.closest(".md-btn")) { e.preventDefault(); return; }
+        const card = e.target.closest(".note-card");
+        if (!card || card.classList.contains("is-editing")) return;
+        card.draggable = !!e.target.closest(".nc-grip");
+      });
     });
 
-    grid.addEventListener("click", function (e) {
-      const colorBtn = e.target.closest("[data-color]");
-      if (colorBtn) { setStickyColor(colorBtn.dataset.color); return; }
-      const cmdBtn = e.target.closest("[data-sticky-cmd]");
-      if (cmdBtn) { stickyExec(cmdBtn.dataset.stickyCmd); return; }
-      const actBtn = e.target.closest("[data-sticky-act]");
-      if (!actBtn) return;
-      const act = actBtn.dataset.stickyAct;
-      if (act === "save") { saveSticky(); return; }
-      if (act === "cancel") { leaveStickyEditor(); return; }
-      const card = actBtn.closest(".note-card");
-      const id = Number(card && card.dataset.id);
-      const s = state.stickies.find(function (item) { return item.id === id; });
-      if (!s) return;
-      if (act === "edit") startStickyEdit(s);
-      else if (act === "delete") deleteSticky(s);
-      else if (act === "pin") toggleStickyPin(s);
-      else if (act === "more") {
-        state.expanded[id] = !state.expanded[id];
-        renderStickies();
-      }
-    });
-
-    // 拖拽只在按手柄时开启，避免正文里的文字选不中；工具条按钮不抢焦点，保住正文选区
-    grid.addEventListener("mousedown", function (e) {
-      if (e.target.closest(".md-btn")) { e.preventDefault(); return; }
-      const card = e.target.closest(".note-card");
-      if (!card || card.classList.contains("is-editing")) return;
-      card.draggable = !!e.target.closest(".nc-grip");
-    });
     document.addEventListener("mouseup", function () {
       grid.querySelectorAll('.note-card[draggable="true"]').forEach(function (c) { c.draggable = false; });
     });

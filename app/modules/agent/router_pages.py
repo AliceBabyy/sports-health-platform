@@ -7,6 +7,7 @@ from app.core.access import is_female
 from app.core.deps import get_current_user
 from app.core.templating import render_page
 from app.modules.agent import service
+from app.modules.agent.models import AgentConversation
 from app.modules.agent.personas.management import list_personas
 from app.modules.agent.skills.management import list_skills
 from app.modules.agent.tools.web_search import web_search_available
@@ -93,6 +94,10 @@ def agent_personas_page(
             "published": bool(version and version.published_at),
             "can_edit": row.scope == "user" and row.owner_user_id == user.id,
             "can_delete": row.scope == "user" and row.owner_user_id == user.id,
+            "conversation_count": (
+                db.query(AgentConversation).filter(AgentConversation.persona_id == row.id).count()
+                if row.scope == "user" and row.owner_user_id == user.id else 0
+            ),
             "definition": version.definition if version else None,
         }
         for row, version in list_personas(db, user.id)

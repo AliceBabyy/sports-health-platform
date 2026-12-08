@@ -37,6 +37,7 @@ def test_training_import_writes_recorded_with_items(db):
     day = (today_local() - timedelta(days=1)).isoformat()
     result = import_records(db, U1, _payload("training", [SportImportRecordIn(
         date=day, start_time="19:00", end_time="20:00", remark="练胸",
+        warm_up="快走5分钟 + 肩袖激活2组",
         avg_heart_rate=132, calories=320, items=[_train_item()],
     )]))
 
@@ -49,6 +50,7 @@ def test_training_import_writes_recorded_with_items(db):
     assert row.duration_s == 3600
     assert row.items[0].exercise_name == "杠铃卧推"
     assert row.items[0].remark == "最后一组需保护"
+    assert row.warm_up == "快走5分钟 + 肩袖激活2组"
     assert training_service.plan_to_dict(row)["calories"] == 320
 
 
@@ -57,6 +59,7 @@ def test_swim_import_writes_recorded_and_derives_duration(db):
     result = import_records(db, U1, _payload("swim", [SportImportRecordIn(
         date=day, distance_m=1500, duration_min=40, main_stroke="自由泳",
         avg_heart_rate=135, max_heart_rate=168, total_strokes=600, laps=30, calories=320,
+        practice_plan="热身 200m\n主项 4×400m",
     )]))
 
     assert result["status"] == "imported"
@@ -66,6 +69,7 @@ def test_swim_import_writes_recorded_and_derives_duration(db):
     assert row.duration_s == 2400
     assert row.main_stroke == "freestyle"
     assert row.max_heart_rate == 168
+    assert row.practice_plan == "热身 200m\n主项 4×400m"
 
 
 def test_dance_import_accepts_duration_min_and_converts_to_seconds(db):
@@ -137,17 +141,29 @@ def test_record_schema_forbids_status_user_id_and_unknown_fields():
 def test_clean_record_drops_other_sport_fields_and_converts_units():
     swim = SportImportRecordIn(
         date="2026-11-27", distance_m=1000, duration_s=1800,
-        dance_type="爵士", items=[_train_item()],
+        warm_up="快走5分钟", dance_type="爵士", items=[_train_item()],
+        practice_plan="热身 200m\n主项 4×200m",
     )
     cleaned = _clean_record("swim", swim)
     assert cleaned["duration_min"] == 30
+    assert cleaned["practice_plan"] == "热身 200m\n主项 4×200m"
     assert "duration_s" not in cleaned
     assert "dance_type" not in cleaned and "items" not in cleaned
+    assert "warm_up" not in cleaned
 
-    dance = SportImportRecordIn(date="2026-11-27", duration_min=60, distance_m=1000)
+    dance = SportImportRecordIn(date="2026-11-27", duration_min=60, distance_m=1000,
+                                warm_up="动态拉伸", practice_plan="自由泳 500m")
     cleaned = _clean_record("dance", dance)
     assert cleaned["duration_s"] == 3600
     assert "distance_m" not in cleaned
+    assert "warm_up" not in cleaned
+    assert "practice_plan" not in cleaned
+
+    training = SportImportRecordIn(date="2026-11-27", warm_up="快走5分钟", items=[_train_item()],
+                                    practice_plan="游泳计划")
+    cleaned_training = _clean_record("training", training)
+    assert cleaned_training["warm_up"] == "快走5分钟"
+    assert "practice_plan" not in cleaned_training
 
 
 def test_tool_registered_as_write_and_training_coach_granted():

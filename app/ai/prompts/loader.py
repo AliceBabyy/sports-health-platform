@@ -8,10 +8,10 @@ from langchain_core.prompts import ChatPromptTemplate
 # 多段专项提示词注册成多个固定 ID，调用方仍然只能按 ID 加载。
 PROMPTS = {
     "foundation_probe.v1": "foundation_probe_v1.txt",
-    "sport_import_training.v3": "sport_import_training_v3.txt",
-    "sport_import_swim.v1": "sport_import_swim_v1.txt",
+    "sport_import_training.v4": "sport_import_training_v4.txt",
+    "sport_import_swim.v2": "sport_import_swim_v2.txt",
     "sport_import_dance.v1": "sport_import_dance_v1.txt",
-    "agent_chat.v15": "agent_chat_v15.txt",
+    "agent_chat.v17": "agent_chat_v17.txt",
     "persona_nutrition.v1": "persona_nutrition_v1.txt",
     "persona_e_trainer.v3": "persona_e_trainer_v3.txt",
     "persona_training_coach.v3": "persona_training_coach_v3.txt",
@@ -31,7 +31,7 @@ PROMPTS = {
     "weekly_report.v1": "weekly_report_v1.txt",
     "monthly_report.v1": "monthly_report_v1.txt",
     "daily_advice.v5": "daily_advice_v5.txt",
-    "skill_custom_fitness_plan.v3": "skill_custom_fitness_plan_v3.txt",
+    "skill_custom_fitness_plan.v4": "skill_custom_fitness_plan_v4.txt",
 }
 
 

@@ -40,7 +40,7 @@ AI 能力分为两种运行方式：
 | V2.22 角色配置自由化与通用对话 | 取消工具/技能角色硬边界，任意角色可勾选；新增「通用对话」范围配置 | 已实现 |
 | V2.23 健康档案题数增长 | 已有专项再次测试时同标题覆盖、新标题追加，套内总题数可超过 10；页面手工建档不设上限；AI 单批仍 3~10 题 | 已实现 |
 | V2.24 AI 配置单入口 | 运行时只读三表：移除 `.env`/代码模型清单回落，缺路由或别名直接报错；密钥加密存库，`.env` 只保留非模型运行配置 | 已实现 |
-| V2.25 会话流式滚动 | 流式输出固定回答起点、不跟随底部；消息区临时补底部留白并关闭滚动锚定，滚轮/触控可自由浏览 | 已实现 |
+| V2.25 会话流式滚动 | 流式输出不自动跟随底部；消息区关闭滚动锚定，滚轮/触控可自由浏览（V2.44 曾取消回答起点定位与底部留白；V2.45 补回一次提问贴顶，并临时补足底部空间） | 已实现 |
 | V2.25 健身计划不限日期 | 保存工具改为 `save_workout_plan`，日期可选（缺省今天），可保存今天/未来/补录过去的 planned 计划；确认话术与提示词同步 | 已实现 |
 | V2.26 随记与笔记化 | 新增「运动训练/计划 → 随记」`/notes`：便签墙（就地编辑、Markdown、收起展开、拖拽排序）+ 笔记分页（详情/编辑弹窗、所见即所得、插入表格）；AI 回答下方「保存为笔记」；新增只读工具 `get_notes`（标题>摘要>正文 + 上下文预算） | 已实现 |
 | V2.27 每日建议按习惯与计划 | 每日建议先判断「今天是不是训练日」：按近 30 天频率、常做类型、单次时长与一天几种安排，有计划以计划为主线，不再默认每天健身；新增 `recent_load.habit` 与 `last_session`，提示词升级 `daily_advice.v5` | 已实现 |
@@ -52,6 +52,7 @@ AI 能力分为两种运行方式：
 | V2.32 随记正文局部写 | `update_note` 移除 `content` 只改元数据；新增 `patch_note`（append / insert_after_section / replace_section / replace_text），`updated_at` 乐观锁 + 行锁 + 改前 `notes_revisions` 快照，杜绝截断正文整篇覆盖 | 已实现 |
 | V2.33 随记块级 RAG | 新增 `note_chunks`（切块 + 偏移 + sha256 + 块向量），`get_note_chunks` 按块读取，`get_notes` 返回 `outline`，`patch_note` 增加 `replace_chunk` / `append_to_chunk`（块 hash 校验），检索与写入返回 `trace` 过程时间线，提示词升 v14；收尾做块级增量重建（未变块保留 id / 向量）、详情页块视图、超长表格按行与代码按行切块 | 已实现 |
 | V2.34 训练动作级备注 | `training_records_items` 增加 `remark`（动作级一句话备注）；接口 / Excel / JSON / AI 导入（提示词升 v3）/ Agent 训练写工具全链路支持，训练页弹窗与详情同步展示 | 已实现 |
+| V2.46 游泳练习计划与计划修改 | `swim_records` 增加 `practice_plan`（可换行长文本）；接口 / Excel / JSON / AI 导入（提示词升 v2）/ 游泳页与总览全链路支持；新增 `update_swim_plans` 只改 planned 计划，提示词升 v17 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -148,7 +149,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v15`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v17`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建，V2.43 增加训练热身动作，V2.46 增加游泳练习计划与计划修改），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v16`/`v15`/`v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -879,6 +880,60 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 4. 去掉旧轮次二次确认；等待回答（`activeAsk`）与生成中仍禁止进入编辑。`editState`、`startEdit`/`cancelEdit`/`sendEdit`、`editBanner`、`.edit-banner` 与相关 CSS 全部删除。
 
 **未做**：编辑与复制的操作埋点/审计；生成中是否保留只读的复制入口（当前整组隐藏）。
+
+## V2.43 训练热身动作（已实现，2026-12-07）
+
+**目标**：健身计划/记录支持单独填写热身动作，AI 与 Agent 写工具不再把热身混进整条备注。
+
+### 实现要点
+
+1. `training_records` 增加 `warm_up varchar(255) NULL`（计划态/记录态均可填、可空），只属于健身主表，不进入共享 `SportRecordMixin`；迁移 `scripts/migrate_training_warm_up.py` 幂等补列并写 COMMENT。
+2. 手填、Excel、JSON、AI 导入全部接通：Excel 在「备注」后新增「热身动作」列，按训练组取首个非空值；JSON 映射「热身动作」；AI 导入 `AiTrainingPlanOut`/`normalize` 增加 `warm_up`。
+3. 提示词升 `sport_import_training.v4`：热身单独写 `warm_up`，不放进 items、不混进 remark；`skill_custom_fitness_plan.v4` 与 `agent_chat.v16` 同步保存规则；旧 v3 / v15 文件与映射删除。
+4. Agent `create_training_plans` / `update_training_plans` / `update_training_records` 与 `import_sport_records` 支持 `warm_up`；修改时“不传保留、传空串清空”，`changed` 可报告 `warm_up`。
+5. 训练页弹窗增加热身手填，计划卡片、历史、详情、总览日卡与单日详情展示；总览保存整条备注时原样回传 `warm_up`。
+
+**未做**：热身动作不参与组数、容量、时长等统计，也不做独立动作库。
+
+## V2.44 会话滚动与问题定位（已实现，2026-12-07）
+
+**目标**：流式生成时让用户保持自己的阅读位置，不再被页面自动带走；长会话可从右侧快速回到任意提问。
+
+### 实现要点
+
+1. 移除 `beginStreamView` 的回答起点定位、底部留白与 `finalizeTurn` 的视口恢复；V2.44 当时发送、重新生成、就地编辑和续写只标记 `is-streaming`，不改变 `scrollTop`，问答卡片也不再自动定位；V2.45 起补回开始生成时的一次提问顶部对齐。
+2. `appendUserBubble` 在文本写入后触发 `scheduleQuestionRail`；历史加载、发送失败删除用户气泡、就地编辑提交后同步重建定位条。
+3. 模板在 `.chat-body` 内新增 `#questionRail`（`marks` + `panel`）：默认只显示每条提问对应的细横标记，鼠标悬浮或键盘聚焦时展开问题面板，当前视口对应项用 `--color-accent-strong` 高亮。
+4. `agent.js` 从 `.msg-row.user` 收集问题文本；消息区滚动用 `requestAnimationFrame` 节流更新 active 项；点击标记或问题项才调用 `scrollToNodeStart(row, 24, true)` 平滑定位；无提问时隐藏定位条。
+5. 静态资源版本更新为 `20261207c`；同步 `docs/FRONTEND_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/AI_ARCHITECTURE.md`。
+
+**未做**：问题语义摘要、问题编号、问题定位条接口或数据库字段。
+
+## V2.45 生成起始定位（已实现，2026-12-08）
+
+**目标**：生成开始时把本轮用户提问气泡放到消息区可视顶部，之后仍不跟随生成内容滚动。
+
+### 实现要点
+
+1. `beginStreamView(anchor)` 先加 `is-streaming`，再按“可视高度 - 提问下方现有内容高度 + 原有 18px 内边距”计算并设置 `--stream-tail-space`，只补到能让本轮提问贴顶的最小空间；随后只做一次 `requestAnimationFrame` 定位，调用 `scrollToNodeStart(anchor, 0)`；发送传本轮用户气泡，编辑传被编辑的用户气泡，重新生成/续写取当前回答之前最近的一条用户提问。
+2. 临时底部空间只在开始生成到收口/失败之间存在，`endStreamView` 移除；不在 `delta` 或收口阶段继续调整视口，之后滚动完全交给用户。
+3. 静态资源版本更新为 `20261208b`；同步 `docs/FRONTEND_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/AI_ARCHITECTURE.md`、`README.md`。
+
+**未做**：用户手动滚动后不重新吸附；问题定位条点击仍保留原有的平滑定位偏移。
+
+## V2.46 游泳练习计划与计划修改工具（已实现，2026-12-08）
+
+**目标**：给游泳计划 / 记录补一个可换行的「练习计划」，并让 AI 能在用户确认后修改已有游泳计划。
+
+### 实现要点
+
+1. `swim_records` 增加 `practice_plan text NULL`（计划/记录均可填、可空、≤2000 字、保留换行），ORM、`SwimRecordIn`、`to_dict`、新建/编辑接口与总览聚合透传；迁移 `scripts/migrate_swim_practice_plan.py`。
+2. Excel 模板在「备注」后新增「练习计划」列并保留单元格换行；JSON 导入与 AI 导入 schema / 提示词升 `sport_import_swim.v2` 同步识别。
+3. 游泳页弹窗新增可换行 `textarea` 并展示全文；当日计划/记录表、全部记录、详情弹窗、总览日卡与单日详情等列表类位置统一截取前 15 个字符、超出加省略号，空值统一「—」。
+4. 新增受控写工具 `update_swim_plans`：`swim_id` + 只传要改的日期 / 目标距离 / 目标时长 / 主泳姿 / `practice_plan` / `remark`；`user_id` 从 `RunnableConfig` 注入，只改本人 `planned`，记录 400、越权 404、无变化 `no_change`，落库复用 `service.update_record`。
+5. 注册 `ACTION_TOOLS`、工具目录与 SSE 标签「修改游泳计划」；`TRAINING_COACH_TOOLS` 与 `import_sport_records` 同步支持；已有库执行 `scripts/migrate_agent_swim_plan_tool.py` 补授权。聊天提示词升 `agent_chat.v17`，新增「游泳计划修改：先定位，再确认」。
+
+**未做**：`practice_plan` 不参与配速、时长、热量统计；不提供游泳计划新建 / 删除工具，仍走页面或后续版本。
 
 ## 拓展功能设想
 

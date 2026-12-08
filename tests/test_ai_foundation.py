@@ -24,7 +24,7 @@ def test_model_registry_requires_database_configuration(monkeypatch):
 
 
 def test_sport_import_prompts_only_take_date_variables():
-    for prompt_id in ("sport_import_training.v3", "sport_import_swim.v1", "sport_import_dance.v1"):
+    for prompt_id in ("sport_import_training.v4", "sport_import_swim.v2", "sport_import_dance.v1"):
         prompt = load_prompt(prompt_id, today="2026-11-10", weekday="二")
         assert len(prompt.invoke({"input_text": "今天练了胸"}).messages) == 2
         with pytest.raises(ValueError):

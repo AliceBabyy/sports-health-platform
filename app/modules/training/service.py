@@ -73,6 +73,7 @@ def plan_to_dict(plan: TrainingRecord | None) -> dict | None:
         "date": plan.date.isoformat(),
         "status": plan.status,
         "remark": plan.remark,
+        "warm_up": plan.warm_up,
         "start_time": plan.start_time.isoformat() if plan.start_time else None,
         "end_time": plan.end_time.isoformat() if plan.end_time else None,
         "duration_s": plan.duration_s,
@@ -179,6 +180,7 @@ def create_plan(
     date: date,
     items_payload,
     remark: str | None = None,
+    warm_up: str | None = None,
     status: str = TR_STATUS_PLANNED,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
@@ -194,7 +196,8 @@ def create_plan(
     auto_end_time=True 时记录态未给结束时间取当前时刻（手动新建沿用）；导入三处（Excel/JSON/AI）传 False，
     结束时间没填就保持为空，页面显示「—」（2026-11-10）。
     """
-    plan = TrainingRecord(user_id=user_id, date=date, status=status, remark=remark or None)
+    plan = TrainingRecord(user_id=user_id, date=date, status=status, remark=remark or None,
+                          warm_up=warm_up or None)
     plan.start_time = start_time
     plan.end_time = end_time or (
         datetime.now() if (status == TR_STATUS_RECORDED and auto_end_time) else None
@@ -219,6 +222,7 @@ def update_plan(
     date: date,
     items_payload,
     remark: str | None = None,
+    warm_up: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
     duration_s: int | None = None,
@@ -233,6 +237,7 @@ def update_plan(
     plan = get_plan_or_404(db, user_id, training_id)
     plan.date = date
     plan.remark = remark or None
+    plan.warm_up = warm_up or None
     plan.start_time = start_time
     plan.end_time = end_time
     plan.duration_s = _derive_duration_s(start_time, end_time, duration_s)
@@ -284,7 +289,8 @@ def copy_plan_to_date(db: Session, user_id: int, training_id: int, target_date: 
     用于训练历史「一键设为当日计划」：复用以前练过的内容，today 新建计划。
     """
     src = get_plan_or_404(db, user_id, training_id)
-    plan = TrainingRecord(user_id=user_id, date=target_date, status=TR_STATUS_PLANNED, remark=src.remark)
+    plan = TrainingRecord(user_id=user_id, date=target_date, status=TR_STATUS_PLANNED,
+                          remark=src.remark, warm_up=src.warm_up)
     db.add(plan)
     db.flush()
     for i in src.items:

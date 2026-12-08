@@ -115,7 +115,7 @@ async def get_swim_records(
     limit: int | None = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """取游泳计划 / 记录明细：日期、状态、距离、时长、配速、划频、泳姿、心率、热量、心得。
+    """取游泳计划 / 记录明细：日期、状态、距离、时长、配速、划频、泳姿、练习计划、心率、热量、心得。
 
     范围可选：给 days_back（最近 N 天）或 start_date + end_date；都不传取全部历史。
     limit 可选：问“最近几次”时传 N，问全部游泳数据时不传。问游泳表现、配速、划频、训练量时调用。

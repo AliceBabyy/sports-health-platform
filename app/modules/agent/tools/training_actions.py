@@ -31,6 +31,7 @@ TIME_RE = re.compile(r"^(\d{1,2})[:：](\d{1,2})(?:[:：](\d{1,2}))?$")
 FIELD_LABELS = {
     "date": "日期",
     "remark": "备注",
+    "warm_up": "热身动作",
     "items": "动作",
     "start_time": "开始时间",
     "end_time": "结束时间",
@@ -65,6 +66,8 @@ class TrainingPlanCreateIn(BaseModel):
         description="计划日期（YYYY-MM-DD），仅在用户明确指定日期时填写；不传按今天",
     )
     remark: str | None = Field(default=None, max_length=255, description="计划备注，可空")
+    warm_up: str | None = Field(default=None, max_length=255,
+                                description="热身动作，可空（如 快走5分钟 + 肩袖激活2组）")
     items: list[TrainingPlanItemIn] = Field(min_length=1, max_length=30,
                                             description="这套计划的动作，至少 1 个")
 
@@ -85,6 +88,8 @@ class UpdateTrainingPlansIn(BaseModel):
     date: DateType | None = Field(default=None, description="改到哪一天（YYYY-MM-DD）")
     remark: str | None = Field(default=None, max_length=255,
                                description="新的备注；传空串清空，不传则保留")
+    warm_up: str | None = Field(default=None, max_length=255,
+                                description="新的热身动作；传空串清空，不传则保留")
     items: list[TrainingPlanItemIn] | None = Field(
         default=None, min_length=1, max_length=30,
         description="新的完整动作列表（整体替换）；不传则保留原动作",
@@ -105,6 +110,8 @@ class UpdateTrainingRecordsIn(BaseModel):
     date: DateType | None = Field(default=None, description="改到哪一天（YYYY-MM-DD）")
     remark: str | None = Field(default=None, max_length=255,
                                description="新的备注；传空串清空，不传则保留")
+    warm_up: str | None = Field(default=None, max_length=255,
+                                description="新的热身动作；传空串清空，不传则保留")
     items: list[TrainingPlanItemIn] | None = Field(
         default=None, min_length=1, max_length=30,
         description="新的完整动作列表（整体替换）；不传则保留原动作",
@@ -237,6 +244,7 @@ def create_training_plans(db: Session, user_id: int, payload: CreateTrainingPlan
         plan = training_service.create_plan(
             db, user_id, plan_date, plan_in.items,
             remark=plan_in.remark,
+            warm_up=plan_in.warm_up,
             status=TR_STATUS_PLANNED,
         )
         created.append({
@@ -284,6 +292,7 @@ def update_training_plans(db: Session, user_id: int, payload: UpdateTrainingPlan
 
     new_date = payload.date or plan.date
     new_remark = _remark(payload.remark) if payload.remark is not None else plan.remark
+    new_warm_up = _remark(payload.warm_up) if payload.warm_up is not None else plan.warm_up
     new_items = payload.items if payload.items is not None else _current_items(plan)
 
     changed: list[str] = []
@@ -291,6 +300,8 @@ def update_training_plans(db: Session, user_id: int, payload: UpdateTrainingPlan
         changed.append("date")
     if new_remark != plan.remark:
         changed.append("remark")
+    if new_warm_up != plan.warm_up:
+        changed.append("warm_up")
     if _item_signature(new_items) != _record_signature(plan):
         changed.append("items")
 
@@ -306,6 +317,7 @@ def update_training_plans(db: Session, user_id: int, payload: UpdateTrainingPlan
 
     updated = training_service.update_plan(
         db, user_id, plan.id, new_date, new_items, remark=new_remark,
+        warm_up=new_warm_up,
         start_time=plan.start_time, end_time=plan.end_time, duration_s=plan.duration_s,
         avg_heart_rate=plan.avg_heart_rate, max_heart_rate=plan.max_heart_rate,
         calories=plan.calories,
@@ -371,6 +383,7 @@ def update_training_records(db: Session, user_id: int, payload: UpdateTrainingRe
 
     new_date = payload.date or plan.date
     new_remark = _remark(payload.remark) if payload.remark is not None else plan.remark
+    new_warm_up = _remark(payload.warm_up) if payload.warm_up is not None else plan.warm_up
     new_items = payload.items if payload.items is not None else _current_items(plan)
     new_start = _parse_time(payload.start_time, new_date) if payload.start_time is not None else plan.start_time
     new_end = _parse_time(payload.end_time, new_date) if payload.end_time is not None else plan.end_time
@@ -393,6 +406,8 @@ def update_training_records(db: Session, user_id: int, payload: UpdateTrainingRe
         changed.append("date")
     if new_remark != plan.remark:
         changed.append("remark")
+    if new_warm_up != plan.warm_up:
+        changed.append("warm_up")
     if _item_signature(new_items) != _record_signature(plan):
         changed.append("items")
     if new_start != plan.start_time:
@@ -420,6 +435,7 @@ def update_training_records(db: Session, user_id: int, payload: UpdateTrainingRe
 
     updated = training_service.update_plan(
         db, user_id, plan.id, new_date, new_items, remark=new_remark,
+        warm_up=new_warm_up,
         start_time=new_start, end_time=new_end, duration_s=new_duration,
         avg_heart_rate=new_avg_hr, max_heart_rate=new_max_hr, calories=new_calories,
     )
@@ -451,12 +467,13 @@ async def _update_training_plans(
     training_id: int,
     date: DateType | None = None,
     remark: str | None = None,
+    warm_up: str | None = None,
     items: list[TrainingPlanItemIn] | None = None,
     config: RunnableConfig = None,
 ) -> dict:
     user_id = _user_id(config)
     payload = UpdateTrainingPlansIn(
-        training_id=training_id, date=date, remark=remark, items=items
+        training_id=training_id, date=date, remark=remark, warm_up=warm_up, items=items
     )
     with SessionLocal() as db:
         return update_training_plans(db, user_id, payload)
@@ -476,6 +493,7 @@ async def _update_training_records(
     training_id: int,
     date: DateType | None = None,
     remark: str | None = None,
+    warm_up: str | None = None,
     items: list[TrainingPlanItemIn] | None = None,
     start_time: str | None = None,
     end_time: str | None = None,
@@ -487,7 +505,7 @@ async def _update_training_records(
 ) -> dict:
     user_id = _user_id(config)
     payload = UpdateTrainingRecordsIn(
-        training_id=training_id, date=date, remark=remark, items=items,
+        training_id=training_id, date=date, remark=remark, warm_up=warm_up, items=items,
         start_time=start_time, end_time=end_time, duration_s=duration_s,
         avg_heart_rate=avg_heart_rate, max_heart_rate=max_heart_rate, calories=calories,
     )
@@ -501,7 +519,7 @@ create_training_plans_tool = StructuredTool.from_function(
     description=(
         "新建一个或多个健身计划（planned）。仅在用户明确确认保存后调用；"
         "plans 传 1~10 个计划，只建一套就传 1 个。每个计划含 items（1~30 个动作，至少 1 个）、"
-        "可选 date（YYYY-MM-DD，默认今天）和 remark；每个动作可带一句 remark（动作备注）。"
+        "可选 date（YYYY-MM-DD，默认今天）、remark 和 warm_up（热身动作）；每个动作可带一句 remark（动作备注）。"
         "同一日期已有完全相同的计划会返回 already_exists，不重复添加。"
         "不要传 status、user_id、表名或 SQL；计划相关字段以外的心率、热量、起止时间不要传。"
     ),
@@ -512,7 +530,7 @@ update_training_plans_tool = StructuredTool.from_function(
     coroutine=_update_training_plans,
     name="update_training_plans",
     description=(
-        "修改已有健身计划（planned）的日期、备注或动作明细。"
+        "修改已有健身计划（planned）的日期、备注、热身动作或动作明细。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
         "每个动作的 remark 也要原样带上，未传会清空该动作备注。"
@@ -537,7 +555,7 @@ update_training_records_tool = StructuredTool.from_function(
     coroutine=_update_training_records,
     name="update_training_records",
     description=(
-        "修改已有健身记录（recorded）的日期、备注、动作、起止时间、时长、心率或热量。"
+        "修改已有健身记录（recorded）的日期、备注、热身动作、动作、起止时间、时长、心率或热量。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
         "每个动作的 remark 也要原样带上，未传会清空该动作备注。"

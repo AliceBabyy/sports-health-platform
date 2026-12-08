@@ -152,6 +152,7 @@
         '<div class="oi-title">' + dot + esc(title) + '</div>' +
         '<div class="oi-exs">' + exs + '</div>' +
         '<div class="oi-meta">' + esc(meta) + '</div>' +
+        (e.warm_up ? '<div class="oi-warmup">热身：' + esc(e.warm_up) + '</div>' : '') +
         (e.remark ? '<div class="oi-remark">' + esc(e.remark) + '</div>' : '') + '</div>';
     }
     if (k === 'swim') {
@@ -169,6 +170,7 @@
       return '<div class="osc-item" data-open-day="' + state.anchor + '">' +
         '<div class="oi-title">' + dot + esc(title) + '</div>' +
         (meta ? '<div class="oi-meta">' + esc(meta) + '</div>' : '') +
+        (e.practice_plan ? '<div class="oi-plan">练习计划：' + esc(App.previewText(e.practice_plan, 15)) + '</div>' : '') +
         (e.remark ? '<div class="oi-remark">' + esc(e.remark) + '</div>' : '') + '</div>';
     }
     const title = (rec ? '舞蹈记录' : '舞蹈计划') + ' · ' + (e.dance_type || '舞蹈') +
@@ -324,7 +326,9 @@
     }
     return '<div class="ov-detail-item" data-sport="' + k + '" data-id="' + e.id + '">' +
       '<div class="di-main"><div class="di-title">' + dot + esc(title) + '</div>' +
-      (meta ? '<div class="di-meta">' + esc(meta) + '</div>' : '') + '</div>' +
+      (meta ? '<div class="di-meta">' + esc(meta) + '</div>' : '') +
+      (k === 'fitness' && e.warm_up ? '<div class="di-warmup">热身：' + esc(e.warm_up) + '</div>' : '') +
+      (k === 'swim' && e.practice_plan ? '<div class="di-plan">练习计划：' + esc(App.previewText(e.practice_plan, 15)) + '</div>' : '') + '</div>' +
       '<div class="di-rm"><textarea class="di-rm-input" rows="1" placeholder="备注（可编辑保存）">' + esc(e.remark || '') + '</textarea>' +
       '<button type="button" class="btn btn-sm di-rm-save" data-save-rm="' + k + ':' + e.id + '">保存</button></div>' +
       '<div class="di-go"><a class="btn btn-sm" href="' + m.url + '?date=' + day + '">去' + m.label + '页 ›</a></div></div>';
@@ -380,6 +384,7 @@
           };
         }),
         remark: val,
+        warm_up: entry.warm_up,
         start_time: entry.start_time,
         end_time: entry.end_time,
         duration_s: entry.duration_s,
@@ -398,6 +403,7 @@
         duration_s: entry.duration_s,
         main_stroke: entry.main_stroke,
         remark: val,
+        practice_plan: entry.practice_plan,
         avg_heart_rate: entry.avg_heart_rate,
         max_heart_rate: entry.max_heart_rate,
         total_strokes: entry.total_strokes,

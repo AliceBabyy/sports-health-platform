@@ -54,7 +54,8 @@ def create_plan(
     if not payload.items:
         raise AppError(400, "计划至少包含一条训练动作")
     plan = service.create_plan(
-        db, user.id, payload.date, payload.items, payload.remark,
+        db, user.id, payload.date, payload.items, remark=payload.remark,
+        warm_up=payload.warm_up,
         status=payload.status,
         start_time=payload.start_time, end_time=payload.end_time, duration_s=payload.duration_s,
         avg_heart_rate=payload.avg_heart_rate, max_heart_rate=payload.max_heart_rate, calories=payload.calories,
@@ -119,6 +120,7 @@ async def import_plans(
     record_ids: list[int] = []
     for (date, _group_key), rows in groups.items():
         remark = next((r["remark"] for r in rows if r["remark"]), None)  # 取该组首个非空备注
+        warm_up = next((r["warm_up"] for r in rows if r.get("warm_up")), None)  # 热身同样取首个非空值
         # 起止时间为训练级字段：取该组首个非空值（Excel 为 HH:MM，已与计划日期拼成 datetime）
         start_time = next((r["start_time"] for r in rows if r.get("start_time")), None)
         end_time = next((r["end_time"] for r in rows if r.get("end_time")), None)
@@ -139,7 +141,8 @@ async def import_plans(
             for r in rows
         ]
         # auto_end_time=False：Excel 未填结束时间就留空，不补当前时刻（2026-11-10）
-        plan = service.create_plan(db, user.id, date, items, remark=remark, status=service.TR_STATUS_RECORDED,
+        plan = service.create_plan(db, user.id, date, items, remark=remark, warm_up=warm_up,
+                                   status=service.TR_STATUS_RECORDED,
                                    start_time=start_time, end_time=end_time,
                                    avg_heart_rate=avg_heart_rate, max_heart_rate=max_heart_rate, calories=calories,
                                    auto_end_time=False)
@@ -214,7 +217,8 @@ def update_plan(
     if not payload.items:
         raise AppError(400, "计划至少包含一条训练动作")
     plan = service.update_plan(
-        db, user.id, record_id, payload.date, payload.items, payload.remark,
+        db, user.id, record_id, payload.date, payload.items, remark=payload.remark,
+        warm_up=payload.warm_up,
         start_time=payload.start_time, end_time=payload.end_time, duration_s=payload.duration_s,
         avg_heart_rate=payload.avg_heart_rate, max_heart_rate=payload.max_heart_rate, calories=payload.calories,
     )

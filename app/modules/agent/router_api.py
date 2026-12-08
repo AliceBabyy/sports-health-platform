@@ -10,11 +10,10 @@ from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.agent import schemas, service
 from app.modules.agent.chat_defaults import default_chat_scope
-from app.modules.agent.models import AgentPersona, AgentSkill
+from app.modules.agent.models import AgentConversation, AgentPersona, AgentSkill
 from app.modules.agent.personas.management import (
     PersonaValidationError,
     create_persona,
-    delete_persona,
     get_persona,
     list_personas,
     save_persona,
@@ -488,8 +487,13 @@ def skill_runs_api(
 
 # ---------- 角色管理 ----------
 
-def _persona_dict(row, version, user_id: int) -> dict:
+def _persona_dict(db: Session, row, version, user_id: int) -> dict:
     can_edit = row.scope == "user" and row.owner_user_id == user_id
+    conversation_count = 0
+    if can_edit:
+        conversation_count = db.query(AgentConversation).filter(
+            AgentConversation.persona_id == row.id
+        ).count()
     return {
         "id": row.id,
         "scope": row.scope,
@@ -503,6 +507,7 @@ def _persona_dict(row, version, user_id: int) -> dict:
         "published": bool(version and version.published_at),
         "can_edit": can_edit,
         "can_delete": can_edit,
+        "conversation_count": conversation_count,
         "definition": version.definition if version else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -521,7 +526,7 @@ def list_personas_api(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return {"list": [_persona_dict(row, version, user.id) for row, version in list_personas(db, user.id)]}
+    return {"list": [_persona_dict(db, row, version, user.id) for row, version in list_personas(db, user.id)]}
 
 
 @router.get("/personas/{persona_id}")
@@ -531,7 +536,7 @@ def get_persona_api(
     user: User = Depends(get_current_user),
 ):
     row, version = get_persona(db, user.id, persona_id)
-    return _persona_dict(row, version, user.id)
+    return _persona_dict(db, row, version, user.id)
 
 
 @router.post("/personas")
@@ -544,7 +549,7 @@ def create_persona_api(
         row = create_persona(db, user.id, payload.model_dump())
     except PersonaValidationError as exc:
         return _persona_validation_response(exc)
-    return _persona_dict(row, get_persona(db, user.id, row.id)[1], user.id)
+    return _persona_dict(db, row, get_persona(db, user.id, row.id)[1], user.id)
 
 
 @router.put("/personas/{persona_id}")
@@ -558,7 +563,7 @@ def update_persona_api(
         row = save_persona(db, user.id, persona_id, payload.model_dump())
     except PersonaValidationError as exc:
         return _persona_validation_response(exc)
-    return _persona_dict(row, get_persona(db, user.id, row.id)[1], user.id)
+    return _persona_dict(db, row, get_persona(db, user.id, row.id)[1], user.id)
 
 
 @router.post("/personas/{persona_id}/status")
@@ -569,14 +574,18 @@ def set_persona_status_api(
     user: User = Depends(get_current_user),
 ):
     row = set_persona_status(db, user.id, persona_id, payload.status)
-    return _persona_dict(row, get_persona(db, user.id, row.id)[1], user.id)
+    return _persona_dict(db, row, get_persona(db, user.id, row.id)[1], user.id)
 
 
 @router.delete("/personas/{persona_id}")
-def delete_persona_api(
+async def delete_persona_api(
     persona_id: int,
+    request: Request,
+    delete_conversations: bool = Query(False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    delete_persona(db, user.id, persona_id)
-    return {"ok": True}
+    deleted = await service.delete_persona_and_conversations(
+        db, user.id, persona_id, _runtime(request), delete_conversations
+    )
+    return {"ok": True, "deleted_conversations": deleted}

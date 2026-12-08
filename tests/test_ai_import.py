@@ -41,7 +41,8 @@ def client(db):
 def test_training_normalize_cleans_noise_and_persists(db):
     raw = {"plans": [{
         "date": "昨天", "start_time": "19:00", "end_time": "20:00",
-        "remark": " 练胸 ", "avg_heart_rate": "132", "max_heart_rate": 168,
+        "remark": " 练胸 ", "warm_up": " 快走5分钟 ",
+        "avg_heart_rate": "132", "max_heart_rate": 168,
         "calories": "320 kcal",
         "items": [
             {"exercise_name": " 杠铃卧推 ", "body_part": "胸", "weight_kg": "40kg",
@@ -57,6 +58,7 @@ def test_training_normalize_cleans_noise_and_persists(db):
     assert plan["start_time"] == "2026-11-09T19:00:00"
     assert plan["end_time"] == "2026-11-09T20:00:00"
     assert plan["remark"] == "练胸"
+    assert plan["warm_up"] == "快走5分钟"
     assert plan["calories"] == 320.0 and plan["avg_heart_rate"] == 132
     item = plan["items"][0]
     assert item["weight_kg"] == 40.0 and item["sets"] == 3 and item["reps"] == "10"
@@ -71,6 +73,7 @@ def test_training_normalize_cleans_noise_and_persists(db):
     assert record.status == TR_STATUS_RECORDED
     assert record.end_time == datetime(2026, 11, 9, 20, 0) and record.duration_s == 3600
     assert [i.exercise_name for i in record.items] == ["杠铃卧推"]
+    assert record.warm_up == "快走5分钟"
     assert record.items[0].remark == "最后一组需保护"
 
 
@@ -91,7 +94,7 @@ def test_swim_normalize_requires_distance_and_normalizes_stroke():
     raw = {"records": [
         {"date": "2026-11-08", "start_time": "19:00", "end_time": "19:40",
          "distance_m": "1,500 米", "duration_min": "40", "main_stroke": "自由泳",
-         "max_heart_rate": 168},
+         "max_heart_rate": 168, "practice_plan": " 热身 200m\n主项 4×200m "},
         {"date": "2026-11-08", "distance_m": None},
     ]}
     payload, warnings = swim_ai.normalize(raw, TODAY)
@@ -99,6 +102,7 @@ def test_swim_normalize_requires_distance_and_normalizes_stroke():
     record = payload["records"][0]
     assert record["distance_m"] == 1500
     assert record["start_time"] == "2026-11-08T19:00:00"
+    assert record["practice_plan"] == "热身 200m\n主项 4×200m"
     assert any("没有距离" in w for w in warnings)
 
     valid, errors = swim_ai.PROFILE.validate(payload["records"])
@@ -106,6 +110,7 @@ def test_swim_normalize_requires_distance_and_normalizes_stroke():
     assert valid[0]["main_stroke"] == "freestyle"
     assert valid[0]["duration_s"] == 2400
     assert valid[0]["max_heart_rate"] == 168
+    assert valid[0]["practice_plan"] == "热身 200m\n主项 4×200m"
 
 
 def test_dance_normalize_clamps_stars_and_skips_empty_records():

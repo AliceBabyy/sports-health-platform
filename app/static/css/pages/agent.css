@@ -23,6 +23,7 @@
 
 /* 对话主体：消息区 + 输入框；空会话时整体垂直居中，有消息后输入框沉底 */
 .chat-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -314,7 +315,120 @@
   margin: 0 auto;
   padding: 18px 28px;
 }
-/* 流式期间由脚本按视口高度补底部留白，让回答起点能停在视口顶部；结束后移除 */
+
+/* ---------- 右侧问题定位条 ---------- */
+/* 默认只露出细标记；悬浮展开问题文本，点击由脚本平滑定位到对应提问 */
+.question-rail {
+  position: absolute;
+  top: 50%;
+  right: max(20px, calc((100% - 940px) / 2 - 30px));
+  z-index: 8;
+  width: 22px;
+  padding: 8px 0;
+  transform: translateY(-50%);
+}
+.question-rail[hidden] { display: none; }
+.question-rail-marks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-height: 54vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.question-rail-marks::-webkit-scrollbar { display: none; }
+.question-mark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 18px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.question-mark::after {
+  content: "";
+  width: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--color-text-tertiary);
+  transition: width .15s ease, background .15s ease;
+}
+.question-mark:hover::after,
+.question-mark.is-active::after {
+  width: 15px;
+  background: var(--color-accent-strong);
+}
+.question-mark:focus-visible,
+.question-item:focus-visible {
+  outline: 2px solid var(--color-accent-ring);
+  outline-offset: 2px;
+}
+.question-rail-panel {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  width: min(286px, calc(100vw - 96px));
+  max-height: 56vh;
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--bg-card);
+  box-shadow: 0 12px 32px var(--color-shadow-soft);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(6px);
+  transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+}
+.question-rail:hover .question-rail-panel,
+.question-rail:focus-within .question-rail-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(-50%) translateX(0);
+  transition: opacity .16s ease, transform .16s ease, visibility 0s;
+}
+.question-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 31px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.question-item:hover { background: var(--bg-section); color: var(--color-text); }
+.question-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.question-dash {
+  flex: none;
+  width: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--color-text-tertiary);
+}
+.question-item.is-active { color: var(--color-accent-strong); }
+.question-item.is-active .question-dash { width: 15px; background: var(--color-accent-strong); }
+
+/* 流式开始和过程中临时补足底部空间，让本轮提问能停在消息区顶部；结束或失败后移除 */
 .message-list.is-streaming { padding-bottom: var(--stream-tail-space, 18px); }
 .msg-row { display: flex; gap: 12px; }
 .msg-row.user { flex-direction: row-reverse; }
@@ -1031,6 +1145,9 @@
   .agent-workbench { grid-template-columns: 200px minmax(0, 1fr); }
   .chat-head, .message-list, .chat-composer-wrap { padding-left: 20px; padding-right: 20px; }
   .skill-suggest { left: 20px; right: 20px; }
+}
+@media (max-width: 720px) {
+  .question-rail-panel { width: min(240px, calc(100vw - 72px)); }
 }
 @media (max-width: 640px) {
   .agent-workbench { grid-template-columns: 1fr; height: auto; min-height: calc(100vh - 52px); }

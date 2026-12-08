@@ -58,6 +58,7 @@ class AiTrainingPlanOut(BaseModel):
     start_time: str | None = Field(default=None, description="开始时刻 HH:MM；只知道一端时留空")
     end_time: str | None = Field(default=None, description="结束时刻 HH:MM；只知道一端时留空")
     remark: str | None = Field(default=None, description="用户对这次训练的简短描述")
+    warm_up: str | None = Field(default=None, description="这次训练的热身动作，只在用户明确提到时填写")
     avg_heart_rate: int | None = Field(default=None, description="平均心率，bpm")
     max_heart_rate: int | None = Field(default=None, description="最大心率，bpm")
     calories: float | None = Field(default=None, description="消耗热量，kcal")
@@ -68,7 +69,7 @@ class AiTrainingPlanOut(BaseModel):
     def _date(cls, value):
         return clean_str(value) or ""
 
-    @field_validator("start_time", "end_time", "remark", mode="before")
+    @field_validator("start_time", "end_time", "remark", "warm_up", mode="before")
     @classmethod
     def _text(cls, value):
         return clean_str(value)
@@ -154,6 +155,7 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
             "start_time": start,
             "end_time": end,
             "remark": clean_str(plan.get("remark"), max_length=255),
+            "warm_up": clean_str(plan.get("warm_up"), max_length=255),
             "avg_heart_rate": to_int(plan.get("avg_heart_rate")),
             "max_heart_rate": to_int(plan.get("max_heart_rate")),
             "calories": to_number(plan.get("calories")),
@@ -169,7 +171,7 @@ def persist(db, user_id: int, plans: list) -> tuple[list[int], dict]:
 
 PROFILE = ImportProfile(
     sport="training",
-    prompt_id="sport_import_training.v3",
+    prompt_id="sport_import_training.v4",
     key="plans",
     schema=AiTrainingOut,
     normalize=normalize,

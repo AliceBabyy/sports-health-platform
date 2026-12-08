@@ -24,6 +24,7 @@ class PlanSaveIn(BaseModel):
     date: date
     items: list[PlanItemIn] = Field(default_factory=list)
     remark: str | None = Field(default=None, max_length=255)  # 备注（计划/记录均可填）
+    warm_up: str | None = Field(default=None, max_length=255)  # 热身动作（计划/记录均可填）
     start_time: datetime | None = None      # 开始训练时刻（ISO，计划/记录均可填、可空）
     end_time: datetime | None = None         # 结束训练时刻（ISO，计划/记录均可填、可空）
     duration_s: int | None = Field(default=None, ge=0, le=24 * 3600)  # 训练时长秒，可空
@@ -45,6 +46,7 @@ class JsonImportPlanIn(BaseModel):
     start_time: datetime | None = None                         # 训练开始（ISO，可空）
     end_time: datetime | None = None                           # 训练结束（ISO，可空）
     remark: str | None = Field(default=None, max_length=255)  # 备注可空
+    warm_up: str | None = Field(default=None, max_length=255)  # 热身动作可空
     avg_heart_rate: int | None = Field(default=None, ge=1, le=300)   # 平均心率（可空）
     max_heart_rate: int | None = Field(default=None, ge=1, le=300)   # 最大心率（可空）
     calories: Decimal | None = Field(default=None, ge=0)             # 消耗 kcal（可空）

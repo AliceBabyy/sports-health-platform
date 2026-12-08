@@ -53,6 +53,7 @@ def test_template_has_minute_second_columns_without_times():
     headers = [c.value for c in ws[1]]
     assert "时长(分)" in headers and "时长(秒)" in headers
     assert "开始时间" not in headers and "结束时间" not in headers
+    assert "练习计划" in headers
 
 
 def test_excel_parses_minute_and_second():
@@ -63,6 +64,23 @@ def test_excel_parses_minute_and_second():
     assert row["duration_s"] == 2430          # 40 分 30 秒
     assert row["main_stroke"] == "freestyle"
     assert row["start_time"] is None and row["end_time"] is None
+
+
+def test_excel_parses_practice_plan_multiline():
+    plan = "热身 200m 自由泳\n主项 4×400m，组间休息 30 秒"
+    content = _workbook(excel_io.HEADERS, [["2026-11-03", 1500, 40, 30, "自由泳", None, None, None, None, None, None, None, plan]])
+    valid, errors = excel_io.validate_rows(excel_io.parse_workbook(content))
+    assert errors == []
+    assert valid[0]["practice_plan"] == plan
+
+
+def test_json_accepts_practice_plan_multiline():
+    plan = "热身 200m\n主项 4×200m"
+    valid, errors = json_import.validate_json_records([
+        {"date": "2026-11-03", "distance_m": 1500, "duration_min": 40, "practice_plan": plan},
+    ])
+    assert errors == []
+    assert valid[0]["practice_plan"] == plan
 
 
 def test_excel_minute_only_still_works():
@@ -145,16 +163,19 @@ def test_api_accepts_minute_second_and_max_heart_rate(client, db):
     payload = {
         "date": "2026-11-03", "status": "recorded", "distance_m": 1500,
         "duration_min": 40, "duration_sec": 30, "max_heart_rate": 168,
+        "practice_plan": "热身 200m\n主项 4×400m",
     }
     created = client.post("/api/swim-records", json=payload)
     assert created.status_code == 200, created.text
     body = created.json()
     assert body["duration_s"] == 2430
     assert body["max_heart_rate"] == 168
+    assert body["practice_plan"] == "热身 200m\n主项 4×400m"
 
     daily = client.get("/api/swim-records/daily", params={"date": "2026-11-03"})
     assert daily.status_code == 200
     assert daily.json()["list"][0]["max_heart_rate"] == 168
+    assert daily.json()["list"][0]["practice_plan"] == "热身 200m\n主项 4×400m"
 
     stats = client.get("/api/swim-records/stats")
     assert stats.status_code == 200
@@ -164,6 +185,8 @@ def test_api_accepts_minute_second_and_max_heart_rate(client, db):
     assert page.status_code == 200
     assert 'name="max_heart_rate"' in page.text
     assert "最高心率" in page.text
+    assert 'name="practice_plan"' in page.text
+    assert "<textarea" in page.text and "练习计划" in page.text
 
 
 def test_excel_and_json_import_max_heart_rate():

@@ -177,7 +177,7 @@ def swim_records(
     status: str = "all",
     limit: int | None = None,
 ) -> dict:
-    """游泳计划/记录明细（距离、时长、配速、划频、泳姿、心得）；不限范围即全量。"""
+    """游泳计划/记录明细（距离、时长、配速、划频、泳姿、练习计划、心得）；不限范围即全量。"""
     _assert_status(status)
     q = db.query(SwimRecord).filter(SwimRecord.user_id == user_id)
     q = _apply_date_range(q, SwimRecord.date, start, end)
@@ -197,7 +197,7 @@ def swim_records(
         "count": len(records),
         "records": records,
         "note": "仅 status=recorded 计入完成；pace 单位 分钟/100 米，划频 次/分钟；"
-                 "未手填划频时由总划水次数/时长派生。",
+                 "未手填划频时由总划水次数/时长派生；practice_plan 为练习计划，remark 为简短备注。",
     }
 
 

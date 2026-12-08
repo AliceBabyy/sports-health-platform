@@ -1,6 +1,6 @@
 /* 游泳记录页：当日视图（计划/记录两态 + 前后翻页）+ 分页表格、泳姿筛选、新增/编辑弹窗
    2026-11 计划态字段化：弹窗入口即定状态（新增记录 / 新建计划），弹窗内无计划/记录切换；
-   计划 = 目标距离/时长/主泳姿/备注，完成后一键「去记录」补全实测。 */
+   计划 = 目标距离/时长/主泳姿/练习计划/备注，完成后一键「去记录」补全实测。 */
 (function () {
   const App = window.App;
   let currentPage = 1, editingId = null, formMode = 'recorded';
@@ -19,6 +19,11 @@
 
   function fmtDur(sec) { return sec != null ? App.fmtClock(sec) : '—'; }
   function statusTag(r) { return App.statusTag(r.status); }
+  function planCell(r) {
+    return '<td class="cell-plan">' + (r.practice_plan
+      ? '<span class="row-plan">' + App.escapeHtml(App.previewText(r.practice_plan, 15)) + '</span>'
+      : '—') + '</td>';
+  }
 
   /* ---------- 当日视图（表格化：计划/记录分块，列对齐） ---------- */
   function swimDailyButtons(r) {
@@ -43,19 +48,20 @@
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             plans.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
                 '<td class="num">' + fmtDur(r.duration_s) + '</td>' +
                 '<td>' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
+                planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
             }).join('') + '</tbody></table></div>';
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
@@ -64,6 +70,7 @@
                 '<td>' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
                 '<td class="num">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
                 '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
+                planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
             }).join('') + '</tbody></table></div>';
@@ -161,7 +168,7 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('swimBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="13"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +
@@ -177,6 +184,7 @@
             '<td class="num">' + (r.laps != null ? r.laps : '—') + '</td>' +
             '<td class="num">' + (r.avg_stroke_rate != null ? r.avg_stroke_rate : '—') + '</td>' +
             '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
+            planCell(r) +
             '<td class="row-actions"><button class="btn btn-sm" data-act="view" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
             '<button class="btn btn-sm" data-act="edit" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>编辑</button>' +
             '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + r.id + '">删除</button></td></tr>';
@@ -210,8 +218,8 @@
       el.style.display = mode === 'planned' ? 'none' : '';
     });
     document.getElementById('modalSwimDesc').textContent = mode === 'planned'
-      ? '计划 = 目标距离（必填）；目标时长（分 + 秒）与主泳姿选填，完成后可一键「去记录」补全实测。'
-      : '时长按分钟 + 秒填写，落库自动换算为秒；配速按距离与总时长自动计算。';
+      ? '计划 = 目标距离（必填）；目标时长（分 + 秒）、主泳姿、练习计划选填，完成后可一键「去记录」补全实测。'
+      : '时长按分钟 + 秒填写，落库自动换算为秒；配速按距离与总时长自动计算；练习计划支持多行。';
   }
 
   function openForm(row, mode, dateOverride) {
@@ -229,6 +237,7 @@
     applyFormMode(m);
     if (row) {
       form.elements.remark.value = row.remark || '';
+      form.elements.practice_plan.value = row.practice_plan || '';
       form.elements.distance_m.value = row.distance_m != null ? row.distance_m : '';
       form.elements.duration_min.value = row.duration_s != null ? Math.floor(row.duration_s / 60) : '';
       form.elements.duration_sec.value = row.duration_s != null ? row.duration_s % 60 : '';
@@ -307,6 +316,7 @@
       duration_sec: durationSec,
       main_stroke: form.elements.main_stroke.value || null,
       remark: form.elements.remark.value.trim() || null,
+      practice_plan: form.elements.practice_plan.value.trim() || null,
       avg_heart_rate: planned ? null : (form.elements.avg_heart_rate.value !== '' ? parseInt(form.elements.avg_heart_rate.value, 10) : null),
       max_heart_rate: planned ? null : (form.elements.max_heart_rate.value !== '' ? parseInt(form.elements.max_heart_rate.value, 10) : null),
       total_strokes: planned ? null : (form.elements.total_strokes.value !== '' ? parseInt(form.elements.total_strokes.value, 10) : null),

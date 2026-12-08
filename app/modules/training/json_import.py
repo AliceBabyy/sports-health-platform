@@ -2,7 +2,7 @@
 
 请求格式（与前端导入弹窗 JSON 面板一致）：
     {"plans": [
-        {"date": "2026-11-04", "remark": "练胸",
+        {"date": "2026-11-04", "remark": "练胸", "warm_up": "快走5分钟 + 肩袖激活2组",
          "avg_heart_rate": 132, "max_heart_rate": 168, "calories": 320,
          "items": [{"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40,
                     "sets": 3, "reps": "10+8+6", "target_weight_kg": 50,
@@ -20,6 +20,7 @@ FIELD_CN = {
     "start_time": "开始时间",
     "end_time": "结束时间",
     "remark": "备注",
+    "warm_up": "热身动作",
     "avg_heart_rate": "平均心率",
     "max_heart_rate": "最大心率",
     "calories": "热量",
@@ -67,6 +68,7 @@ def persist_valid_plans(db, user_id: int, plans: list[JsonImportPlanIn]) -> tupl
     for plan_in in plans:
         plan = service.create_plan(
             db, user_id, plan_in.date, plan_in.items, remark=plan_in.remark,
+            warm_up=plan_in.warm_up,
             status=service.TR_STATUS_RECORDED,
             start_time=plan_in.start_time, end_time=plan_in.end_time,
             avg_heart_rate=plan_in.avg_heart_rate, max_heart_rate=plan_in.max_heart_rate,

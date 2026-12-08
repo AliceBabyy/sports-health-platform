@@ -1,4 +1,5 @@
 """多角色（Persona）数据层、管理、会话绑定与预留接缝测试。"""
+import asyncio
 import uuid
 from datetime import datetime, timedelta
 
@@ -157,6 +158,39 @@ def test_delete_persona_blocks_when_conversation_uses_it(db):
     assert db.get(AgentPersona, persona.id) is None
 
 
+def test_delete_persona_cascade_removes_conversations_and_threads(db):
+    u1 = _user(db, "persona_cascade_u1")
+    persona = create_persona(db, u1.id, _payload())
+    conv1 = _bind_conversation(db, u1, persona)
+    conv2 = _bind_conversation(db, u1, persona)
+    thread_ids = {str(conv1.thread_id), str(conv2.thread_id)}
+
+    class Saver:
+        def __init__(self):
+            self.deleted = []
+
+        async def adelete_thread(self, thread_id):
+            self.deleted.append(thread_id)
+
+    saver = Saver()
+    with pytest.raises(AppError) as blocked:
+        asyncio.run(service.delete_persona_and_conversations(
+            db, u1.id, persona.id, {"saver": saver}, delete_conversations=False
+        ))
+    assert blocked.value.status == 409
+    assert db.get(AgentPersona, persona.id) is not None
+
+    deleted = asyncio.run(service.delete_persona_and_conversations(
+        db, u1.id, persona.id, {"saver": saver}, delete_conversations=True
+    ))
+    assert deleted == 2
+    assert set(saver.deleted) == thread_ids
+    assert db.get(AgentPersona, persona.id) is None
+    assert db.query(AgentConversation).filter(
+        AgentConversation.persona_id == persona.id
+    ).count() == 0
+
+
 def test_conversation_binding_snapshot_and_status(db):
     u1 = _user(db, "persona_conv_u1")
     u2 = _user(db, "persona_conv_u2")
@@ -307,7 +341,7 @@ def test_platform_persona_prompts_fit_definition_limit():
         assert not errors, f"{prompt_id}: {errors}"
 
 
-def test_prompt_v15_persona_block_and_older_removed():
+def test_prompt_v16_persona_block_and_older_removed():
     assert "agent_chat.v7" not in PROMPTS
     assert "agent_chat.v8" not in PROMPTS
     assert "agent_chat.v9" not in PROMPTS
@@ -316,8 +350,10 @@ def test_prompt_v15_persona_block_and_older_removed():
     assert "agent_chat.v12" not in PROMPTS
     assert "agent_chat.v13" not in PROMPTS
     assert "agent_chat.v14" not in PROMPTS
+    assert "agent_chat.v15" not in PROMPTS
+    assert "agent_chat.v16" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v15", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v17", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
     assert "角色设定" in text and "当前角色：营养师（v1）" in text
@@ -330,6 +366,7 @@ def test_prompt_v15_persona_block_and_older_removed():
     assert "update_training_plans" in text
     assert "delete_training_plans" in text
     assert "update_training_records" in text
+    assert "update_swim_plans" in text
     assert "save_workout_plan" not in text
     assert "get_notes" in text
 

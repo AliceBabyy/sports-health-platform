@@ -90,6 +90,7 @@
         '</div>' +
         (actions ? '<div class="plan-card-actions"><div class="plan-actions">' + actions + '</div></div>' : '') +
       '</div>' +
+      (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') +
       (p.remark ? '<div class="pc-remark">' + App.escapeHtml(p.remark) + '</div>' : '') +
       '<div class="pc-items-wrap"><table class="tbl training-tbl pc-items"><thead><tr>' +
         '<th class="num">#</th><th>动作</th><th>部位</th><th class="num">重量 kg</th><th class="num">组数 × 每组个数</th><th class="num">目标重量</th>' +
@@ -142,7 +143,7 @@
         minutes = Math.max(0, Math.round((Date.parse(p.end_time) - Date.parse(p.start_time)) / 60000));
       }
     }
-    const main = p.remark || p.body_parts_summary || (recorded ? '训练记录' : '训练计划');
+    const main = p.remark || p.warm_up || p.body_parts_summary || (recorded ? '训练记录' : '训练计划');
     let meta = (p.item_count || 0) + ' 动作 · ' + (p.total_sets || 0) + ' 组';
     if (minutes) meta += ' · ' + minutes + ' 分';
     else if (p.start_time) meta += ' · ' + String(p.start_time).slice(11, 16);
@@ -298,6 +299,7 @@
     const rowsWrap = document.getElementById('planRows');
     rowsWrap.innerHTML = '';
     form.elements.remark.value = plan ? (plan.remark || '') : '';
+    form.elements.warm_up.value = plan ? (plan.warm_up || '') : '';
     // 计划态与记录态均展示起止时间与训练时长（均可空，2026-11 统一口径）
     planDurationManual = false;
     document.getElementById('planStartDate').value = '';
@@ -462,10 +464,12 @@
     if (!items.length) { App.toast('至少填写一条动作名称', true); return; }
     const editingId = state.editingPlanId;
     const remark = form.elements.remark.value.trim() || null;
+    const warmUp = form.elements.warm_up.value.trim() || null;
     const body = {
       date: form.elements.date.value,
       items: items,
       remark: remark,
+      warm_up: warmUp,
     };
     if (!editingId && state.recordMode) body.status = 'recorded';   // 「＋ 新建记录」直接落历史
     // 计划态/记录态均提交起止时间 + 训练时长（秒，均可空）；后端在未手填时长时自动按起止推导
@@ -549,7 +553,7 @@
           // 列表不展示心得字段：心得只在「查看详情」/「编辑」中查看与编辑（照搬游泳/舞蹈）
           return '<tr><td class="num"><input type="checkbox" class="batch-row" value="' + p.id + '" aria-label="选择训练记录">' + p.date + '</td>' +
             '<td>' + statusTag(p) + '</td>' +
-            '<td>' + App.escapeHtml(p.remark || '—') + '</td>' +
+            '<td>' + App.escapeHtml(p.remark || '—') + (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') + '</td>' +
             '<td class="num">' + dur + '</td>' +
             '<td class="num">' + p.item_count + ' 个</td>' +
             '<td class="num" style="color:var(--color-text-secondary)">' + p.total_volume + ' kg</td>' +

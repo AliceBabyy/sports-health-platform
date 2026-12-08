@@ -1,7 +1,7 @@
 """健身训练 Excel 导入模板与解析校验（2026-11-04 新增，思路参考身材数据模块 body/excel_io.py）。
 
 模板约定（第一行为表头）：
-    计划日期 | 训练组编号 | 备注 | 动作名称 | 动作备注 | 部位 | 重量 kg | 组数 | 每组个数 | 目标重量 kg |
+    计划日期 | 训练组编号 | 备注 | 热身动作 | 动作名称 | 动作备注 | 部位 | 重量 kg | 组数 | 每组个数 | 目标重量 kg |
     开始时间 | 结束时间 | 平均心率 bpm | 最大心率 bpm | 热量 kcal
 
 - 每行代表一个训练动作；同一「计划日期」的多行动作自动合并为一个训练计划（动作按文件行序）。
@@ -20,7 +20,7 @@ HELP_SHEET = "填写说明"
 DATE_HEADER = "计划日期"
 
 # 模板表头（顺序即列顺序）
-HEADERS = ["计划日期", "训练组编号", "备注", "动作名称", "动作备注", "部位", "重量 kg", "组数", "每组个数", "目标重量 kg",
+HEADERS = ["计划日期", "训练组编号", "备注", "热身动作", "动作名称", "动作备注", "部位", "重量 kg", "组数", "每组个数", "目标重量 kg",
            "开始时间", "结束时间", "平均心率 bpm", "最大心率 bpm", "热量 kcal"]
 
 # 表头文本 → 内部 key（用于列匹配与错误明细）
@@ -28,6 +28,7 @@ COL_KEYS = {
     "计划日期": "date",
     "训练组编号": "group_key",
     "备注": "remark",
+    "热身动作": "warm_up",
     "动作名称": "exercise_name",
     "动作备注": "item_remark",
     "部位": "body_part",
@@ -77,14 +78,14 @@ def build_template() -> BytesIO:
     help_lines = [
         "1. 每行代表一个训练动作；第一行表头请勿修改，请勿新增列。",
         "2. 计划日期和训练组编号必填；同一天不同编号表示不同训练。",
-        "3. 动作名称必填；备注（整条训练备注）、动作备注（单个动作说明）、部位、重量、组数、每组个数、目标重量可留空。",
+        "3. 动作名称必填；备注（整条训练备注）、热身动作、动作备注（单个动作说明）、部位、重量、组数、每组个数、目标重量可留空。",
         "4. 每组个数支持自由文本，例如 10+8+6、40s。",
         "5. 数值范围校验：组数 1~99，平均/最大心率 1~300，热量 ≥0；重量与目标重量不限值。",
-        "6. 相同日期与训练组编号的多行动作属于一条训练记录（动作按行序排列）。",
+        "6. 相同日期与训练组编号的多行动作属于一条训练记录（动作按行序排列）；备注与热身动作同样取该组首个非空值。",
         "7. 开始时间 / 结束时间填 HH:MM 或 HH:MM:SS，可留空；同一训练组多行时取首个非空值。",
         "8. 平均心率 / 最大心率 / 热量可留空；同一训练组多行时取首个非空值（心率 1~300，热量 ≥0）。",
         "9. 导入的数据将直接作为训练记录保存（不经过「完成训练」）；同一日期可多次导入，每次都会新建一条记录。",
-        "10. 示例：2026-11-03 / A / 今天练腿 / 杠铃深蹲 / 腰带护腰 / 腿 / 60 / 4 / 10 / 70 / 19:00 / 20:00 / 135 / 168 / 320",
+        "10. 示例：2026-11-03 / A / 今天练腿 / 快走5分钟+髋部激活 / 杠铃深蹲 / 腰带护腰 / 腿 / 60 / 4 / 10 / 70 / 19:00 / 20:00 / 135 / 168 / 320",
     ]
     for line in help_lines:
         ws_help.append([line])
@@ -200,6 +201,10 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
         if remark and len(remark) > 255:
             row_errors.append(_err(item, _column_label("remark"), "备注过长（最多 255 字符）"))
 
+        warm_up = _clean_text(cells.get("warm_up"))
+        if warm_up and len(warm_up) > 255:
+            row_errors.append(_err(item, _column_label("warm_up"), "热身动作过长（最多 255 字符）"))
+
         # 起止时间（训练级可选字段，与计划日期拼成 datetime）
         start_time = end_time = None
         for key, label in (("start_time", "开始时间"), ("end_time", "结束时间")):
@@ -249,6 +254,7 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
                     "date": date,
                     "group_key": group_key,
                     "remark": remark or None,
+                    "warm_up": warm_up or None,
                     "exercise_name": exercise_name,
                     "body_part": body_part or None,
                     "weight_kg": values.get("weight_kg"),

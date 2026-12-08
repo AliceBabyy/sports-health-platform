@@ -54,6 +54,7 @@ def to_dict(row: SwimRecord) -> dict:
         "end_time": row.end_time.isoformat() if row.end_time else None,
         "status": row.status,
         "remark": row.remark,
+        "practice_plan": row.practice_plan,
         "distance_m": row.distance_m,
         "duration_s": row.duration_s,
         "pace": calc_pace(row.duration_s, row.distance_m),

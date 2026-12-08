@@ -205,26 +205,55 @@
 
   async function deletePersona() {
     if (!S.current || !S.current.can_delete) return;
+    const persona = S.current;
+    const count = Number(persona.conversation_count || 0);
     const ok = await App.confirmDialog({
-      title: "删除角色",
-      message: "删除「" + S.current.name + "」及其全部版本，不可恢复。该角色已有会话时需先删除会话。",
+      title: count ? "删除角色及相关会话" : "删除角色",
+      message: count
+        ? "「" + persona.name + "」有 " + count + " 个角色会话。是否一并删除这些会话及全部消息，并删除角色及其全部版本？不可恢复。"
+        : "删除「" + persona.name + "」及其全部版本，不可恢复。",
+      confirmText: count ? "删除角色和会话" : "删除",
     });
     if (!ok) return;
     try {
-      await App.api("/api/agent/personas/" + S.current.id, { method: "DELETE" });
-      S.current = null;
-      await refresh();
-      els.personaForm.hidden = true;
-      els.workActions.hidden = true;
-      els.editorEmpty.hidden = false;
-      els.editorName.textContent = "选择或新建角色";
-      els.editorKicker.textContent = "角色";
-      els.editorBadges.innerHTML = "";
-      els.versionHint.textContent = "";
-      App.toast("角色已删除");
+      await removePersona(persona.id, count > 0);
     } catch (err) {
-      showErrors({ summary: err.message }, true);
+      // 列表里的会话数可能已过期：后端仍拦下时再明确问一次，确认后级联删除。
+      if (err.status !== 409 || count) {
+        showErrors({ summary: err.message }, true);
+        return;
+      }
+      const again = await App.confirmDialog({
+        title: "删除角色及相关会话",
+        message: err.message + "。是否一并删除该角色全部会话？",
+        confirmText: "删除角色和会话",
+      });
+      if (!again) return;
+      try {
+        await removePersona(persona.id, true);
+      } catch (retryErr) {
+        showErrors({ summary: retryErr.message }, true);
+      }
     }
+  }
+
+  async function removePersona(personaId, cascade) {
+    const result = await App.api(
+      "/api/agent/personas/" + personaId + (cascade ? "?delete_conversations=true" : ""),
+      { method: "DELETE" }
+    );
+    S.current = null;
+    await refresh();
+    els.personaForm.hidden = true;
+    els.workActions.hidden = true;
+    els.editorEmpty.hidden = false;
+    els.editorName.textContent = "选择或新建角色";
+    els.editorKicker.textContent = "角色";
+    els.editorBadges.innerHTML = "";
+    els.versionHint.textContent = "";
+    App.toast(result.deleted_conversations
+      ? "已删除角色及 " + result.deleted_conversations + " 个会话"
+      : "角色已删除");
   }
 
   function bind() {

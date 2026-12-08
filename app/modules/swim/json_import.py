@@ -5,7 +5,8 @@
         {"date": "2026-11-03", "distance_m": 1500, "duration_min": 40, "duration_sec": 30,
          "main_stroke": "自由泳", "avg_heart_rate": 135, "max_heart_rate": 168,
          "total_strokes": 600, "laps": 30,
-         "avg_stroke_rate": 24, "calories": 320, "remark": "今天状态不错"},
+         "avg_stroke_rate": 24, "calories": 320, "remark": "今天状态不错",
+         "practice_plan": "热身 200m 自由泳\n主项 4×400m 自由泳"},
         ...
     ]}
 - 时长按「分钟 + 秒」填写，落库自动换算为总秒数（2026-12-05）；只填 duration_min 也兼容。
@@ -38,6 +39,7 @@ class JsonImportRecordIn(BaseModel):
     avg_stroke_rate: float | None = Field(default=None, ge=0, le=200)
     calories: float | None = Field(default=None, ge=0)
     remark: str | None = Field(default=None, max_length=255)
+    practice_plan: str | None = Field(default=None, max_length=2000)
 
 
 FIELD_CN = {
@@ -55,6 +57,7 @@ FIELD_CN = {
     "avg_stroke_rate": "平均划频(次/分)",
     "calories": "活动卡路里(kcal)",
     "remark": "备注",
+    "practice_plan": "练习计划",
 }
 
 
@@ -110,6 +113,7 @@ def validate_json_records(raw_records: list) -> tuple[list[dict], list[dict]]:
             "avg_stroke_rate": rec.avg_stroke_rate,
             "calories": rec.calories,
             "remark": rec.remark,
+            "practice_plan": rec.practice_plan,
         })
     return valid, errors
 

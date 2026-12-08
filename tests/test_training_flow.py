@@ -193,6 +193,25 @@ def test_history_includes_plans_and_records(db):
     assert h["total"] == 1
 
 
+def test_warm_up_roundtrip_update_and_copy(db):
+    """训练级热身动作：新建/编辑返回、复制到新日期都保留；与备注、动作备注互不影响。"""
+    item = PlanItemIn(exercise_name="杠铃卧推", sets=3, reps="10", remark="最后一组需保护")
+    plan = service.create_plan(db, USER, date(2026, 11, 9), [item],
+                               remark="练胸", warm_up="快走5分钟 + 肩袖激活2组")
+    data = service.plan_to_dict(plan)
+    assert data["warm_up"] == "快走5分钟 + 肩袖激活2组"
+    assert data["remark"] == "练胸"
+    assert data["items"][0]["remark"] == "最后一组需保护"
+
+    updated = service.update_plan(db, USER, plan.id, date(2026, 11, 9), [item],
+                                  remark="练胸", warm_up="划船机5分钟")
+    assert service.plan_to_dict(updated)["warm_up"] == "划船机5分钟"
+
+    copied = service.copy_plan_to_date(db, USER, plan.id, date(2026, 11, 10))
+    assert copied.warm_up == "划船机5分钟"
+    assert copied.remark == "练胸"
+
+
 def test_item_remark_roundtrip_and_copy(db):
     """动作级备注：新建/编辑返回、复制到新日期都保留；与训练主表备注互不影响。"""
     item = PlanItemIn(exercise_name="杠铃卧推", body_part="胸", weight_kg=40,

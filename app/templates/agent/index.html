@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}AI 助手 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261205c">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261208b">{% endblock %}
 {% block content %}
 <div class="agent-workbench" id="agentWorkbench">
   <!-- 会话列表 -->
@@ -42,6 +42,12 @@
         </div>
         <div class="message-list" id="messageList"></div>
       </div>
+
+      <!-- 右侧问题定位条：默认只显示细标记，悬浮展开问题文本，点击定位到对应提问 -->
+      <nav class="question-rail" id="questionRail" aria-label="问题定位" hidden>
+        <div class="question-rail-marks" id="questionRailMarks"></div>
+        <div class="question-rail-panel" id="questionRailPanel"></div>
+      </nav>
 
       <div class="chat-composer-wrap">
         <div class="skill-suggest" id="skillSuggest" hidden>
@@ -98,5 +104,5 @@ window.DEFAULT_MODEL = {{ default_model | tojson }};
 window.WEB_SEARCH_AVAILABLE = {{ web_search_available | tojson }};
 window.CURRENT_USER_ID = {{ (user.id if user else none) | tojson }};
 </script>
-<script src="/static/js/agent.js?v=20261205c"></script>
+<script src="/static/js/agent.js?v=20261208b"></script>
 {% endblock %}

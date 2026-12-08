@@ -33,6 +33,10 @@ class AiSwimRecordOut(BaseModel):
     avg_stroke_rate: float | None = Field(default=None, description="平均划频，次/分")
     calories: float | None = Field(default=None, description="消耗热量，kcal")
     remark: str | None = Field(default=None, description="用户对这次游泳的简短描述")
+    practice_plan: str | None = Field(
+        default=None,
+        description="这次游泳的练习计划或分组安排，可多行；用户没提就留空",
+    )
 
 
 class AiSwimOut(BaseModel):
@@ -81,6 +85,7 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
             "avg_stroke_rate": to_number(record.get("avg_stroke_rate")),
             "calories": to_number(record.get("calories")),
             "remark": clean_str(record.get("remark"), max_length=255),
+            "practice_plan": clean_str(record.get("practice_plan"), max_length=2000),
         })
     return {"records": out}, warnings
 
@@ -91,7 +96,7 @@ def persist(db, user_id: int, records: list) -> tuple[list[int], dict]:
 
 PROFILE = ImportProfile(
     sport="swim",
-    prompt_id="sport_import_swim.v1",
+    prompt_id="sport_import_swim.v2",
     key="records",
     schema=AiSwimOut,
     normalize=normalize,

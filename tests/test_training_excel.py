@@ -18,14 +18,21 @@ USER = 1
 HEADERS = excel_io.HEADERS
 
 
-def _make_workbook(rows: list[list]) -> bytes:
-    """按模板表头构造 xlsx 内容（第一行表头，后续为数据行）。"""
+def _make_workbook(rows: list[list], *, has_warm_up: bool = False) -> bytes:
+    """按模板表头构造 xlsx 内容（第一行表头，后续为数据行）。
+
+    2026-12-07 模板在「备注」后新增「热身动作」列：历史 fixture 默认按旧 15 列传入，
+    这里补一个空热身值；需要测热身动作时传 has_warm_up=True 并按 16 列书写。
+    """
     buf = BytesIO()
     wb = Workbook()
     ws = wb.active
     ws.title = excel_io.SHEET_NAME
     ws.append(HEADERS)
     for r in rows:
+        if not has_warm_up:
+            r = list(r) + [None] * (len(HEADERS) - 1 - len(r))
+            r = r[:3] + [None] + r[3:]
         ws.append(r)
     wb.save(buf)
     return buf.getvalue()
@@ -200,6 +207,19 @@ def test_import_parses_heart_rate_and_calories(db):
     assert float(plan.calories) == 320.0
 
 
+def test_import_reads_warm_up_column():
+    """「热身动作」列位于备注之后；同组多行取首个非空值，与备注互不影响。"""
+    content = _make_workbook([
+        ["2026-11-08", "A", "练背", "快走5分钟 + 肩袖激活2组", "高位下拉", None, "背", 50, 4, "10", None],
+        ["2026-11-08", "A", None, None, "划船", None, "背", 40, 3, "12", None],
+    ], has_warm_up=True)
+    valid, errors = excel_io.validate_rows(excel_io.parse_workbook(content))
+    assert not errors
+    assert valid[0]["warm_up"] == "快走5分钟 + 肩袖激活2组"
+    assert valid[0]["remark"] == "练背"
+    assert valid[1]["warm_up"] is None
+
+
 def test_import_rejects_out_of_range_heart_rate():
     content = _make_workbook([
         ["2026-11-06", "A", None, "深蹲", None, "腿", 60, 4, "10", None, None, None, 400, 420, None],
@@ -226,9 +246,9 @@ def test_import_api_groups_metrics_by_training_group(db):
     try:
         with TestClient(app) as client:
             content = _make_workbook([
-                ["2026-11-07", "A", "练腿", "深蹲", None, "腿", 60, 4, "10", None, "19:00", "20:00", 128, 165, 300],
-                ["2026-11-07", "A", "练腿", "腿举", "保护腰", "腿", 80, 3, "12", None, None, None, None, None, None],
-            ])
+                ["2026-11-07", "A", "练腿", "快走5分钟 + 髋部激活", "深蹲", None, "腿", 60, 4, "10", None, "19:00", "20:00", 128, 165, 300],
+                ["2026-11-07", "A", "练腿", None, "腿举", "保护腰", "腿", 80, 3, "12", None, None, None, None, None, None],
+            ], has_warm_up=True)
             resp = client.post("/api/training/import",
                                files={"file": ("plan.xlsx", content,
                                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
@@ -239,6 +259,7 @@ def test_import_api_groups_metrics_by_training_group(db):
             assert plan.avg_heart_rate == 128 and plan.max_heart_rate == 165
             assert float(plan.calories) == 300.0
             assert plan.duration_s == 3600
+            assert plan.warm_up == "快走5分钟 + 髋部激活"
             assert [item.remark for item in plan.items] == [None, "保护腰"]
     finally:
         app.dependency_overrides.clear()

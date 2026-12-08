@@ -5,7 +5,7 @@
 V2 路线以 `docs/AIplan.md` 为准。已完成模型骨架、三运动的一次性 AI 导入、
 **V2.2 基础问答**与 **V2.3 数据问答**。Agent 独立模块 `app/modules/agent/`，页面
 `/agent`、API `/api/agent`，基于 LangGraph `StateGraph` + `AsyncPostgresSaver`
-checkpointer，支持多会话、多轮对话、SSE 流式与 PostgreSQL 持久化、登录用户隔离；流式回复期间在回答顶部显示阶段思考提示，正文开始后收起，提示只走 SSE、不写入 checkpointer。
+checkpointer，支持多会话、多轮对话、SSE 流式与 PostgreSQL 持久化、登录用户隔离；开始生成时只把本轮提问气泡对齐消息区顶部一次，为此临时补足底部空间并在结束后移除，之后不自动定位、不跟随新内容滚动，消息区右侧提供问题定位条（默认细标记，悬浮展开问题，点击平滑定位）；回答顶部显示阶段思考提示，正文开始后收起，提示只走 SSE、不写入 checkpointer。
 V2.3 把图升级为工具循环（`agent ⇄ tools`），模型按需调用 8 个**只读工具**查询现有
 业务表后基于事实回答，不新建表、不写数据。**V2.4 技能系统**已实现平台代码/声明式/提示词技能、用户私有
 提示词技能、斜杠自然语言触发、参数解析与追问续接、技能管理页和运行审计；**V2.4 多角色**已实现
@@ -89,7 +89,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
 选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
-历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v15` 末尾「角色设定」+
+历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v17` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
 `/system/personas` 为任意角色自由勾选 `tool_grants` / `skill_grants`（`NULL` 表示全部，空数组表示不使用），
 装配阶段只按显式白名单过滤。未绑定角色的普通会话由同页「通用对话」统一管理，配置落单行表 `agent_chat_defaults`
@@ -188,11 +188,17 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.39 对话新建笔记与便签（2026-12-05）**：新增受控写工具 `create_note`，用户可在对话里直接说“记一下 / 保存为笔记 / 新建便签”把内容落库。单工具用 `note_type` 区分 `note`（长文笔记）与 `sticky`（短句便签）：笔记标题可省略、缺省取正文首个标题行或首行，正文与标题不能同时为空；便签标题可空、正文必填、没有摘要，支持 7 种马卡龙底色；笔记底色固定 `paper`；schema `extra=forbid`，不接受 `user_id / sort / deleted_at / status`。新建复用 `service.create_note` 的统一落库，创建后自动切块并异步排队整篇 / 块向量，返回 `note_id` 供后续 `update_note` / `patch_note` 使用，不另写写入通道。工具进入 `ACTION_TOOLS`，角色勾选页由 `TOOL_KINDS` 自动归为「写入工具」，SSE 标签「新建随记」。提示词升 `agent_chat.v15`（v14 文件与映射已删），新增「随记新建：先判断类型，再保存」，明确只在用户要求保存时调用。已有库执行 `python scripts/migrate_agent_note_create_tool.py`：有随记写权限的角色补 `create_note`，通用对话显式白名单有 `get_notes` 的补 `create_note`；种子 `TRAINING_COACH_TOOLS` 同步。测试 `tests/test_notes.py` 覆盖笔记 / 便签落库、标题派生、schema 拒绝、身份注入与写入工具归类。
 
+**V2.40 便签一键复制（2026-12-08）**：便签卡片 hover 工具条新增「复制」按钮，置顶栏与普通便签墙都可用；复制内容为「标题 + 正文」的 Markdown 纯文本（正文为空时退回标题，二者都空则提示无内容）。`navigator.clipboard` 不可用（局域网 HTTP 非安全上下文）时自动用隐藏 textarea + `document.execCommand("copy")` 兜底，成功 toast「便签已复制」，失败提示手动选择文字。同时把置顶网格纳入便签事件委托，置顶卡片的复制 / 置顶 / 编辑 / 删除 / 展开也统一可用。页级脚本 `notes.js` 静态版本更新为 `20261208a`；测试 `node --check app/static/js/notes.js` 通过。
+
 **V2.40 对话提问覆盖式编辑（2026-12-05）**：AI 助手支持编辑最近一条提问并重新生成。用户气泡悬浮显示「编辑」，点击把原文带回输入框并出现提示条（Esc / 取消退出），发送走新接口 `POST /api/agent/conversations/{id}/messages/edit`。服务端把最后一条 HumanMessage 按同 `id` 原位换成新文案，用 `RemoveMessage` 删除其后的全部工具轨迹与回答，再以空输入续跑；不新增用户消息、不保留旧回答分支，同时清掉该会话的 `/技能` 补参待办。只开放最后一条提问：编辑更早一轮会作废其后已执行的写工具结果，而业务表没有会话来源、无法按分支撤销；等待回答或生成中返回 409，无用户消息返回 400。前端复用现有 SSE 渲染链路，失败时重拉历史对齐；同一文案直接提示改用「重新生成」。测试 `tests/test_agent_edit.py`（V2.41 已把可编辑范围放开到任意历史轮次）。
 
 **V2.41 历史提问编辑（2026-12-05）**：把覆盖式编辑从“仅最近一条”放开到任意历史轮次。历史接口的每个 turn 新增 `id`（HumanMessage 消息 id），编辑接口 `EditIn` 增加可选 `message_id`：传了按该条精确定位，不传仍取最近一条（兼容刚发出、尚未重拉历史的气泡）。服务端逻辑不变——目标 HumanMessage 同 `id` 原位换文案、`RemoveMessage` 删除其后全部消息后再以空输入续跑；`message_id` 不存在或不是用户消息返回 404，等待回答或生成中返回 409。前端所有带 id 的用户气泡都可编辑，改旧轮次先弹确认“其后问答会被删除、已保存数据不会撤销”，发送时把该行之后的所有节点一并摘掉再渲染新回答；退出编辑会恢复进入前的输入草稿。测试 `tests/test_agent_edit.py` 增加历史定位与 404 用例。
 
 **V2.42 提问就地编辑与复制（2026-12-05）**：用户气泡下方常显「编辑」「复制」两个小按钮（不再悬浮才出现），生成中整组隐藏。点编辑直接把该气泡变成可编辑输入框（自动增高、Esc 取消、Ctrl/Cmd+Enter 提交），不再借用底部输入框、不再有提示条与二次确认；点「确认重新生成」的那一刻才删除该提问之后的全部问答并发起 `/messages/edit`。新增的用户气泡复制走 `navigator.clipboard` + `execCommand` 兜底，与回答复制共用同一实现。`editState`、`editBanner`、`startEdit/cancelEdit/sendEdit` 与 `.edit-banner` 样式一并清理，模板静态资源升到 `?v=20261205c`。
+
+**V2.46 游泳练习计划与计划修改工具（2026-12-08）**：`swim_records` 新增 `practice_plan text NULL`，用于填写热身、分组、技术与配速安排（计划态/记录态均可填，可空、可换行，≤2000 字），与整条备注 `remark` 独立、不参与配速/时长统计。ORM、`SwimRecordIn`、`to_dict`、`POST/PUT /api/swim-records` 全链路透传；Excel 模板在「备注」后新增「练习计划」列并保留单元格换行，JSON 导入字段映射与 AI 导入 schema 同步，游泳 AI 提示词升 `sport_import_swim.v2`。游泳页弹窗新增可换行 `textarea`，当日计划/记录表、全部记录、详情弹窗、总览日卡与单日详情同步展示并保留换行。新增受控写工具 `update_swim_plans`：先用 `get_swim_records` 定位，只改本人 `planned` 计划的日期 / 目标距离 / 目标时长 / 主泳姿 / 练习计划 / 备注，`user_id` 从 `RunnableConfig` 注入，不能改状态或修改记录，无变化返回 `no_change`；`import_sport_records` 同步支持游泳 `practice_plan`。聊天提示词升 `agent_chat.v17`（旧 v16 已删除），新增「游泳计划修改：先定位，再确认」。现有库执行 `python scripts/migrate_swim_practice_plan.py`，再用 `python scripts/migrate_agent_swim_plan_tool.py` 补工具授权、`python scripts/seed_agent_personas.py` 同步种子。测试 `tests/test_agent_swim_action.py`、`tests/test_swim_time.py`。
+
+**V2.43 训练热身动作（2026-12-07）**：`training_records` 新增 `warm_up varchar(255) NULL`，用于记录用户填写的热身动作（计划态/记录态均可填、可空），与整条备注 `remark`、动作级 `remark` 相互独立。ORM、`PlanSaveIn`/`PlanCreateIn`/`JsonImportPlanIn`、service 序列化/新建/编辑/复制到今日、`POST/PUT /api/training` 与 Excel 分组落库全链路透传；Excel 模板在「备注」后新增「热身动作」列并按训练组取首个非空值，JSON 导入字段映射「热身动作」，AI 导入 schema 与提示词升 `sport_import_training.v4`，要求把热身写进 `warm_up` 而不是 `remark` 或动作列表。Agent 四个训练写工具（新建/修改计划、修改记录）与 `import_sport_records` 均支持 `warm_up`，修改时沿用“不传保留、传空串清空”；聊天提示词升 `agent_chat.v16`，定制健身计划技能升 `skill_custom_fitness_plan.v4`（旧 v15 / v3 文件与映射已删除）。训练页弹窗新增「热身动作」输入，计划卡片、历史列表、详情弹窗、总览日卡与单日详情同步展示；总览保存备注时原样回传 `warm_up`，避免覆盖丢失。现有库执行 `python scripts/migrate_training_warm_up.py`；全量 545 项测试通过。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、
 斜杠别名、描述、分类与状态，技能键和代码定义仍只读；保存走同一 `PUT /api/system/system-skills/{id}`，不新增

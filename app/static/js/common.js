@@ -13,6 +13,13 @@
       const planned = status === 'planned';
       return '<span class="tag ' + (planned ? 'tag-mint' : 'tag-gray') + ' no-dot">' + (text || (planned ? '计划' : '记录')) + '</span>';
     },
+    /** 列表类位置单行摘要：折叠换行与连续空白，按字符数截断后加省略号；填写弹窗仍展示原文 */
+    previewText: function (text, limit) {
+      const max = limit || 15;
+      const s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+      const chars = Array.from(s);
+      return chars.length > max ? chars.slice(0, max).join('') + '…' : s;
+    },
     /** 读 tokens.css 的设计令牌：ECharts 等读不到 CSS 变量的地方统一走这里，令牌仍是唯一来源（fallback 仅防样式未加载） */
     cssVar: function (name, fallback) {
       const v = getComputedStyle(document.documentElement).getPropertyValue(name);
@@ -185,6 +192,9 @@
           ['平均心率', row.avg_heart_rate != null ? row.avg_heart_rate + ' bpm' : '—'],
           ['最大心率', row.max_heart_rate != null ? row.max_heart_rate + ' bpm' : '—'],
           ['热量', row.calories != null ? row.calories + ' kcal' : '—'],
+          ['热身动作', row.warm_up
+            ? '<span class="dl-warmup">' + esc(row.warm_up) + '</span>'
+            : '—'],
         ];
         kv.push(
           ['容量', (row.total_volume != null ? row.total_volume : 0) + ' kg'],
@@ -229,6 +239,9 @@
           ['趟数', row.laps != null ? row.laps + ' 趟' : '—'],
           ['平均划频', row.avg_stroke_rate != null ? row.avg_stroke_rate + ' 次/分' : '—'],
           ['活动卡路里', row.calories != null ? row.calories + ' kcal' : '—'],
+          ['练习计划', row.practice_plan
+            ? '<span class="dl-plan">' + esc(App.previewText(row.practice_plan, 15)) + '</span>'
+            : '—'],
           ['备注', esc(row.remark || '—')],
         ]);
         if (rec && hasNote(row.note, ['rating', 'stroke_insight', 'notes'])) {

@@ -31,6 +31,8 @@
 --           2026-12-03——随记语义检索：安装 pgvector；notes 加 embedding / embedding_model /
 --           embedding_at 与 HNSW 余弦索引；ai_models 加 supports_embedding（embed.notes 路由专用）。
 --           2026-12-04——training_records_items 增加 remark（动作级备注，varchar(255) 可空）。
+--           2026-12-07——training_records 增加 warm_up（热身动作，varchar(255) 可空）。
+--           2026-12-08——swim_records 增加 practice_plan（练习计划，text 可空，可换行）。
 -- ============================================================
 
 CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector：随记语义检索（notes.embedding）
@@ -120,6 +122,7 @@ CREATE TABLE training_records (
     date       date         NOT NULL,
     status     varchar(16)  NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'recorded')),
     remark     varchar(255) NULL,                  -- 备注（计划/记录均可填）
+    warm_up    varchar(255) NULL,                  -- 热身动作（计划/记录均可填，可空）
     start_time  timestamp    NULL,                  -- 开始训练时刻（仅记录态填写；2026-11-04 由 started_at 改名）
     end_time    timestamp    NULL,                  -- 结束训练时刻（仅记录态填写；2026-11-04 由 saved_at 改名）
     duration_s integer      NULL,                  -- 训练时长（秒，仅记录态；填了起止时间自动推导，也可手填）
@@ -166,6 +169,7 @@ CREATE TABLE swim_records (
     start_time     timestamp     NULL,
     end_time       timestamp     NULL,
     remark         varchar(255)  NULL,                          -- 备注（计划/记录均可填）
+    practice_plan  text          NULL,                          -- 练习计划（计划/记录均可填，可换行）
     distance_m     integer       NULL,                          -- 距离（计划/记录态必填）
     duration_s     integer       NULL,                          -- 存整数秒（分钟+秒换算；记录态必填，计划态可空）
     avg_heart_rate integer       NULL,
@@ -869,6 +873,7 @@ COMMENT ON COLUMN swim_records.start_time IS '开始时间（可空；兼容历�
 COMMENT ON COLUMN swim_records.end_time IS '结束时间（可空；兼容历史数据，游泳页不展示）';
 COMMENT ON COLUMN swim_records.status IS 'planned|recorded（计划态需距离，记录态需距离和时长）';
 COMMENT ON COLUMN swim_records.remark IS '备注（计划/记录均可填）';
+COMMENT ON COLUMN swim_records.practice_plan IS '练习计划（计划/记录均可填，可换行长文本，≤2000 字）';
 COMMENT ON COLUMN swim_records.distance_m IS '距离（米，计划/记录态必填，接口校验）';
 COMMENT ON COLUMN swim_records.duration_s IS '时长（整数秒，界面按分钟+秒录入，接口 duration_min/duration_sec 换算；记录态必填，计划态可空）';
 COMMENT ON COLUMN swim_records.avg_heart_rate IS '平均心率';
@@ -908,6 +913,7 @@ COMMENT ON COLUMN training_records.user_id IS '用户 FK，删除账号时级联
 COMMENT ON COLUMN training_records.date IS '所属日期（一日可多条，按 id 区分）';
 COMMENT ON COLUMN training_records.status IS 'planned|recorded';
 COMMENT ON COLUMN training_records.remark IS '备注（计划/记录均可填）';
+COMMENT ON COLUMN training_records.warm_up IS '热身动作（计划/记录均可填，可空）';
 COMMENT ON COLUMN training_records.start_time IS '开始训练时刻（仅记录态填写；2026-11-04 由 started_at 改名）';
 COMMENT ON COLUMN training_records.end_time IS '结束训练时刻（仅记录态填写；2026-11-04 由 saved_at 改名）';
 COMMENT ON COLUMN training_records.duration_s IS '训练时长（秒，仅记录态；填了起止时间自动推导，也可手填）';

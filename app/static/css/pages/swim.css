@@ -9,6 +9,8 @@
 
 /* 当日游泳行：备注列限宽 */
 .swim-page .cell-remark { max-width: 200px; }
+.swim-page .cell-plan { max-width: 220px; }
+.swim-page .row-plan { white-space: pre-line; word-break: break-word; line-height: 1.5; }
 
 .sp-latest-plain { margin-top: 12px; font-size: 13px; color: var(--color-text-secondary); }
 

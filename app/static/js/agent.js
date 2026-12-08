@@ -77,6 +77,9 @@
     chatModel: document.getElementById("chatModel"),
     messageScroll: document.getElementById("messageScroll"),
     messageList: document.getElementById("messageList"),
+    questionRail: document.getElementById("questionRail"),
+    questionRailMarks: document.getElementById("questionRailMarks"),
+    questionRailPanel: document.getElementById("questionRailPanel"),
     chatWelcome: document.getElementById("chatWelcome"),
     welcomeTitle: document.getElementById("welcomeTitle"),
     chatInput: document.getElementById("chatInput"),
@@ -351,6 +354,7 @@
       '</div></div>', options);
     node.querySelector(".msg-bubble").textContent = content;
     if (options.id) node.dataset.messageId = options.id;
+    if (options.trackQuestion !== false) scheduleQuestionRail();
     return node;
   }
 
@@ -363,30 +367,150 @@
     els.messageScroll.scrollTop = els.messageScroll.scrollHeight;
   }
 
-  // 流式期间不自动跟随底部：只把新的回答起点放到视口顶部，之后由用户自由滚动
+  // 流式期间不自动跟随底部；也不再主动把回答起点带入视口，位置完全交给用户
   function autoScroll() {
     if (streaming) return;
     scrollBottom();
   }
 
-  function scrollToNodeStart(node, offset = 18) {
+  // 只给用户主动点击问题定位条时使用；流式过程中不调用
+  function scrollToNodeStart(node, offset = 18, smooth = false) {
     if (!node || !els.messageScroll) return;
     const scroller = els.messageScroll;
     const nodeTop = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    scroller.scrollTop = Math.max(0, scroller.scrollTop + nodeTop - offset);
+    const top = Math.max(0, scroller.scrollTop + nodeTop - offset);
+    if (smooth) scroller.scrollTo({ top, behavior: "smooth" });
+    else scroller.scrollTop = top;
   }
 
-  // 给消息列表补一屏底部留白，否则最后一条回答没有空间停在视口顶部，只能贴着底边往上长
-  function beginStreamView(node) {
-    if (!node || !els.messageScroll) return;
-    els.messageList.style.setProperty("--stream-tail-space", els.messageScroll.clientHeight + "px");
+  // 开始生成时只做一次：临时补足底部空间，让本轮用户提问气泡能贴住消息区顶部；
+  // 之后不跟随内容，滚动仍完全交给用户
+  function beginStreamView(anchor = null) {
     els.messageList.classList.add("is-streaming");
-    scrollToNodeStart(node);
+    els.messageList.style.removeProperty("--stream-tail-space");
+    if (!anchor || !els.messageScroll) return;
+    const scroller = els.messageScroll;
+    const anchorTop = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    const afterAnchor = els.messageList.scrollHeight - anchorTop;
+    // 默认 padding-bottom 是 18px；补到刚好能让 anchor 顶边落在滚动容器顶部
+    const tail = Math.max(18, scroller.clientHeight - afterAnchor + 18);
+    if (tail > 18) els.messageList.style.setProperty("--stream-tail-space", tail + "px");
+    requestAnimationFrame(() => scrollToNodeStart(anchor, 0));
+  }
+
+  function previousQuestionRow(node) {
+    let cursor = node && node.previousElementSibling;
+    while (cursor) {
+      if (cursor.classList.contains("msg-row") && cursor.classList.contains("user")) {
+        return cursor;
+      }
+      cursor = cursor.previousElementSibling;
+    }
+    return null;
   }
 
   function endStreamView() {
     els.messageList.classList.remove("is-streaming");
     els.messageList.style.removeProperty("--stream-tail-space");
+  }
+
+  /* ---------- 右侧问题定位条 ---------- */
+  let questionRailFrame = 0;
+  let questionRailBuildFrame = 0;
+
+  function questionRows() {
+    return Array.from(els.messageList.querySelectorAll(".msg-row.user"));
+  }
+
+  function questionText(row) {
+    const bubble = row.querySelector(".msg-bubble");
+    const input = row.querySelector(".msg-bubble-input");
+    const text = (input ? input.value : (bubble ? bubble.textContent : ""))
+      .replace(/\s+/g, " ")
+      .trim();
+    return text || "未命名问题";
+  }
+
+  function questionRailItems() {
+    return Array.from(els.questionRail.querySelectorAll("[data-question-index]"));
+  }
+
+  function setActiveQuestion(index) {
+    questionRailItems().forEach(el => {
+      const active = Number(el.dataset.questionIndex) === index;
+      el.classList.toggle("is-active", active);
+      if (active) el.setAttribute("aria-current", "true");
+      else el.removeAttribute("aria-current");
+    });
+  }
+
+  function revealActiveQuestion() {
+    const active = els.questionRailPanel.querySelector(".question-item.is-active");
+    if (!active) return;
+    const panel = els.questionRailPanel;
+    const target = active.offsetTop - (panel.clientHeight - active.offsetHeight) / 2;
+    panel.scrollTop = Math.max(0, Math.min(target, panel.scrollHeight - panel.clientHeight));
+  }
+
+  function openQuestionRail() {
+    updateActiveQuestion();
+    revealActiveQuestion();
+  }
+
+  function updateActiveQuestion() {
+    if (!els.questionRail || els.questionRail.hidden) return;
+    const rows = questionRows();
+    if (!rows.length) return;
+    const scrollerTop = els.messageScroll.getBoundingClientRect().top;
+    let active = 0;
+    rows.forEach((row, index) => {
+      if (row.getBoundingClientRect().top - scrollerTop <= 120) active = index;
+    });
+    setActiveQuestion(active);
+  }
+
+  function scheduleActiveQuestion() {
+    if (questionRailFrame) return;
+    questionRailFrame = requestAnimationFrame(() => {
+      questionRailFrame = 0;
+      updateActiveQuestion();
+    });
+  }
+
+  function rebuildQuestionRail() {
+    if (!els.questionRail) return;
+    const rows = questionRows();
+    els.questionRailMarks.innerHTML = rows.map((row, index) => {
+      const text = App.escapeHtml(questionText(row));
+      return '<button type="button" class="question-mark" data-question-index="' + index +
+        '" title="' + text + '" aria-label="定位到问题：' + text + '"></button>';
+    }).join("");
+    els.questionRailPanel.innerHTML = rows.map((row, index) => {
+      const text = App.escapeHtml(questionText(row));
+      return '<button type="button" class="question-item" data-question-index="' + index +
+        '" title="' + text + '" aria-label="定位到问题：' + text + '">' +
+          '<span class="question-text">' + text + '</span>' +
+          '<span class="question-dash" aria-hidden="true"></span>' +
+        '</button>';
+    }).join("");
+    els.questionRail.hidden = rows.length === 0;
+    if (rows.length) updateActiveQuestion();
+  }
+
+  function scheduleQuestionRail() {
+    if (questionRailBuildFrame) return;
+    questionRailBuildFrame = requestAnimationFrame(() => {
+      questionRailBuildFrame = 0;
+      rebuildQuestionRail();
+    });
+  }
+
+  function scrollToQuestion(index) {
+    const row = questionRows()[index];
+    if (!row) return;
+    scrollToNodeStart(row, 24, true);
+    setActiveQuestion(index);
+    revealActiveQuestion();
   }
 
   // 一条 AI 回答 = 一个 turn 对象；流式、历史恢复、重新生成、中途问答共用同一套状态
@@ -542,7 +666,7 @@
   function startAskEdit(turn, block) {
     if (streaming || !block) return;
     askEdit = { block };
-    renderAskCard(turn, block, true);
+    renderAskCard(turn, block);
     if (block._node && block._node.scrollIntoView) {
       block._node.scrollIntoView({ block: "nearest" });
     }
@@ -550,7 +674,7 @@
 
   function cancelAskEdit(turn, block) {
     if (askEdit && askEdit.block === block) askEdit = null;
-    renderAskCard(turn, block, true);
+    renderAskCard(turn, block);
   }
 
   // 回改提交：后端原地替换该题的答案并重新挂起当前问题，不新增消息、不重跑模型
@@ -559,7 +683,7 @@
     const conv = current();
     if (!conv) return;
     block.saving = true;
-    renderAskCard(turn, block, true);
+    renderAskCard(turn, block);
     try {
       const res = await App.api("/api/agent/conversations/" + conv.id + "/messages/ask-update", {
         method: "POST",
@@ -576,7 +700,7 @@
       App.toast(err.message, true);
     } finally {
       block.saving = false;
-      renderAskCard(turn, block, true);
+      renderAskCard(turn, block);
     }
   }
 
@@ -770,14 +894,13 @@
     return card;
   }
 
-  function renderAskCard(turn, block, keepScroll = false) {
+  function renderAskCard(turn, block) {
     const card = askCardNode(turn, block);
     if (block._node && block._node.parentNode) block._node.replaceWith(card);
     else turn.blocksEl.appendChild(card);
     block._node = card;
     if (!block.answer && block.pending) activeAsk = { turn, block };
     else if (activeAsk && activeAsk.block === block) activeAsk = null;
-    if (!keepScroll) autoScroll();
   }
 
   function appendAskBlock(turn, data) {
@@ -791,9 +914,7 @@
       pending: true,
     };
     turn.blocks.push(block);
-    renderAskCard(turn, block, true);
-    // 提问是必须看到的交互点；只在这里把卡片带入视口，回答正文仍不跟随
-    if (block.pending) scrollToNodeStart(block._node, 24);
+    renderAskCard(turn, block);
   }
 
   // 作答/跳过就是下一条消息：后端检测到挂起的 ask_user 后在同一轮恢复
@@ -810,7 +931,7 @@
     block.answer = skipped ? null : text;
     block.skipped = skipped;
     block.pending = false;
-    renderAskCard(turn, block, true);
+    renderAskCard(turn, block);
     setStreamingUI(true);
 
     const payload = withWebFlag({ content: skipped ? "跳过" : text, client_msg_id: newClientMsgId() });
@@ -833,7 +954,7 @@
       block.answer = null;
       block.skipped = false;
       block.pending = true;
-      renderAskCard(turn, block, true);
+      renderAskCard(turn, block);
       turn.failure = null;
       return;
     }
@@ -947,7 +1068,6 @@
 
   // 收口：按段重建正文与问答卡片、补完成态工具行、挂明细与操作按钮
   function finalizeTurn(turn, interrupted = false) {
-    const keepTop = els.messageScroll.scrollTop;
     collapseThinking(turn);
     if (turn.raf) { cancelAnimationFrame(turn.raf); turn.raf = 0; }
     turn.node.querySelectorAll(".tool-detail").forEach(node => node.remove());
@@ -964,7 +1084,7 @@
     activeAsk = pending ? { turn, block: pending } : null;
     turn.blocks.forEach(block => {
       block._node = null;
-      if (block.type === "ask") renderAskCard(turn, block, true);
+      if (block.type === "ask") renderAskCard(turn, block);
       else if (block.content) {
         textBlockNode(turn, block).innerHTML = renderMarkdown(block.content);
       }
@@ -991,10 +1111,7 @@
       "beforeend", actionsHtml(!waiting, interrupted && !waiting)
     );
     turn.closed = true;
-    // 先移除流式底部留白，再恢复用户视口；若原来停在留白里，最多落回正文底部
     endStreamView();
-    const maxTop = Math.max(0, els.messageScroll.scrollHeight - els.messageScroll.clientHeight);
-    els.messageScroll.scrollTop = Math.min(keepTop, maxTop);
   }
 
   // 停止后的标记：只在这一条回答末尾留一行说明，不阻塞后续提问
@@ -1046,6 +1163,7 @@
     inlineEdit = null; // 整表重建后旧节点失效，就地编辑态一并退出
     if (!conv) {
       els.messageList.innerHTML = "";
+      rebuildQuestionRail();
       syncWelcome(true);
       return;
     }
@@ -1072,6 +1190,7 @@
       });
       // 后端还在生成：占位提示并开始轮询，生成结束后自动刷新成完整回答
       if (generating) appendGenerating();
+      rebuildQuestionRail();
       if (!turns.length && !generating) {
         syncWelcome(true);
         return;
@@ -1721,6 +1840,7 @@
     turn.bubble.classList.add("streaming");
     interruptedTurn = null;
     setStreamingUI(true);
+    beginStreamView(previousQuestionRow(turn.node));
 
     const payload = withWebFlag({ client_msg_id: newClientMsgId() });
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
@@ -1785,8 +1905,7 @@
     autoGrow();
     clearDraft();
     setStreamingUI(true);
-    // 生成内容从视口顶部开始，后续 delta 不再把视口拉到底部
-    beginStreamView(turn.node);
+    beginStreamView(userNode);
 
     const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
@@ -1800,6 +1919,7 @@
       endStreamView();
       userNode.remove();
       turn.node.remove();
+      scheduleQuestionRail();
       if (!els.messageList.children.length) syncWelcome(true);
       els.chatInput.value = lastUserText;
       autoGrow();
@@ -1831,7 +1951,7 @@
     bubble.classList.add("streaming");
     const turn = createTurn(aiNode);
     setStreamingUI(true);
-    beginStreamView(aiNode);
+    beginStreamView(previousQuestionRow(aiNode));
 
     const payload = withWebFlag({ client_msg_id: newClientMsgId() });
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
@@ -1923,6 +2043,7 @@
     const bubble = node.querySelector(".msg-bubble");
     if (bubble) bubble.textContent = text;
     resetUserActions(node);
+    scheduleQuestionRail();
 
     let cursor = node.nextElementSibling;
     while (cursor) {
@@ -1936,7 +2057,7 @@
 
     const turn = appendAssistantTurn(true, { scroll: false });
     setStreamingUI(true);
-    beginStreamView(turn.node);
+    beginStreamView(node);
 
     const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
     if (messageId) payload.message_id = messageId;
@@ -2134,6 +2255,14 @@
     loadSkillOptions();
 
     els.btnNewChat.addEventListener("click", newChat);
+    els.messageScroll.addEventListener("scroll", scheduleActiveQuestion, { passive: true });
+    els.questionRail.addEventListener("click", e => {
+      const item = e.target.closest("[data-question-index]");
+      if (!item) return;
+      scrollToQuestion(Number(item.dataset.questionIndex));
+    });
+    els.questionRail.addEventListener("mouseenter", openQuestionRail);
+    els.questionRail.addEventListener("focusin", revealActiveQuestion);
     els.btnNewPersona.addEventListener("click", openPersonaModal);
     document.querySelectorAll("#personaModal [data-close]").forEach(btn => {
       btn.addEventListener("click", () => App.closeModal(btn.dataset.close));

@@ -24,6 +24,7 @@ class SwimRecordIn(BaseModel):
     duration_sec: int | None = Field(default=None, ge=0, le=59)
     main_stroke: str | None = Field(default=None)  # 主泳姿（计划态必填，记录态可空）
     remark: str | None = Field(default=None, max_length=255)  # 备注
+    practice_plan: str | None = Field(default=None, max_length=2000)  # 练习计划（可换行长文本）
     avg_heart_rate: int | None = Field(default=None, ge=1, le=300)
     max_heart_rate: int | None = Field(default=None, ge=1, le=300)
     total_strokes: int | None = Field(default=None, ge=0)

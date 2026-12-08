@@ -162,20 +162,23 @@ def test_create_user_isolation(db):
 
 # ---------- 修改计划 ----------
 
-def test_update_plan_changes_date_remark_and_items(db):
-    created = create_training_plans(db, U1, _create(_plan(remark="原备注")))
+def test_update_plan_changes_date_remark_warm_up_and_items(db):
+    created = create_training_plans(db, U1, _create(
+        _plan(remark="原备注", warm_up="快走5分钟")))
     plan_id = created["created_ids"][0]
+    assert training_service.get_plan(db, U1, plan_id).warm_up == "快走5分钟"
 
     result = update_training_plans(db, U1, _update_plan(
-        training_id=plan_id, date="2030-02-02", remark="",
+        training_id=plan_id, date="2030-02-02", remark="", warm_up="",
         items=[_item(exercise_name="硬拉", sets=3, reps="5", remark="腰带护住")],
     ))
     assert result["status"] == "updated"
-    assert set(result["changed"]) == {"date", "remark", "items"}
+    assert set(result["changed"]) == {"date", "remark", "warm_up", "items"}
 
     plan = training_service.get_plan(db, U1, plan_id)
     assert plan.date.isoformat() == "2030-02-02"
     assert plan.remark is None
+    assert plan.warm_up is None
     assert plan.items[0].exercise_name == "硬拉"
     assert plan.items[0].remark == "腰带护住"
     assert plan.status == TR_STATUS_PLANNED
@@ -258,7 +261,7 @@ def _record(db, user_id=U1, day=None, start=None, end=None):
     end = end or start + timedelta(hours=1)
     return training_service.create_plan(
         db, user_id, day, [_item(exercise_name="卧推", weight_kg=40, sets=4, reps="10")],
-        remark="原备注", status=TR_STATUS_RECORDED,
+        remark="原备注", warm_up="快走5分钟", status=TR_STATUS_RECORDED,
         start_time=start, end_time=end, avg_heart_rate=130, calories=300,
     )
 
@@ -266,16 +269,17 @@ def _record(db, user_id=U1, day=None, start=None, end=None):
 def test_update_record_fields_and_preserve_duration(db):
     row = _record(db)
     result = update_training_records(db, U1, _update_record(
-        training_id=row.id, remark="改备注",
+        training_id=row.id, remark="改备注", warm_up="肩袖激活2组",
         items=[_item(exercise_name="卧推", weight_kg=45, sets=4, reps="8")],
         avg_heart_rate=140, calories=320,
     ))
     assert result["status"] == "updated"
-    assert set(result["changed"]) == {"remark", "items", "avg_heart_rate", "calories"}
+    assert set(result["changed"]) == {"remark", "warm_up", "items", "avg_heart_rate", "calories"}
 
     row = training_service.get_plan(db, U1, row.id)
     assert row.status == TR_STATUS_RECORDED
     assert row.remark == "改备注"
+    assert row.warm_up == "肩袖激活2组"
     assert row.duration_s == 3600  # 只改备注/动作，不重算时长
     assert float(row.items[0].weight_kg) == 45
     assert row.avg_heart_rate == 140

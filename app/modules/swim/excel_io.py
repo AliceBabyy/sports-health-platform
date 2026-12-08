@@ -1,12 +1,13 @@
 """游泳记录 Excel 导入模板与解析校验（2026-11-04 新增，思路参考 training/excel_io.py）。
 
 模板约定（第一行为表头）：
-    日期 | 距离(m) | 时长(分) | 时长(秒) | 主泳姿 | 平均心率(bpm) | 最高心率(bpm) | 总划水次数 | 趟数 | 平均划频(次/分) | 活动卡路里(kcal) | 备注
+    日期 | 距离(m) | 时长(分) | 时长(秒) | 主泳姿 | 平均心率(bpm) | 最高心率(bpm) | 总划水次数 | 趟数 | 平均划频(次/分) | 活动卡路里(kcal) | 备注 | 练习计划
 
 - 每行代表一条游泳记录；导入的数据一律按「记录」状态保存（status=recorded）。
 - 日期、距离必填；时长按分 + 秒填写，落库换算为总秒数（2026-12-05）。只填分钟也兼容。
 - 旧模板的「开始时间 / 结束时间 / 时长(分钟)」列与无最高心率列仍可导入：未填时长但起止齐备时按起止推导。
 - 主泳姿列填中文：自由泳/蛙泳/仰泳/蝶泳/混合（可留空）。
+- 练习计划为可换行长文本（≤2000 字），保留单元格内换行。
 - 行级校验失败只记录该行错误，不阻断其他行。
 """
 from datetime import date, datetime, time
@@ -14,6 +15,7 @@ from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.utils.datetime import from_excel
 
 from app.core.constants import SWIM_STROKE_LABELS
@@ -25,7 +27,7 @@ DATE_HEADER = "日期"
 # 模板表头（顺序即列顺序）
 HEADERS = [
     "日期", "距离(m)", "时长(分)", "时长(秒)", "主泳姿", "平均心率(bpm)", "最高心率(bpm)",
-    "总划水次数", "趟数", "平均划频(次/分)", "活动卡路里(kcal)", "备注",
+    "总划水次数", "趟数", "平均划频(次/分)", "活动卡路里(kcal)", "备注", "练习计划",
 ]
 
 # 表头文本 → 内部 key（保留旧模板的开始/结束时间与「时长(分钟)」列）
@@ -45,6 +47,7 @@ COL_KEYS = {
     "平均划频(次/分)": "avg_stroke_rate",
     "活动卡路里(kcal)": "calories",
     "备注": "remark",
+    "练习计划": "practice_plan",
 }
 
 # 中文泳姿 → 内部 key（反向映射）
@@ -92,8 +95,9 @@ def build_template() -> BytesIO:
         "5. 主泳姿填中文：自由泳 / 蛙泳 / 仰泳 / 蝶泳 / 混合，可留空。",
         "6. 平均心率、最高心率、总划水次数、趟数、平均划频、活动卡路里、备注均可留空。",
         "7. 数值范围：距离 1~100000m，时长 0~1440 分 + 0~59 秒，心率 1~300bpm。",
-        "8. 导入的数据将直接作为「已完成记录」保存，不会改动已存在的记录。",
-        "9. 示例：2026-11-03 / 1500 / 40 / 30 / 自由泳 / 135 / 168 / 600 / 30 / 24 / 320 / 今天状态不错",
+        "8. 练习计划为可换行的长文本（最多 2000 字），可写热身、分组、技术与配速安排；单元格内换行会保留。",
+        "9. 导入的数据将直接作为「已完成记录」保存，不会改动已存在的记录。",
+        "10. 示例：2026-11-03 / 1500 / 40 / 30 / 自由泳 / 135 / 168 / 600 / 30 / 24 / 320 / 今天状态不错 / 热身 200m 自由泳；主项 4×400m 自由泳，组间休息 30 秒",
     ]
     for line in help_lines:
         ws_help.append([line])
@@ -107,6 +111,8 @@ def build_template() -> BytesIO:
     for col in ws.columns:
         max_len = max((len(str(c.value)) for c in col if c.value is not None), default=6)
         ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 2, 10), 20)
+    plan_col = get_column_letter(HEADERS.index("练习计划") + 1)
+    ws.column_dimensions[plan_col].width = 34
 
     wb.save(buf)
     return buf
@@ -210,6 +216,12 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
             if remark and len(remark) > 255:
                 row_errors.append(_err(item, "备注", "备注过长（最多 255 字符）"))
 
+        practice_plan = cells.get("practice_plan")
+        if practice_plan is not None:
+            practice_plan = str(practice_plan).strip() or None
+            if practice_plan and len(practice_plan) > 2000:
+                row_errors.append(_err(item, "练习计划", "练习计划过长（最多 2000 字符）"))
+
         # 起止时间（结合日期列拼成 datetime，可留空）
         start_time = end_time = None
         for key, label in (("start_time", "开始时间"), ("end_time", "结束时间")):
@@ -257,6 +269,7 @@ def validate_rows(parsed: list[dict]) -> tuple[list[dict], list[dict]]:
                 "avg_stroke_rate": values.get("avg_stroke_rate"),
                 "calories": values.get("calories"),
                 "remark": remark,
+                "practice_plan": practice_plan,
             })
     return valid, errors
 

@@ -28,6 +28,7 @@ from app.modules.agent.models import (  # noqa: F401
 )
 from app.modules.profile.models import HealthProfile  # noqa: F401
 from app.modules.notes.models import Note, NoteChunk, NoteRevision  # noqa: F401
+from app.modules.skills_knowledge.models import SkillChunk, SkillKnowledgeFile  # noqa: F401
 from app.modules.report.models import Report  # noqa: F401
 from app.modules.daily_advice.models import DailyAdvice  # noqa: F401
 from app.modules.system.scheduler.models import JobRun, ScheduledJob  # noqa: F401

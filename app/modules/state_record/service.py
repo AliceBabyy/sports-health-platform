@@ -2,6 +2,7 @@
 
 口径：
 - 五类（食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复）各一张表，同用户同类同一天一行（唯一约束在模型层）。
+- 评分按类型区分：食欲 / 肌肉疼痛 / 炎症 / 恢复为 star（0~5 可空）；情绪为 state（四象限多选键数组，可空）。
 - 跨表列表：各类型表分别查询后在内存按日期倒序、id 倒序合并分页；个人日记量级可接受。
 - 月历阶段复用 cycle.service.calendar_month 的八阶段推算，三档归并：
   经期（menstrual）/ 卵泡期·排卵期（follicular、follicular_pre、ovulation_day、follicular_post）/ 黄体期（luteal_*）。
@@ -16,9 +17,12 @@ from app.core.access import is_female
 from app.core.exceptions import AppError
 from app.modules.cycle import service as cycle_service
 from app.modules.state_record.models import (
+    MOOD_STATES,
     STATE_MODELS,
     STATE_TYPES,
     STATE_TYPE_LABELS,
+    TYPE_MOOD,
+    mood_state_text,
 )
 
 # 八阶段 → 状态记录三档分组
@@ -42,12 +46,21 @@ def _model(type_key: str):
 
 
 def to_dict(row, type_key: str) -> dict:
+    """记录对象：情绪返回 state（键数组）与 state_labels，其余类型返回 star（state 恒为空）。"""
+    if type_key == TYPE_MOOD:
+        keys = [k for k in (getattr(row, "state", None) or []) if k in MOOD_STATES]
+        star = None
+    else:
+        keys = []
+        star = getattr(row, "star", None)
     return {
         "id": row.id,
         "type": type_key,
         "type_label": STATE_TYPE_LABELS[type_key],
         "date": row.date.isoformat(),
-        "star": row.star,
+        "star": star,
+        "state": keys,
+        "state_labels": [mood_state_text(k) for k in keys],
         "remark": row.remark,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
@@ -109,10 +122,20 @@ def _assert_unique(db: Session, user_id: int, type_key: str, day: date, exclude_
         raise AppError(409, "该日期已有同类型记录")
 
 
+def _payload_values(data) -> dict:
+    """按类型取评分字段：情绪落 state，其余类型落 star。"""
+    values = {"date": data.date, "remark": data.remark}
+    if data.type == TYPE_MOOD:
+        values["state"] = list(data.state) if data.state else None
+    else:
+        values["star"] = data.star
+    return values
+
+
 def create_record(db: Session, user_id: int, data) -> dict:
     _assert_unique(db, user_id, data.type, data.date)
     model = _model(data.type)
-    row = model(user_id=user_id, date=data.date, star=data.star, remark=data.remark)
+    row = model(user_id=user_id, **_payload_values(data))
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -124,9 +147,8 @@ def update_record(db: Session, user_id: int, record_id: int, data) -> dict | Non
     if row is None:
         return None
     _assert_unique(db, user_id, data.type, data.date, exclude_id=record_id)
-    row.date = data.date
-    row.star = data.star
-    row.remark = data.remark
+    for field, value in _payload_values(data).items():
+        setattr(row, field, value)
     db.commit()
     db.refresh(row)
     return to_dict(row, data.type)

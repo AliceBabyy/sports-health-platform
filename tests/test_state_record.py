@@ -11,8 +11,8 @@ from app.modules.state_record.schemas import StateRecordIn
 U1 = 1
 
 
-def _payload(day: str, type_key: str, star=None, remark=None) -> StateRecordIn:
-    return StateRecordIn(date=date.fromisoformat(day), type=type_key, star=star, remark=remark)
+def _payload(day: str, type_key: str, star=None, remark=None, state=None) -> StateRecordIn:
+    return StateRecordIn(date=date.fromisoformat(day), type=type_key, star=star, state=state, remark=remark)
 
 
 def test_create_and_get_by_date(db):
@@ -103,30 +103,67 @@ def test_star_out_of_range_rejected():
         _payload("2026-11-10", "appetite", -1)
 
 
-def test_mood_record_roundtrip_and_daily(db):
-    """情绪记录与其余记录项同构：可建、可读、可改，且当日聚合与同类型唯一生效。"""
-    row = service.create_record(db, U1, _payload("2026-11-10", "mood", 4, "心情平稳"))
+def test_mood_record_uses_multi_state(db):
+    """情绪记录用四象限多选 state：可建、可读、可改，star 恒为 null，同类型同日唯一。"""
+    row = service.create_record(
+        db, U1, _payload("2026-11-10", "mood", remark="心情平稳", state=["positive_low"])
+    )
     assert row["type"] == "mood"
     assert row["type_label"] == "情绪"
-    assert row["star"] == 4
+    assert row["star"] is None
+    assert row["state"] == ["positive_low"]
+    assert row["state_labels"] == ["积极低唤醒（放松、冷静）"]
 
     day = service.get_by_date(db, U1, date(2026, 11, 10))
     assert day["mood"]["id"] == row["id"]
+    assert day["mood"]["state"] == ["positive_low"]
     assert day["mood"]["remark"] == "心情平稳"
 
-    # 0 分同样是情绪记录的合法最低分
-    updated = service.update_record(db, U1, row["id"], _payload("2026-11-10", "mood", 0, None))
-    assert updated["star"] == 0
+    # 多选：可同时选中多个象限，顺序按点选顺序保留
+    updated = service.update_record(
+        db, U1, row["id"],
+        _payload("2026-11-10", "mood", state=["negative_high", "negative_low"]),
+    )
+    assert updated["state"] == ["negative_high", "negative_low"]
+    assert updated["state_labels"] == ["消极高唤醒（焦虑、易怒、敏感）", "消极低唤醒（无聊、疲惫、低落）"]
     assert updated["remark"] is None
 
     with pytest.raises(AppError) as exc:
-        service.create_record(db, U1, _payload("2026-11-10", "mood", 3, "重复"))
+        service.create_record(db, U1, _payload("2026-11-10", "mood", state=["positive_high"]))
     assert exc.value.status == 409
+
+
+def test_mood_state_rules(db):
+    """情绪只收 state：拒绝 star；空数组按未评落库；重复键去重；非法键 422。"""
+    from pydantic import ValidationError
+
+    from app.modules.state_record.models import MOOD_STATE_KEYS, MOOD_STATES
+
+    assert MOOD_STATE_KEYS == ("positive_high", "positive_low", "negative_high", "negative_low")
+    assert MOOD_STATES["negative_low"] == "消极低唤醒"
+
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "mood", 4)
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "appetite", state=["positive_high"])
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "mood", state=["unknown"])
+
+    deduped = _payload("2026-11-10", "mood", state=["negative_high", "negative_high", "negative_low"])
+    assert deduped.state == ["negative_high", "negative_low"]
+
+    row = service.create_record(db, U1, _payload("2026-11-10", "mood", state=[]))
+    assert row["state"] == []
+    assert row["star"] is None
+
+    empty = service.get_by_date(db, U1, date(2026, 11, 10))
+    assert empty["mood"]["state"] == []
+    assert empty["mood"]["state_labels"] == []
 
 
 def test_list_includes_mood_and_type_filter(db):
     service.create_record(db, U1, _payload("2026-11-10", "appetite", 4))
-    service.create_record(db, U1, _payload("2026-11-09", "mood", 2, "略低落"))
+    service.create_record(db, U1, _payload("2026-11-09", "mood", state=["negative_low"], remark="略低落"))
 
     all_rows = service.list_records(db, U1)
     assert all_rows["total"] == 2
@@ -135,6 +172,7 @@ def test_list_includes_mood_and_type_filter(db):
     filtered = service.list_records(db, U1, type_filter="mood")
     assert filtered["total"] == 1
     assert filtered["list"][0]["type_label"] == "情绪"
+    assert filtered["list"][0]["state"] == ["negative_low"]
 
 
 def test_recovery_record_roundtrip_and_daily(db):

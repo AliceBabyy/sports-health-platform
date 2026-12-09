@@ -332,13 +332,30 @@ def test_platform_persona_prompts_fit_definition_limit():
     for prompt_id in (
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
-        "persona_training_coach.v3",
+        "persona_training_coach.v6",
         "persona_health_profile_test.v3",
     ):
         errors, _ = validate_definition(
             {"schema_version": 1, "prompt": load_system_prompt(prompt_id)}
         )
         assert not errors, f"{prompt_id}: {errors}"
+
+
+def test_training_coach_prompt_uses_record_based_window():
+    """整体分析按最早记录到今天的真实跨度，不能出现固定周数窗口的措辞。"""
+    prompt = load_system_prompt("persona_training_coach.v6")
+    assert "最早一条健身记录" in prompt
+    assert "8周" not in prompt and "8 周" not in prompt
+    assert "skill_tanchengyi_fitness" in prompt
+
+
+def test_training_coach_prompt_routes_plan_writes_to_skill():
+    """写计划只做路由，细节留给技能正文，避免两份提示词漂移。"""
+    prompt = load_system_prompt("persona_training_coach.v6")
+    assert "skill_custom_fitness_plan" in prompt
+    assert "角色层不自己排版计划" in prompt
+    for leaked in ("exercise_name", "warm_up", "target_weight_kg"):
+        assert leaked not in prompt
 
 
 def test_prompt_v16_persona_block_and_older_removed():
@@ -379,5 +396,6 @@ def test_conversation_persona_pair_constraint(db):
     with pytest.raises(Exception):
         db.commit()
     db.rollback()
+
 
 

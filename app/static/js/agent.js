@@ -2107,12 +2107,18 @@
     els.chatInput.setAttribute("aria-expanded", "false");
   }
 
+  // 光标前的斜杠 token：位于行首或空白之后，且 / 与光标之间没有空白
   function slashContext() {
     const el = els.chatInput;
     const caret = el.selectionStart != null ? el.selectionStart : el.value.length;
     const head = el.value.slice(0, caret);
-    if (!head.startsWith("/") || /\s/.test(head.slice(1))) return null;
-    return { query: head.slice(1).toLowerCase(), end: caret };
+    const match = head.match(/(^|\s)\/(\S*)$/);
+    if (!match) return null;
+    return {
+      query: match[2].toLowerCase(),
+      start: caret - match[2].length - 1,
+      end: caret,
+    };
   }
 
   function skillScore(s, query) {
@@ -2219,10 +2225,13 @@
     if (!s) { closeSkillSuggest(); return; }
     const insert = "/" + (s.slash_alias || s.name || s.key) + " ";
     const el = els.chatInput;
+    const ctx = slashContext();
     const caret = el.selectionStart != null ? el.selectionStart : el.value.length;
-    el.value = insert + el.value.slice(caret);
+    const start = ctx ? ctx.start : caret;
+    const end = ctx ? ctx.end : caret;
+    el.value = el.value.slice(0, start) + insert + el.value.slice(end);
     el.focus();
-    el.setSelectionRange(insert.length, insert.length);
+    el.setSelectionRange(start + insert.length, start + insert.length);
     closeSkillSuggest();
     autoGrow();
     saveDraft();

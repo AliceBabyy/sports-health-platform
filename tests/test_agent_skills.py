@@ -278,17 +278,18 @@ def test_prompt_definition_accepts_and_validates():
 
 
 def test_custom_fitness_plan_prompt_skill_definition():
-    from app.ai.prompts.loader import load_system_prompt
-    from app.modules.agent.skills.prompt_skills import PLATFORM_PROMPT_SKILLS
+    from app.ai.skills import get_package
 
-    meta = PLATFORM_PROMPT_SKILLS["custom_fitness_plan"]
-    prompt = load_system_prompt(meta.prompt_id)
+    package = get_package("custom_fitness_plan")
+    assert package is not None and package.standalone
+    prompt = package.body
     defn = parse_prompt_definition({"schema_version": 1, "prompt": prompt})
     assert defn.prompt == prompt.strip()
-    assert "profile_fitness" in prompt
-    assert "profile_posture" in prompt
+    assert "get_profile_info" in prompt
+    assert "get_fitness_records" in prompt
     assert "create_training_plans" in prompt
-    assert "用户未确认、拒绝或要求修改时，绝不调用" in prompt
+    assert "10 天" in prompt
+    assert "用户明确确认才调用一次" in prompt
 
 
 def test_prompt_skill_create_publish_and_execute(db):

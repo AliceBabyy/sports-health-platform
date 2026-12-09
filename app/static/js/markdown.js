@@ -174,27 +174,26 @@
 
   /* ---------- HTML（contenteditable）→ Markdown ---------- */
 
+  function inlineNode(n) {
+    if (n.nodeType === 3) return n.nodeValue.replace(/\u00a0/g, ' ');
+    if (n.nodeType !== 1) return '';
+    const tag = n.tagName;
+    if (tag === 'BR') return '\n';
+    if (tag === 'STRONG' || tag === 'B') return '**' + inlineOf(n) + '**';
+    if (tag === 'EM' || tag === 'I') return '*' + inlineOf(n) + '*';
+    if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') return '~~' + inlineOf(n) + '~~';
+    if (tag === 'U') return '<u>' + inlineOf(n) + '</u>';
+    if (tag === 'CODE') return '`' + n.textContent + '`';
+    if (tag === 'A') return '[' + inlineOf(n) + '](' + (n.getAttribute('href') || '') + ')';
+    if (tag === 'IMG') return '';
+    // 兜底：容器里出现块级子节点时按行分隔，避免整段被拍平成一行
+    if (BLOCK_TAGS.has(tag)) return inlineOf(n) + '\n';
+    return inlineOf(n);
+  }
+
   function inlineOf(node) {
     let s = '';
-    node.childNodes.forEach(function (n) {
-      if (n.nodeType === 3) {
-        s += n.nodeValue.replace(/\u00a0/g, ' ');
-        return;
-      }
-      if (n.nodeType !== 1) return;
-      const tag = n.tagName;
-      if (tag === 'BR') { s += '\n'; return; }
-      if (tag === 'STRONG' || tag === 'B') { s += '**' + inlineOf(n) + '**'; return; }
-      if (tag === 'EM' || tag === 'I') { s += '*' + inlineOf(n) + '*'; return; }
-      if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') { s += '~~' + inlineOf(n) + '~~'; return; }
-      if (tag === 'U') { s += '<u>' + inlineOf(n) + '</u>'; return; }
-      if (tag === 'CODE') { s += '`' + n.textContent + '`'; return; }
-      if (tag === 'A') { s += '[' + inlineOf(n) + '](' + (n.getAttribute('href') || '') + ')'; return; }
-      if (tag === 'IMG') { return; }
-      // 兜底：容器里出现块级子节点时按行分隔，避免整段被拍平成一行
-      if (BLOCK_TAGS.has(tag)) { s += inlineOf(n) + '\n'; return; }
-      s += inlineOf(n);
-    });
+    node.childNodes.forEach(function (n) { s += inlineNode(n); });
     return s;
   }
 
@@ -282,7 +281,7 @@
       }
       if (tag === 'BR') return;
 
-      const t = inlineOf(n).trim();
+      const t = inlineNode(n).trim();
       if (t) out.push(t);
     });
   }

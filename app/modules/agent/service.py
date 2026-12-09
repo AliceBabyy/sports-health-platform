@@ -48,6 +48,7 @@ from app.modules.agent.skills.registry import (
     available_skills,
     find_by_slash,
 )
+from app.modules.agent.skills.triggers import trigger_hint
 
 logger = logging.getLogger(__name__)
 
@@ -828,6 +829,8 @@ BASE_TOOL_LABELS = {
     "get_notes": "随记",
     "get_note_chunks": "随记块",
     "get_profile_info": "个人资料",
+    "search_skill_knowledge": "检索技能知识",
+    "get_skill_chunks": "读取技能知识块",
     "create_training_plans": "新建健身计划",
     "update_training_plans": "修改健身计划",
     "delete_training_plans": "删除健身计划",
@@ -1056,6 +1059,9 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
         "recursion_limit": 30,
     }
     content = human_content or getattr(payload, "content", "") or ""
+    # 本轮用户原话：技能调用时用它自动检索知识库，并按触发词给系统提示点名技能
+    base_config["configurable"]["last_user_text"] = content
+    base_config["configurable"]["skill_hint"] = trigger_hint(skills, content)
     run = _runs.get(thread_id)
     if run is not None and content:
         run["user"] = content

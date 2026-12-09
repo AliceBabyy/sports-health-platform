@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261205a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261209c">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>随记</h1>
@@ -151,6 +151,6 @@ window.INIT_STICKIES = {{ init_stickies | tojson }};
 window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
-<script src="/static/js/markdown.js?v=20261205a"></script>
-<script src="/static/js/notes.js?v=20261208a"></script>
+<script src="/static/js/markdown.js?v=20261209c"></script>
+<script src="/static/js/notes.js?v=20261209c"></script>
 {% endblock %}

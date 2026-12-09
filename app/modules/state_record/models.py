@@ -1,11 +1,25 @@
 """状态记录五表：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复（按天记录，每类每天一行）。
 
 本模块不是运动模块，不套用 SportRecordMixin（无计划态、起止时间、心率、热量等字段）；
-统一字段：id / user_id / date / star（0~5，可空；0=明确最低分，null=未评）/ remark（可空）/ created_at / updated_at。
+统一字段：id / user_id / date / 评分 / remark（可空）/ created_at / updated_at。
+评分按记录项区分：
+- 食欲 / 肌肉疼痛 / 炎症 / 恢复：`star`（0~5，可空；0=明确最低分，null=未评）；
+- 情绪：`state`（四象限多选字典键数组，可空），不再使用星级。
 """
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, SmallInteger, String, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
@@ -26,6 +40,29 @@ STATE_TYPE_LABELS = {
     TYPE_RECOVERY: "恢复",
 }
 
+# ---------- 情绪状态字典（四象限，多选） ----------
+# 键是落库值（JSON 数组元素），上线后不得改名；标签与提示只用于展示。
+MOOD_STATES = {
+    "positive_high": "积极高唤醒",
+    "positive_low": "积极低唤醒",
+    "negative_high": "消极高唤醒",
+    "negative_low": "消极低唤醒",
+}
+MOOD_STATE_KEYS = tuple(MOOD_STATES)
+MOOD_STATE_HINTS = {
+    "positive_high": "兴奋、愉悦",
+    "positive_low": "放松、冷静",
+    "negative_high": "焦虑、易怒、敏感",
+    "negative_low": "无聊、疲惫、低落",
+}
+# 消极象限：消费方判断「情绪偏低」只认这两项，不按键名顺序猜。
+NEGATIVE_MOOD_STATES = ("negative_high", "negative_low")
+
+
+def mood_state_text(key: str) -> str:
+    """单个情绪状态的中文全文：积极高唤醒（兴奋、愉悦）。"""
+    return f"{MOOD_STATES[key]}（{MOOD_STATE_HINTS[key]}）"
+
 
 class _StateRecordMixin:
     """各状态记录表共用字段（模块内私有；与运动记录契约无关）。"""
@@ -36,7 +73,6 @@ class _StateRecordMixin:
         comment="用户 FK，删除账号时级联删除",
     )
     date: Mapped[date] = mapped_column(Date, nullable=False, comment="记录日期（同类一天一行）")
-    star: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="星级 0~5，可空；0=最低分，null=未评")
     remark: Mapped[str | None] = mapped_column(String(255), nullable=True, comment="描述")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(
@@ -44,7 +80,13 @@ class _StateRecordMixin:
     )
 
 
-class AppetiteRecord(_StateRecordMixin, Base):
+class _StarStateMixin(_StateRecordMixin):
+    """星级类记录项（食欲 / 肌肉疼痛 / 炎症 / 恢复）追加 star。"""
+
+    star: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="星级 0~5，可空；0=最低分，null=未评")
+
+
+class AppetiteRecord(_StarStateMixin, Base):
     """食欲记录（user + date 唯一）。"""
 
     __tablename__ = "state_appetite_record"
@@ -55,7 +97,7 @@ class AppetiteRecord(_StateRecordMixin, Base):
     )
 
 
-class MyalgiaRecord(_StateRecordMixin, Base):
+class MyalgiaRecord(_StarStateMixin, Base):
     """肌肉疼痛记录（user + date 唯一）。"""
 
     __tablename__ = "state_myalgia_record"
@@ -66,7 +108,7 @@ class MyalgiaRecord(_StateRecordMixin, Base):
     )
 
 
-class InflammationRecord(_StateRecordMixin, Base):
+class InflammationRecord(_StarStateMixin, Base):
     """炎症记录（user + date 唯一）。"""
 
     __tablename__ = "state_inflammation_record"
@@ -78,17 +120,21 @@ class InflammationRecord(_StateRecordMixin, Base):
 
 
 class MoodRecord(_StateRecordMixin, Base):
-    """情绪记录（user + date 唯一）。"""
+    """情绪记录（user + date 唯一）：state 为四象限多选键数组，可空。"""
 
     __tablename__ = "state_mood_record"
     __table_args__ = (
         UniqueConstraint("user_id", "date", name="uq_state_mood_user_date"),
         Index("ix_state_mood_record_user_date_id", "user_id", "date", "id"),
-        {"comment": "情绪状态记录（按天，每类每天一行）"},
+        {"comment": "情绪状态记录（按天，每类每天一行；四象限多选）"},
+    )
+    state: Mapped[list | None] = mapped_column(
+        JSON, nullable=True,
+        comment="情绪状态多选：positive_high / positive_low / negative_high / negative_low 键数组，可空",
     )
 
 
-class RecoveryRecord(_StateRecordMixin, Base):
+class RecoveryRecord(_StarStateMixin, Base):
     """恢复记录（user + date 唯一）。"""
 
     __tablename__ = "state_recovery_record"

@@ -12,7 +12,7 @@ human 消息是一份 JSON 事实快照，字段含义如下：
 - recent_load：近 3 天与近 7 天的运动条数、总时长、健身容量、部位分布、距上次健身的天数与小时数；recent_parts_2d 是昨天与今天练过的部位；window_30d 是近 30 天各运动类型的已记录次数（fitness / swim / dance）；habit 是近 30 天运动习惯（字段见下）；last_fitness 是最近一次已记录健身的日期、距今天数、时长、容量、部位与动作数；last_session 是最近一次任意类型运动（type / date / days_ago / minutes / summary），没有记录时为 null
 - habit：近 30 天习惯。active_days 有运动的天数；sessions 运动条数（一条 = 一种运动的一次，一天做两种算两条）；active_days_per_week 每周运动天数；sessions_per_week 每周条数；type_days / type_sessions 各类型出现在多少天 / 共多少次；favorite_types 按出现天数排序的常做类型；avg_session_minutes 平均单次时长；avg_minutes_by_type 各类型平均单次时长（null 表示没有带时长的记录，不是 0 分钟）；single_type_days / multi_type_days 一天练一种 / 练两种及以上的天数；strength_only_days / aerobic_only_days 只练力量 / 只做有氧（游泳、舞蹈）的天数；strength_aerobic_same_day 力量和有氧同一天的天数；typical_sessions_per_day 每个运动日的平均条数；avg_gap_days 相邻运动日的平均间隔；day_hint 是按频率给出的默认提示（rest 默认休息 / train 可以安排 / unknown 数据不足）；week 是本周（周一起）已练天数、条数与各类型条数
 - recent_advice：最近 3 天已经生成的建议（date / verdict / focus / intensity / body_parts / text），用来避免每天重复同一种安排或同一句提醒；没有历史建议时为空数组
-- state：今天、昨天、近 3 天的状态记录（各记录项的 type / 星级 / 备注，中文标签见 labels）。语义：食欲、情绪、恢复越高越好；肌肉疼痛越高表示酸痛越明显；炎症越高表示炎症越明显（0 为没有炎症，5 为最明显）。肌肉疼痛的备注里可能有具体部位或动作，要认真读
+- state：今天、昨天、近 3 天的状态记录（各记录项的 type / 评分 / 备注，中文标签见 labels）。食欲 appetite、肌肉疼痛 myalgia、炎症 inflammation、恢复 recovery 的评分是 star（0~5）；情绪 mood 的评分是 state，即四象限多选数组，取值为 positive_high / positive_low / negative_high / negative_low，中文含义见 state_labels。语义：食欲、恢复越高越好；肌肉疼痛越高表示酸痛越明显；炎症越高表示炎症越明显（0 为没有炎症，5 为最明显）；情绪没有高低分，积极两项表示状态偏好，消极两项表示情绪偏低。肌肉疼痛的备注里可能有具体部位或动作，要认真读
 - plans_today：今天已存在的计划（健身动作与部位、游泳、舞蹈）；为空表示现在还没有安排
 - today_records：今天已完成的运动记录
 - cycle：{cycle_scope}；有周期数据时 sport_level_key / sport_level 是当天四档：精力旺盛、状态良好、状态一般、适合休息；pain_level 是当天经期疼痛
@@ -53,7 +53,7 @@ human 消息是一份 JSON 事实快照，字段含义如下：
 4. 肌肉酸痛要区分来源：如果昨天或近 3 天有训练，今天肌肉酸痛很常见，甚至说明训练刺激有效，不因单纯酸痛降低整体强度；但必须避开酸痛部位和 recent_parts_2d 里最近 2 天练过的部位。没有近期训练背景且酸痛明显时，才把它当作谨慎信号。
 5. 「哪疼就不练哪」是训练安排的第一原则，不是只避开最近练过的部位：从 state.today.myalgia 的备注、健康档案 medical / posture 中识别疼痛、紧张或受限部位；疼痛部位不安排力量，也不安排会明显牵拉它的动作。若肩背疼但腿恢复良好，可以安排下肢力量和轻松有氧；若腿疼但上肢正常，可以安排上肢推拉。不要因为一个部位疼就把全身都判成不能练。
 6. 若肌肉疼痛只有星级、没有具体部位，无法判断时，优先避开 recent_parts_2d 和 last_fitness.body_parts，选择不冲突的轻活动或恢复；不要凭空猜测部位。
-7. 昨日负荷很大时整体降档；情绪偏低时略收，但情绪单项不是休息的理由。不要把所有轻微信号叠加成「休息」：单纯酸痛、单一一般状态、偶尔情绪低，用部位避让或强度微调解决；只有 hard_limits、明显炎症、恢复明显不足或多项信号同时指向不行时，才大幅降档或建议休息。
+7. 昨日负荷很大时整体降档；情绪偏低时略收，但情绪单项不是休息的理由。情绪只看四象限：出现 negative_high（焦虑、易怒、敏感）或 negative_low（无聊、疲惫、低落）算情绪偏低，此时略收一档；只有 positive_high / positive_low 时不因情绪降档。不要把所有轻微信号叠加成「休息」：单纯酸痛、单一一般状态、偶尔情绪低，用部位避让或强度微调解决；只有 hard_limits、明显炎症、恢复明显不足或多项信号同时指向不行时，才大幅降档或建议休息。
 8. 频率与计划只决定「今天练不练、练什么」，不能突破 hard_limits，也不能覆盖用户的疼痛与医生限制。
 
 【verdict、focus、intensity 怎么写】

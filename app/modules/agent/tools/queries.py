@@ -35,7 +35,13 @@ from app.modules.profile.questionnaire import answered_count, question_count, se
 from app.modules.dance.service import to_dict as dance_to_dict
 from app.modules.notes.service import search_for_ai as notes_search_for_ai
 from app.modules.overview.service import SPORT_LABELS, _fitness_minutes
-from app.modules.state_record.models import STATE_MODELS, STATE_TYPES, STATE_TYPE_LABELS
+from app.modules.state_record.models import (
+    MOOD_STATES,
+    STATE_MODELS,
+    STATE_TYPES,
+    STATE_TYPE_LABELS,
+    mood_state_text,
+)
 from app.modules.state_record.service import to_dict as state_to_dict
 from app.modules.swim.models import SwimRecord
 from app.modules.swim.service import to_dict as swim_to_dict
@@ -316,7 +322,10 @@ def state_records(
     type_filter: str = "all",
     limit: int | None = None,
 ) -> dict:
-    """状态记录（食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复）跨表明细，按日期倒序；不限范围即全量。"""
+    """状态记录（食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复）跨表明细，按日期倒序；不限范围即全量。
+
+    评分按类型区分：情绪 mood 用 state 四象限多选键数组，其余四项用 star（0~5，0=最低分、null=未评）。
+    """
     if type_filter != "all" and type_filter not in STATE_TYPES:
         raise AppError(400, "记录类型不合法")
     types = list(STATE_TYPES) if type_filter == "all" else [type_filter]
@@ -337,11 +346,17 @@ def state_records(
         "range": _range_dict(start, end),
         "type": type_filter,
         "type_labels": STATE_TYPE_LABELS,
+        "mood_state_labels": {k: mood_state_text(k) for k in MOOD_STATES},
         "limit": limit,
         "count": len(records),
         "per_type": per_type,
         "records": records,
-        "note": "star 为 0~5 星，0=最低分、null=未评；各类型表同类同一天一行。",
+        "note": (
+            "star 为 0~5 星（0=最低分、null=未评），仅食欲 appetite / 肌肉疼痛 myalgia / "
+            "炎症 inflammation / 恢复 recovery 使用；情绪 mood 用 state 多选键数组，"
+            "取值为 positive_high / positive_low / negative_high / negative_low，中文见 mood_state_labels，空数组表示未评。"
+            "各类型表同类同一天一行。"
+        ),
     }
 
 

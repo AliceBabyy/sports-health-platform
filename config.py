@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     # 多角色（V2.4）：用户私有角色配额与人设提示词长度上限
     agent_persona_max_per_user: int = 10
     agent_persona_max_chars: int = 3000
+    # 技能知识库（app/ai/skills/<包>/references/）检索：开关、条数、进入上下文的字数上限
+    # 技能调用时服务端会自动带一次检索，默认条数与字数额度按“够答一题”收紧
+    skill_rag_enabled: bool = True
+    skill_rag_default_limit: int = 3
+    skill_rag_max_limit: int = 10
+    skill_rag_max_chars: int = 2500
+    # 同一技能 + 同一问法的检索结果短时缓存（秒）；0 表示关闭缓存
+    skill_rag_cache_ttl_seconds: int = 300
+    skill_rag_cache_size: int = 128
     # AI 运动报告：自动触发由应用内调度器完成（见下方 scheduler_*）
     report_auto_enabled: bool = True
     report_max_attempts: int = 3

@@ -30,7 +30,14 @@ from app.modules.body import service as body_service
 from app.modules.cycle import service as cycle_service
 from app.modules.dance.models import DanceRecord
 from app.modules.overview.service import _fitness_minutes
-from app.modules.state_record.models import STATE_MODELS, STATE_TYPES, STATE_TYPE_LABELS
+from app.modules.state_record.models import (
+    MOOD_STATES,
+    NEGATIVE_MOOD_STATES,
+    STATE_MODELS,
+    STATE_TYPES,
+    STATE_TYPE_LABELS,
+    TYPE_MOOD,
+)
 from app.modules.swim.models import SwimRecord
 from app.modules.swim.service import calc_pace, to_dict as swim_to_dict
 from app.modules.training.models import TrainingRecord
@@ -417,9 +424,11 @@ def _body_facts(db: Session, user_id: int, period: Period) -> dict:
 
 # ---------- 状态记录 ----------
 def _state_facts(db: Session, user_id: int, start: date, end: date) -> dict:
+    """状态记录周期汇总：星级类算均分；情绪按四象限多选计天数，不算均分。"""
     types = {}
     pain_days = 0
-    mood_low_days = 0
+    mood_negative_days = 0
+    mood_state_days: Counter = Counter()
     for t in STATE_TYPES:
         model = STATE_MODELS[t]
         rows = (
@@ -427,18 +436,38 @@ def _state_facts(db: Session, user_id: int, start: date, end: date) -> dict:
             .filter(model.user_id == user_id, model.date >= start, model.date <= end)
             .all()
         )
+        if t == TYPE_MOOD:
+            for r in rows:
+                for k in (r.state or []):
+                    if k in MOOD_STATES:
+                        mood_state_days[MOOD_STATES[k]] += 1
+            types[t] = {
+                "label": STATE_TYPE_LABELS[t],
+                "days": len(rows),
+                "rated_days": sum(1 for r in rows if r.state),
+                "avg": None,
+                "states": dict(mood_state_days),
+            }
+            mood_negative_days = sum(
+                1 for r in rows if any(k in NEGATIVE_MOOD_STATES for k in (r.state or []))
+            )
+            continue
         rated = [r.star for r in rows if r.star is not None]
         types[t] = {
             "label": STATE_TYPE_LABELS[t],
             "days": len(rows),
             "rated_days": len(rated),
             "avg": round(sum(rated) / len(rated), 1) if rated else None,
+            "states": {},
         }
         if t == "myalgia":
             pain_days = sum(1 for r in rows if r.star is not None and r.star >= 2)
-        if t == "mood":
-            mood_low_days = sum(1 for r in rows if r.star is not None and r.star <= 2)
-    return {"types": types, "pain_days": pain_days, "mood_low_days": mood_low_days}
+    return {
+        "types": types,
+        "pain_days": pain_days,
+        "mood_low_days": mood_negative_days,  # 兼容旧报告 facts 的同名字段
+        "mood_negative_days": mood_negative_days,
+    }
 
 
 # ---------- 生理周期 ----------
@@ -706,10 +735,13 @@ def build_facts(db: Session, user, period: Period) -> dict:
         metrics[f"body.{key}.change"] = _metric(f"body.{key}.change", f"{label}变化", item["change"], unit)
 
     for t, item in state["types"].items():
-        metrics[f"state.{t}.avg"] = _metric(f"state.{t}.avg", f"{item['label']}均分", item["avg"], "星")
         metrics[f"state.{t}.days"] = _metric(f"state.{t}.days", f"{item['label']}记录天数", item["days"], "天")
+        if t != TYPE_MOOD:
+            metrics[f"state.{t}.avg"] = _metric(f"state.{t}.avg", f"{item['label']}均分", item["avg"], "星")
     metrics["state.pain_days"] = _metric("state.pain_days", "肌肉疼痛≥2的天数", state["pain_days"], "天")
-    metrics["state.mood_low_days"] = _metric("state.mood_low_days", "情绪≤2的天数", state["mood_low_days"], "天")
+    metrics["state.mood_low_days"] = _metric(
+        "state.mood_low_days", "情绪消极天数（含消极高/低唤醒）", state["mood_negative_days"], "天"
+    )
 
     weekly_breakdown = []
     strongest = weakest = None

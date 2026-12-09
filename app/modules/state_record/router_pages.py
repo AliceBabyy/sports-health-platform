@@ -8,7 +8,12 @@ from app.core.deps import get_current_user
 from app.core.templating import render_page
 from app.modules.auth.models import User
 from app.modules.state_record import service
-from app.modules.state_record.models import STATE_TYPES, STATE_TYPE_LABELS
+from app.modules.state_record.models import (
+    MOOD_STATE_HINTS,
+    MOOD_STATES,
+    STATE_TYPES,
+    STATE_TYPE_LABELS,
+)
 from database import get_db
 
 router = APIRouter()
@@ -33,5 +38,9 @@ def state_record_page(
             "today_str": today.isoformat(),
             "state_types": STATE_TYPES,
             "state_type_labels": STATE_TYPE_LABELS,
+            "mood_states": [
+                {"key": key, "label": label, "hint": MOOD_STATE_HINTS[key]}
+                for key, label in MOOD_STATES.items()
+            ],
         },
     )

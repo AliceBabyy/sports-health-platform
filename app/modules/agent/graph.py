@@ -162,8 +162,11 @@ def make_agent_node(tools, capabilities: str):
         run_mode = configurable.get("run_mode") or RUN_MODE_NORMAL
         _emit_thinking(state, run_mode)
         cap_text = capabilities
+        hint = configurable.get("skill_hint") or ""
+        if hint:
+            cap_text = f"{cap_text}\n\n{hint}"
         if web_on:
-            cap_text = f"{capabilities}\n\n{WEB_SEARCH_CAPABILITY}"
+            cap_text = f"{cap_text}\n\n{WEB_SEARCH_CAPABILITY}"
         system_text = load_system_prompt(
             "agent_chat.v17",
             today=now.date().isoformat(),

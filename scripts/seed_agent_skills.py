@@ -1,8 +1,9 @@
-"""平台技能种子（幂等）：减重分析、游泳复盘、10 个健康档案专项、定制健身计划。
+"""平台技能种子（幂等）：减重分析、游泳复盘、10 个健康档案专项、目录内提示词技能。
 
 首次插入使用代码注册的元数据；已存在的代码技能只同步 ``kind`` 与代码版本，
 名称/描述/分类/斜杠别名/状态以数据库为准，不覆盖管理员在 /system/skills 的调整。
-提示词技能的 prompt 定义由文件加载，内容变化时新增版本。
+目录型技能（``app/ai/skills/<包>/SKILL.md``）的正文从文件读取，内容变化时新增版本；
+``managed_by: code`` 的包只是代码技能的指令正文，不单独注册。
 
 用法：
     python scripts/seed_agent_skills.py
@@ -15,11 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.ai.prompts.loader import load_system_prompt
+from app.ai.skills import standalone_packages
 from app.modules.agent.models import AgentSkill, AgentSkillVersion
 from app.modules.agent.skills.definition import parse_prompt_definition
 from app.modules.agent.skills.platform import CODE_SKILLS
-from app.modules.agent.skills.prompt_skills import PLATFORM_PROMPT_SKILLS
 from database import SessionLocal
 
 
@@ -29,11 +29,8 @@ def _definition_hash(definition: dict) -> str:
 
 
 def _seed_prompt_skills(db) -> None:
-    for key, meta in PLATFORM_PROMPT_SKILLS.items():
-        definition = {
-            "schema_version": 1,
-            "prompt": load_system_prompt(meta.prompt_id),
-        }
+    for key, package in standalone_packages().items():
+        definition = {"schema_version": 1, "prompt": package.body}
         parse_prompt_definition(definition)
         new_hash = _definition_hash(definition)
         skill = (
@@ -43,9 +40,9 @@ def _seed_prompt_skills(db) -> None:
         )
         if skill is None:
             skill = AgentSkill(
-                scope="system", owner_user_id=None, skill_key=key, name=meta.name,
-                description=meta.description, kind="prompt", category=meta.category,
-                status="active", slash_alias=meta.slash_alias, current_version_no=None,
+                scope="system", owner_user_id=None, skill_key=key, name=package.name,
+                description=package.description, kind="prompt", category=package.category,
+                status="active", slash_alias=package.slash_alias, current_version_no=None,
             )
             db.add(skill)
             db.flush()

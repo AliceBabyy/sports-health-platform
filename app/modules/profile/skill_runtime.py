@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.ai.prompts.loader import load_system_prompt
+from app.ai.skills import load_instructions
 from app.core.access import is_female
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
@@ -41,7 +41,7 @@ def run_profile_aspect(
         user = db.get(User, user_id)
         if user is None or not is_female(user.gender):
             raise AppError(403, "生理期档案仅适用于女性用户")
-    prompt = load_system_prompt(skill["prompt_id"])
+    prompt = load_instructions(skill["key"])
     view = service.get_health_profile(db, user_id)
     latest = view.latest_for(skill_key) if view else None
     aspects = "、".join(
@@ -70,7 +70,7 @@ def run_profile_aspect(
         "facts": {
             "skill_key": skill_key,
             "mode": mode,
-            "prompt_id": skill["prompt_id"],
+            "skill_dir": skill["key"],
             "allowed_aspects": list(skill["aspects"]),
             "existing_questions": len(latest["questions"]) if latest else 0,
             "existing_answers": sum(1 for q in latest["questions"] if q["answer"]) if latest else 0,

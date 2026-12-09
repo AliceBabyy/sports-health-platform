@@ -267,6 +267,39 @@ def test_hard_limits_cycle_average_caps_at_medium(db):
     assert avg["cap_intensity"] == "中"
 
 
+def test_hard_limits_mood_negative_state_caps(db):
+    """情绪只看四象限：出现消极两项任一即封顶「中」，只有积极两项不降档。"""
+    from app.modules.state_record.models import MoodRecord
+
+    db.add(MoodRecord(user_id=1, date=TODAY, state=["positive_low", "negative_high"]))
+    db.commit()
+    data = facts.build_facts(db, _user(), TODAY)
+    limits = {h["key"]: h for h in data["hard_limits"]}
+    assert limits["mood_low"]["cap_intensity"] == "中"
+
+    db.query(MoodRecord).delete()
+    db.add(MoodRecord(user_id=1, date=TODAY, state=["positive_high", "positive_low"]))
+    db.commit()
+    assert facts.build_facts(db, _user(), TODAY)["hard_limits"] == []
+
+
+def test_state_block_mood_multi_state(db):
+    """情绪事实块：today 带 state 数组，近 3 天按状态计天、不算均分。"""
+    from app.modules.state_record.models import MoodRecord
+
+    db.add(MoodRecord(user_id=1, date=TODAY, state=["negative_low", "negative_high"]))
+    db.commit()
+    data = facts.build_facts(db, _user(), TODAY)
+    block = data["state"]
+    assert block["today"]["mood"]["star"] is None
+    assert block["today"]["mood"]["state"] == ["negative_low", "negative_high"]
+    assert block["avg_3d"]["mood"]["avg"] is None
+    assert block["avg_3d"]["mood"]["rated_days"] == 1
+    assert block["avg_3d"]["mood"]["states"] == {"negative_low": 1, "negative_high": 1}
+    assert block["avg_3d"]["appetite"]["states"] == {}
+    assert block["state_labels"]["negative_high"] == "消极高唤醒（焦虑、易怒、敏感）"
+
+
 def test_hard_limits_recovery_and_inflammation(db):
     db.add(RecoveryRecord(user_id=1, date=TODAY, star=2))
     db.add(InflammationRecord(user_id=1, date=TODAY, star=3))

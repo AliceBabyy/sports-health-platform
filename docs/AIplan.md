@@ -53,6 +53,12 @@ AI 能力分为两种运行方式：
 | V2.33 随记块级 RAG | 新增 `note_chunks`（切块 + 偏移 + sha256 + 块向量），`get_note_chunks` 按块读取，`get_notes` 返回 `outline`，`patch_note` 增加 `replace_chunk` / `append_to_chunk`（块 hash 校验），检索与写入返回 `trace` 过程时间线，提示词升 v14；收尾做块级增量重建（未变块保留 id / 向量）、详情页块视图、超长表格按行与代码按行切块 | 已实现 |
 | V2.34 训练动作级备注 | `training_records_items` 增加 `remark`（动作级一句话备注）；接口 / Excel / JSON / AI 导入（提示词升 v3）/ Agent 训练写工具全链路支持，训练页弹窗与详情同步展示 | 已实现 |
 | V2.46 游泳练习计划与计划修改 | `swim_records` 增加 `practice_plan`（可换行长文本）；接口 / Excel / JSON / AI 导入（提示词升 v2）/ 游泳页与总览全链路支持；新增 `update_swim_plans` 只改 planned 计划，提示词升 v17 | 已实现 |
+| V2.47 技能包目录 | 平台技能正文与参考文档统一放 `app/ai/skills/<包>/SKILL.md` 与 `references/`；新增 `read_skill_reference` 只读工具；定制健身计划与 10 个健康档案专项迁入目录包，种子改为扫描目录 | 已实现 |
+| V2.48 技能知识库块级 RAG | 新增 `skill_knowledge_files` / `skill_chunks`，按文件 hash 增量索引、块级检索（关键词优先 + 向量补位）；`read_skill_reference` 换成 `search_skill_knowledge` / `get_skill_chunks` | 已实现 |
+| V2.49 技能触发与调用链路优化 | 技能 front matter 支持 `triggers` 触发词，命中即在系统提示点名技能；`training_coach` 提示词升 v4 明确练法问题先调知识库；技能调用时自动带一次关键词优先检索（跳过 embedding）、结果短时缓存、额度收紧到 3 块 / 2500 字并按句截断 | 已实现 |
+| V2.47 情绪四象限 | 状态记录的情绪项由星级改为 `state` 四象限多选（积极高/低唤醒、消极高/低唤醒）；接口、页面、报告事实面板与每日建议硬约束同步，提示词升级 `daily_advice.v6` | 已实现 |
+| V2.50 知识库覆盖面与整体分析口径 | 读完 6 个 references 后重写技能 `description` 与 `triggers`（36 项）；`training_coach` 提示词升 v5 扩展路由并去掉“近8周”反例措辞，整体分析改为按最早记录到今天的真实跨度 | 已实现 |
+| V2.51 计划技能分层与动作轮换 | `custom_fitness_plan` 正文重写：年限定档、目标参数表、动作难度阶梯、同部位 10 天内强制轮换动作、输出改为表格、工具路由表与保存前自检；角色提示词升 v6，写计划只做路由不排版不直接写库；两个技能词表按意图分工（知识库不收泛词，计划技能收“排计划/改计划/今天练什么”） | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -101,7 +107,7 @@ AI 能力分为两种运行方式：
 3. `get_swim_records`：游泳计划 / 记录明细（距离、时长、配速、划频、泳姿、心得），复用 swim 的 `calc_pace` / `calc_stroke_rate`；允许一次返回全部记录。
 4. `get_dance_records`：舞蹈计划 / 记录明细（舞种、老师、风格、评分、热量、心得）。
 5. `get_body_measurements`：`metric=all` 返回基础 / 期望 / 围度 / 目标四组按日期合并的完整记录；指定指标返回实测点序列（未测量日期不补沿用值）。
-6. `get_state_records`：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五表跨表明细（星级 0~5 可空、描述）。
+6. `get_state_records`：食欲 / 肌肉疼痛 / 炎症 / 恢复四类星级（0~5 可空）+ 情绪四象限多选（`state` 键数组）跨表明细，均可带描述。
 7. `get_cycle_records`：参考周期 / 参考经期、月经记录与派生长度、每日疼痛与 note、今日所在阶段（区分真实记录段 / 补推段 / 预测段）。
 8. `get_profile_info`：昵称、性别、年龄、账号状态、注册时间；不含密码等敏感字段。
 
@@ -275,7 +281,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 | `yesterday` | 前一天三运动条目（健身动作/部位/容量/时长/心率、游泳、舞蹈），合计条数与时长 | `overview.service.day_detail` |
 | `recent_load` | 近 3 天 / 近 7 天条数、总时长、健身容量、近 7 天部位分布、近 30 天各运动类型次数（`window_30d`）、近 30 天习惯（`habit`：每周天数/条数、各类型天数与次数、常做类型、单次时长、一天一种/两种、力量与有氧同日、本周已练）、距上次 recorded 健身小时数、`last_fitness`（最近一次健身日期/距今天数/时长/容量/部位/动作数）、`last_session`（最近一次任意类型运动的类型/日期/间隔/时长/摘要） | 三运动主表按日聚合 + `training_records_items.body_part`；健身时长口径复用 `overview.service._fitness_minutes`（实现时在 overview.service 提公开别名，只转发不改逻辑） |
 | `recent_advice` | 最近 3 天已生成建议的 date / verdict / focus / intensity / body_parts / text | `daily_advice` 只读查询，按 `advice_date desc` 取 ready；用于提示词换角度、避免重复 |
-| `state` | 今天 / 昨天 / 近 3 天平均的食欲、肌肉疼痛、炎症、情绪、恢复（星级 + 备注） | `state_record.service.get_by_date` |
+| `state` | 今天 / 昨天 / 近 3 天的食欲、肌肉疼痛、炎症、恢复（星级 + 备注）与情绪（四象限多选 + 备注） | `state_record.service.get_by_date` |
 | `plans_today` | 当天 `planned` 的健身（含部位汇总）/游泳/舞蹈 | `overview.service.day_detail` 过滤 `status == planned` |
 | `today_records` | 当天已 `recorded` 的条目（00:01 为空，手动重算时有值） | 同上过滤 `status == recorded` |
 | `cycle` | 阶段、周期第 N 天、段长、四档运动等级、当日疼痛、来源（真实/推算/预测）、激素文案；非女性或无月经记录为 `null` | `cycle.service.get_today_summary` 同款口径 |
@@ -298,13 +304,13 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 | `yesterday_very_heavy` | 昨日健身容量 ≥8000 或总时长 ≥120 分钟 | 结论 ≤ 克制，强度 ≤ 低，不复练昨日主练部位 |
 | `yesterday_heavy` | 昨日容量 ≥5000 或总时长 ≥90 分钟 | 强度 ≤ 中，不复练昨日主练部位大强度 |
 | `trained_today` | 今日已有 recorded 力量训练 | 结论 ≤ 克制，强度 ≤ 低，`body_parts` 置空 |
-| `mood_low` | 今日情绪 ≤1 | 强度 ≤ 中 |
+| `mood_low` | 今日情绪含 `negative_high` 或 `negative_low` | 强度 ≤ 中 |
 
 单纯肌肉酸痛不触发硬约束，只通过 `recent_parts_2d` 做部位避让，由提示词解释为正常训练反应；炎症 0~2 不因炎症降档。阈值作为模块内常量并写注释。模型返回后由 `sanitize()` 二次校验：按 cap 降档（强度 很低<低<中<高<很高、结论 休息<克制<适合但收敛<适合），保留前缀后的条件说明；休息时 `focus=恢复` 且清空部位，力量被禁时训练安排含力量字样改为「低强度有氧或恢复：今日不安排力量」并清空部位；最近 2 天练过的部位从 `body_parts` 移除；部位去重、单项 ≤8 字、最多 2 个；正文去 HTML，按换行拆行（整段则以句末标点拆），每行去已有前缀标点后统一加 `- `、去句尾句号，并按五句上限收口（30 / 36 / 32 / 40 / 16 字，最多 5 行）；清洗后仍越界按降级处理，空正文记 `failed`。
 
 ### 4. 提示词与输出
 
-提示词 `daily_advice.v5`，文件 `app/ai/prompts/daily_advice_v5.txt`（V2.27 起，替换并删除 v4），在 `loader.py` 的 `PROMPTS` 注册；变量严格 `{today}`、`{weekday}`、`{cycle_scope}`（取「本账号无周期数据，不要提及生理周期」或「有周期数据，真实/推算/预测需区分」）。正文不能出现字面花括号（loader 以 `str.format` 校验变量集合）。规则要点：
+提示词 `daily_advice.v6`，文件 `app/ai/prompts/daily_advice_v6.txt`（2026-12-09 起，替换并删除 v5），在 `loader.py` 的 `PROMPTS` 注册；变量严格 `{today}`、`{weekday}`、`{cycle_scope}`（取「本账号无周期数据，不要提及生理周期」或「有周期数据，真实/推算/预测需区分」）。正文不能出现字面花括号（loader 以 `str.format` 校验变量集合）。规则要点：
 
 1. 只用 facts 中的事实与数字，不自行计算外推；引用数字用 `display`。
 2. `hard_limits` 优先级最高，冲突必须降级；但硬约束只是上限，不要求每项取最低值。
@@ -312,7 +318,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 4. 肌肉酸痛区分来源：昨天或近 3 天有训练时属正常训练反应，不因单纯酸痛降低整体强度；但「哪疼就不练哪」是第一原则，从 `state.today.myalgia` 备注与健康档案 medical / posture 识别疼痛、紧张或受限部位，疼痛部位不安排力量或明显牵拉动作，其他部位可正常安排；只避开酸痛部位与 `recent_parts_2d`。无训练背景且明显酸痛才谨慎。
 5. 炎症是明确的降强度信号，但要看程度：0~2（没有或很轻）不因炎症降档，3 左右收敛到中等，4~5 明显降低强度，不做医疗诊断；仅有酸痛、无炎症或恢复问题时不用炎症口径降档。
 6. 今日恢复是关键强度指标：4~5 可正常/偏高，2~3 保守一档，0~1 明显降档；与周期、炎症、昨日负荷一起取最合理上限。
-7. 昨日负荷很大整体降档，情绪偏低略收；不要把所有轻微信号叠加成休息，单纯酸痛、单一一般状态用部位避让或强度微调解决。
+7. 昨日负荷很大整体降档，情绪偏低（含消极高唤醒或消极低唤醒）略收；不要把所有轻微信号叠加成休息，单纯酸痛、单一一般状态用部位避让或强度微调解决。
 8. `plans_today` 有内容时以计划为主线：计划是游泳/舞蹈就按对应运动给强度与时长，不再叠加力量；计划是健身就跟随计划部位，不擅自改计划；为空时才按习惯与频率自主安排，**不假设、不虚构当天计划**，不出现「你的计划是…」。
 9. 严格区分计划与记录，`today_records` 为空不得说「今天已经练过」。
 10. 健康档案是用户自填的长期偏好与限制，用于个性化而不是诊断：每天挑 1~2 个与今天最相关的专项，形体矫正可提醒足弓激活/靠墙站，伤病与限制要避开对应部位且不复述病名，饮食与睡眠可落到今天能执行的一件小事，恢复差或炎症偏重提清淡饮食和多喝水但不写“消炎食物能治病”，目标/偏好不制造焦虑；没有相关答案不编造。
@@ -934,6 +940,78 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 5. 注册 `ACTION_TOOLS`、工具目录与 SSE 标签「修改游泳计划」；`TRAINING_COACH_TOOLS` 与 `import_sport_records` 同步支持；已有库执行 `scripts/migrate_agent_swim_plan_tool.py` 补授权。聊天提示词升 `agent_chat.v17`，新增「游泳计划修改：先定位，再确认」。
 
 **未做**：`practice_plan` 不参与配速、时长、热量统计；不提供游泳计划新建 / 删除工具，仍走页面或后续版本。
+
+## V2.47 技能包目录（已实现，2026-12-09）
+
+**目标**：把所有平台技能的指令正文与参考资料集中到 `app/ai/skills/`，技能用目录包（`SKILL.md` + `references/`）维护，改技能只改文件。
+
+### 实现要点
+
+1. 新增 `app/ai/skills/loader.py`：扫描 `app/ai/skills/<包>/SKILL.md`，解析 YAML front matter（`name/display_name/description/category/slash_alias/managed_by`）与正文；技能键统一小写、短横线转下划线；包目录、键重复、缺 front matter、正文为空一律报错。
+2. 参考文档只读白名单：`references/` 下的文本文件按包登记，`read_skill_reference(skill, reference)` 只允许读已登记文件，路径必须落在该包 `references/` 内，单次上限 `ai_skill_reference_max_chars`（默认 12000 字），超限标 `truncated`（V2.48 起换成块级检索工具，本项作废）。
+3. `custom_fitness_plan` 由 `app/ai/prompts/skill_custom_fitness_plan_v4.txt` 迁到 `app/ai/skills/custom_fitness_plan/SKILL.md`；10 个健康档案专项由合并式 `profile_aspect_skills_v1.txt` 拆到 `app/ai/skills/<skill_key>/SKILL.md`（front matter `managed_by: code`，不单独注册为技能），`aspect_skills.py` 去掉 `prompt_id/prompt_section`，`skill_runtime` 改读技能包。
+4. `scripts/seed_agent_skills.py` 改为扫描独立技能包写入 `kind=prompt` 版本（正文哈希不变不升版本），不再依赖 `prompt_skills.py`（已删除）；新增 `tanchengyi_fitness`（谭成义健身知识库，6 份参考文档）。
+5. 只读工具新增 `read_skill_reference`，登记 `ALL_TOOLS`、工具目录与 SSE 标签「技能参考文档」；`app/ai/prompts/loader.py` 删除 11 个技能提示词 ID 与两个旧文件（V2.48 起该工具由 `search_skill_knowledge` / `get_skill_chunks` 取代）。
+
+**未做**：技能包不从页面新建/编辑（管理页仍只维护数据库中的名称/描述/分类/别名/启停与提示词版本）；正文以文件为准，重跑种子会覆盖页面改过的提示词正文；包被删除后数据库中的旧技能行不会自动停用，需要管理员手动停用。
+
+## V2.48 技能知识库块级 RAG（已实现，2026-12-09）
+
+**目标**：技能包 `references/` 当作知识库，按随记同一套块级 RAG 链路检索，避免整篇塞上下文。
+
+### 实现要点
+
+1. 切块复用 `app/core/markdown_chunks.py`（从随记 `chunking.py` 提升，随记保留薄引用）；`app/modules/skills_knowledge/chunking.py` 再把“只有标题没有正文”的块并入后一块。
+2. 新增 `skill_knowledge_files`（文件 hash + 块数）与 `skill_chunks`（偏移 + text_hash + `vector(1024)`），迁移 `scripts/migrate_skill_knowledge.py`，索引 `scripts/index_skill_knowledge.py`（`--skill / --force / --no-embed`）。
+3. 索引按文件 hash 增量：未变文件跳过，未变块保留原 id 与向量，只给新块补向量；复用 `embed.note_chunks`（回落 `embed.notes`），不新增功能键。
+4. 检索 `search(skill_key, query)`：关键词（去问句词、中文 2 字滑窗、过滤常见词、标题权重 3）优先；弱命中或不够 limit 时用块向量补位；输出 `retrieval{keyword_hits, vector_hits, truncated, index}` 与 `trace`；按 `skill_rag_max_chars` 截断（当时 6000，V2.49 收紧为 2500）。
+5. 只读工具 `search_skill_knowledge` / `get_skill_chunks` 取代 `read_skill_reference`：检索只读数据库，索引过期时用内存切块兜底并在后台重建，不在检索路径写库；`tanchengyi-fitness-main/SKILL.md` 回答规则同步改为“先检索、再按 chunk_id 续读”。
+6. 新增 `skill_rag_enabled / default_limit(5) / max_limit(10) / max_chars(6000)`；测试 `tests/test_skill_knowledge.py`。
+
+**未做**：不提供页面上的索引状态与重建按钮（只有脚本与后台自动重建）；不做跨技能检索，检索严格限定 `skill_key`。
+
+## V2.49 技能触发与调用链路优化（已实现，2026-12-09）
+
+**目标**：让模型在自然对话里主动用知识库技能，并把一次调用从「技能 → 检索 → 续读」多轮往返压到「技能一次带回知识块」。
+
+### 实现要点
+
+1. 触发信号：`SKILL.md` front matter 新增 `triggers`（YAML 列表 / 逗号分隔，最多 40 个、每个 ≤24 字），`app/ai/skills/loader.py` 解析后随 `SkillPackage` 暴露；`app/modules/agent/skills/triggers.py` 把命中触发词的本会话可用技能写进本轮系统提示（斜杠调用不重复提示）。
+2. 技能描述改为「什么时候用我」：`tanchengyi-fitness-main/SKILL.md` 的 `description` 列具体练法问题并写明“只做计划编排或读数据时不要调用”；元数据由 `scripts/migrate_agent_skill_routing.py` 同步一次。
+3. 角色路由：`training_coach` 提示词升 `persona_training_coach_v4`，明确胸/背/腿/肩/手臂练法、发力感、泵感、三分化、私教系列、焚决、备赛、体态纠正先调「谭成义健身」技能，纯计划编排不调；种子同步 `skill_grants` 为 `custom_fitness_plan / profile_fitness / tanchengyi_fitness`。
+4. 一次检索随技能返回：`tools/skill_definitions.py` 在技能执行后用本轮用户原话（`RunnableConfig.configurable.last_user_text`，由 `service.stream_reply` 注入）检索一次，把 top N 块放进工具结果的 `knowledge.chunks`，并在 `summary` 末尾声明“结果已够用，不要再重复检索/续读”。
+5. 关键词优先与预算：检索新增 `prefer_keyword` 参数，有标题级强命中时不发 embedding 请求；`skill_rag_default_limit` 5→3、`skill_rag_max_chars` 6000→2500，超限按段落/句子边界截断。
+6. 结果缓存：同一技能 + 同一问法（归一化）+ 同一索引签名（块数 / 最大 id）按 `skill_rag_cache_ttl_seconds`（默认 300 秒，0 关闭）缓存，`skill_rag_cache_size`（默认 128）控制容量；索引过期走内存兜底时不缓存。
+7. 测试：`tests/test_skill_knowledge.py` 覆盖 `prefer_keyword` 跳过 embedding、缓存命中、自动附带知识块、空知识库与触发词命中；`tests/test_ai_skills.py` 覆盖 `triggers` 解析。
+
+**未做**：不精简技能正文（“先问水平”“凯圣王对比”保留），不裁剪角色绑定工具。
+
+## V2.50 知识库覆盖面与整体分析口径（已实现，2026-12-09）
+
+**目标**：让「谭成义健身」按知识库真实覆盖面被触发，并纠正整体分析时凭空给出“近 8 周”这类固定窗口。
+
+### 实现要点
+
+1. 覆盖面复盘：6 个 references 实际覆盖动作技术（胸/背/腿/肩/手臂/腹肌/缝匠肌）、分化与进阶（三分化推拉腿、二分化、四分化、RPE、力竭、渐进超负荷、减载）、热身激活与泡沫轴拉伸、体态与疼痛（肋骨外翻、骨盆前倾、圆肩含胸、肩弹响、腰部不适）、有氧搭配（LISS/HIIT）、训练期饮食与减脂备赛（含充碳脱水、造型、补剂）、恢复睡眠、居家与弹力带。
+2. 技能描述重写为“什么时候用我 + 什么时候不要用”，并把这些板块全部写进 `description`（168 字）。
+3. 触发词从 16 项扩到 36 项，只收场景专有词，剔除“练什么”“今天练”等会覆盖全部训练的泛词；`scripts/migrate_agent_skill_routing.py` 同步到数据库。
+4. `training_coach` 提示词升 `persona_training_coach_v5`：路由清单按上述板块展开；整体分析口径改为“最早一条健身记录到今天”，要求先确认最早日期与累计天数，输出成“自 X 年 X 月 X 日以来（共 N 天 / N 周）”。
+5. 口径问题的根因是旧提示词把“近8周、近6周”当反例写进正文，被模型当成可选说法回显；v5 删除具体周数示例，改用正向约束，并明确“平台记录起点不等于用户开始健身的时间”。
+6. 测试：`tests/test_agent_personas.py` 新增 `test_training_coach_prompt_uses_record_based_window`，断言提示词含“最早一条健身记录”、不含“8周”，且仍点名 `skill_tanchengyi_fitness`。
+
+## V2.51 计划技能分层与动作轮换（已实现，2026-12-09）
+
+**目标**：角色层只负责“该不该调、调哪个”，计划细节全部由 `custom_fitness_plan` 按需加载；同时解决同部位连续训练时动作几乎不变的问题。
+
+### 实现要点
+
+1. 角色提示词升 `persona_training_coach_v6`：按意图分三块（写计划 / 练法原理 / 其他），写计划一律路由给 `skill_custom_fitness_plan`，角色层不排版、不直接调写库工具；用户改口说“保存、改成 4 组、换动作、改到周五”时续调同一技能，不重新取数。
+2. `custom_fitness_plan/SKILL.md` 按知识库文档的组织方式重写：训练年限定档（不足 6 个月 / 6 个月–2 年 / 2 年以上）、目标→次数/RPE/组间参数表、时长→动作数、动作模式按档位选难度、输出改为表格、工具路由表、保存前 6 项自检。
+3. 动作轮换规则：读最近 10 天同部位动作清单；第 2 次保留 1 个主项、其余至少换一半；第 3 次起主项也换，同一主项 10 天内不超过 2 次；孤立动作自由换；换动作必须同模式同难度档，次数区间、容量、RPE、组间不降；器械受限时改握距/角度/节奏/单双侧并写进要点。
+4. 技能补 `triggers` 12 项（排计划、改计划、删计划、加个动作、今天练什么等），与知识库技能词表按意图分工，避免互相抢路由。
+5. 写工具的 `description` 已含“仅在用户明确确认后调用 / 删除必须先复述并确认”，作为提示词漏写时的兜底，未新增代码门禁。
+6. 数据修复：`custom_fitness_plan` 此前只在文件里存在、未入 `agent_skills`，导致角色授权指向空技能；本轮补跑 `scripts/seed_agent_skills.py` 入库，`scripts/migrate_agent_skill_routing.py` 同步两个技能的元数据与角色提示词（v20）。
+7. 测试：`tests/test_agent_personas.py` 新增“写计划只做路由、角色提示词不漏字段名”，`tests/test_ai_skills.py` 新增计划技能触发词、10 天轮换规则与写库工具引用检查。
 
 ## 拓展功能设想
 

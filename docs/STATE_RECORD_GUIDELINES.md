@@ -6,21 +6,37 @@
 
 ## 一、记录项模型
 
-- 一个记录项 = **按天的一条主观状态**：一个可空星级（0~5）+ 一段描述（≤255 字，可空）。
-- 每个记录项独立一张表 `state_<type>_record`，表结构必须同构：
+- 一个记录项 = **按天的一条主观状态**：一个可空的评分 + 一段描述（≤255 字，可空）。评分按记录项区分：星级类为 `star`（0~5），情绪为 `state`（四象限多选）。
+- 每个记录项独立一张表 `state_<type>_record`，主键、日期、描述与时间字段必须同构：
 
   | 列 | 类型 | 空 | 说明 |
   | --- | --- | --- | --- |
   | `id` | integer | NOT NULL | 主键（各表 identity 各自从 1 开始） |
   | `user_id` | integer | NOT NULL | FK → `users(id)`，`ON DELETE CASCADE` |
   | `date` | date | NOT NULL | 记录日期（同类一天一行） |
-  | `star` | smallint | 可空 | 0~5；`0` = 明确最低分，`null` = 未评 |
+  | `star` | smallint | 可空 | 0~5；`0` = 明确最低分，`null` = 未评。仅星级类记录项有；情绪表没有此列 |
+  | `state` | jsonb | 可空 | 四象限多选键数组，见下文。仅情绪表有 |
   | `remark` | varchar(255) | 可空 | 描述 |
   | `created_at` | timestamp | NOT NULL | 默认 `now()` |
   | `updated_at` | timestamp | NOT NULL | 默认 `now()`，ORM `onupdate` 刷新 |
 
 - 约束固定为 `UNIQUE (user_id, date)`（命名 `uq_state_<type>_user_date`），索引固定为 `ix_state_<type>_record_user_id`、`ix_state_<type>_record_user_date_id (user_id, date, id)`。
 - 表名、类型键、约束名、索引名与 COMMENT 均以 `<type>` 为唯一变量；类型键使用小写英文 snake_case，上线后**不得改名**（改名必须同时迁移数据、索引、约束与 `type` 映射）。
+
+### 情绪的状态字典（唯一例外）
+
+- 情绪（`mood`）不用星级，用 `state`：`MOOD_STATES` 字典的键数组，可多选、可空，落库为 JSON 数组；键上线后不得改名，中文标签只用于展示。
+
+  | 键 | 中文 | 含义 |
+  | --- | --- | --- |
+  | `positive_high` | 积极高唤醒 | 兴奋、愉悦 |
+  | `positive_low` | 积极低唤醒 | 放松、冷静 |
+  | `negative_high` | 消极高唤醒 | 焦虑、易怒、敏感 |
+  | `negative_low` | 消极低唤醒 | 无聊、疲惫、低落 |
+
+- 字典、提示文案与「消极项」判定同源在 `models.py`：`MOOD_STATES`（键 → 短标签）、`MOOD_STATE_HINTS`（键 → 括号内说明）、`MOOD_STATE_KEYS`、`NEGATIVE_MOOD_STATES`、`mood_state_text()`。消费方判断「情绪偏低」只能引用 `NEGATIVE_MOOD_STATES`，不得在业务代码里另写 `["negative_high", "negative_low"]`。
+- 只有情绪走 `state`；其余四项仍是 `star`。新增记录项默认走 `star`，确需多选字典时按情绪的方式显式建模，不能给一张表同时留 `star` 和 `state`。
+
 - 只有「按天、单值」的状态才用本模块。同一天多条、需要明细行/时长/多个数值/文件导入的，另建独立模块，不硬塞进状态记录表。
 
 ## 二、类型注册的单一事实源
@@ -31,22 +47,23 @@
 2. `STATE_TYPES` 元组（**顺序即页面当日块、筛选项和默认表单顺序**）；
 3. `STATE_TYPE_LABELS` 中文标签；
 4. 对应的 `XxxRecord` 模型类；
-5. `STATE_MODELS` 映射。
+5. `STATE_MODELS` 映射；
+6. 星级类继承 `_StarStateMixin`（自动带 `star`），字典类继承 `_StateRecordMixin` 并自行声明评分列（如 `MoodRecord.state`）。
 
 其余位置必须从注册表派生，不得另写一份类型数组：
 
 | 位置 | 派生方式 |
 | --- | --- |
-| `app/modules/state_record/schemas.py` | `Literal[tuple(STATE_TYPES)]`，新增类型自动接受 |
-| `app/modules/state_record/service.py` | 列表、当日聚合、月历有记录标记、批量删除均遍历 `STATE_TYPES` / `STATE_MODELS` |
-| `app/modules/state_record/router_api.py`、`router_pages.py` | 通用路由，不按类型分支；页面把 `state_types` / `state_type_labels` 注入模板 |
-| `app/templates/state_record/index.html` | 筛选项与编辑弹窗选项用 `state_types` 循环；JS 从 `window.STATE_TYPES` / `window.STATE_TYPE_LABELS` 读取 |
-| `app/modules/agent/tools/definitions.py` | `STATE_TYPE = Literal["all", *STATE_TYPES]` |
+| `app/modules/state_record/schemas.py` | `Literal[tuple(STATE_TYPES)]`，新增类型自动接受；`state` 字段用 `MOOD_STATE_KEYS` 校验 |
+| `app/modules/state_record/service.py` | 列表、当日聚合、月历有记录标记、批量删除均遍历 `STATE_TYPES` / `STATE_MODELS`；评分字段由 `_payload_values()` 按类型分支 |
+| `app/modules/state_record/router_api.py`、`router_pages.py` | 通用路由，不按类型分支；页面把 `state_types` / `state_type_labels` / `mood_states` 注入模板 |
+| `app/templates/state_record/index.html` | 筛选项与编辑弹窗选项用 `state_types` 循环；JS 从 `window.STATE_TYPES` / `window.STATE_TYPE_LABELS` / `window.MOOD_STATES` 读取 |
+| `app/modules/agent/tools/definitions.py` | `STATE_TYPE = Literal["all", *STATE_TYPES]`；情绪枚举写进工具说明，供模型理解 `state` |
 | `app/modules/agent/skills/definition.py` | 直接导入 `STATE_TYPES` |
-| `app/modules/daily_advice/facts.py`、`app/modules/report/facts.py` | 遍历 `STATE_TYPES` 自动纳入事实快照 |
-| `app/static/js/report.js` | 遍历 `facts.state.types`，不硬编码类型 key |
+| `app/modules/daily_advice/facts.py`、`app/modules/report/facts.py` | 遍历 `STATE_TYPES` 自动纳入事实快照；情绪走 `state`，其余走 `star` |
+| `app/static/js/report.js` | 遍历 `facts.state.types`，不硬编码类型 key；情绪单独渲染状态天数分布 |
 
-只允许在以下位置为某个类型补充**展示文案**（不复制类型枚举本身）：`state_record.js` 的 `TYPE_TAG`（标签配色，未登记回退 `tag-gray`）、`BLOCK_PLACEHOLDER`（输入占位，未登记用通用文案）。
+只允许在以下位置为某个类型补充**展示文案**（不复制类型枚举本身）：`state_record.js` 的 `TYPE_TAG`（标签配色，未登记回退 `tag-gray`）、`BLOCK_PLACEHOLDER`（输入占位，未登记用通用文案）；情绪的四种配色在 `tokens.css` 的 `--mood-*` 与 `base.css` 的 `.mood-*` 固定登记。
 
 ## 三、新增记录项标准流程
 
@@ -56,16 +73,17 @@
 2. **DDL**：在 `scripts/schema.sql` 增加 `state_<type>_record` 建表、两条索引与全部 `COMMENT ON TABLE/COLUMN`；同步更新文件头的变更记录。
 3. **迁移**：在 `scripts/migrate_state_record.py` 的 `TABLES` 增加新表（脚本幂等，已有库重跑即可补建），并更新脚本头注释。
 4. **数据库文档**：更新 `docs/数据库建表设计.md` 的表清单、关系图、状态记录小节、设计要点、变更记录与全库表数量（业务表 / 含框架表的总数）。
-5. **页面**：确认模板筛选项与弹窗选项来自 `state_types`；在 `state_record.js` 只为新类型补 `TYPE_TAG`（可选）与 `BLOCK_PLACEHOLDER`（可选），新增块标题自动取「今日{标签}状况」；需要新配色时在 `tokens.css` + `base.css` 增加 `.tag-<type>`。
-6. **API 文档**：`docs/API_REFERENCE.md` 第 8 节 `type` 枚举、`/daily` 的 records 键、A.7 标签列表同步；**不新增接口、不改路由前缀、不改分页包**。
+5. **页面**：确认模板筛选项与弹窗选项来自 `state_types`；在 `state_record.js` 只为新类型补 `TYPE_TAG`（可选）与 `BLOCK_PLACEHOLDER`（可选），新增块标题自动取「今日{标签}状况」；星级类走现有五星组件，字典类需补 `renderFormScore` / `scoreHtml` 分支。需要新配色时在 `tokens.css` + `base.css` 增加 `.tag-<type>`。
+6. **API 文档**：`docs/API_REFERENCE.md` 第 8 节 `type` 枚举、评分字段说明、`/daily` 的 records 键、A.7 标签列表同步；**不新增接口、不改路由前缀、不改分页包**。
 7. **AI 与派生消费**：确认 `get_state_records` 枚举、声明式技能类型、每日建议 `state` 块、报告 `facts.state.types` 与报告事实面板均已自动覆盖；若新项要参与每日建议硬约束或报告专属指标，必须显式修改 `hard_limits` / `_state_facts` 并补测试，不能只靠提示词或“自动遍历”。
-8. **提示词**：提示词不得写死记录项数量或枚举；当前 `daily_advice.v5` 只描述“各记录项（type / 星级 / 备注，标签见 labels）”，并允许从疼痛备注识别部位做训练避让。若确需让模型对新项做特殊判断，按 `AGENTS.md` 二.6 升级提示词版本并删除旧版本文件与映射。
+8. **提示词**：提示词不得写死记录项数量或枚举；当前 `daily_advice.v6` 按类型区分评分（情绪 `state` 四象限多选、其余 `star`），并允许从疼痛备注识别部位做训练避让。若确需让模型对新项做特殊判断，按 `AGENTS.md` 二.6 升级提示词版本并删除旧版本文件与映射。
 9. **测试**：更新 `tests/test_state_record.py` 的类型全集断言、空日聚合键集合、CRUD/唯一/批量删除覆盖；更新 `tests/test_agent_tools.py` 的 `per_type` 断言；必要时补新项 roundtrip 测试。至少运行 `pytest tests/test_state_record.py tests/test_agent_tools.py -q`。
 10. **文档与自检**：更新 `README.md`、`docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md`；全局搜索 `四类|四表|三类|三表` 确认无残留（历史变更记录除外）；确认七个通用接口仍全部可用（列表、`/daily`、`/calendar`、新建、编辑、单条删除、`/batch-delete`）。
 
 ## 四、输入与接口契约
 
-- `star`：`0~5` 整数或 `null`；`0` 是明确最低分，不得被当成未评；`null` 前端显示 `—`；越界（`<0` 或 `>5`）由 Pydantic 拒绝。方向语义按记录项定义：食欲 / 情绪 / 恢复越高越好；肌肉疼痛 / 炎症越高表示越明显（炎症 0 = 没有炎症）。新增记录项时必须在每日建议提示词与消费文档里写明方向，不能只靠字段名推断。
+- `star`：`0~5` 整数或 `null`；`0` 是明确最低分，不得被当成未评；`null` 前端显示 `—`；越界（`<0` 或 `>5`）由 Pydantic 拒绝。方向语义按记录项定义：食欲 / 恢复越高越好；肌肉疼痛 / 炎症越高表示越明显（炎症 0 = 没有炎症）。新增记录项时必须在每日建议提示词与消费文档里写明方向，不能只靠字段名推断。`star` 仅用于食欲 / 肌肉疼痛 / 炎症 / 恢复；情绪传 `star` 直接 422。
+- `state`：仅情绪可传，`MOOD_STATE_KEYS` 的键数组，可多选、可空；重复键按首次出现去重，空数组与 `null` 同义落库为 `NULL`；非法键 422；非情绪类型传 `state` 直接 422。返回体同时给 `state`（键）与 `state_labels`（中文全文），非情绪类型两者为 `[]`。
 - `remark`：≤255 字，可空；前端提交前 `trim()`，空串按 `null` 落库。
 - `date`：必填 `YYYY-MM-DD`；同用户同类型同一天只允许一行，重复新建返回 `409`，编辑撞日同样 `409`。
 - 编辑按路径 `record_id` + body 的 `type` 定位表；类型决定落哪张表，页面编辑时类型不可改（改类型 = 删除后重建）。
@@ -75,10 +93,12 @@
 ## 五、页面契约
 
 - 页面自上而下三张卡片：月历 → 当日状态 → 全部记录；`three-row-stack` 纵向堆叠，内容随卡片宽度铺满。
-- 「当日状态」按 `STATE_TYPES` 顺序渲染全部记录项：桌面两列网格、每行 2 个记录项，760px 以下单列；每块内联五星 + 「0」最低分按钮 + 自适应高度描述框，**不设「保存」按钮**——输入停顿 800ms 自动落库，点星级/「0」即时落库，块标题右侧只在保存中（超过 300ms 才显示）、成功（「已保存」，1.6s 后自动消失）、失败（红色「保存失败，点此重试」）时出现极小状态提示。切日期、翻月、失焦、关闭页面或切到后台前，会把尚未落库的输入立即补存。保存成功后只回写本块（`state.daily`、删除按钮、月历圆点）并静默刷新列表，**不得重绘「当日状态」**，否则会清空其他块未保存的输入。有记录时块内可删除；不弹新增表单，只有列表行内「编辑」才走表单弹窗。
+- 「当日状态」按 `STATE_TYPES` 顺序渲染全部记录项：桌面两列网格、每行 2 个记录项，760px 以下单列；星级块内联五星 + 「0」最低分按钮，情绪块为 2×2 四象限 chip 多选；每块下方为自适应高度描述框，**不设「保存」按钮**——输入停顿 800ms 自动落库，点星级/「0」/chip 即时落库，块标题右侧只在保存中（超过 300ms 才显示）、成功（「已保存」，1.6s 后自动消失）、失败（红色「保存失败，点此重试」）时出现极小状态提示。切日期、翻月、失焦、关闭页面或切到后台前，会把尚未落库的输入立即补存。保存成功后只回写本块（`state.daily`、删除按钮、月历圆点）并静默刷新列表，**不得重绘「当日状态」**，否则会清空其他块未保存的输入。有记录时块内可删除；不弹新增表单，只有列表行内「编辑」才走表单弹窗。
+- 编辑弹窗的评分区随 `type` 切换：星级类显示五星 + 「0」；情绪显示四象限 chip 多选 + 「可多选，可空」，不再出现星级。编辑已有记录时类型不可改。
+- 列表评分列标题为「状态 / 星级」：情绪渲染状态短标签（最多四个，允许换行，`title` 为括号内说明），其余类型渲染星级；详情弹窗对情绪展示「情绪状态」全称标签，其余展示「星级」。
 - 月历「有记录」标记覆盖所有类型（任一项有记录即标记）；阶段配色与周期推算逻辑不随新增记录项改变，非女性账号或无周期记录时阶段置空；三档归并为经期 / 卵泡期·排卵期 / 黄体期，阶段中文名与周期模块 `PHASE_LABELS` 保持一致；月历接口返回 `cycle_enabled`（仅女性 true），页头周期措辞与阶段图例按它显示，非女性整块隐藏。
-- 类型标签最低要求：食欲橙 / 肌肉疼痛灰 / 炎症红 / 情绪紫 / 恢复蓝；新类型未配专属色时回退灰色，但仍应有可读的中文标签。
-- 详情复用 `base.html` 的 `#modalDetail`；列表列固定为日期 / 类型 / 星级 / 描述 / 操作。
+- 类型标签最低要求：食欲橙 / 肌肉疼痛灰 / 炎症红 / 情绪紫 / 恢复蓝；情绪四象限另有专属色（积极高橙、积极低青绿、消极高红、消极低蓝灰），未配专属色时回退灰色，但仍应有可读的中文标签。
+- 详情复用 `base.html` 的 `#modalDetail`；列表列固定为日期 / 类型 / 状态·星级 / 描述 / 操作。
 
 ## 六、变更记录
 
@@ -88,3 +108,4 @@
 - 2026-11-27：`daily_advice` 提示词升级 `v4`，允许从疼痛备注与健康档案识别部位做“哪疼就不练哪”的避让，并生成最近一次健身播报与个性化提示；当前记录项仍由 `state_types` 统一驱动。
 - 2026-12-02：`daily_advice` 提示词升级 `v5`（删除 v4），判断顺序改为硬约束 → 计划优先 → 是否训练日 → 类型与单次安排 → 状态微调；状态块仍按类型无关方式描述，本次未新增记录项。
 - 2026-12-05：当日状态改为自动保存（输入防抖 800ms、星级即时、切日/翻月/失焦/离页补存），移除每块「保存」按钮，改为块内极小状态提示；保存成功后只回写本块、不再重绘当日块，修复「保存一个记录项会把其他未保存的输入清空」的问题。
+- 2026-12-09：情绪记录由 `star` 改为 `state`（四象限多选：积极高唤醒 / 积极低唤醒 / 消极高唤醒 / 消极低唤醒），其余四项仍为星级；当日块、编辑弹窗、列表、详情、报告事实面板、每日建议硬约束与 `get_state_records` 工具全部同步；`daily_advice` 提示词升级 `v6`（删除 v5）；旧情绪数据按星级与备注一次性回填（规则见 `scripts/migrate_state_record.py` 头部）。

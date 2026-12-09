@@ -133,6 +133,8 @@
       '</div>' +
       '<div class="md-toolbar" id="stickyToolbar">' +
         '<button type="button" class="md-btn" data-sticky-cmd="bold" title="加粗"><span class="b">B</span></button>' +
+        '<button type="button" class="md-btn" data-sticky-cmd="italic" title="斜体"><span class="i">I</span></button>' +
+        '<button type="button" class="md-btn" data-sticky-cmd="underline" title="下划线"><span class="u">U</span></button>' +
         '<button type="button" class="md-btn" data-sticky-cmd="strike" title="删除线"><span class="s">S</span></button>' +
         '<button type="button" class="md-btn" data-sticky-cmd="ul" title="列表化">☰</button>' +
         '<span class="md-sep"></span>' +
@@ -340,6 +342,8 @@
     if (!editor) return;
     editor.focus();
     if (cmd === "bold") document.execCommand("bold");
+    else if (cmd === "italic") document.execCommand("italic");
+    else if (cmd === "underline") document.execCommand("underline");
     else if (cmd === "strike") document.execCommand("strikeThrough");
     else if (cmd === "ul") document.execCommand("insertUnorderedList");
     updateStickyCount();

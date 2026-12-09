@@ -28,6 +28,7 @@
 .md p { margin: 0 0 6px; }
 .md strong, .md b { font-weight: 600; }
 .md em, .md i { font-style: italic; }
+.md u { text-decoration: underline; text-underline-offset: 2px; }
 .md del, .md s { color: var(--color-text-tertiary); }
 .md ul, .md ol { margin: 0 0 6px; padding-left: 18px; }
 .md li { margin: 2px 0; }
@@ -190,6 +191,7 @@
 .md-btn:hover { background: var(--bg-card); color: var(--color-text); box-shadow: 0 1px 2px var(--color-shadow-soft); }
 .md-btn .b { font-weight: 700; }
 .md-btn .i { font-style: italic; font-family: Georgia, serif; }
+.md-btn .u { text-decoration: underline; text-underline-offset: 2px; }
 .md-btn .s { text-decoration: line-through; }
 .md-btn .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
 .md-btn svg { display: block; }

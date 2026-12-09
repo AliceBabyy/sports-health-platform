@@ -132,6 +132,12 @@ label.field-label {
 .tag-mood { background: var(--tag-mood-bg); color: var(--tag-mood-fg); --tag-dot: var(--tag-mood-dot); }
 .tag-recovery { background: var(--tag-recovery-bg); color: var(--tag-recovery-fg); --tag-dot: var(--tag-recovery-dot); }
 
+/* 情绪四象限标签（列表 / 详情复用） */
+.mood-positive-high { background: var(--mood-pos-high-bg); color: var(--mood-pos-high-fg); --tag-dot: var(--mood-pos-high-dot); }
+.mood-positive-low  { background: var(--mood-pos-low-bg);  color: var(--mood-pos-low-fg);  --tag-dot: var(--mood-pos-low-dot); }
+.mood-negative-high { background: var(--mood-neg-high-bg); color: var(--mood-neg-high-fg); --tag-dot: var(--mood-neg-high-dot); }
+.mood-negative-low  { background: var(--mood-neg-low-bg);  color: var(--mood-neg-low-fg);  --tag-dot: var(--mood-neg-low-dot); }
+
 /* 阶段标签映射（设计稿：透明底 + 阶段色小方块 + 深灰文字） */
 .phase-menstrual { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-menses); }
 .phase-follicular { background: transparent; color: var(--phase-text); --tag-dot: var(--phase-foll); }

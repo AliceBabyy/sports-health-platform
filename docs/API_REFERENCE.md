@@ -185,12 +185,12 @@
 | `GET /api/state-record` | Query | `page`、`page_size`、`type`（可选，`appetite`/`myalgia`/`inflammation`/`mood`/`recovery`） | 分页包（A.1），`list` 为状态记录对象（A.7） | 跨五表合并分页，日期与 id 倒序；`type` 非法 400 |
 | `GET /api/state-record/daily` | Query | `date`（必填） | `{date, records{appetite, myalgia, inflammation, mood, recovery：记录对象或 null}}` | 某日五类记录，未记录的类型为 `null` |
 | `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record}]}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录 |
-| `POST /api/state-record` | JSON | `date`、`type`、`star`（0~5，可空）、`remark`（≤255，可空） | 状态记录对象（A.7） | 新建；同用户同类型同一天唯一，重复 409 |
+| `POST /api/state-record` | JSON | `date`、`type`、评分字段（`type=mood` 传 `state` 键数组；其余类型传 `star`）、`remark`（≤255，可空） | 状态记录对象（A.7） | 新建；同用户同类型同一天唯一，重复 409；情绪传 `star` 或非情绪传 `state` 返回 422 |
 | `POST /api/state-record/batch-delete` | JSON | `items[]{id, type}`（1~200 条） | `{deleted:[{id,type}], skipped:[{id,type}]}` | 跨表批量删除，每条自带类型定位表 |
-| `PUT /api/state-record/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`type`、`star`、`remark` | 状态记录对象（A.7） | 按 id 编辑；日期冲突 409，不存在 404 |
+| `PUT /api/state-record/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`type`、评分字段（同新建）、`remark` | 状态记录对象（A.7） | 按 id 编辑；日期冲突 409，不存在 404 |
 | `DELETE /api/state-record/{record_id}` | 路径参数 + Query | 路径 `record_id`；查询 `type`（必填） | `{ok}` | 按 id + 类型删除单条 |
 
-> `star` 语义：`0` 为明确最低分，`null` 为未评星，`1~5` 为星级。
+> 评分字段：`star` 用于食欲 / 肌肉疼痛 / 炎症 / 恢复，`0` 为明确最低分、`null` 为未评星、`1~5` 为星级；`state` 仅用于情绪，取值为 `positive_high`（积极高唤醒）、`positive_low`（积极低唤醒）、`negative_high`（消极高唤醒）、`negative_low`（消极低唤醒）的键数组，可多选、可空，重复键按首次出现去重。
 
 ## 9. 随记 notes
 
@@ -437,7 +437,10 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `id`、`date`、`star`、`remark` | 主键、日期、星级（0~5 或 null）、描述 |
+| `id`、`date`、`remark` | 主键、日期、描述 |
+| `star` | 星级（0~5 或 null），仅食欲 / 肌肉疼痛 / 炎症 / 恢复有值；情绪恒为 `null` |
+| `state` | 情绪四象限键数组（可多选、可为空），仅 `type=mood` 有值；其余类型为 `[]` |
+| `state_labels` | `state` 对应的中文全文数组，如 `["消极高唤醒（焦虑、易怒、敏感）"]`；其余类型为 `[]` |
 | `type`、`type_label` | 类型 key 与中文标签（食欲/肌肉疼痛/炎症/情绪/恢复） |
 | `created_at`、`updated_at` | 创建/更新时间 |
 
@@ -534,7 +537,7 @@
 | --- | --- |
 | `type` / `type_label` | `weekly` / `monthly` 与中文「周报 / 月报」 |
 | `period{type,label,start,end,as_of,partial,range_label}` | 周期信息；未结束周期 `partial=true`，`as_of` 为事实截止日 |
-| `facts` | 事实快照：`metrics`（key → `{key,label,value,unit,display}`）、`cards[]{key,label,value,unit,display,delta_text,delta_dir}`、`totals` / `prev_totals`、`sports{fitness,swim,dance}`、`body{weight,body_fat,waist,hip}`、`state{types,pain_days,mood_low_days}`、`cycle`（可空）、`weekly_breakdown`（月报）、`notes`、`completeness`、`kcal_scope` / `kcal_note` |
+| `facts` | 事实快照：`metrics`（key → `{key,label,value,unit,display}`）、`cards[]{key,label,value,unit,display,delta_text,delta_dir}`、`totals` / `prev_totals`、`sports{fitness,swim,dance}`、`body{weight,body_fat,waist,hip}`、`state{types,pain_days,mood_low_days,mood_negative_days}`、`cycle`（可空）、`weekly_breakdown`（月报）、`notes`、`completeness`、`kcal_scope` / `kcal_note`；`state.types.mood` 的 `avg` 恒为 `null`，另带 `states{中文状态: 天数}` |
 | `report` | 可空；无报告或已删除时为 `null`。含 `id` / `type` / `type_label` / `period_start` / `period_end` / `period_label` / `status` / `mode` / `headline` / `narrative` / `stale` / `generated_at` / `model_name` / `prompt_version` / `attempts` / `error{code,message}` |
 | `report.status` / `mode` | `generating` / `ready` / `failed`；`ai` / `rule`（规则文案，未调模型） |
 | `report.narrative` | `{headline,summary,highlights[]{title,detail,evidence[]},watchouts[]{...},next_actions[]{...},caveats[],cycle_note}`；`evidence` 为 `facts.metrics` 的真实 key |

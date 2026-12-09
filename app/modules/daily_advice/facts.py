@@ -24,7 +24,14 @@ from app.core.constants import (
     TR_STATUS_RECORDED,
     today_local,
 )
-from app.modules.state_record.models import STATE_TYPE_LABELS, STATE_TYPES
+from app.modules.state_record.models import (
+    MOOD_STATES,
+    NEGATIVE_MOOD_STATES,
+    STATE_TYPE_LABELS,
+    STATE_TYPES,
+    TYPE_MOOD,
+    mood_state_text,
+)
 from app.modules.body import service as body_service
 from app.modules.cycle import service as cycle_service
 from app.modules.cycle.models import PeriodLog, PeriodRecord
@@ -45,7 +52,6 @@ INFLAMMATION_HIGH_STAR = 4    # 今日炎症 ≥4（明显）→ 强度封顶「
 INFLAMMATION_MID_STAR = 3     # 今日炎症 ≥3（偏重）→ 强度封顶「中」；0~2 不因炎症降档
 RECOVERY_LOW_STAR = 1         # 今日恢复 ≤1 → 强度封顶「低」
 RECOVERY_FAIR_STAR = 2        # 今日恢复 2 → 强度封顶「中」
-MOOD_LOW_STAR = 1             # 今日情绪 ≤1 → 强度封顶「中」
 HEAVY_VOLUME = 5000.0         # 昨日健身容量 ≥5000 → 强度封顶「中」
 VERY_HEAVY_VOLUME = 8000.0    # 昨日健身容量 ≥8000 → 强度封顶「低」
 HEAVY_MINUTES = 90            # 昨日运动总时长 ≥90 分钟 → 强度封顶「中」
@@ -509,14 +515,18 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
 
 
 def _state_block(db: Session, user_id: int, day: date) -> dict:
-    """今天 / 昨天 / 近 3 天的各记录项状态（星级 + 备注）。"""
+    """今天 / 昨天 / 近 3 天的各记录项状态（星级或情绪多选 + 备注）。"""
     days = [day, day - timedelta(days=1), day - timedelta(days=2)]
     by_date = {d: state_service.get_by_date(db, user_id, d) for d in days}
 
     def brief(record):
         if not record:
-            return {"star": None, "remark": None}
-        return {"star": record.get("star"), "remark": record.get("remark")}
+            return {"star": None, "state": [], "remark": None}
+        return {
+            "star": record.get("star"),
+            "state": list(record.get("state") or []),
+            "remark": record.get("remark"),
+        }
 
     today_block = {t: brief(by_date[day].get(t)) for t in STATE_TYPES}
     yesterday_block = {t: brief(by_date[day - timedelta(days=1)].get(t)) for t in STATE_TYPES}
@@ -527,12 +537,25 @@ def _state_block(db: Session, user_id: int, day: date) -> dict:
             for d in days
             if by_date[d].get(t) and by_date[d][t].get("star") is not None
         ]
+        state_keys: list[str] = []
+        state_days = 0
+        for d in days:
+            record = by_date[d].get(t)
+            keys = (record or {}).get("state") or []
+            if keys:
+                state_days += 1
+                state_keys.extend(keys)
         avg3[t] = {
             "avg": round(sum(stars) / len(stars), 1) if stars else None,
-            "rated_days": len(stars),
+            "rated_days": state_days if t == TYPE_MOOD else len(stars),
+            "states": (
+                {k: state_keys.count(k) for k in dict.fromkeys(state_keys)}
+                if t == TYPE_MOOD else {}
+            ),
         }
     return {
         "labels": {t: STATE_TYPE_LABELS[t] for t in STATE_TYPES},
+        "state_labels": {k: mood_state_text(k) for k in MOOD_STATES},
         "today": today_block,
         "yesterday": yesterday_block,
         "avg_3d": avg3,
@@ -629,8 +652,8 @@ def _hard_limits(body: dict, yesterday: dict, recent: dict, state: dict, today: 
     if has_today_strength:
         add("trained_today", "今天已经练过力量", cap_verdict="克制", cap_intensity="低", block_parts=True)
 
-    mood = (state["today"].get("mood") or {}).get("star")
-    if mood is not None and mood <= MOOD_LOW_STAR:
+    mood_states = (state["today"].get("mood") or {}).get("state") or []
+    if any(k in NEGATIVE_MOOD_STATES for k in mood_states):
         add("mood_low", "今日情绪偏低", cap_intensity="中")
 
     return limits
@@ -639,8 +662,13 @@ def _hard_limits(body: dict, yesterday: dict, recent: dict, state: dict, today: 
 def _completeness(body, yesterday, recent, state, today, cycle) -> dict:
     has_body = body["weight"]["value"] is not None
     has_recent = recent["window_7d"]["records"] > 0
+    def _rated(record: dict | None) -> bool:
+        if not record:
+            return False
+        return record.get("star") is not None or bool(record.get("state"))
+
     has_state = any(
-        (state["today"][t]["star"] is not None) or (state["yesterday"][t]["star"] is not None)
+        _rated(state["today"][t]) or _rated(state["yesterday"][t])
         for t in STATE_TYPES
     )
     has_any = has_body or has_recent or has_state

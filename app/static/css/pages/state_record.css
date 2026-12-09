@@ -94,6 +94,35 @@
 /* 就地填写表单 */
 .dd-inline { display: flex; flex-direction: column; gap: 8px; }
 .dd-star-row { display: flex; align-items: center; gap: 8px; }
+/* 情绪四象限多选：2×2 chip，选中用对应象限底色与描边 */
+.dd-mood-row, .mood-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mood-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: border-color .12s, background .12s;
+}
+.mood-chip .mc-label { font-size: 12.5px; line-height: 1.3; color: var(--color-text); }
+.mood-chip .mc-hint { font-size: 11px; line-height: 1.3; color: var(--color-text-tertiary); }
+.mood-chip:hover { border-color: var(--color-border-strong); }
+.mood-chip.on { border-color: var(--tag-dot, var(--color-primary)); background: var(--mood-bg, var(--tag-gray-bg)); }
+.mood-chip.on .mc-label { color: var(--mood-fg, var(--color-text)); font-weight: 500; }
+.mood-chip.mood-positive-high { --mood-bg: var(--mood-pos-high-bg); --mood-fg: var(--mood-pos-high-fg); --tag-dot: var(--mood-pos-high-dot); }
+.mood-chip.mood-positive-low  { --mood-bg: var(--mood-pos-low-bg);  --mood-fg: var(--mood-pos-low-fg);  --tag-dot: var(--mood-pos-low-dot); }
+.mood-chip.mood-negative-high { --mood-bg: var(--mood-neg-high-bg); --mood-fg: var(--mood-neg-high-fg); --tag-dot: var(--mood-neg-high-dot); }
+.mood-chip.mood-negative-low  { --mood-bg: var(--mood-neg-low-bg);  --mood-fg: var(--mood-neg-low-fg);  --tag-dot: var(--mood-neg-low-dot); }
+/* 情绪标签：列表与详情里的短标签，可换行 */
+.mood-tag-list { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.mood-tag { font-size: 11.5px; line-height: 1.5; padding: 1px 7px; }
+.mood-tag-list .mood-tag + .mood-tag { margin-left: 0; }
 /* 0 分按钮：与五星同行，激活态用星级色描边 */
 .star-zero {
   width: 26px; height: 24px; padding: 0; font-size: 12px; line-height: 1;

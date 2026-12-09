@@ -44,7 +44,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `embed.notes` | 随记整篇语义检索 | `embedding` |
 | `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
-- 提示词位于 `app/ai/prompts/`，由加载器统一读取；`SECRET_KEY`、数据库连接与非模型运行配置位于 `.env`。
+- 提示词位于 `app/ai/prompts/`，由加载器统一读取；技能的指令正文与参考文档位于 `app/ai/skills/`（每个技能一个包目录）；`SECRET_KEY`、数据库连接与非模型运行配置位于 `.env`。
 - 联网搜索使用 Tavily（`TAVILY_SEARCH_URL` 默认 `https://api.tavily.com/search`），密钥 `TAVILY_API_KEY`、总开关 `WEB_SEARCH_ENABLED`；结果条数/超时/摘要长度由 `WEB_SEARCH_MAX_RESULTS`、`WEB_SEARCH_TIMEOUT_SECONDS`、`WEB_SEARCH_SNIPPET_CHARS` 控制，均由服务端固定，模型不可指定。
 - Windows 启动 Agent 前使用 `WindowsSelectorEventLoopPolicy`；应用 lifespan 负责连接池、checkpointer 和图的装配与关闭。
 
@@ -109,7 +109,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 ### 4.3 多角色 Persona
 
 - 角色本身只提供一段提示词，影响语气、关注重点与表达风格；不改变数据事实、安全与免责规则，用户角色定义也不承载代码、SQL、数据源或工具授权。工具与技能可见性由服务端控制：所有已注册工具与平台技能都可以在任意角色或通用对话中自由勾选，不存在“专项测试技能只允许某个角色”的硬边界；角色表 `tool_grants` / `skill_grants` 与通用对话配置只表达管理员显式勾选范围。
-- 平台内置角色为 `nutrition`（营养师）、`e_trainer`（电子私教）、`health_profile_test`（健康档案测试）与 `training_coach`（健身教练），`scope=system`，普通用户只读；平台管理员可在 `/system/personas` 增删改查、排序、启停、编辑提示词并勾选工具/技能。内置角色由 `scripts/seed_agent_personas.py` 从 `persona_nutrition_v1` / `persona_e_trainer_v3` / `persona_training_coach_v3` / `persona_health_profile_test_v3` 幂等写入；种子阶段先走与用户角色相同的 `validate_definition`，提示词超过 `agent_persona_max_chars`（当前 3000 字）直接失败，避免写入运行时无法解析的版本。`training_coach` 种子显式开放档案与运动数据只读工具、`ask_user`、`create_training_plans`、`update_training_plans`、`delete_training_plans`、`update_training_records`、`import_sport_records`，技能授权 `custom_fitness_plan`（这是推荐配置，非硬限制；V2.22 起所有角色都可自由增删）。`health_profile_test` 另追加 `persona_health_profile_test_guard.v3` 运行约束，独立于角色版本生效；用户角色 `scope=user`，只有名称、键、定位和提示词，仅创建者可见。`health_profile_test` 是正式内置角色名（“测试”是产品命名），其 v3 角色提示词与 v3 guard 均被运行时依赖，不是测试夹具或可清理的废弃提示词。
+- 平台内置角色为 `nutrition`（营养师）、`e_trainer`（电子私教）、`health_profile_test`（健康档案测试）与 `training_coach`（健身教练），`scope=system`，普通用户只读；平台管理员可在 `/system/personas` 增删改查、排序、启停、编辑提示词并勾选工具/技能。内置角色由 `scripts/seed_agent_personas.py` 从 `persona_nutrition_v1` / `persona_e_trainer_v3` / `persona_training_coach_v6` / `persona_health_profile_test_v3` 幂等写入；种子阶段先走与用户角色相同的 `validate_definition`，提示词超过 `agent_persona_max_chars`（当前 3000 字）直接失败，避免写入运行时无法解析的版本。`training_coach` 种子显式开放档案与运动数据只读工具、`ask_user`、`create_training_plans`、`update_training_plans`、`delete_training_plans`、`update_training_records`、`import_sport_records`，技能授权 `custom_fitness_plan`、`profile_fitness`、`tanchengyi_fitness`（这是推荐配置，非硬限制；V2.22 起所有角色都可自由增删）；其 v6 提示词把“写计划”整体路由给 `custom_fitness_plan` 技能（角色层只判意图、不排版、不直接调用写库工具，用户改口说“保存/换动作”时续调同一技能），练法与原理仍走「谭成义健身」技能检索知识库，两类同现时先知识后计划、串行不并行；整体分析口径为“最早一条健身记录到今天的真实跨度”，不使用固定周数窗口（旧版把“近8周”当反例写进提示词，被模型回显）。`health_profile_test` 另追加 `persona_health_profile_test_guard.v3` 运行约束，独立于角色版本生效；用户角色 `scope=user`，只有名称、键、定位和提示词，仅创建者可见。`health_profile_test` 是正式内置角色名（“测试”是产品命名），其 v3 角色提示词与 v3 guard 均被运行时依赖，不是测试夹具或可清理的废弃提示词。
 - 角色级白名单口径：`tool_grants` / `skill_grants` 为 `NULL` 时使用全部已注册工具与全部平台技能；非空数组（含空数组）表示显式白名单，空数组即不使用任何工具/技能。管理员可以给任意角色配置任意工具与平台技能，包括 10 个健康档案专项技能、`save_health_profile_aspect`、`custom_fitness_plan` 等原先只对特定角色开放的项，不再有角色范围校验。仅保留数据完整性校验：白名单中的工具/技能必须存在，且 `skill_*` 只能放在 `skill_grants`，不能混入 `tool_grants`。用户角色目前不开放白名单编辑，沿用全部默认范围。
 - 普通会话（`persona_id` 为空）使用单行配置 `agent_chat_defaults`（固定 `id=1`），只保存 `tool_grants` / `skill_grants`，不是角色、不参与新建角色会话选择、不保存提示词；`NULL` 表示全部工具/平台技能，非空数组表示显式范围。`/system/personas` 左栏的「通用对话」伪条目统一管理该配置，保存后调用 `refresh_system_graph` 即时重建常驻图；普通会话在每轮装配时读取当前配置，角色会话仍优先使用角色自己的授权。
 - 角色会话在 `POST /api/agent/conversations` 传入 `persona_id` 创建，同时写入 `persona_version_no`；创建后整段会话固定该角色，**不提供切换接口**。普通会话两列为空，行为与未上线前完全一致。
@@ -125,7 +125,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 5.1 平台技能与用户技能
 
-- `scope=system`：平台技能，对普通用户只读、可版本化，支持代码实现（`kind=code`）、平台内部声明式 DSL（`kind=declarative`）与平台提示词（`kind=prompt`）；当前内置 `lose_weight_analyse`（减重分析）、`recent_swim_review`（游泳复盘）、`custom_fitness_plan`（定制健身计划，提示词技能）、以及 10 个健康档案专项技能 `profile_goal` / `profile_diet` / `profile_exercise` / `profile_fitness` / `profile_sleep` / `profile_lifestyle` / `profile_cycle` / `profile_posture` / `profile_medical` / `profile_extra`，由 `scripts/seed_agent_skills.py` 幂等写入。`custom_fitness_plan` 读取健身档案、形体矫正、伤病与训练数据，先输出文字计划，用户确认后才调用 `create_training_plans`（可指定日期，默认今天）。10 个专项技能带固定斜杠别名（`/目标档案`、`/饮食档案`、`/运动档案`、`/健身档案`、`/睡眠档案`、`/生活方式`、`/生理期档案`、`/形体矫正`、`/伤病档案`、`/档案补充`），展示名统一加 `测试-` 前缀（如 `测试-目标档案`），斜杠命令保持原样；输入参数只有 `mode ∈ {补齐, 更新}`，执行时返回该专项提示词和已有答案上下文；仅 `health_profile_test` 角色可见可调用。普通用户在 `/agent/skills` 只读；管理员可在 `/system/skills` 维护：代码技能定义由代码注册、只读，名称/描述/分类/斜杠别名/启停可调整；提示词技能与声明式技能可新建、编辑、版本化与删除。平台声明式 DSL 仍只作为平台内部能力维护，不对用户开放创建或编辑；平台提示词技能由管理员维护，未配置角色范围的技能对所有用户生效，`training_coach` 对 `custom_fitness_plan` 的授权只是种子推荐配置（V2.22 起不再有角色硬限制）。
+- `scope=system`：平台技能，对普通用户只读、可版本化，支持代码实现（`kind=code`）、平台内部声明式 DSL（`kind=declarative`）与平台提示词（`kind=prompt`）；当前内置 `lose_weight_analyse`（减重分析）、`recent_swim_review`（游泳复盘）、`custom_fitness_plan`（定制健身计划，提示词技能）、`tanchengyi_fitness`（谭成义健身知识库，提示词技能 + 参考文档）以及 10 个健康档案专项技能 `profile_goal` / `profile_diet` / `profile_exercise` / `profile_fitness` / `profile_sleep` / `profile_lifestyle` / `profile_cycle` / `profile_posture` / `profile_medical` / `profile_extra`，由 `scripts/seed_agent_skills.py` 幂等写入。`custom_fitness_plan` 读取健身档案、形体矫正、伤病与最近 10 天同部位训练，按训练年限定档位、按目标给组次与 RPE，同部位 10 天内重复训练时强制轮换动作（保留 1 个主项追踪渐进，其余换掉一半以上，孤立动作自由换），先输出表格计划，用户确认后才调用 `create_training_plans`（可指定日期，默认今天，多天用 `plans[]` 拆成多个）。10 个专项技能带固定斜杠别名（`/目标档案`、`/饮食档案`、`/运动档案`、`/健身档案`、`/睡眠档案`、`/生活方式`、`/生理期档案`、`/形体矫正`、`/伤病档案`、`/档案补充`），展示名统一加 `测试-` 前缀（如 `测试-目标档案`），斜杠命令保持原样；输入参数只有 `mode ∈ {补齐, 更新}`，执行时返回该专项提示词和已有答案上下文；仅 `health_profile_test` 角色可见可调用。普通用户在 `/agent/skills` 只读；管理员可在 `/system/skills` 维护：代码技能定义由代码注册、只读，名称/描述/分类/斜杠别名/启停可调整；提示词技能与声明式技能可新建、编辑、版本化与删除。平台声明式 DSL 仍只作为平台内部能力维护，不对用户开放创建或编辑；平台提示词技能由管理员维护，未配置角色范围的技能对所有用户生效，`training_coach` 对 `custom_fitness_plan` 的授权只是种子推荐配置（V2.22 起不再有角色硬限制）。
 - 管理员保存/启停/删除平台技能后，`runtime.refresh_system_graph()` 重建常驻系统图并清空按用户图缓存，默认用户与角色会话的下一次提问即使用最新技能集，无需重启；图重建失败只记日志，重启后仍按数据库最新状态加载。被内置角色显式 `skill_grants` 引用的技能删除返回 409，避免角色白名单静默失效。
 - `scope=user`：用户私有技能，只支持提示词（`kind=prompt`），仅本人可见、可编辑；不能写代码、SQL、表名或任意列名。声明式 DSL 不对用户开放。
 - 用户技能绑定 `owner_user_id`，斜杠别名和技能键均按用户唯一；系统技能按 `skill_key` 全局唯一。数据库用 `scope-kind` 联合约束保证平台只存 `code/declarative/prompt`、用户只存 `prompt`；API 与管理页不再提供用户类型切换。
@@ -149,6 +149,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - `registry.skill_capabilities` 与 `describe_skill` 向模型说明：提示词技能返回的 `summary` 是必须遵循的技能指令，模型应据此回答用户，而不是复述指令；自然语言触发依赖 `description` 让模型选择 `skill_<key>`。
 - 斜杠 `/技能名 内容` 由 `parser.parse_skill_args` 直接返回空参数、不追问、不抽取参数；斜杠后的文字保留在 HumanMessage 中供模型参考，不写入运行审计参数。
 - 执行仍由 `execute_skill` 写入 `agent_skill_runs`，`trigger` 为 `slash/model/test`；提示词技能可用于 `scope=user`（用户自建）与 `scope=system`（管理员维护），平台提示词技能对所有用户可用，创建后类型不可切换。
+- 目录型来源：平台技能的指令正文统一放在 `app/ai/skills/<包目录>/SKILL.md`（YAML front matter 声明 `name/display_name/description/category/slash_alias/triggers`，正文即提示词），读取入口只有 `app/ai/skills/loader.py`，不接受任意文件路径；`triggers` 是触发词列表（可空），命中用户原话时由 `skills/triggers.py` 在本轮系统提示里点名该技能，不依赖模型自觉；知识库类技能只收自己真正擅长的场景词（部位动作、分化与 RPE、热身拉伸、体态疼痛、有氧恢复、饮食备赛、居家弹力带），不收“练什么”“今天练”这类会覆盖全部训练的泛词；计划类技能反过来收“排计划”“改计划”“今天练什么”“这周怎么练”等明确指向产出计划的说法，两类技能的词表按意图分工，不交叉抢路由。`managed_by: code` 表示该包只是代码技能的指令正文，不单独注册为技能。`scripts/seed_agent_skills.py` 扫描独立包，按正文哈希幂等写入或升级 `kind=prompt` 版本，名称/描述/分类/别名/状态仍以数据库为准，不覆盖管理员改动；但正文以文件为准，重跑种子会用文件内容覆盖页面改过的提示词正文。
+- 参考资料：`references/` 下的文本文件不并入提示词，按随记同一套块级 RAG 思路索引到 `skill_chunks`（`skill_knowledge_files` 记文件 hash），检索由只读工具 `search_skill_knowledge(skill, query)` 与 `get_skill_chunks(skill, chunk_id/…)` 承担；`app/modules/skills_knowledge/` 负责切块（纯标题块并入后块）、按 `text_hash` 增量复用向量、关键词优先 + 向量补位。技能被调用时（`tools/skill_definitions.py`）用本轮用户原话自动检索一次（`prefer_keyword=True`：有标题级强命中就不再发 embedding 请求），把 top `skill_rag_default_limit`（默认 3）块随工具结果一起返回，模型无需再走一次检索工具；单次返回上限 `skill_rag_max_chars`（默认 2500 字，按段落/句子边界截断）、`skill_rag_max_limit`（默认 10 块）。同一技能 + 同一问法的结果按 `skill_rag_cache_ttl_seconds`（默认 300 秒，0 关闭）缓存，`skill_rag_cache_size`（默认 128）控制条数。索引过期时检索用内存切块兜底并在后台重建（`scripts/index_skill_knowledge.py` 可手动重建），越界或未登记文件一律报错。
 
 ### 5.4 参数解析与追问
 
@@ -168,6 +170,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 ### 5.6 验收与测试
 
 - `tests/test_agent_skills.py` 覆盖 DSL 非法字段/类型/表达式/未知引用、平台声明式取数与空样本、代码技能基线、日期规则、参数校验、创建/发布/停用/删除权限、别名冲突，以及提示词定义的键/长度校验、用户禁建声明式、prompt 技能创建发布执行和平台声明式只读装配。
+- `tests/test_ai_skills.py` 覆盖技能包扫描与键唯一、front matter 必填与元数据校验、`managed_by: code` 包不参与独立注册、`references/` 白名单（越界/未登记/不存在一律报错），以及 `references/` 之外的包内文件不可读。
+- `tests/test_skill_knowledge.py` 覆盖索引建立与文件 hash 未变跳过、未变块复用原 id、关键词命中标题、来源过滤与字数预算、未知技能/空 query/非登记文件报错、无参考文档返回空、索引过期时内存兜底且不写库、块号与邻块续读，以及两个工具的技能启用校验。
 - `tests/test_system_skills.py` 覆盖内置技能的创建/列表、拒绝代码类型、非法 DSL、键/名/别名全局冲突、定义变化才升版本、代码技能元数据编辑与定义只读、角色白名单引用删除保护、定义校验、平台提示词技能的创建/编辑/试运行、试运行成功/非法参数、跨用户运行记录，以及系统图重建与用户缓存清理。
 - 管理页为 `/agent/skills`，左侧平台/我的技能列表、右侧编辑区；用户技能只提供提示词文本域，平台代码/声明式/提示词技能只读展示；字段只读状态由 `can_edit` 控制，删除权限由 `can_delete` 控制。管理员内置技能页为 `/system/skills`，沿用同一工作台布局：代码技能定义只读，名称/描述/分类/别名/启停可编辑；提示词技能用纯文本域编辑提示词，声明式技能编辑 DSL 并版本化、校验、试运行、查看运行记录；`active=system_skills`，仅管理员可见。
 - 真实链路已验证：`/减重分析 这个月` 产生工具事件与完整回答；`/减重分析 最近` 先追问，用户回答“这个月”后继续执行。
@@ -183,11 +187,13 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `get_swim_records` | 游泳明细、距离、时长、配速、划频、泳姿、练习计划 `practice_plan` 和心得 |
 | `get_dance_records` | 舞蹈明细、舞种、老师、风格、评分、热量和心得 |
 | `get_body_measurements` | 基础、期望、围度、目标四组身材数据及指定指标趋势 |
-| `get_state_records` | 食欲、肌肉疼痛、炎症、情绪、恢复五类状态记录 |
+| `get_state_records` | 食欲、肌肉疼痛、炎症、恢复四类星级记录，以及情绪四象限多选（`state` 键数组 + 中文 `state_labels`） |
 | `get_cycle_records` | 周期参考值、月经记录、派生长度、每日疼痛与 note、当前阶段；仅女性账号，其他账号 403 |
 | `get_profile_info` | 昵称、性别、年龄、账号状态、注册时间，专项档案（女性 10 个、男性与未填性别 9 个，不含生理期；每项含最近一套与兼容保留历史（最多 3 套），题目带 `local_key/aspect/label/hint/placeholder/max_length/answer`），以及 `health_profile_meta`（`filled/set_count/skill_count/created_at/updated_at`），不含密码等敏感字段 |
 | `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）先做关键词（标题 > 摘要 > 正文）召回，命中不够时才用语义向量补位，关键词命中始终排在前面；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `notes[]{id, note_type, title, summary, updated_at, char_count, content, matched_in, matched_by, truncated, outline[], outline_truncated}` 与 `total/count/matched/retrieval/budget/trace`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文；`outline` 是块级目录（`chunk_id/ordinal/heading_path/start_offset/end_offset/chars/text_hash`），`truncated=true` 时据此改走 `get_note_chunks`，不要拿截断正文回写 |
 | `get_note_chunks` | 按块读取单条随记：传 `chunk_ids[]` 精确取块（≤20 个）；或传 `keyword`（≤60 字）先做块级关键词召回、不够再补块向量；都不传则按 `ordinal` 列前 `limit`（1~30，默认 10）。返回 `note_id/note_type/title/updated_at/char_count/mode/keyword/count/retrieval/chunks[]/trace`，块内 `text` 完整、不做 1500 字截断；块凭据 `chunk_id + text_hash` 供 `patch_note` 的块操作使用 |
+| `search_skill_knowledge` | 检索技能包参考知识库：`skill` 为技能键（如 `tanchengyi_fitness`），`query` 为具体主题，`limit` 默认 3/上限 10，`source` 可限定单个参考文件；返回 `chunks[]{chunk_id, source, heading_path, text, text_hash, score, matched_by}`、`retrieval{keyword_hits, vector_hits, truncated, index}` 与 `trace`。关键词（标题加权、常见词过滤）优先，命中不够或只有弱命中时才用块向量补位。技能调用时已自动带一次检索，本工具用于补充查询。只读静态技能资料，不读取任何用户数据 |
+| `get_skill_chunks` | 技能知识块续读：按 `chunk_ids`（≤10）精确取，或 `source + ordinal` 取前后各 1 块、`source + heading` 取该节；返回与检索同结构的 `chunks[]`，用于接续被截断的内容 |
 
 工具时间范围支持 `days_back` 或 `start_date + end_date`，明细工具支持 `limit`；不传范围参数时查询全部历史。`user_id` 由 `RunnableConfig` 注入，模型不可填写；统计和派生值复用现有业务口径。
 
@@ -244,9 +250,9 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 健康档案不再是一套混合问卷，而是 10 个专项：目标、饮食、运动、健身、睡眠、生活方式、生理期、形体矫正、伤病、档案补充。每个专项对应一个平台代码技能，展示名统一以 `测试-` 开头，固定注册在 `app/modules/profile/aspect_skills.py`，技能定义在 `app/modules/agent/skills/platform.py`：
 
-- 10 个专项 skill 的 key、名称、斜杠别名、允许 aspect、提示词 ID、页面 section 由 `aspect_skills.py` 单一维护；不允许模型或用户新增专项。运动专项允许 `exercise`（运动基础）、`sport`（运动项目）、`training`（训练安排）、`environment`（运动条件）、`preference`（运动偏好）五个 aspect；健身专项是综合专项，允许 `exercise`、`sport`、`goal`、`training`、`environment`、`preference` 六个 aspect，一次可问 6~10 题。
-- 10 段专项提示词合并在 `app/ai/prompts/profile_aspect_skills_v1.txt`，用 `===== goal =====` 等 section 分隔；`loader.PROMPTS` 用 `(文件名, section)` 映射为 10 个固定 ID，不允许多个文件各存一段。
-- 每个 skill 的输入只有 `mode ∈ {补齐, 更新}`；执行时 `skill_runtime.run_profile_aspect` 加载对应 section，并拼接该用户该专项已有问答与当前 mode，作为工具结果 `summary` 返回给模型。题目本身不预置、不写死注册表，由模型每次按提示词生成 3~10 题（健身档案 6~10 题）。
+- 10 个专项 skill 的 key、名称、斜杠别名、允许 aspect、页面 section 由 `aspect_skills.py` 单一维护；不允许模型或用户新增专项。运动专项允许 `exercise`（运动基础）、`sport`（运动项目）、`training`（训练安排）、`environment`（运动条件）、`preference`（运动偏好）五个 aspect；健身专项是综合专项，允许 `exercise`、`sport`、`goal`、`training`、`environment`、`preference` 六个 aspect，一次可问 6~10 题。
+- 10 段专项指令正文分别放在 `app/ai/skills/<skill_key>/SKILL.md`（包名与 skill key 一致，front matter 标 `managed_by: code`），由 `app/ai/skills/loader.py` 读取；不再有合并式 section 文件与 `profile_aspect_*.v1` 提示词 ID。
+- 每个 skill 的输入只有 `mode ∈ {补齐, 更新}`；执行时 `skill_runtime.run_profile_aspect` 加载对应技能包正文，并拼接该用户该专项已有问答与当前 mode，作为工具结果 `summary` 返回给模型。题目本身不预置、不写死注册表，由模型每次按提示词生成 3~10 题（健身档案 6~10 题）。
 - cycle 专项 `female_only=True`：`run_profile_aspect` 在加载提示词前、保存时服务层都校验用户性别，男性与未填性别直接 403/400；`/api/agent/skills/available`、`/api/agent/skills` 与 `/agent/skills` 页对非女性不返回该专项。
 - 10 个专项 skill 与 `save_health_profile_aspect` 默认对所有已注册角色/普通会话可见（V2.22 起取消“只允许 `health_profile_test`”硬边界），管理员可为任意角色自由勾选；`NULL` 表示全部，显式 `skill_grants` / `tool_grants` 才裁剪。`/api/agent/skills/available` 按角色或通用对话范围返回，非女性仍不返回生理期专项；平台技能管理页以只读条目展示全部平台技能；`/system/personas` 用同一份稳定清单供自由勾选，不再因角色提交这些授权而校验失败。
 
@@ -383,7 +389,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `yesterday_very_heavy` | 昨日健身容量 ≥8000 或总时长 ≥120 分钟 | 结论 ≤ 克制、强度 ≤ 低 |
 | `yesterday_heavy` | 昨日容量 ≥5000 或总时长 ≥90 分钟 | 强度 ≤ 中 |
 | `trained_today` | 今日已有 recorded 力量训练 | 结论 ≤ 克制、强度 ≤ 低、不留力量部位 |
-| `mood_low` | 今日情绪 ≤1 | 强度 ≤ 中 |
+| `mood_low` | 今日情绪含 `negative_high` 或 `negative_low`（消极高/低唤醒） | 强度 ≤ 中 |
 
 单纯肌肉酸痛**不触发**硬约束：休息只通过 `recent_parts_2d` 做部位避让，由提示词解释为正常训练反应；炎症 0~2（没有或很轻）不因炎症降档；只有炎症偏重、恢复不足、周期四档或多项信号叠加才明显降档。
 
@@ -424,7 +430,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 6. 提示词维护按 `AGENTS.md`「提示词维护契约」执行：固定 ID 经 loader 加载、变量与能力声明和代码一致、版本替换后删除无引用的旧文件与映射，并同步本文件；模型注册表与结构化 schema 变更同样确认变量、能力声明与代码一致。
 7. 涉及数据库、前端、运动模块或版本进度时，分别按 `AGENTS.md` 同步维护对应文档和代码。
 8. AI 测试需覆盖权限隔离、查询工具只读、写工具的校验/落库/防重复、模型异常、结构化校验失败和 SSE 事件；清理模拟数据时不得删除原有数据。
-9. 平台技能用代码实现、平台内部声明式 DSL 或平台提示词，复用只读工具层并补测试；用户技能只允许提示词，提示词不得成为代码/SQL 入口；任何新增平台声明式数据源、字段或算子都要先更新白名单、校验、执行器、平台只读展示和测试，禁止开放 SQL/代码入口。
+9. 平台技能用代码实现、平台内部声明式 DSL 或平台提示词，复用只读工具层并补测试；用户技能只允许提示词，提示词不得成为代码/SQL 入口；任何新增平台声明式数据源、字段或算子都要先更新白名单、校验、执行器、平台只读展示和测试，禁止开放 SQL/代码入口。技能的指令正文与参考文档统一放在 `app/ai/skills/<包目录>/`，只能经 `app/ai/skills/loader.py` 读取，不得在代码里硬编码大段技能提示词，也不得按外部传入的路径读文件；参考文档变更后必须重建技能知识库索引（`scripts/index_skill_knowledge.py`，运行时也会按文件 hash 自动发现过期）。
 10. 技能定义变更或平台技能升级后，`scripts/seed_agent_skills.py` 与 `scripts/schema.sql` 必须保持幂等；运行审计不得写入密码、完整聊天正文或超出技能参数范围的数据。
 11. 报告功能（`app/modules/report/`）必须保持「事实层确定性计算、叙事层只解释」的分层：新增指标先加到 `facts.metrics` 并写入提示词可用 key 白名单，再让模型引用；不得让模型直接查库或自行计算。报告生成失败必须保留 `facts`，删除必须走软删除；自动生成只能由 `app/modules/system/scheduler` 的 cron 任务触发（统一走 `report.service.generate_due`），不得在业务模块里自起循环或另建第二套调度；模型由 `report.weekly` / `report.monthly` 路由决定。
 12. 每日训练建议（`app/modules/daily_advice/`）同样只允许「事实由代码算、模型只解释」：新增建议维度先进 `facts` 与提示词规则，不得让模型查库；地板约束以 `hard_limits` 表达并在 `sanitize` 强制执行，不得只写在提示词里；生成入口统一 `service.generate` / `generate_due`，定时只能由调度器 `advice.daily` 触发；模型由 `advice.daily` 路由决定；失败保留 `facts`，前端任何异常都不得阻塞页面渲染。
@@ -448,7 +454,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 随记局部写与快照 | `app/modules/notes/patch.py`、`app/modules/notes/models.py`（`NoteRevision` / `NoteChunk`）、`scripts/migrate_note_revisions.py`、`scripts/migrate_note_chunks.py`、`scripts/migrate_agent_note_patch_tool.py`、`scripts/migrate_agent_note_chunk_tools.py` |
 | 随记块级 RAG | `app/modules/notes/chunking.py`（切块 / 表格按行 / 代码按行 / 偏移 / sha256）、`chunks.py`（增量重建 / 块读 / 关键词+向量召回 / outline / 页面块视图）、`chunk_embedding.py`（块向量与功能键回落）、`app/static/js/notes.js`（详情块视图）、`scripts/backfill_note_chunks.py` |
 | 受控查询 | `app/modules/agent/tools/queries.py` |
-| 健康档案专项 | `app/modules/profile/aspects.py`、`aspect_skills.py`、`questionnaire.py`、`skill_runtime.py`、`service.py`、`app/ai/prompts/profile_aspect_skills_v1.txt` |
+| 健康档案专项 | `app/modules/profile/aspects.py`、`aspect_skills.py`、`questionnaire.py`、`skill_runtime.py`、`service.py`、`app/ai/skills/profile_*/SKILL.md` |
 | AI 页面 | `app/templates/agent/`、`app/static/js/agent.js`、`agent_skills.js`、`agent_personas.js`、`app/static/css/pages/agent.css`、`agent_skills.css`、`agent_personas.css` |
 | 内置角色管理页 | `app/templates/system/personas.html`、`app/static/js/system_personas.js`、`app/static/css/pages/system_personas.css` |
 | 技能种子与迁移 | `scripts/seed_agent_skills.py`、`scripts/migrate_agent_skills.py` |
@@ -459,18 +465,23 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 内置技能管理服务/API/页面 | `app/modules/system/skills/` |
 | 内置技能管理页 | `app/templates/system/skills.html`、`app/static/js/system_skills.js`、`app/static/css/pages/system_skills.css` |
 | 内置技能测试 | `tests/test_system_skills.py` |
-| 角色种子与迁移 | `scripts/seed_agent_personas.py`、`scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`、`scripts/migrate_agent_chat_defaults.py`、`scripts/migrate_health_profile_aspects.py`、`scripts/migrate_health_profile_sport.py`、`scripts/migrate_profile_fitness_merge.py` |
-| 角色模板 | `app/ai/prompts/persona_nutrition_v1.txt`、`persona_e_trainer_v3.txt`、`persona_training_coach_v3.txt`、`persona_health_profile_test_v3.txt`、`persona_health_profile_test_guard_v3.txt` |
-| 平台提示词技能 | `app/ai/prompts/skill_custom_fitness_plan_v4.txt`（`custom_fitness_plan`，默认全部角色可选） |
+| 角色种子与迁移 | `scripts/seed_agent_personas.py`、`scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`、`scripts/migrate_agent_chat_defaults.py`、`scripts/migrate_health_profile_aspects.py`、`scripts/migrate_health_profile_sport.py`、`scripts/migrate_profile_fitness_merge.py`、`scripts/migrate_agent_skill_routing.py` |
+| 角色模板 | `app/ai/prompts/persona_nutrition_v1.txt`、`persona_e_trainer_v3.txt`、`persona_training_coach_v6.txt`、`persona_health_profile_test_v3.txt`、`persona_health_profile_test_guard_v3.txt` |
+| 平台提示词技能 | `app/ai/skills/custom_fitness_plan/SKILL.md`、`app/ai/skills/tanchengyi-fitness-main/`（正文 + `references/`；默认全部角色可选） |
+| 技能包加载 | `app/ai/skills/loader.py`（扫描 SKILL.md、front matter、参考文档白名单）、`tests/test_ai_skills.py` |
+| 技能知识库 | `app/modules/skills_knowledge/`（models / chunking / index / embedding / search）、`app/core/markdown_chunks.py`（与随记共用切块） |
+| 技能知识库工具 | `app/modules/agent/tools/skill_knowledge.py`（`search_skill_knowledge` / `get_skill_chunks`） |
+| 技能知识库迁移与索引 | `scripts/migrate_skill_knowledge.py`、`scripts/index_skill_knowledge.py`、`tests/test_skill_knowledge.py` |
 | 报告事实快照 / 叙事 / 服务 / 模型 | `app/modules/report/facts.py`、`ai.py`、`service.py`、`models.py` |
 | 报告提示词 | `app/ai/prompts/weekly_report_v1.txt`、`monthly_report_v1.txt` |
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |
 | 报告迁移与定时任务 | `scripts/migrate_reports.py`、`scripts/generate_reports.py`、`scripts/migrate_scheduler.py`、`app/modules/system/scheduler/`（定时任务定义/执行/管理页） |
 | 每日建议事实 / 清洗 / 服务 / 模型 | `app/modules/daily_advice/facts.py`、`ai.py`、`service.py`、`models.py`、`schemas.py` |
-| 每日建议提示词 | `app/ai/prompts/daily_advice_v5.txt` |
+| 每日建议提示词 | `app/ai/prompts/daily_advice_v6.txt` |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
 | 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |
 | AI 规划 | `docs/AIplan.md` |
+
 
 

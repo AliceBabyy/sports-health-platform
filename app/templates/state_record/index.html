@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}状态记录 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261205a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261209a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>状态记录</h1>
@@ -59,12 +59,12 @@
     <table class="tbl">
       <colgroup>
         <col style="width:38px"><col style="width:110px"><col style="width:110px">
-        <col style="width:110px"><col style="width:1fr"><col style="width:220px">
+        <col style="width:150px"><col style="width:1fr"><col style="width:220px">
       </colgroup>
       <thead>
         <tr>
           <th><input type="checkbox" class="batch-all" id="selectAll" aria-label="选择本页全部"></th>
-          <th>日期</th><th>类型</th><th>星级</th><th>描述</th><th>操作</th>
+          <th>日期</th><th>类型</th><th>状态 / 星级</th><th>描述</th><th>操作</th>
         </tr>
       </thead>
       <tbody id="recordBody"></tbody>
@@ -90,8 +90,8 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-item full"><label class="field-label">星级</label>
-          <div class="note-star-row"><span id="formStars"></span><span class="star-hint">可空</span></div>
+        <div class="form-item full"><label class="field-label" id="formScoreLabel">星级</label>
+          <div id="formScore"></div>
         </div>
         <div class="form-item full"><label class="field-label">描述</label><textarea class="input" name="remark" rows="3" maxlength="255" placeholder="如：胃口正常 / 大腿前侧酸胀 / 膝盖轻微发热"></textarea></div>
       </div>
@@ -109,7 +109,8 @@ window.INIT_CAL = {{ calendar | tojson }};
 window.INIT_DAILY = {{ daily | tojson }};
 window.STATE_TYPES = {{ state_types | tojson }};
 window.STATE_TYPE_LABELS = {{ state_type_labels | tojson }};
+window.MOOD_STATES = {{ mood_states | tojson }};
 window.TODAY_STR = '{{ today_str }}';
 </script>
-<script src="/static/js/state_record.js?v=20261205a"></script>
+<script src="/static/js/state_record.js?v=20261209a"></script>
 {% endblock %}

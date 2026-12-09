@@ -87,6 +87,12 @@
   --tag-mood-bg:     rgba(111, 90, 168, 0.10); --tag-mood-fg:     #5b4a8c;  --tag-mood-dot:     #6f5aa8;
   --tag-recovery-bg: rgba(59, 130, 246, 0.10); --tag-recovery-fg: #1e5aa8;  --tag-recovery-dot: #3b82f6;
 
+  /* 状态记录 · 情绪四象限：积极高（暖橙）/ 积极低（青绿）/ 消极高（红）/ 消极低（蓝灰） */
+  --mood-pos-high-bg: rgba(199, 126, 8, 0.10);  --mood-pos-high-fg: #8a5a08;  --mood-pos-high-dot: var(--state-warning);
+  --mood-pos-low-bg:  rgba(23, 179, 166, 0.10); --mood-pos-low-fg:  #0a7c6c;  --mood-pos-low-dot:  var(--state-plan);
+  --mood-neg-high-bg: rgba(192, 57, 43, 0.10);  --mood-neg-high-fg: #a03327;  --mood-neg-high-dot: var(--state-danger);
+  --mood-neg-low-bg:  rgba(78, 121, 167, 0.12); --mood-neg-low-fg:  #35597f;  --mood-neg-low-dot:  #4e79a7;
+
   /* 图表：ECharts 读不到 CSS 变量，由 common.js 的 App.cssVar 运行时读取 */
   --color-chart-axis: #d7dce3;              /* 坐标轴线 */
   --color-chart-grid: #eeeeee;              /* 网格线（总览堆叠柱） */

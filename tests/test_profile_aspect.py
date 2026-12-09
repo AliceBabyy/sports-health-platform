@@ -399,11 +399,16 @@ def test_save_tool_is_scoped_and_writes(db, monkeypatch):
     assert view.sets[0]["questions"][0]["answer"] == "工具直接保存"
 
 
-def test_all_aspect_prompts_load_from_shared_file():
-    from app.ai.prompts.loader import load_system_prompt
+def test_all_aspect_prompts_load_from_skill_packages():
+    from app.ai.skills import get_package, load_instructions
 
     for aspect in ASPECT_SKILLS:
-        text = load_system_prompt(aspect["prompt_id"])
+        package = get_package(aspect["key"])
+        assert package is not None, aspect["key"]
+        assert package.managed_by == "code", aspect["key"]
+        assert package.name == aspect["name"]
+        assert package.slash_alias == aspect["slash_alias"]
+        text = load_instructions(aspect["key"])
         assert "3~6" in text or "6~10" in text
         assert f"skill_key 固定为 {aspect['key']}" in text
 

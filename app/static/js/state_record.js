@@ -1,10 +1,16 @@
 /* 状态记录页：月历（阶段三档圆点 + 有记录标记）、当日各记录项就地填写、全部记录分页列表、
-   类型筛选、勾选批量删除；列表行内编辑走弹窗，详情复用 base.html 通用弹窗 #modalDetail。 */
+   类型筛选、勾选批量删除；列表行内编辑走弹窗，详情复用 base.html 通用弹窗 #modalDetail。
+   评分按类型区分：情绪为四象限多选（state），其余四项为 0~5 星级（star）。 */
 (function () {
   const App = window.App;
 
   const TYPES = window.STATE_TYPES || [];
   const TYPE_LABELS = window.STATE_TYPE_LABELS || {};
+  const MOOD_TYPE = 'mood';
+  const MOOD_LIST = window.MOOD_STATES || [];
+  const MOOD_LABEL = {};
+  const MOOD_HINT = {};
+  MOOD_LIST.forEach(function (s) { MOOD_LABEL[s.key] = s.label; MOOD_HINT[s.key] = s.hint; });
   const TYPE_TAG = {
     appetite: 'tag-appetite', myalgia: 'tag-gray', inflammation: 'tag-inflam',
     mood: 'tag-mood', recovery: 'tag-recovery',
@@ -13,7 +19,7 @@
     appetite: '如：胃口正常 / 午餐量',
     myalgia: '如：大腿前侧酸胀，上下楼明显',
     inflammation: '如：膝盖轻微发热',
-    mood: '如：心情平稳 / 烦躁易怒',
+    mood: '【可多选】',
     recovery: '如：睡眠充足、精力恢复 / 仍感疲惫',
   };
   const PHASE_SHORT = {
@@ -32,13 +38,37 @@
     checked: {},   // key = id:type → {id, type}
     editingId: null,
     formStar: null,  // 弹窗表单当前星级：null=未评，0=最低分，1~5
-    starCur: {},     // 内联表单：type → null | 0 | 1~5
+    formState: [],   // 弹窗表单情绪多选：已选键数组
+    starCur: {},     // 内联星级：type → null | 0 | 1~5
+    moodCur: [],     // 内联情绪多选：已选键数组
   };
 
   function monthStr(year, month) { return year + '-' + String(month).padStart(2, '0'); }
   function dateOf(s) { const p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addMonths(s, n) { const d = dateOf(s + '-01'); d.setMonth(d.getMonth() + n); return monthStr(d.getFullYear(), d.getMonth() + 1); }
   function esc(s) { return App.escapeHtml(s == null ? '' : s); }
+  function isMood(type) { return type === MOOD_TYPE; }
+  function moodClass(key) { return 'mood-' + key.replace(/_/g, '-'); }
+
+  /* ---------- 情绪四象限多选 chip ---------- */
+  function moodChipsHtml(selected) {
+    const set = new Set(selected || []);
+    return MOOD_LIST.map(function (s) {
+      const on = set.has(s.key);
+      return '<button type="button" class="mood-chip ' + moodClass(s.key) + (on ? ' on' : '') +
+        '" data-mood="' + s.key + '" aria-pressed="' + on + '">' +
+        '<span class="mc-label">' + esc(s.label) + '</span>' +
+        '<span class="mc-hint">' + esc(s.hint) + '</span></button>';
+    }).join('');
+  }
+
+  function moodTagsHtml(keys) {
+    if (!keys || !keys.length) return '<span class="dd-empty">—</span>';
+    return '<span class="mood-tag-list">' + keys.map(function (k) {
+      return '<span class="tag no-dot mood-tag ' + moodClass(k) + '" title="' + esc(MOOD_HINT[k] || '') + '">' +
+        esc(MOOD_LABEL[k] || k) + '</span>';
+    }).join('') + '</span>';
+  }
 
   /* ---------- 星级展示（静态；null=未评显示 —，0=最低分标注 0 分） ---------- */
   function starHtml(star) {
@@ -49,6 +79,11 @@
     }
     const zeroTag = star === 0 ? '<span class="star-zero-tag">0 分</span>' : '';
     return '<span class="dd-stars">' + html + '</span>' + zeroTag;
+  }
+
+  /* 列表 / 详情通用评分展示：情绪走状态标签，其余走星级 */
+  function scoreHtml(r) {
+    return isMood(r.type) ? moodTagsHtml(r.state) : starHtml(r.star);
   }
 
   /* 内联描述框：高度随内容自适应，不出现滚动条（删字后缩回） */
@@ -111,6 +146,9 @@
     let blocks = '';
     TYPES.forEach(function (type) {
       const rec = state.daily[type];
+      const scoreInput = isMood(type)
+        ? '<div class="dd-mood-row" data-state-box="' + type + '">' + moodChipsHtml(rec ? rec.state : []) + '</div>'
+        : '<div class="dd-star-row" data-star-box="' + type + '"></div>';
       blocks += '<div class="dd-block" data-type="' + type + '">' +
         '<div class="dd-title"><span class="left">' + esc(blockTitle(type)) + '</span>' +
           '<span class="dd-tools">' +
@@ -119,7 +157,7 @@
           '</span>' +
         '</div>' +
         '<div class="dd-inline">' +
-          '<div class="dd-star-row" data-star-box="' + type + '"></div>' +
+          scoreInput +
           '<textarea class="input dd-remark" data-remark="' + type + '" rows="2" maxlength="255" placeholder="' + esc(BLOCK_PLACEHOLDER[type]) + '"></textarea>' +
         '</div></div>';
     });
@@ -128,8 +166,9 @@
     document.getElementById('dayDetail').innerHTML = html;
     state.renderedDay = dayStr;
 
-    // 回填当日已有记录；星级三态：null=未评，0=最低分，1~5
+    // 回填当日已有记录；星级三态：null=未评，0=最低分，1~5；情绪为多选键数组
     state.starCur = {};
+    state.moodCur = [];
     TYPES.forEach(function (type) {
       const rec = state.daily[type];
       const s = ensureSave(type);
@@ -137,14 +176,20 @@
       clearTimeout(s.slowTimer);
       clearTimeout(s.hintTimer);
       s.timer = null;
-      // 以服务端当前值作为「上次已保存」基线，避免补存时重复提交未改动的块
-      s.last = rec ? { date: dayStr, star: rec.star, remark: rec.remark || null } : null;
-      const cur = rec ? rec.star : null;
-      state.starCur[type] = cur;
-      const box = document.querySelector('[data-star-box="' + type + '"]');
-      box.innerHTML = App.starWidgetHtml(cur || 0) +
-        '<button type="button" class="star-zero" data-zero="' + type + '" title="记为最低分">0</button>' +
-        '<span class="star-value" data-star-value="' + type + '"></span>';
+      if (isMood(type)) {
+        const cur = rec && Array.isArray(rec.state) ? rec.state.slice() : [];
+        state.moodCur = cur;
+        // 以服务端当前值作为「上次已保存」基线，避免补存时重复提交未改动的块
+        s.last = rec ? { date: dayStr, star: null, state: cur.join(','), remark: rec.remark || null } : null;
+      } else {
+        const cur = rec ? rec.star : null;
+        state.starCur[type] = cur;
+        s.last = rec ? { date: dayStr, star: cur, state: '', remark: rec.remark || null } : null;
+        const box = document.querySelector('[data-star-box="' + type + '"]');
+        box.innerHTML = App.starWidgetHtml(cur || 0) +
+          '<button type="button" class="star-zero" data-zero="' + type + '" title="记为最低分">0</button>' +
+          '<span class="star-value" data-star-value="' + type + '"></span>';
+      }
       paintInline(type);
       const remarkEl = document.querySelector('[data-remark="' + type + '"]');
       remarkEl.value = rec ? (rec.remark || '') : '';
@@ -152,8 +197,19 @@
     });
   }
 
-  /* 内联块星级绘制：星高亮 / 0 按钮激活 / 分值标签 */
+  /* 内联块评分绘制：星级高亮 / 0 按钮激活 / 分值标签；情绪为 chip 选中态 */
   function paintInline(type) {
+    if (isMood(type)) {
+      const box = document.querySelector('[data-state-box="' + type + '"]');
+      if (!box) return;
+      const set = new Set(state.moodCur);
+      box.querySelectorAll('[data-mood]').forEach(function (b) {
+        const on = set.has(b.dataset.mood);
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      return;
+    }
     const cur = state.starCur[type];
     const box = document.querySelector('[data-star-box="' + type + '"]');
     if (!box) return;
@@ -164,6 +220,14 @@
     if (zeroBtn) zeroBtn.classList.toggle('active', cur === 0);
     const val = box.querySelector('[data-star-value]');
     if (val) val.textContent = cur === 0 ? '0 分' : '';
+  }
+
+  /* 情绪 chip 多选切换（保持点选顺序，去重） */
+  function toggleMood(list, key) {
+    const i = list.indexOf(key);
+    if (i >= 0) list.splice(i, 1);
+    else list.push(key);
+    return list;
   }
 
   /* ---------- 自动保存 ----------
@@ -181,13 +245,15 @@
 
   function readPayload(type) {
     const el = document.querySelector('[data-remark="' + type + '"]');
-    return {
+    const payload = {
       // 以 DOM 实际对应的日期为准：换日加载中旧块仍可编辑时，写回的仍是旧日期
       date: state.renderedDay,
       type: type,
-      star: state.starCur[type],
       remark: el ? ((el.value || '').trim() || null) : null,
     };
+    if (isMood(type)) payload.state = state.moodCur.slice();
+    else payload.star = state.starCur[type];
+    return payload;
   }
 
   /* 块内极小状态提示：保存中… / 已保存（1.6s 自动消失）/ 保存失败可点击重试 */
@@ -229,8 +295,10 @@
 
     const payload = readPayload(type);
     const rec = state.daily[type];
-    if (!rec && payload.star == null && !payload.remark) { setHint(type, '', ''); return Promise.resolve(); }
-    if (s.last && s.last.date === payload.date && s.last.star === payload.star && s.last.remark === payload.remark) {
+    const hasScore = isMood(type) ? (payload.state || []).length > 0 : payload.star != null;
+    if (!rec && !hasScore && !payload.remark) { setHint(type, '', ''); return Promise.resolve(); }
+    const scoreKey = isMood(type) ? (payload.state || []).join(',') : payload.star;
+    if (s.last && s.last.date === payload.date && s.last.star === scoreKey && s.last.remark === payload.remark) {
       return Promise.resolve();
     }
 
@@ -248,7 +316,7 @@
     s.promise = App.api('/api/state-record' + (rec ? '/' + rec.id : ''), opts)
       .then(function (row) {
         clearTimeout(s.slowTimer);
-        s.last = payload;
+        s.last = { date: payload.date, star: scoreKey, remark: payload.remark };
         applySaved(type, row, payload.date);
         if (payload.date === state.renderedDay) {
           setHint(type, 'saved', '已保存');
@@ -318,7 +386,7 @@
             '<td><input type="checkbox" class="batch-row" value="' + esc(key) + '" ' + checked + ' aria-label="选择记录"></td>' +
             '<td class="num">' + esc(r.date) + '</td>' +
             '<td><span class="tag ' + (TYPE_TAG[r.type] || 'tag-gray') + '">' + esc(r.type_label) + '</span></td>' +
-            '<td>' + starHtml(r.star) + '</td>' +
+            '<td>' + scoreHtml(r) + '</td>' +
             '<td class="desc-cell" title="' + esc(r.remark || '') + '">' + esc(r.remark || '—') + '</td>' +
             '<td class="row-actions">' +
               '<button class="btn btn-sm" data-act="view" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
@@ -414,8 +482,16 @@
     openForm(JSON.parse(btn.dataset.row));
   });
 
-  /* 内联表单：星级 / 0 分 / 状态提示（失败重试）/ 删除 */
+  /* 内联评分：情绪 chip 多选 / 星级点击（失败重试）/ 删除 */
   document.getElementById('dayDetail').addEventListener('click', function (e) {
+    const moodEl = e.target.closest('[data-mood]');
+    if (moodEl) {
+      const type = moodEl.closest('.dd-block').dataset.type;
+      toggleMood(state.moodCur, moodEl.dataset.mood);
+      paintInline(type);
+      scheduleSave(type, 0);
+      return;
+    }
     const starEl = e.target.closest('.sw-star');
     if (starEl) {
       const type = starEl.closest('.dd-block').dataset.type;
@@ -464,6 +540,15 @@
 
   /* ---------- 详情弹窗（复用 base.html 通用 #modalDetail） ---------- */
   function openDetail(r) {
+    const scoreLabel = isMood(r.type) ? '情绪状态' : '星级';
+    const scoreValue = isMood(r.type)
+      ? (r.state && r.state.length
+        ? r.state.map(function (k) {
+          return '<span class="tag no-dot mood-tag ' + moodClass(k) + '">' + esc(MOOD_LABEL[k] || k) +
+            '（' + esc(MOOD_HINT[k] || '') + '）</span>';
+        }).join('')
+        : '—')
+      : (r.star == null ? '—' : (r.star === 0 ? '☆☆☆☆☆ 0 分' : '★'.repeat(r.star) + '☆'.repeat(5 - r.star)));
     document.getElementById('detailTitle').textContent = '记录详情';
     document.getElementById('detailSub').innerHTML =
       '<span class="dl-sub">' + esc(r.date) + ' · <span class="tag ' + (TYPE_TAG[r.type] || 'tag-gray') + '">' + esc(r.type_label) + '</span></span>';
@@ -471,7 +556,7 @@
       '<div class="dl-grid">' +
       '<div class="dl-item"><span class="dl-label">日期</span><span class="dl-value num">' + esc(r.date) + '</span></div>' +
       '<div class="dl-item"><span class="dl-label">类型</span><span class="dl-value">' + esc(r.type_label) + '</span></div>' +
-      '<div class="dl-item"><span class="dl-label">星级</span><span class="dl-value">' + (r.star == null ? '—' : (r.star === 0 ? '☆☆☆☆☆ 0 分' : '★'.repeat(r.star) + '☆'.repeat(5 - r.star))) + '</span></div>' +
+      '<div class="dl-item"><span class="dl-label">' + scoreLabel + '</span><span class="dl-value mood-tag-list">' + scoreValue + '</span></div>' +
       '</div>' +
       '<div class="dl-remark">' + esc(r.remark || '—') + '</div>';
     App.openModal('modalDetail');
@@ -480,7 +565,7 @@
   /* 弹窗表单星级绘制：null=未评，0=最低分，1~5 */
   function paintFormStars() {
     const cur = state.formStar;
-    const box = document.getElementById('formStars');
+    const box = document.getElementById('formScore');
     box.querySelectorAll('.sw-star').forEach(function (s) {
       s.classList.toggle('on', cur != null && parseInt(s.dataset.v, 10) <= cur);
     });
@@ -488,6 +573,26 @@
     if (zeroBtn) zeroBtn.classList.toggle('active', cur === 0);
     const val = box.querySelector('#formStarValue');
     if (val) val.textContent = cur === 0 ? '0 分' : '';
+  }
+
+  /* 弹窗评分区按类型切换：情绪四象限多选 / 其余星级 */
+  function renderFormScore(type) {
+    const label = document.getElementById('formScoreLabel');
+    const box = document.getElementById('formScore');
+    const remark = document.querySelector('#formRecord textarea[name="remark"]');
+    if (isMood(type)) {
+      label.textContent = '情绪状态';
+      if (remark) remark.placeholder = '【可多选】';
+      box.innerHTML = '<div class="mood-chips">' + moodChipsHtml(state.formState) + '</div>' +
+        '<div class="star-hint">可多选，可空</div>';
+      return;
+    }
+    label.textContent = '星级';
+    if (remark) remark.placeholder = '如：胃口正常 / 大腿前侧酸胀 / 膝盖轻微发热';
+    box.innerHTML = '<div class="dd-star-row">' + App.starWidgetHtml(state.formStar || 0) +
+      '<button type="button" class="star-zero" data-form-zero title="记为最低分">0</button>' +
+      '<span class="star-value" id="formStarValue"></span><span class="star-hint">可空</span></div>';
+    paintFormStars();
   }
 
   /* ---------- 新增 / 编辑弹窗 ---------- */
@@ -502,31 +607,41 @@
     form.elements.type.disabled = !!row;
     form.elements.remark.value = row ? (row.remark || '') : '';
     document.getElementById('recordModalTitle').textContent = row ? '编辑状态记录' : '新增状态记录';
-    state.formStar = row ? row.star : null;
-    const box = document.getElementById('formStars');
-    box.innerHTML = App.starWidgetHtml(state.formStar || 0) +
-      '<button type="button" class="star-zero" data-form-zero title="记为最低分">0</button>' +
-      '<span class="star-value" id="formStarValue"></span>';
-    paintFormStars();
+    const type = form.elements.type.value;
+    state.formStar = row && !isMood(row.type) ? row.star : null;
+    state.formState = row && isMood(row.type) && Array.isArray(row.state) ? row.state.slice() : [];
+    renderFormScore(type);
     App.openModal('modalRecord');
   }
 
-  document.getElementById('formStars').addEventListener('click', function (e) {
+  document.getElementById('formScore').addEventListener('click', function (e) {
+    const moodEl = e.target.closest('[data-mood]');
+    if (moodEl) {
+      toggleMood(state.formState, moodEl.dataset.mood);
+      renderFormScore(MOOD_TYPE);
+      return;
+    }
     const s = e.target.closest('.sw-star');
     if (s) { state.formStar = parseInt(s.dataset.v, 10); paintFormStars(); return; }
     if (e.target.closest('[data-form-zero]')) { state.formStar = 0; paintFormStars(); }
   });
 
+  // 新增时切换记录类型，评分区跟着切换
+  document.querySelector('#formRecord select[name="type"]').addEventListener('change', function (e) {
+    renderFormScore(e.target.value);
+  });
+
   document.getElementById('formRecord').addEventListener('submit', function (e) {
     e.preventDefault();
     const form = e.target;
-    const star = state.formStar;  // null=未评，0=最低分，1~5
+    const type = form.elements.type.value;
     const payload = {
       date: form.elements.date.value,
-      type: form.elements.type.value,
-      star: star,
+      type: type,
       remark: form.elements.remark.value.trim() || null,
     };
+    if (isMood(type)) payload.state = state.formState.slice();
+    else payload.star = state.formStar;  // null=未评，0=最低分，1~5
     const req = state.editingId
       ? flushAll().then(function () {
           return App.api('/api/state-record/' + state.editingId, { method: 'PUT', body: payload });

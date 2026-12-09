@@ -20,6 +20,8 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 `/compatible-mode/v1`；`/api/v1` 是原生接口地址，不能直接作为兼容客户端 `base_url`。
 
 `app/ai/models/` 管数据库配置快照、密钥解析与模型选型，`app/ai/prompts/` 管版本化文件提示词，
+`app/ai/skills/` 管技能包（`<包>/SKILL.md` + `references/`，一个技能一个目录），
+`app/modules/skills_knowledge/` 负责技能参考文档的切块索引与块级检索（与随记共用 `app/core/markdown_chunks.py`），
 `app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
 （`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 与 `note_chunks.embedding` 列），
 Agent 的只读业务工具在 `app/modules/agent/tools/`。
@@ -65,7 +67,7 @@ checkpoint_blobs / checkpoint_writes / checkpoint_migrations）承载，应用�
 按业务域注册 10 个只读工具：`get_workout_summary`（跨三运动汇总，复用 overview 口径）、
 `get_fitness_records`（健身明细含动作与容量）、`get_swim_records`（游泳明细含配速/划频）、
 `get_dance_records`（舞蹈明细）、`get_body_measurements`（身材 4 组，`metric=all` 取整表或单指标趋势，
-未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/情绪/恢复）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）、`get_notes`（随记：便签与笔记，关键词按标题 > 摘要 > 正文优先级匹配并标 `matched_in`，单条正文 1500 字、整次 12000 字预算截断，附 `outline` 块目录）、`get_note_chunks`（按块读取单条随记：`chunk_ids` 精确取、`keyword` 关键词优先 + 块向量补位、都不传按序号取前 N 块，返回 `text_hash` 供局部写定位）。
+未测量日期不补值）、`get_state_records`（食欲/肌肉疼痛/炎症/恢复星级 + 情绪四象限多选 `state`）、`get_cycle_records`（参考值 + 月经记录 + 每日疼痛与 note + 今日阶段；仅女性账号，其他账号 403）、`get_profile_info`（昵称/性别/年龄 + 专项档案的最近一套与兼容保留历史（最多 3 套），女性 10 个、男性与未填性别 9 个不含生理期，+ `filled/set_count/skill_count`，不含密码）、`get_notes`（随记：便签与笔记，关键词按标题 > 摘要 > 正文优先级匹配并标 `matched_in`，单条正文 1500 字、整次 12000 字预算截断，附 `outline` 块目录）、`get_note_chunks`（按块读取单条随记：`chunk_ids` 精确取、`keyword` 关键词优先 + 块向量补位、都不传按序号取前 N 块，返回 `text_hash` 供局部写定位）。
 取数范围由模型按用户意图决定：`days_back`、`start_date + end_date`、`limit` 均可选，
 **不传任何范围参数即取全部历史**，已移除原 366 天 / 20 条硬上限；一次拉全量或只拉最近几次
 都由意图决定。`user_id` 经 `RunnableConfig` 服务端注入、模型不可填，工具内部用独立短 session；
@@ -105,8 +107,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 `profile_fitness`（测试-健身档案）、`profile_sleep`（测试-睡眠档案）、
 `profile_lifestyle`（测试-生活方式）、`profile_cycle`（测试-生理期档案）、`profile_posture`（测试-形体矫正）、
 `profile_medical`（测试-伤病档案）、`profile_extra`（测试-档案补充）。斜杠命令保持不变。运动专项允许
-`exercise/sport/training/environment/preference` 五个 aspect；健身专项允许 `exercise/sport/goal/training/environment/preference` 六个 aspect，一次可生成 6~10 题。10 段提示词合并在
-`app/ai/prompts/profile_aspect_skills_v1.txt`，由 `loader.py` 按固定 section ID 加载；题目不写死注册表，
+`exercise/sport/training/environment/preference` 五个 aspect；健身专项允许 `exercise/sport/goal/training/environment/preference` 六个 aspect，一次可生成 6~10 题。10 段专项指令正文分别在 `app/ai/skills/<skill_key>/SKILL.md`（包名与技能键一致），
+由 `app/ai/skills/loader.py` 读取；题目不写死注册表，
 模型每次在专项提示词约束下生成 3~10 题（健身档案 6~10 题）并逐题调用 `ask_user`，全部问完后调用
 `save_health_profile_aspect(skill_key, questions, answers)` 静默写入。单批仍只生成 3~10 题；已有专项时
 保存层把本批合并进当前档案：标题相同覆盖旧题，新标题追加为 qN+1，保存后的总题数可超过 10。保存成功后图进入
@@ -189,6 +191,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.39 对话新建笔记与便签（2026-12-05）**：新增受控写工具 `create_note`，用户可在对话里直接说“记一下 / 保存为笔记 / 新建便签”把内容落库。单工具用 `note_type` 区分 `note`（长文笔记）与 `sticky`（短句便签）：笔记标题可省略、缺省取正文首个标题行或首行，正文与标题不能同时为空；便签标题可空、正文必填、没有摘要，支持 7 种马卡龙底色；笔记底色固定 `paper`；schema `extra=forbid`，不接受 `user_id / sort / deleted_at / status`。新建复用 `service.create_note` 的统一落库，创建后自动切块并异步排队整篇 / 块向量，返回 `note_id` 供后续 `update_note` / `patch_note` 使用，不另写写入通道。工具进入 `ACTION_TOOLS`，角色勾选页由 `TOOL_KINDS` 自动归为「写入工具」，SSE 标签「新建随记」。提示词升 `agent_chat.v15`（v14 文件与映射已删），新增「随记新建：先判断类型，再保存」，明确只在用户要求保存时调用。已有库执行 `python scripts/migrate_agent_note_create_tool.py`：有随记写权限的角色补 `create_note`，通用对话显式白名单有 `get_notes` 的补 `create_note`；种子 `TRAINING_COACH_TOOLS` 同步。测试 `tests/test_notes.py` 覆盖笔记 / 便签落库、标题派生、schema 拒绝、身份注入与写入工具归类。
 
 **V2.40 便签一键复制（2026-12-08）**：便签卡片 hover 工具条新增「复制」按钮，置顶栏与普通便签墙都可用；复制内容为「标题 + 正文」的 Markdown 纯文本（正文为空时退回标题，二者都空则提示无内容）。`navigator.clipboard` 不可用（局域网 HTTP 非安全上下文）时自动用隐藏 textarea + `document.execCommand("copy")` 兜底，成功 toast「便签已复制」，失败提示手动选择文字。同时把置顶网格纳入便签事件委托，置顶卡片的复制 / 置顶 / 编辑 / 删除 / 展开也统一可用。页级脚本 `notes.js` 静态版本更新为 `20261208a`；测试 `node --check app/static/js/notes.js` 通过。
+
+**V2.41 便签编辑斜体与下划线（2026-12-09）**：便签就地编辑工具条在加粗 / 删除线 / 列表化之外增加「斜体（I）」与「下划线（U）」，顺序为 B / I / U / S / 列表。斜体走 `execCommand("italic")`，序列化为 `*text*`；下划线走 `execCommand("underline")`，由 `markdown.js` 的 `<u>` 白名单双向转换（Markdown 无原生下划线语法，仍以 `<u>text</u>` 落库）；阅读态补 `.md u` 下划线偏移样式。工具条按钮仍在 `mousedown` 阶段 `preventDefault`，保住正文选区。同时修复 `markdown.js` 的一个序列化缺陷：`blocksOf` 对根节点下直接出现的行内标签调用 `inlineOf(n)` 时只序列化其子节点，导致 `<i><u>x</u></i>` 这类外层格式丢失；拆出 `inlineNode(n)` 负责节点自身标签、`inlineOf(n)` 只遍历子节点，顶层行内格式现在可完整保留。静态资源版本更新为 `20261209c`；`node --check` 对 `notes.js` 与 `markdown.js` 均通过，浏览器实测先斜体后下划线保存后渲染为 `<em><u>…</u></em>`，复制按钮 toast 正常。
 
 **V2.40 对话提问覆盖式编辑（2026-12-05）**：AI 助手支持编辑最近一条提问并重新生成。用户气泡悬浮显示「编辑」，点击把原文带回输入框并出现提示条（Esc / 取消退出），发送走新接口 `POST /api/agent/conversations/{id}/messages/edit`。服务端把最后一条 HumanMessage 按同 `id` 原位换成新文案，用 `RemoveMessage` 删除其后的全部工具轨迹与回答，再以空输入续跑；不新增用户消息、不保留旧回答分支，同时清掉该会话的 `/技能` 补参待办。只开放最后一条提问：编辑更早一轮会作废其后已执行的写工具结果，而业务表没有会话来源、无法按分支撤销；等待回答或生成中返回 409，无用户消息返回 400。前端复用现有 SSE 渲染链路，失败时重拉历史对齐；同一文案直接提示改用「重新生成」。测试 `tests/test_agent_edit.py`（V2.41 已把可编辑范围放开到任意历史轮次）。
 
@@ -421,7 +425,7 @@ sports-health-platform/
 │  ├─ migrate_remark.py       # 2026-11：三表加 remark、swim/dance 移除 plan_text（幂等）
 │  ├─ migrate_notes.py        # 2026-11：training_notes 扩四字段心得 + 新建 swim_notes/dance_notes
 │  ├─ migrate_swim_avg_stroke_rate.py # 2026-11：swim_records 加 avg_stroke_rate（幂等）
-│  ├─ migrate_state_record.py   # 2026-11：状态记录五表（state_ 前缀，食欲/肌肉疼痛/炎症/情绪/恢复）建表 + 注释（幂等）
+│  ├─ migrate_state_record.py   # 2026-11：状态记录五表（state_ 前缀，食欲/肌肉疼痛/炎症/情绪/恢复）建表 + 注释；2026-12：情绪 star → state 四象限多选（幂等）
 │  ├─ migrate_state_table_prefix.py # 2026-11-17：状态记录四表旧名加 state_ 前缀，同步约束/索引/序列改名（幂等）
 │  ├─ migrate_reports.py        # 2026-11：AI 运动报告 reports 表 + 注释（幂等）
 │  ├─ migrate_scheduler.py      # 2026-11：定时任务 scheduled_jobs/job_runs 两表 + 注释 + 默认任务（幂等）
@@ -470,7 +474,7 @@ sports-health-platform/
 - 字体与渲染（2026-11-11）：全局字体逐字照搬 GitHub 原栈（`-apple-system → Segoe UI → Noto Sans → Helvetica/Arial → sans-serif → emoji`），中文走系统默认兜底（本机实测即微软雅黑，与显式雅黑差约 1.5%）；全局 `letter-spacing: .03em` 放宽字距（中文在雅黑下偏挤显扁）；同时不使用 `-webkit-font-smoothing: antialiased`，避免 Windows 关闭 ClearType 导致小字发虚
 - 周期配色：日历格底色只按四档状态显示浅蓝绿、浅绿、浅黄、浅粉；阶段保留文字标签，图例与详情使用同一状态配色；窄屏月历保留两字状态名（旺盛/良好/一般/休息）；四档底色（2026-11-11）统一向白混合 50% 再浅一档，圆点与文字深阶保持不变
 - 心得（三表均 1:1 挂记录、仅记录态可填）：共有 `rating/notes`，健身另有 `best_movement/next_steps`，游泳另有 `stroke_insight`，舞蹈另有 `video_effect`；页面字段称呼维持现状
-- 状态记录（2026-11-11 建立，2026-11-26 新增恢复，非运动模块）：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五项各一张表，同类同一天一行（重复新建 409）；字段仅日期、星级（0~5 可空；0=明确最低分，null=未评显示 —）、描述（≤255 可空），无计划态/起止时间/时长/心率/热量，不套运动契约。类型键、中文标签与模型映射集中注册在 `models.py`，页面筛选项与编辑弹窗从服务端类型表生成；跨五表列表在 service 内存合并分页（日期倒序、id 倒序），支持类型筛选；月历复用周期八阶段推算并归并经期/卵泡期·排卵期/黄体三档圆点，非女性账号或无周期记录时阶段置空，页头周期措辞与阶段图例仅女性显示；跨表批量删除每条自带类型定位表。新增记录项的完整开发契约见 [`STATE_RECORD_GUIDELINES.md`](docs/STATE_RECORD_GUIDELINES.md)。性别开放（男女均可记录），无 Excel/JSON/AI 导入入口。页面自上而下三张卡片（月历 / 当日状态 / 全部记录）纵向堆叠、内容随卡片宽度自适应铺满；当日五项就地填写（桌面双列每行 2 项、窄屏单列；内联星级 + 描述，输入停顿 800ms 自动保存、点星级即时保存，无保存按钮，块内仅极小状态提示，有记录可块内删除），全部记录列表行内编辑才弹出表单弹窗。页面 `/state-record`，API `/api/state-record`
+- 状态记录（2026-11-11 建立，2026-11-26 新增恢复，2026-12-09 情绪改四象限多选，非运动模块）：食欲 / 肌肉疼痛 / 炎症 / 情绪 / 恢复五项各一张表，同类同一天一行（重复新建 409）；字段为日期、评分、描述（≤255 可空），无计划态/起止时间/时长/心率/热量，不套运动契约。评分按记录项区分：食欲 / 肌肉疼痛 / 炎症 / 恢复为星级（0~5 可空；0=明确最低分，null=未评显示 —）；情绪为 `state` 四象限多选（积极高唤醒 兴奋·愉悦 / 积极低唤醒 放松·冷静 / 消极高唤醒 焦虑·易怒·敏感 / 消极低唤醒 无聊·疲惫·低落），可多选、可空，键落在 `jsonb` 数组，情绪表不再有星级。类型键、中文标签与模型映射集中注册在 `models.py`，情绪字典与「消极项」判定同源为 `MOOD_STATES` / `NEGATIVE_MOOD_STATES`；页面筛选项与编辑弹窗从服务端类型表生成；跨五表列表在 service 内存合并分页（日期倒序、id 倒序），支持类型筛选；月历复用周期八阶段推算并归并经期/卵泡期·排卵期/黄体三档圆点，非女性账号或无周期记录时阶段置空，页头周期措辞与阶段图例仅女性显示；跨表批量删除每条自带类型定位表。新增记录项的完整开发契约见 [`STATE_RECORD_GUIDELINES.md`](docs/STATE_RECORD_GUIDELINES.md)。性别开放（男女均可记录），无 Excel/JSON/AI 导入入口。页面自上而下三张卡片（月历 / 当日状态 / 全部记录）纵向堆叠、内容随卡片宽度自适应铺满；当日五项就地填写（桌面双列每行 2 项、窄屏单列；星级类内联星级，情绪为 2×2 四象限 chip 多选，输入停顿 800ms 自动保存、点星级/「0」/chip 即时保存，无保存按钮，块内仅极小状态提示，有记录可块内删除），全部记录列表「状态 / 星级」列对情绪显示状态标签、其余显示星级，行内编辑才弹出表单弹窗且评分区随类型切换。页面 `/state-record`，API `/api/state-record`
 - 随记（2026-12-01 建立，非运动模块）：单表 `notes`，`note_type` 区分便签 sticky / 笔记 note，与心得表无关（心得迁移脚本是 `migrate_notes.py`，随记是 `migrate_user_notes.py`）。便签标题可空、正文必填，直接铺 `/notes` 的 3 列便签墙，`color` 决定底色（7 种马卡龙浅色，笔记恒为 `paper`），`pinned` 决定置顶（便签单独成顶栏、笔记排列表首行并加标识），Markdown 渲染 + 就地编辑（标题 + 色板 + 加粗 / 删除线 / 列表），约 6 行以上默认收起；笔记标题必填、摘要可空（≤255 字、用户手填），分页列表只出标题 / 摘要 / 更新时间，正文只在查看详情与编辑弹窗出现。正文统一存 Markdown，编辑器为所见即所得（`/static/js/markdown.js` 负责 HTML ↔ Markdown 双向转换，保存前序列化；粘贴只保留纯文本结构）。表格：编辑器插入 3×3，表格工具条常驻，支持上下插行、左右插列、删行、删列、删表格，Tab / Shift+Tab 跳格、末格 Tab 自动补行。排序：`pinned DESC` → 便签按 `sort` 升序（空值最后）→ 更新时间倒序，新建便签取当前最大 `sort + 1`，拖拽手柄重排按 1..N 落库；笔记 `pinned` 优先，再 `sort`、未填按更新时间倒序。搜索按「标题 > 摘要 > 正文」优先级匹配（CASE 排序，不是简单 OR）。删除只写 `deleted_at`（软删），分页、AI 取数与排序重排都必须过滤 `deleted_at IS NULL`；页面暂不提供回收站入口。弹窗点击遮罩不关闭，未保存关闭时二次确认。AI 侧：每条回答下方第三颗「保存为笔记」按钮一键落库（标题取首个标题行或首行、摘要取正文前 80 字，均可再改）；只读工具 `get_notes` 先按关键词在标题 / 摘要 / 正文检索，再按需放宽或拉全量，单条正文 1500 字、整次 12000 字预算；2026-12-03 起再叠一路语义召回：`embedding vector(1024)` 由保存时异步写入（只认 `title/summary/content` 变化），检索顺序为关键词优先、向量只补差额并排在后面（关键词够用不调向量接口），向量不可用时自动退回纯关键词，页面搜索不受影响；同轮新增受控写工具 `update_note`，可在对话里改已有随记的标题 / 摘要 / 便签底色 / 置顶（笔记改色不支持，删除仍走页面）；V2.32 起 `update_note` 不再接受正文，改正文一律走 `patch_note` 局部写（append / insert_after_section / replace_section / replace_text，带 `updated_at` 版本校验，改前快照落 `notes_revisions`），避免模型只看到截断正文却整篇覆盖。V2.33 再加块级 RAG：正文按 Markdown 标题切成 `note_chunks`（偏移 + `text_hash` + 块向量），`get_note_chunks` 按块读取、`get_notes` 返回 `outline`，`patch_note` 支持 `replace_chunk` / `append_to_chunk`（`chunk_id + expected_text_hash` 校验，块 hash 不符 409），块操作与文本操作不能混用；详情弹窗提供块视图，写入时未变块保留 `chunk_id` 与向量。页面 `/notes`，API `/api/notes`
 
 ## 2026-11 改版口径（运动训练/计划）

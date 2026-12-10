@@ -164,19 +164,15 @@
     openModal(id) { const m = document.getElementById(id); if (m) m.classList.add('open'); },
     closeModal(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); },
 
-    /* ---------- 统一「查看详情」弹窗（健身/游泳/舞蹈记录操作列共用，2026-11-04） ---------- */
-    openDetail(kind, row) {
-      if (!row) return;
-      const title = document.getElementById('detailTitle');
-      const sub = document.getElementById('detailSub');
-      const body = document.getElementById('detailBody');
+    /* ---------- 统一「查看详情」内容（健身/游泳/舞蹈；记录列表与总览单条弹窗共用，2026-12-10） ----------
+       返回 { title, sub, html }，由调用方决定填进哪个弹窗；用户文本一律先 escapeHtml。 */
+    detailHtml(kind, row) {
       const esc = this.escapeHtml.bind(this);
       // 心得区块：仅记录态且确实有内容才展示（空心得不占位）
       const hasNote = (n, keys) => !!n && keys.some(k => n[k] != null && String(n[k]).trim() !== '');
+      const subOf = (r) => '<span class="dl-sub">' + App.statusTag(r.status) + esc(r.date) + '</span>';
       if (kind === 'training') {
         const rec = row.status === 'recorded';
-        title.textContent = rec ? '训练记录详情' : '训练计划详情';
-        sub.innerHTML = '<span class="dl-sub">' + App.statusTag(row.status) + esc(row.date) + '</span>';
         let dur = '—';
         if (row.duration_s) {
           dur = this.fmtDuration(row.duration_s);
@@ -223,12 +219,10 @@
             ['下一步想法', n.next_steps ? esc(n.next_steps) : '—'],
           ]) + '</div>';
         }
-        body.innerHTML = html;
+        return { title: rec ? '训练记录详情' : '训练计划详情', sub: subOf(row), html: html };
       } else if (kind === 'swim') {
         const rec = row.status === 'recorded';
-        title.textContent = rec ? '游泳记录详情' : '游泳计划详情';
-        sub.innerHTML = '<span class="dl-sub">' + App.statusTag(row.status) + esc(row.date) + '</span>';
-        body.innerHTML = kvRows([
+        let html = kvRows([
           ['距离', row.distance_m != null ? row.distance_m + ' m' : '—'],
           ['时长', this.fmtClock(row.duration_s)],
           ['配速', row.pace != null ? row.pace + ' min/100m' : '—'],
@@ -246,17 +240,16 @@
         ]);
         if (rec && hasNote(row.note, ['rating', 'stroke_insight', 'notes'])) {
           const n = row.note;
-          body.innerHTML += '<div class="dl-block"><div class="dl-block-title">练后心得</div>' + kvRows([
+          html += '<div class="dl-block"><div class="dl-block-title">练后心得</div>' + kvRows([
             ['自我评估', n.rating ? '★'.repeat(n.rating) : '—'],
             ['泳姿感悟', n.stroke_insight ? esc(n.stroke_insight) : '—'],
             ['其他', n.notes ? esc(n.notes) : '—'],
           ]) + '</div>';
         }
+        return { title: rec ? '游泳记录详情' : '游泳计划详情', sub: subOf(row), html: html };
       } else if (kind === 'dance') {
         const rec = row.status === 'recorded';
-        title.textContent = rec ? '舞蹈记录详情' : '舞蹈计划详情';
-        sub.innerHTML = '<span class="dl-sub">' + App.statusTag(row.status) + esc(row.date) + '</span>';
-        body.innerHTML = kvRows([
+        let html = kvRows([
           ['舞种', row.dance_type || '—'],
           ['星级', row.stars != null ? '★'.repeat(row.stars) : '—'],
           ['上课时间', row.start_time || row.end_time ? (row.start_time ? row.start_time.substring(11, 16) : '') + (row.start_time && row.end_time ? '–' : '') + (row.end_time ? row.end_time.substring(11, 16) : '') : '—'],
@@ -270,13 +263,24 @@
         ]);
         if (rec && hasNote(row.note, ['rating', 'video_effect', 'notes'])) {
           const n = row.note;
-          body.innerHTML += '<div class="dl-block"><div class="dl-block-title">练后心得</div>' + kvRows([
+          html += '<div class="dl-block"><div class="dl-block-title">练后心得</div>' + kvRows([
             ['自我评估', n.rating ? '★'.repeat(n.rating) : '—'],
             ['视频效果', n.video_effect ? '★'.repeat(n.video_effect) : '—'],
             ['感悟', n.notes ? esc(n.notes) : '—'],
           ]) + '</div>';
         }
+        return { title: rec ? '舞蹈记录详情' : '舞蹈计划详情', sub: subOf(row), html: html };
       }
+      return { title: '查看详情', sub: '', html: '' };
+    },
+
+    /* 查看详情弹窗（健身/游泳/舞蹈记录操作列共用）：内容统一由 detailHtml 生成 */
+    openDetail(kind, row) {
+      if (!row) return;
+      const d = this.detailHtml(kind, row);
+      document.getElementById('detailTitle').textContent = d.title;
+      document.getElementById('detailSub').innerHTML = d.sub;
+      document.getElementById('detailBody').innerHTML = d.html;
       this.openModal('modalDetail');
     },
 

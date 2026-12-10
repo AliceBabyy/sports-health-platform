@@ -16,12 +16,13 @@
     charts: {},
     openDay: null,     // 弹窗当前日期（保存 remark 后刷新用）
     detail: null,      // 弹窗当前 detail 快照（保存 remark 回传完整 body 用）
+    item: null,        // 单条详情弹窗当前对象 {sport, id, day, row}
   };
 
   const SPORT_META = {
-    fitness: { label: '健身', cls: 'fit', url: '/training' },
-    swim: { label: '游泳', cls: 'swim', url: '/swim' },
-    dance: { label: '舞蹈', cls: 'dance', url: '/dance' },
+    fitness: { label: '健身', cls: 'fit', kind: 'training', url: '/training', api: '/api/training' },
+    swim: { label: '游泳', cls: 'swim', kind: 'swim', url: '/swim', api: '/api/swim-records' },
+    dance: { label: '舞蹈', cls: 'dance', kind: 'dance', url: '/dance', api: '/api/dance-records' },
   };
   const WEEKDAY_CN = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   // 单一来源：运行时从 tokens.css 读 --ov-*（改令牌即生效）；fallback 仅防 CSS 未加载导致图表无色
@@ -100,14 +101,14 @@
       '<small> 项</small></div><div class="sub">健身 ' + per.fitness.plans + ' · 游泳 ' + per.swim.plans + ' · 舞蹈 ' + per.dance.plans + '</div></div>';
   }
 
-  /* 运动标签 chip（周/月共用）：每条计划/记录一个独立标签；remark 显示在标签内部。
+  /* 运动标签 chip（周/月共用）：每条计划/记录一个独立标签，点击打开该条详情弹窗；
      结构：.ov-chip > .oc-line(圆点+运动名+计/记+main) + .oc-remark（可无）；
      圆点颜色：计划=蓝绿 plan、记录=深灰 rec（2026-11-04）。 */
-  function chipHtml(k, it, dayAttr) {
+  function chipHtml(k, it, day) {
     const m = SPORT_META[k];
     const cls = it.status === 'recorded' ? 'rec' : 'plan';
     const rm = it.remark ? '<em class="oc-remark">' + esc(it.remark) + '</em>' : '';
-    return '<span class="ov-chip ' + m.cls + '"' + (dayAttr ? ' data-open-day="' + dayAttr + '"' : '') + '>' +
+    return '<span class="ov-chip ' + m.cls + '" data-open-item="' + k + ':' + it.id + '" data-day="' + day + '" title="查看该条详情">' +
       '<span class="oc-line"><span class="oc-dot ' + cls + '"></span>' +
       '<span class="oc-main">' + m.label + it.tag + ' · ' + esc(it.main) + '</span></span>' + rm + '</span>';
   }
@@ -148,7 +149,7 @@
       } else if (rec && e.start_time && e.end_time) {
         meta += ' · ' + fmtClock((Date.parse(e.end_time) - Date.parse(e.start_time)) / 1000);
       }
-      return '<div class="osc-item" data-open-day="' + state.anchor + '">' +
+      return '<div class="osc-item" data-open-item="' + k + ':' + e.id + '" data-day="' + (e.date || state.anchor) + '" title="查看该条详情">' +
         '<div class="oi-title">' + dot + esc(title) + '</div>' +
         '<div class="oi-exs">' + exs + '</div>' +
         '<div class="oi-meta">' + esc(meta) + '</div>' +
@@ -167,7 +168,7 @@
         if (e.avg_heart_rate != null) meta += '心率 ' + e.avg_heart_rate + ' · ';
         meta = meta.replace(/ · $/, '');
       }
-      return '<div class="osc-item" data-open-day="' + state.anchor + '">' +
+      return '<div class="osc-item" data-open-item="' + k + ':' + e.id + '" data-day="' + (e.date || state.anchor) + '" title="查看该条详情">' +
         '<div class="oi-title">' + dot + esc(title) + '</div>' +
         (meta ? '<div class="oi-meta">' + esc(meta) + '</div>' : '') +
         (e.practice_plan ? '<div class="oi-plan">练习计划：' + esc(App.previewText(e.practice_plan, 15)) + '</div>' : '') +
@@ -180,7 +181,7 @@
       if (e.calories != null) meta += (meta ? ' · ' : '') + e.calories + ' kcal';
       if (e.max_heart_rate != null) meta += (meta ? ' · ' : '') + '心率 ' + e.max_heart_rate;
     }
-    return '<div class="osc-item" data-open-day="' + state.anchor + '">' +
+    return '<div class="osc-item" data-open-item="' + k + ':' + e.id + '" data-day="' + (e.date || state.anchor) + '" title="查看该条详情">' +
       '<div class="oi-title">' + dot + esc(title) + '</div>' +
       (meta ? '<div class="oi-meta">' + esc(meta) + '</div>' : '') +
       (e.remark ? '<div class="oi-remark">' + esc(e.remark) + '</div>' : '') + '</div>';
@@ -220,7 +221,7 @@
         (c.items || []).forEach(function (it) { marks.push(chipHtml(k, it, d.date)); });
       });
       return '<div class="ws-day' + (i === todayIdx ? ' is-today' : '') + '" data-add-day="' + d.date + '" title="为这一天添加计划">' +
-        '<div class="wd-top"><span class="wd-week">' + wd + '<em class="wd-date">' + mdShort(d.date) + '</em></span>' +
+        '<div class="wd-top"><span class="wd-week" data-open-day="' + d.date + '" title="查看当日详情">' + wd + '<em class="wd-date">' + mdShort(d.date) + '</em></span>' +
         '<button type="button" class="wd-add" title="为这一天添加计划">＋</button></div>' +
         '<div class="wd-sports">' + (marks.length ? marks.join('') : '<span class="wd-empty">—</span>') + '</div></div>';
     }).join('');
@@ -253,7 +254,7 @@
         marks = mk.length ? mk.join('') : '<span class="cd-empty">—</span>';
       }
       cells += '<div class="ov-cal-cell' + (iso === todayStr ? ' is-today' : '') + '" data-add-day="' + iso + '" title="为这一天添加计划">' +
-        '<div class="cd-num num">' + day + '</div><div class="cd-marks">' + marks + '</div></div>';
+        '<div class="cd-num num" data-open-day="' + iso + '" title="查看当日详情">' + day + '</div><div class="cd-marks">' + marks + '</div></div>';
     }
 
     const grid = document.getElementById('ovCalGrid');
@@ -438,6 +439,377 @@
       .catch(err => App.toast(err.message, true));
   });
 
+  /* ---------- 单条详情弹窗（2026-12-10）：查看 ↔ 编辑在同一弹窗内切换 ----------
+     点周/月每日卡的标签或日视图条目 → 直接看这一条计划/记录的完整详情，页面不跳走；
+     「编辑」原地切成表单，保存走各运动原有 PUT（/api/training、/api/swim-records、/api/dance-records），
+     保存后回到查看态并刷新当前视图；「删除」走各自的 DELETE。 */
+  const SWIM_STROKES = [['', '未填写'], ['freestyle', '自由泳'], ['breaststroke', '蛙泳'],
+    ['backstroke', '仰泳'], ['butterfly', '蝶泳'], ['mixed', '混合']];
+  const DANCE_TYPES = ['爵士', '街舞', '中国舞', '拉丁', '芭蕾'];
+
+  function numOrNull(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (s === '') return null;
+    const n = Number(s);
+    return isNaN(n) ? null : n;
+  }
+  function intOrNull(v) { const n = numOrNull(v); return n == null ? null : Math.round(n); }
+  function minToSec(v) { const n = numOrNull(v); return n == null ? null : Math.round(n * 60); }
+
+  /* 起止时间 → 可比较的 ISO：健身用 datetime-local（自带日期）；舞蹈只有 HH:MM，补占位日期 */
+  function toIso(v) {
+    if (!v) return '';
+    return v.indexOf('T') >= 0 ? v : '2000-01-01T' + String(v).slice(0, 5);
+  }
+
+  /* 填了起止时间、且时长还没手填时，自动算时长（分钟；舞蹈可带一位小数） */
+  function bindAutoDuration(form, startName, endName, durName, decimal) {
+    const dur = form.elements[durName];
+    function auto() {
+      if (String(dur.value).trim() !== '') return;
+      const s = toIso(form.elements[startName].value);
+      const e = toIso(form.elements[endName].value);
+      if (!s || !e) return;
+      const sec = Math.round((Date.parse(e) - Date.parse(s)) / 1000);
+      if (sec > 0) dur.value = decimal ? Math.round(sec / 60 * 10) / 10 : Math.round(sec / 60);
+    }
+    form.elements[startName].addEventListener('change', auto);
+    form.elements[endName].addEventListener('change', auto);
+  }
+
+  /* ---------- 三运动编辑表单（字段与各运动页一致，均提交原有 PUT 契约） ---------- */
+  function fitnessRowHtml(it) {
+    it = it || {};
+    return '<div class="ove-row">' +
+      '<input class="input" name="exercise_name" placeholder="动作名称" value="' + esc(it.exercise_name || '') + '">' +
+      '<input class="input" name="body_part" placeholder="部位" value="' + esc(it.body_part || '') + '">' +
+      '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '">' +
+      '<input class="input num" type="number" min="1" max="99" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '">' +
+      '<input class="input" name="reps" placeholder="每组" value="' + esc(it.reps != null ? it.reps : '') + '">' +
+      '<input class="input num" type="number" step="0.01" name="target_weight_kg" placeholder="目标kg" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '">' +
+      '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + esc(it.remark || '') + '">' +
+      '<button type="button" class="btn btn-sm btn-danger" data-ove-delrow title="删除该行">✕</button>' +
+      '</div>';
+  }
+  function addFitnessRow(it) {
+    const wrap = document.getElementById('oveRows');
+    if (wrap) wrap.insertAdjacentHTML('beforeend', fitnessRowHtml(it));
+  }
+  function fillFitnessRows(items) {
+    const wrap = document.getElementById('oveRows');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    (items && items.length ? items : [{}]).forEach(function (it) { addFitnessRow(it); });
+  }
+
+  function fitnessFormHtml(row) {
+    return '<div class="ove-grid">' +
+      '<div class="form-item"><label class="field-label">日期</label>' +
+      '<input class="input" type="date" name="date" value="' + row.date + '" required></div>' +
+      '<div class="form-item"><label class="field-label">时长（分，可空）</label>' +
+      '<input class="input num" type="number" min="0" step="1" name="duration_min" placeholder="按起止时间自动算" value="' +
+      (row.duration_s != null ? Math.round(row.duration_s / 60) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">开始时间</label>' +
+      '<input class="input" type="datetime-local" name="start_time" value="' + (row.start_time ? String(row.start_time).slice(0, 16) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">结束时间</label>' +
+      '<input class="input" type="datetime-local" name="end_time" value="' + (row.end_time ? String(row.end_time).slice(0, 16) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">平均心率 (bpm)</label>' +
+      '<input class="input num" type="number" min="1" max="300" name="avg_heart_rate" value="' + (row.avg_heart_rate != null ? row.avg_heart_rate : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">最大心率 (bpm)</label>' +
+      '<input class="input num" type="number" min="1" max="300" name="max_heart_rate" value="' + (row.max_heart_rate != null ? row.max_heart_rate : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">热量 (kcal)</label>' +
+      '<input class="input num" type="number" min="0" step="0.01" name="calories" value="' + (row.calories != null ? row.calories : '') + '"></div>' +
+      '<div class="form-item full"><label class="field-label">备注</label>' +
+      '<input class="input" name="remark" maxlength="255" value="' + esc(row.remark || '') + '"></div>' +
+      '<div class="form-item full"><label class="field-label">热身动作</label>' +
+      '<textarea class="input" name="warm_up" rows="2" maxlength="255">' + esc(row.warm_up || '') + '</textarea></div>' +
+      '</div>' +
+      '<div class="ove-rows-head">动作明细</div>' +
+      '<div class="ove-rows" id="oveRows"></div>' +
+      '<button type="button" class="btn btn-sm" data-ove-addrow>＋ 添加一行</button>';
+  }
+
+  function swimFormHtml(row) {
+    const rec = row.status === 'recorded';
+    const dur = row.duration_s != null ? row.duration_s : null;
+    const stroke = row.main_stroke || '';
+    let opts = SWIM_STROKES.map(function (o) {
+      return '<option value="' + o[0] + '"' + (stroke === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('');
+    // 历史值不在标准泳姿里时补一项，避免编辑时被清空
+    if (stroke && !SWIM_STROKES.some(function (o) { return o[0] === stroke; })) {
+      opts += '<option value="' + esc(stroke) + '" selected>' + esc(row.main_stroke_label || stroke) + '</option>';
+    }
+    let html = '<div class="ove-grid">' +
+      '<div class="form-item"><label class="field-label">日期</label>' +
+      '<input class="input" type="date" name="date" value="' + row.date + '" required></div>' +
+      '<div class="form-item"><label class="field-label">距离 (m)</label>' +
+      '<input class="input num" type="number" min="1" name="distance_m" value="' + (row.distance_m != null ? row.distance_m : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">主泳姿</label><select class="select" name="main_stroke">' + opts + '</select></div>' +
+      '<div class="form-item"><label class="field-label">时长（分）</label>' +
+      '<input class="input num" type="number" min="0" step="1" name="duration_min" value="' + (dur != null ? Math.floor(dur / 60) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">时长（秒）</label>' +
+      '<input class="input num" type="number" min="0" max="59" step="1" name="duration_sec" value="' + (dur != null ? dur % 60 : '') + '"></div>';
+    if (rec) {
+      html +=
+        '<div class="form-item"><label class="field-label">平均心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="avg_heart_rate" value="' + (row.avg_heart_rate != null ? row.avg_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">最高心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="max_heart_rate" value="' + (row.max_heart_rate != null ? row.max_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">总划水次数</label>' +
+        '<input class="input num" type="number" min="0" name="total_strokes" value="' + (row.total_strokes != null ? row.total_strokes : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">趟数</label>' +
+        '<input class="input num" type="number" min="0" name="laps" value="' + (row.laps != null ? row.laps : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">平均划频 (次/分)</label>' +
+        '<input class="input num" type="number" min="0" step="0.1" name="avg_stroke_rate" placeholder="留空自动估算" value="' + (row.avg_stroke_rate != null ? row.avg_stroke_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">活动卡路里 (kcal)</label>' +
+        '<input class="input num" type="number" step="0.1" name="calories" value="' + (row.calories != null ? row.calories : '') + '"></div>';
+    }
+    html +=
+      '<div class="form-item full"><label class="field-label">备注</label>' +
+      '<input class="input" name="remark" maxlength="255" value="' + esc(row.remark || '') + '"></div>' +
+      '<div class="form-item full"><label class="field-label">练习计划</label>' +
+      '<textarea class="input" name="practice_plan" rows="3" maxlength="2000">' + esc(row.practice_plan || '') + '</textarea></div>' +
+      '</div>';
+    return html;
+  }
+
+  function danceFormHtml(row) {
+    const rec = row.status === 'recorded';
+    const stars = row.stars != null ? row.stars : 4;
+    let starOpts = '';
+    for (let i = 5; i >= 1; i--) {
+      starOpts += '<option value="' + i + '"' + (stars === i ? ' selected' : '') + '>' + '★'.repeat(i) + '</option>';
+    }
+    let html = '<div class="ove-grid">' +
+      '<div class="form-item"><label class="field-label">日期</label>' +
+      '<input class="input" type="date" name="date" value="' + row.date + '" required></div>' +
+      '<div class="form-item"><label class="field-label">舞种</label>' +
+      '<input class="input" name="dance_type" list="oveDanceTypes" placeholder="如 爵士 / 中国舞" value="' + esc(row.dance_type || '') + '">' +
+      '<datalist id="oveDanceTypes">' + DANCE_TYPES.map(function (t) { return '<option value="' + t + '"></option>'; }).join('') + '</datalist></div>' +
+      '<div class="form-item"><label class="field-label">开始时间</label>' +
+      '<input class="input" type="time" name="start_tm" value="' + (row.start_time ? String(row.start_time).slice(11, 16) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">结束时间</label>' +
+      '<input class="input" type="time" name="end_tm" value="' + (row.end_time ? String(row.end_time).slice(11, 16) : '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">星级</label><select class="select" name="stars">' + starOpts + '</select></div>' +
+      '<div class="form-item"><label class="field-label">舞蹈老师</label>' +
+      '<input class="input" name="teacher" maxlength="64" value="' + esc(row.teacher || '') + '"></div>' +
+      '<div class="form-item"><label class="field-label">时长（分，可空）</label>' +
+      '<input class="input num" type="number" min="0" step="0.1" name="duration_min" placeholder="按起止时间自动算" value="' +
+      (row.duration_s != null ? Math.round(row.duration_s / 60 * 10) / 10 : '') + '"></div>';
+    if (rec) {
+      html +=
+        '<div class="form-item"><label class="field-label">舞蹈风格</label>' +
+        '<input class="input" name="style" value="' + esc(row.style || '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">平均心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="avg_heart_rate" value="' + (row.avg_heart_rate != null ? row.avg_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">最大心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="max_heart_rate" value="' + (row.max_heart_rate != null ? row.max_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">总卡路里 (kcal)</label>' +
+        '<input class="input num" type="number" step="0.1" name="calories" value="' + (row.calories != null ? row.calories : '') + '"></div>';
+    }
+    html +=
+      '<div class="form-item full"><label class="field-label">备注</label>' +
+      '<input class="input" name="remark" maxlength="255" value="' + esc(row.remark || '') + '"></div>' +
+      '</div>';
+    return html;
+  }
+
+  function formShellHtml(sport, row) {
+    const fields = sport === 'fitness' ? fitnessFormHtml(row)
+      : sport === 'swim' ? swimFormHtml(row) : danceFormHtml(row);
+    return '<form id="oveForm" novalidate>' + fields +
+      '<div class="modal-actions">' +
+      '<button type="button" class="btn" data-ove-cancel>取消</button>' +
+      '<button type="submit" class="btn btn-primary">保存</button>' +
+      '</div></form>';
+  }
+
+  /* ---------- 保存载荷（与各运动页提交字段一一对应） ---------- */
+  function buildPayload(sport, row, form) {
+    const dayVal = form.elements.date.value;
+    if (!dayVal) throw new Error('请选择日期');
+    if (sport === 'fitness') {
+      const items = [];
+      Array.prototype.forEach.call(form.querySelectorAll('.ove-row'), function (r) {
+        const name = r.querySelector('[name=exercise_name]').value.trim();
+        if (!name) return;
+        items.push({
+          exercise_name: name,
+          body_part: r.querySelector('[name=body_part]').value.trim() || null,
+          weight_kg: numOrNull(r.querySelector('[name=weight_kg]').value),
+          sets: intOrNull(r.querySelector('[name=sets]').value),
+          reps: r.querySelector('[name=reps]').value.trim() || null,
+          target_weight_kg: numOrNull(r.querySelector('[name=target_weight_kg]').value),
+          remark: r.querySelector('[name=item_remark]').value.trim() || null,
+        });
+      });
+      if (!items.length) throw new Error('至少填写一条动作名称');
+      const s = form.elements.start_time.value;
+      const e = form.elements.end_time.value;
+      return {
+        date: form.elements.date.value,
+        items: items,
+        remark: form.elements.remark.value.trim() || null,
+        warm_up: form.elements.warm_up.value.trim() || null,
+        start_time: s ? s + ':00' : null,
+        end_time: e ? e + ':00' : null,
+        duration_s: minToSec(form.elements.duration_min.value),
+        avg_heart_rate: intOrNull(form.elements.avg_heart_rate.value),
+        max_heart_rate: intOrNull(form.elements.max_heart_rate.value),
+        calories: numOrNull(form.elements.calories.value),
+      };
+    }
+    if (sport === 'swim') {
+      const rec = row.status === 'recorded';
+      const distRaw = String(form.elements.distance_m.value || '').trim();
+      if (distRaw === '') throw new Error(rec ? '记录态需填写距离' : '计划态需填写目标距离');
+      const minRaw = String(form.elements.duration_min.value || '').trim();
+      const secRaw = String(form.elements.duration_sec.value || '').trim();
+      const durMin = minRaw === '' ? null : parseInt(minRaw, 10);
+      const durSec = secRaw === '' ? null : parseInt(secRaw, 10);
+      if (durMin != null && (isNaN(durMin) || durMin < 0)) throw new Error('分钟需为不小于 0 的整数');
+      if (durSec != null && (isNaN(durSec) || durSec < 0 || durSec > 59)) throw new Error('秒需为 0~59 的整数');
+      if (rec && (durMin || 0) * 60 + (durSec || 0) <= 0) throw new Error('记录态需填写时长（分/秒至少填一项）');
+      return {
+        date: form.elements.date.value,
+        status: row.status,
+        distance_m: parseInt(distRaw, 10),
+        duration_min: durMin,
+        duration_sec: durSec,
+        main_stroke: form.elements.main_stroke.value || null,
+        remark: form.elements.remark.value.trim() || null,
+        practice_plan: form.elements.practice_plan.value.trim() || null,
+        avg_heart_rate: rec ? intOrNull(form.elements.avg_heart_rate.value) : null,
+        max_heart_rate: rec ? intOrNull(form.elements.max_heart_rate.value) : null,
+        total_strokes: rec ? intOrNull(form.elements.total_strokes.value) : null,
+        laps: rec ? intOrNull(form.elements.laps.value) : null,
+        calories: rec ? numOrNull(form.elements.calories.value) : null,
+        avg_stroke_rate: rec ? numOrNull(form.elements.avg_stroke_rate.value) : null,
+        // 起止时间不在总览编辑：保留历史值，避免被清空
+        start_time: row.start_time || null,
+        end_time: row.end_time || null,
+      };
+    }
+    const rec = row.status === 'recorded';
+    const dateStr = form.elements.date.value;
+    const sTm = form.elements.start_tm.value;
+    const eTm = form.elements.end_tm.value;
+    const dtype = form.elements.dance_type.value.trim();
+    if (!dtype) throw new Error('请填写舞种');
+    return {
+      date: dateStr,
+      start_time: (dateStr && sTm) ? dateStr + 'T' + sTm + ':00' : null,
+      end_time: (dateStr && eTm) ? dateStr + 'T' + eTm + ':00' : null,
+      status: row.status,
+      dance_type: dtype,
+      stars: intOrNull(form.elements.stars.value),
+      teacher: form.elements.teacher.value.trim() || null,
+      remark: form.elements.remark.value.trim() || null,
+      style: rec ? (form.elements.style.value.trim() || null) : null,
+      duration_s: minToSec(form.elements.duration_min.value),
+      avg_heart_rate: rec ? intOrNull(form.elements.avg_heart_rate.value) : null,
+      max_heart_rate: rec ? intOrNull(form.elements.max_heart_rate.value) : null,
+      calories: rec ? numOrNull(form.elements.calories.value) : null,
+    };
+  }
+
+  /* ---------- 弹窗：打开 / 查看态 / 编辑态 / 保存 / 删除 ---------- */
+  function openItem(sport, id, day) {
+    App.api('/api/overview/day?date=' + day).then(function (detail) {
+      const row = (detail[sport] || []).find(function (x) { return String(x.id) === String(id); });
+      if (!row) { App.toast('该条数据已不存在', true); load(); return; }
+      state.item = { sport: sport, id: id, day: day, row: row };
+      showItemView();
+      App.openModal('modalOvItem');
+    }).catch(e => App.toast(e.message, true));
+  }
+
+  function showItemView() {
+    const it = state.item;
+    const d = App.detailHtml(SPORT_META[it.sport].kind, it.row);
+    document.getElementById('oveTitle').textContent = d.title;
+    document.getElementById('oveSub').innerHTML = d.sub + ' · ' + weekdayOf(it.row.date);
+    document.getElementById('oveView').innerHTML = d.html;
+    document.getElementById('oveView').hidden = false;
+    const box = document.getElementById('oveEdit');
+    box.innerHTML = '';
+    box.hidden = true;
+    document.getElementById('oveActions').style.display = '';
+  }
+
+  function showItemEdit() {
+    const it = state.item;
+    document.getElementById('oveTitle').textContent = '编辑' + SPORT_META[it.sport].label +
+      (it.row.status === 'recorded' ? '记录' : '计划');
+    document.getElementById('oveSub').textContent =
+      it.row.date + '（' + weekdayOf(it.row.date) + '） · 保存后立即生效，页面不会跳走';
+    document.getElementById('oveView').hidden = true;
+    const box = document.getElementById('oveEdit');
+    box.innerHTML = formShellHtml(it.sport, it.row);
+    box.hidden = false;
+    document.getElementById('oveActions').style.display = 'none';
+    const form = document.getElementById('oveForm');
+    if (it.sport === 'fitness') {
+      fillFitnessRows(it.row.items);
+      bindAutoDuration(form, 'start_time', 'end_time', 'duration_min', false);
+    } else if (it.sport === 'dance') {
+      bindAutoDuration(form, 'start_tm', 'end_tm', 'duration_min', true);
+    }
+    form.addEventListener('submit', submitItemEdit);
+  }
+
+  function submitItemEdit(e) {
+    e.preventDefault();
+    const it = state.item;
+    if (!it) return;
+    let body;
+    try {
+      body = buildPayload(it.sport, it.row, e.target);
+    } catch (err) {
+      App.toast(err.message, true);
+      return;
+    }
+    App.api(SPORT_META[it.sport].api + '/' + it.id, { method: 'PUT', body: body })
+      .then(function (saved) {
+        if (saved && saved.id != null) it.row = saved;
+        it.day = it.row.date;
+        App.toast('已保存');
+        showItemView();
+        load();
+      })
+      .catch(err => App.toast(err.message, true));
+  }
+
+  function deleteItem() {
+    const it = state.item;
+    if (!it) return;
+    const label = SPORT_META[it.sport].label;
+    App.confirmDialog({
+      title: '删除' + label + '数据',
+      message: '确定删除这条' + label + (it.row.status === 'recorded' ? '记录' : '计划') + '吗？删除后不可恢复。',
+    }).then(function (ok) {
+      if (!ok) return;
+      App.api(SPORT_META[it.sport].api + '/' + it.id, { method: 'DELETE' })
+        .then(function () {
+          App.closeModal('modalOvItem');
+          state.item = null;
+          App.toast('已删除');
+          load();
+        })
+        .catch(err => App.toast(err.message, true));
+    });
+  }
+
+  document.getElementById('modalOvItem').addEventListener('click', function (e) {
+    if (e.target.closest('[data-ove-edit]')) { showItemEdit(); return; }
+    if (e.target.closest('[data-ove-cancel]')) { showItemView(); return; }
+    if (e.target.closest('[data-ove-del]')) { deleteItem(); return; }
+    if (e.target.closest('[data-ove-addrow]')) { addFitnessRow({}); return; }
+    const delRow = e.target.closest('[data-ove-delrow]');
+    if (delRow) delRow.closest('.ove-row').remove();
+  });
+
   /* ---------- 为某天添加计划：选运动弹窗 → 跳对应运动页自动开新建计划表单 ---------- */
   function sportUrl(sport, day) {
     return SPORT_META[sport].url + '?date=' + day + '&newplan=1&fromov=1';
@@ -477,26 +849,25 @@
     }
   });
 
-  function bindOpenDay(root) {
+  /* 点击优先级：单条标签/条目 → 该条详情；日期（周几 / 日号）→ 当日全部；其余空白 → 新建计划 */
+  function bindDayArea(root) {
     root.addEventListener('click', function (e) {
-      const t = e.target.closest('[data-open-day]');
-      if (t) openModal(t.dataset.openDay);
+      const item = e.target.closest('[data-open-item]');
+      if (item) {
+        const key = item.dataset.openItem;
+        const i = key.indexOf(':');
+        openItem(key.slice(0, i), key.slice(i + 1), item.dataset.day);
+        return;
+      }
+      const dayLabel = e.target.closest('[data-open-day]');
+      if (dayLabel) { openModal(dayLabel.dataset.openDay); return; }
+      const add = e.target.closest('[data-add-day]');
+      if (add) openPicker(add.dataset.addDay);
     });
   }
-  bindOpenDay(document.getElementById('ovDayCards'));
-  bindOpenDay(document.getElementById('ovWeekStrip'));
-  bindOpenDay(document.getElementById('ovCalGrid'));
-
-  /* 点日期格（非标签）→ 添加计划选择器 */
-  function bindAddDay(root) {
-    root.addEventListener('click', function (e) {
-      if (e.target.closest('[data-open-day]')) return;   // 标签→当日详情优先
-      const t = e.target.closest('[data-add-day]');
-      if (t) openPicker(t.dataset.addDay);
-    });
-  }
-  bindAddDay(document.getElementById('ovWeekStrip'));
-  bindAddDay(document.getElementById('ovCalGrid'));
+  bindDayArea(document.getElementById('ovDayCards'));
+  bindDayArea(document.getElementById('ovWeekStrip'));
+  bindDayArea(document.getElementById('ovCalGrid'));
 
   /* 日视图：每运动卡头部「＋ 计划」→ 直接跳该运动页新建 */
   document.getElementById('ovDayCards').addEventListener('click', function (e) {

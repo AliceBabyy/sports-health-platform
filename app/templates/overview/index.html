@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}运动训练/计划 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261208a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261210a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>运动训练/计划</h1>
@@ -35,7 +35,7 @@
 <!-- 周视图：每日运动（最上面）→ 运动情况（次数/时长 + 每日时长图） -->
 <div id="ovWeekView" class="ov-view">
   <div class="card">
-    <div class="card-title">每日运动</div>
+    <div class="card-title">每日运动 <span class="sub">点「标签」看这一条 · 点「周几」看当日全部</span></div>
     <div class="week-strip" id="ovWeekStrip"></div>
   </div>
   <div class="card summary-card" id="ovWeekSummary">
@@ -49,7 +49,7 @@
 <!-- 月视图：日历（最上面）→ 运动情况（次数/时长 + 每日时长图） -->
 <div id="ovMonthView" class="ov-view" style="display:none">
   <div class="card">
-    <div class="card-title">日历 <span class="sub">点「标签」看当日详情 · 点「日期格」为这一天添加计划</span></div>
+    <div class="card-title">日历 <span class="sub">点「标签」看这一条 · 点「日号」看当日全部 · 点空白新建计划</span></div>
     <div id="ovCalGrid"></div>
     <div class="legend">
       <span class="legend-block"><span class="sdot" style="background:var(--ov-fit)"></span>健身</span>
@@ -77,6 +77,22 @@
   </div>
 </div>
 
+<!-- 单条运动详情弹窗（2026-12-10）：点周/月标签或日视图条目直接看这一条，
+     弹窗内「编辑」原地切换为编辑表单（保存回写后仍停留在总览），另有「删除」 -->
+<div class="modal-mask" id="modalOvItem">
+  <div class="modal ov-item-modal">
+    <div class="modal-title" id="oveTitle">运动详情</div>
+    <div class="modal-desc" id="oveSub"></div>
+    <div id="oveView"></div>
+    <div id="oveEdit" hidden></div>
+    <div class="modal-actions" id="oveActions">
+      <button type="button" class="btn btn-danger" data-ove-del>删除</button>
+      <button type="button" class="btn" data-ove-edit>编辑</button>
+      <button type="button" class="btn" data-close="modalOvItem">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 添加计划：选运动弹窗（点某天 → 选运动 → 跳对应运动页新建该日计划） -->
 <div class="modal-mask" id="modalOvPick">
   <div class="modal ov-modal">
@@ -96,7 +112,7 @@
 {% block extra_js %}
 <script>window.INIT_TODAY = "{{ today }}";</script>
 <script src="/static/vendor/echarts.min.js"></script>
-<script src="/static/js/overview.js?v=20261208b"></script>
+<script src="/static/js/overview.js?v=20261210a"></script>
 {% endblock %}
 
 

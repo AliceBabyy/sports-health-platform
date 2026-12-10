@@ -13,7 +13,7 @@ PROMPTS = {
     "agent_chat.v17": "agent_chat_v17.txt",
     "persona_nutrition.v1": "persona_nutrition_v1.txt",
     "persona_e_trainer.v3": "persona_e_trainer_v3.txt",
-    "persona_training_coach.v6": "persona_training_coach_v6.txt",
+    "persona_training_coach.v7": "persona_training_coach_v7.txt",
     "persona_health_profile_test.v3": "persona_health_profile_test_v3.txt",
     "persona_health_profile_test_guard.v3": "persona_health_profile_test_guard_v3.txt",
     "skill_arg_parse.v1": "skill_arg_parse_v1.txt",

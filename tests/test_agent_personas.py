@@ -332,7 +332,7 @@ def test_platform_persona_prompts_fit_definition_limit():
     for prompt_id in (
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
-        "persona_training_coach.v6",
+        "persona_training_coach.v7",
         "persona_health_profile_test.v3",
     ):
         errors, _ = validate_definition(
@@ -343,7 +343,7 @@ def test_platform_persona_prompts_fit_definition_limit():
 
 def test_training_coach_prompt_uses_record_based_window():
     """整体分析按最早记录到今天的真实跨度，不能出现固定周数窗口的措辞。"""
-    prompt = load_system_prompt("persona_training_coach.v6")
+    prompt = load_system_prompt("persona_training_coach.v7")
     assert "最早一条健身记录" in prompt
     assert "8周" not in prompt and "8 周" not in prompt
     assert "skill_tanchengyi_fitness" in prompt
@@ -351,9 +351,12 @@ def test_training_coach_prompt_uses_record_based_window():
 
 def test_training_coach_prompt_routes_plan_writes_to_skill():
     """写计划只做路由，细节留给技能正文，避免两份提示词漂移。"""
-    prompt = load_system_prompt("persona_training_coach.v6")
+    prompt = load_system_prompt("persona_training_coach.v7")
     assert "skill_custom_fitness_plan" in prompt
     assert "角色层不自己排版计划" in prompt
+    assert "最近 2–4 周" in prompt
+    assert "最临近的 2 次同部位" in prompt
+    assert "相邻 2–3 次同部位" in prompt
     for leaked in ("exercise_name", "warm_up", "target_weight_kg"):
         assert leaked not in prompt
 

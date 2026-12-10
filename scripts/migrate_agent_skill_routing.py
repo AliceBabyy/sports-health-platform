@@ -4,8 +4,8 @@
 
 1. 平台提示词技能 ``tanchengyi_fitness`` 的名称/描述/别名/分类按 ``SKILL.md`` 同步一次，
    让模型看到“什么时候该用我”的描述；正文版本仍由 ``scripts/seed_agent_skills.py`` 管理。
-2. ``training_coach`` 角色的提示词升级到 ``persona_training_coach.v6``（写计划只做路由，
-   练法与计划分别交给两个技能），内容没变时不新增版本。
+2. ``training_coach`` 角色的提示词升级到 ``persona_training_coach.v7``（写计划只做路由，
+   并强制传递“按分化与最近两次同部位覆盖排动作、相邻 2–3 次不能完全重复”的要求），内容没变时不新增版本。
 
 用法：
     python scripts/migrate_agent_skill_routing.py
@@ -26,7 +26,7 @@ import models_registry  # noqa: F401  确保 users 等关联表注册到 Base
 from database import SessionLocal
 
 PERSONA_KEY = "training_coach"
-PROMPT_ID = "persona_training_coach.v6"
+PROMPT_ID = "persona_training_coach.v7"
 SYNC_SKILL_KEYS = ("tanchengyi_fitness", "custom_fitness_plan")
 
 

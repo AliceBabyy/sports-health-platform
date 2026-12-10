@@ -59,6 +59,8 @@ def test_plan_package_routes_rotation_and_tools():
     assert "排计划" in package.triggers and "改计划" in package.triggers
     text = load_instructions("custom_fitness_plan")
     assert "10 天" in text and "主项" in text
+    assert "最近 2–4 周" in text and "同部位" in text
+    assert "整套照搬" in text and "没覆盖到的肌群" in text
     for tool_name in ("create_training_plans", "update_training_plans", "delete_training_plans"):
         assert tool_name in text
 

@@ -1,0 +1,26 @@
+# 版本与 IDE
+.git
+.gitignore
+.idea
+.vscode
+
+# 本地虚拟环境与缓存（镜像内由 uv 重建）
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+*.egg-info
+
+# 运行产物
+logs
+backups
+*.log
+server_8010.log*
+
+# 不进镜像：密钥与容器配置由 compose 在宿主机注入
+.env
+.env.docker
+
+# 测试与文档不参与运行
+tests
+docs

@@ -381,6 +381,55 @@ SECRET_KEY=<随机生成，勿提交仓库>
 浏览器打开 http://127.0.0.1:8010，使用 **admin / admin123** 登录；或点击登录页下方
 「注册新账号」自助注册（用户名/密码 + 昵称/性别/年龄；身高稍后在「身材数据」中记录）。
 
+### 4.1 容器化运行（Docker）
+
+同一套应用与数据库以容器方式运行，宿主机无需装 Python 与 PostgreSQL。适用于换机、上云与打包分发。
+
+前置：Docker Desktop（Windows）或 Docker Engine + Compose（Linux）已启动。
+
+首次运行：
+
+```powershell
+# 1) 生成容器配置：复制 .env，并把 DATABASE_URL 的主机指向 db
+(Get-Content .env) -replace '@127\.0\.0\.1:', '@db:' | Set-Content .env.docker
+
+# 2) 构建镜像（按 uv.lock 锁定版本安装依赖）
+docker compose build
+
+# 3) 只起数据库，把本机数据灌进去
+docker compose up -d db
+pwsh -File scripts\db_dump.ps1        # 导出本机库到 backups\
+pwsh -File scripts\db_restore.ps1     # 灌入容器库（目标库已有表需加 -Force）
+
+# 4) 起应用
+docker compose up -d
+```
+
+> `.env.docker` 不进镜像、不入 Git，由 compose 的 `env_file` 注入进程环境变量；
+> `SECRET_KEY` 必须与 `.env` 一致，否则库里 AI 密钥无法解密。
+
+日常命令：
+
+```powershell
+docker compose up -d          # 启动（后台）
+docker compose ps             # 状态，两个容器应均为 healthy
+docker compose logs -f app    # 看应用日志
+docker compose restart app    # 改代码后重建启动：docker compose up -d --build app
+docker compose down           # 停止（保留数据卷）
+docker compose down -v        # 停止并删除数据库数据（危险）
+```
+
+约定：
+
+- 端口：应用 `8010`（与本地一致），数据库映射到宿主机 `15432`（避开本机 PostgreSQL 的 5432），仅供调试。
+- 数据：PostgreSQL 数据在命名卷 `sports-health-platform_pgdata`，`down` 不丢，只有 `down -v` 才删。
+- 日志：`./logs` 挂载到容器内，宿主机可直接查看。
+- 启动顺序：应用通过 `depends_on.condition: service_healthy` 等数据库就绪，不会抢跑。
+- 依赖源：`pyproject.toml` 的 uv index 指向腾讯云镜像，Dockerfile 同时以 `UV_DEFAULT_INDEX` 固定该源。
+- 二选一：容器运行时不要再手工启动 `main.py`，两者都会占用 8010。
+- 时区：容器固定 `TZ=Asia/Shanghai`，定时任务（周报、每日建议）按东八区触发。
+
+
 ### 5. 测试
 
 ```powershell

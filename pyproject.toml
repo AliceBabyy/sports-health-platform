@@ -26,8 +26,8 @@ dependencies = [
 dev = ["pytest>=8.0"]
 
 [[tool.uv.index]]
-name = "aliyun"
-url = "https://mirrors.aliyun.com/pypi/simple/"
+name = "tencent"
+url = "https://mirrors.cloud.tencent.com/pypi/simple/"
 default = true
 
 [tool.uv]

@@ -187,6 +187,7 @@ sports-health-platform/
 - 报告自动生成：应用内调度器按 cron 触发（`report.weekly` 周一 08:00、`report.monthly` 每月 1 日 08:00，时区 Asia/Shanghai）；管理页 `/system/scheduler` 可改表达式、启停与立即执行；日志 `logs/scheduler.log`（命令行补跑）与 `job_runs` 表（所有触发来源）；`python scripts/generate_reports.py --scan --dry-run` 只列到期周期，`--type/--anchor/--user` 可手动生成单个周期。
 - 启动：`python main.py`（推荐；Windows 下 psycopg3 异步要求 SelectorEventLoop，命令行 `uvicorn main:app` 会在 import 本模块前用默认 ProactorEventLoop 建好 loop、导致启动失败，main.py 已内置显式 selector loop 的编程式启动）。
 - 依赖：`uv sync --extra dev` 或 `pip install -r requirements.txt`。
+- 容器化运行（2026-12-10）：`Dockerfile`（Python 3.12-slim + uv 按 `uv.lock` 装依赖，`CMD` 为 `main.py`）与 `docker-compose.yml`（`app` + `db` 两个服务，`db` 用 `pgvector/pgvector:pg16`，应用通过 `depends_on.condition: service_healthy` 等库就绪）。容器内数据库主机为服务名 `db`，配置由 `.env.docker` 经 `env_file` 注入、不进镜像；`SECRET_KEY` 须与 `.env` 一致，否则库内 AI 密钥无法解密。数据落命名卷 `sports-health-platform_pgdata`，`down` 不清、`down -v` 才删；日志目录 `./logs` 挂载到容器；宿主机 8010 映射应用、15432 映射数据库（避开本机 5432）。迁移脚本 `scripts/db_dump.ps1`（本机 `pg_dump` 导出到 `backups/`，含 `public` 与 `langgraph`）与 `scripts/db_restore.ps1`（`docker cp` 进容器后 `psql -f` 恢复，目标库有表需 `-Force`）。`pyproject.toml` 的 uv index 指向腾讯云镜像，`Dockerfile` 以 `UV_DEFAULT_INDEX` 同步固定。
 
 ## 13. 应用内定时任务（V2.7，2026-11-17）
 

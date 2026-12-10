@@ -7,6 +7,10 @@ __pycache__/
 
 # 环境与密钥
 .env
+.env.docker
+
+# 容器与备份产物
+backups/
 
 # IDE
 .idea/

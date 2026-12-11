@@ -5,17 +5,19 @@
 .vscode
 
 # 本地虚拟环境与缓存（镜像内由 uv 重建）
+# 注意：docker 的模式按路径匹配，子目录必须显式加 **/ 前缀
 .venv
-__pycache__
-*.py[cod]
-.pytest_cache
-*.egg-info
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/*.egg-info
 
 # 运行产物
 logs
 backups
 *.log
 server_8010.log*
+*.bak
 
 # 不进镜像：密钥与容器配置由 compose 在宿主机注入
 .env

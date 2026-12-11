@@ -30,7 +30,7 @@
   ].forEach(id => { els[id] = $(id); });
 
   const providerById = id => S.config.providers.find(p => p.id === Number(id)) || null;
-  const modelByAlias = alias => S.config.models.find(m => m.alias === alias) || null;
+  const modelById = id => S.config.models.find(m => m.id === Number(id)) || null;
   const routeByKey = key => S.config.routes.find(r => r.feature_key === key) || null;
 
   function badge(text, cls) {
@@ -112,7 +112,7 @@
     S.id = kind === "route" ? null : Number(key);
     S.feature = kind === "route" ? key : null;
     if (kind === "provider") renderProvider(providerById(key));
-    else if (kind === "model") renderModel(modelByAlias(key));
+    else if (kind === "model") renderModel(modelById(key));
     else renderRoute(routeByKey(key));
     renderRail();
   }
@@ -362,7 +362,7 @@
           ? await App.api(API + "/models/" + S.id, { method: "PUT", body: payload })
           : await App.api(API + "/models", { method: "POST", body: payload });
         App.toast("模型已保存，已生效");
-        await refresh("model", saved.alias);
+        await refresh("model", saved.id);
       } else if (S.kind === "route") {
         const payload = routePayload();
         await App.api(API + "/routes/" + encodeURIComponent(S.feature), { method: "PUT", body: payload });

@@ -398,8 +398,8 @@ docker compose build
 
 # 3) 只起数据库，把本机数据灌进去
 docker compose up -d db
-pwsh -File scripts\db_dump.ps1        # 导出本机库到 backups\
-pwsh -File scripts\db_restore.ps1     # 灌入容器库（目标库已有表需加 -Force）
+pwsh -File scripts\db_dump.ps1 -Port 5432   # 迁移前的旧库在本机 5432
+pwsh -File scripts\db_restore.ps1          # 灌入容器库（目标库已有表需加 -Force）
 
 # 4) 起应用
 docker compose up -d
@@ -417,6 +417,9 @@ docker compose logs -f app    # 看应用日志
 docker compose restart app    # 改代码后重建启动：docker compose up -d --build app
 docker compose down           # 停止（保留数据卷）
 docker compose down -v        # 停止并删除数据库数据（危险）
+
+# 备份容器库（默认连 127.0.0.1:15432，输出到 backups\）
+pwsh -File scripts\db_dump.ps1
 ```
 
 约定：

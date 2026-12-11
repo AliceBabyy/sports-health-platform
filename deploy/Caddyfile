@@ -1,0 +1,20 @@
+# sslip.io 会把 <任意IP>.sslip.io 自动解析到该 IP，无需注册与实名。
+# 换成正式域名时，只需把下面这一行的域名替换掉，然后 docker compose restart caddy。
+8.210.253.224.sslip.io {
+	encode zstd gzip
+
+	# AI 对话走 SSE 流式输出：必须关闭反代缓冲，否则回答会攒到最后一次性吐出
+	reverse_proxy app:8010 {
+		flush_interval -1
+	}
+
+	# AI 导入最多 3 张图 × 2MB，留足余量
+	request_body {
+		max_size 20MB
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

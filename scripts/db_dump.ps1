@@ -1,15 +1,16 @@
 <#
 .SYNOPSIS
-    导出本机 PostgreSQL 数据库到 backups/ 下的时间戳 SQL 文件。
+    导出数据库到 backups/ 下的时间戳 SQL 文件。
 
 .DESCRIPTION
-    读取项目根 .env 的 DATABASE_URL 解析连接参数（也可用参数覆盖），
+    默认导出容器库（宿主机 127.0.0.1:15432，即 docker compose 里的 db 服务）；
+    迁移前导出旧的本机库请显式指定 -Port 5432（需先启动本机 PostgreSQL 服务）。
     调用本机 pg_dump 以纯 SQL 格式导出，包含 public 与 langgraph 全部 schema。
     导出带 --clean --if-exists，便于反复恢复到同名库。
 
 .EXAMPLE
-    pwsh -File scripts/db_dump.ps1
-    pwsh -File scripts/db_dump.ps1 -Database "sports-health-platform" -OutDir "D:\bk"
+    pwsh -File scripts\db_dump.ps1                 # 备份容器库
+    pwsh -File scripts\db_dump.ps1 -Port 5432      # 导出本机旧库（迁移用）
 #>
 param(
     [string]$DbHost,
@@ -32,16 +33,33 @@ if (Test-Path $envFile) {
     if ($m) { $url = $m.Matches[0].Groups[1].Value.Trim() }
 }
 if ($url -and $url -match '^postgresql(?:\+\w+)?://(?<u>[^:@/]+):(?<p>[^@]*)@(?<h>[^:/]+):(?<port>\d+)/(?<db>.+)$') {
+    # 只取账号与库名；主机与端口不从 .env 取——.env 指向本机 5432，
+    # 而日常备份的对象是容器库（宿主机 15432）。迁移时用 -Port 5432 显式回指本机。
     if (-not $Password) { $Password = $Matches.p }
     if (-not $User) { $User = $Matches.u }
-    if (-not $DbHost) { $DbHost = $Matches.h }
-    if ($Port -eq 0) { $Port = [int]$Matches.port }
     if (-not $Database) { $Database = $Matches.db }
 }
 if (-not $DbHost) { $DbHost = "127.0.0.1" }
-if ($Port -eq 0) { $Port = 5432 }
+if ($Port -eq 0) { $Port = 15432 }
 if (-not $User) { $User = "postgres" }
 if (-not $Database) { $Database = "sports-health-platform" }
+
+# ---- 端口连通性预检：避免连不上时误以为导出成功 ----
+$probe = New-Object System.Net.Sockets.TcpClient
+try {
+    $probe.Connect($DbHost, $Port)
+} catch {
+    $hint = if ($Port -eq 15432) {
+        "容器库未启动，请先 docker compose up -d。"
+    } elseif ($Port -eq 5432) {
+        "本机 PostgreSQL 服务未启动，请先启动 postgresql-x64-16 服务。"
+    } else {
+        "请确认该端口上有 PostgreSQL 在监听。"
+    }
+    throw "连不上 ${DbHost}:${Port}。$hint"
+} finally {
+    $probe.Close()
+}
 
 # ---- 定位 pg_dump（优先 PATH，其次常见安装目录的最高版本）----
 $pgDump = (Get-Command pg_dump -ErrorAction SilentlyContinue)?.Source

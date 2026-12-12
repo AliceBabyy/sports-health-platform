@@ -2238,7 +2238,20 @@
   }
 
 
+  function isNarrowSessions() {
+    return window.matchMedia("(max-width: 768px)").matches;
+  }
+
+  function closeSessionsDrawer() {
+    els.workbench.classList.remove("sessions-open");
+  }
+
   function applySidebar(collapsed) {
+    if (isNarrowSessions()) {
+      // 窄屏用抽屉：清掉折叠态，避免留下 0 列网格
+      els.workbench.classList.remove("sessions-collapsed");
+      return;
+    }
     els.workbench.classList.toggle("sessions-collapsed", collapsed);
   }
 
@@ -2283,9 +2296,30 @@
       newPersonaChat(Number(btn.dataset.personaId));
     });
     els.btnToggleSessions.addEventListener("click", () => {
+      if (isNarrowSessions()) {
+        els.workbench.classList.toggle("sessions-open");
+        return;
+      }
       const collapsed = els.workbench.classList.contains("sessions-collapsed");
       localStorage.setItem(SIDEBAR_KEY, collapsed ? "0" : "1");
       applySidebar(!collapsed);
+    });
+    // 窄屏抽屉：点遮罩、点会话、按 Esc、切到宽屏都关闭
+    const sessionsScrim = document.getElementById("agentSessionsScrim");
+    if (sessionsScrim) sessionsScrim.addEventListener("click", closeSessionsDrawer);
+    const btnCloseSessions = document.getElementById("btnCloseSessions");
+    if (btnCloseSessions) btnCloseSessions.addEventListener("click", closeSessionsDrawer);
+    const sessionsAside = document.getElementById("agentSessions");
+    if (sessionsAside) {
+      sessionsAside.addEventListener("click", e => {
+        if (isNarrowSessions() && e.target.closest("button, a")) closeSessionsDrawer();
+      });
+    }
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" || e.key === "Esc") closeSessionsDrawer();
+    });
+    window.matchMedia("(max-width: 768px)").addEventListener("change", e => {
+      if (!e.matches) closeSessionsDrawer();
     });
     els.btnSend.addEventListener("click", () => {
       if (streaming) stopStream();

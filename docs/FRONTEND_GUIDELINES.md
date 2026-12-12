@@ -82,3 +82,9 @@
 - 触控：按钮最小高度 38px（`.btn-sm` 32px），表单控件字号 ≥16px 防止 iOS 聚焦自动放大。
 - 安全区：`base.html` 的 viewport 带 `viewport-fit=cover`，顶栏、内容区、抽屉、登录页均使用 `env(safe-area-inset-*)`，适配刘海屏与 PWA 独立窗口。
 - 新增页面要求：内容区不得产生横向溢出；宽表格必须包在 `.table-wrap` 内靠横向滚动；固定宽度容器需在小屏媒体查询里放开。
+
+AI 助手页的移动端补充：
+
+- 会话列表（`.agent-sessions`）在 ≤768px 改为左侧抽屉，`#btnToggleSessions` 打开、遮罩 / 关闭按钮 / Esc / 选中会话后收起；抽屉头部 `.sessions-drawer-head` 仅窄屏显示。桌面仍是 264px 固定栏与 `sessions-collapsed` 折叠。
+- `.agent-workbench` 窄屏高度为 `calc(100dvh - 顶栏 - 安全区)`，保证输入框始终贴底。
+- 空会话时（`.chat-body.is-empty`）欢迎语用 `margin: auto` 居中于剩余空间，输入框留在底部，不再整体居中。

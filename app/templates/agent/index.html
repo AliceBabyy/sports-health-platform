@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% block title %}AI 助手 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261212a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261212c">{% endblock %}
 {% block content %}
 <div class="agent-workbench" id="agentWorkbench">
   <!-- 会话列表 -->
   <aside class="agent-sessions" id="agentSessions">
+    <div class="sessions-drawer-head">
+      <span class="t">会话</span>
+      <button class="sessions-close" id="btnCloseSessions" type="button" aria-label="关闭会话列表">✕</button>
+    </div>
     <div class="session-actions">
       <button class="btn btn-ghost session-new" id="btnNewChat" type="button">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -22,6 +26,7 @@
     </div>
     <div class="session-list" id="sessionList"></div>
   </aside>
+  <div class="agent-sessions-scrim" id="agentSessionsScrim"></div>
 
   <!-- 对话区 -->
   <section class="agent-chat">
@@ -104,5 +109,5 @@ window.DEFAULT_MODEL = {{ default_model | tojson }};
 window.WEB_SEARCH_AVAILABLE = {{ web_search_available | tojson }};
 window.CURRENT_USER_ID = {{ (user.id if user else none) | tojson }};
 </script>
-<script src="/static/js/agent.js?v=20261209a"></script>
+<script src="/static/js/agent.js?v=20261212c"></script>
 {% endblock %}

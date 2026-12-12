@@ -11,8 +11,9 @@
 | 前端页面、样式或交互 | `docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md` | `docs/FRONTEND_GUIDELINES.md`，并同步上述通用文档 |
 | 运动模块 | `docs/ARCHITECTURE.md`、`docs/SPORT_MODULE_GUIDELINES.md`、`docs/数据库建表设计.md` | `docs/SPORT_MODULE_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/数据库建表设计.md`、`scripts/schema.sql`，并同步 `README.md` |
 | 状态记录（新增或修改记录项） | `docs/ARCHITECTURE.md`、`docs/STATE_RECORD_GUIDELINES.md`、`docs/数据库建表设计.md` | `docs/STATE_RECORD_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/数据库建表设计.md`、`scripts/schema.sql`、`scripts/migrate_state_record.py`、`docs/API_REFERENCE.md`，并同步 `README.md` |
-| 数据库表或字段 | `docs/数据库建表设计.md`、`docs/ARCHITECTURE.md` | `docs/数据库建表设计.md`、`scripts/schema.sql`，并维护数据库 `COMMENT` 注释 |
+| 数据库表或字段 | `docs/数据库建表设计.md`、`docs/ARCHITECTURE.md`、`scripts/migrations/README.md` | `docs/数据库建表设计.md`、`scripts/migrations/*.sql`，并维护数据库 `COMMENT` 注释；`scripts/schema.sql` 由部署脚本自动导出，不手工编辑 |
 | 任意 HTTP 接口（新增、删除、改字段或改权限） | `docs/API_REFERENCE.md`、`docs/ARCHITECTURE.md` | `docs/API_REFERENCE.md`（同步模块表与计数）；涉及模块职责时同步 `docs/ARCHITECTURE.md` |
+| 部署、运维脚本或服务器配置 | `docs/ARCHITECTURE.md` 第 12 节、`README.md` 4.2 | `docs/ARCHITECTURE.md`、`README.md` |
 
 1. `docs/ARCHITECTURE.md` 只记录已实现的系统结构、功能和约束，不记录未实现内容或设计设想。
 2. `docs/AIplan.md` 只在 AI 功能发生改动时维护；前端和运动模块分别按对应规范文档维护。
@@ -72,3 +73,13 @@
 6. 只声明前缀但没有接口的路由（如 `/api/auth`）不登记为接口，在模块表下用一行说明标注“预留”。
 7. 本文件只写接口契约，不写业务规则、算法口径和实现细节；业务口径以 `docs/ARCHITECTURE.md` 及各专项文档为准，不得互相复制。
 8. 接口统计值（模块接口数、合计）随接口变更同步修正；文档中不得出现“待补充”“TODO”类占位。
+
+## 七、部署与运维契约
+
+1. 生产环境为云主机上的 Docker Compose 三服务：`app`（FastAPI）、`db`（PostgreSQL + pgvector）、`caddy`（HTTPS 与反向代理）。`app` 与 `db` 端口只绑 `127.0.0.1`，公网仅开放 80/443，外部访问统一经 Caddy。
+2. 生产库是唯一写入主库。本机 Docker 库是 `scripts/sync_local_db.ps1` 同步过来的只读副本，不得在本机执行业务写入，否则下次同步会被生产数据整体覆盖。
+3. 数据库结构变更一律写 `scripts/migrations/日期_描述.sql`：幂等 DDL（`IF NOT EXISTS` / `OR REPLACE`）、新表新字段必须带 `COMMENT`，由 `scripts/apply_migrations.sh` 在部署时执行并记入 `.applied_migrations`。不得直接在生产库手工改结构。
+4. `scripts/schema.sql` 是 `scripts/dump_schema.ps1` 从生产库导出的结构快照，文件头标注 `[AUTO-GENERATED]`，禁止手工编辑。表结构变更只需写迁移文件，部署流程会自动刷新该快照。
+5. 部署统一走 `scripts/deploy_update.ps1`（打包 → 上传 → 执行迁移 → 重建容器 → 验证 `/login` → 刷新 `schema.sql`），不得跳过迁移直接重启容器。
+6. 备份：生产库每日 03:30 由 `scripts/backup_db.sh` 导出到 `/root/backups` 并保留 7 天；本机用 `scripts/pull_backup.ps1` 拉取最新副本，保留 8 份。执行破坏性结构变更（改类型、删列）前先手动跑一次备份。
+7. 服务器地址、SSH 私钥、数据库口令与 `.env.docker` 不得写入仓库或文档。

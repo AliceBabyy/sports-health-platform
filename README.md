@@ -433,6 +433,50 @@ pwsh -File scripts\db_dump.ps1
 - 时区：容器固定 `TZ=Asia/Shanghai`，定时任务（周报、每日建议）按东八区触发。
 
 
+### 4.2 线上部署与更新
+
+线上是单台云主机的 Docker Compose 三服务：`app`（FastAPI）、`db`（PostgreSQL + pgvector）、`caddy`（HTTPS 与反代）。Caddy 以 `<公网IP>.sslip.io` 自动申请并续期 Let's Encrypt 证书，反向代理到 `app:8010`。`app` 与 `db` 端口只绑 `127.0.0.1`，公网仅放行 80/443。
+
+首次部署（服务器已装 Docker）：
+
+```bash
+# 上传代码包与数据库备份到服务器后，在部署目录执行
+docker compose up -d db
+gunzip -c sh-db.sql.gz | docker compose exec -T db psql -U postgres -d sports-health-platform -v ON_ERROR_STOP=1 -q
+docker compose up -d --build
+```
+
+日常更新（本机执行一条命令）：
+
+```powershell
+.\scripts\deploy_update.ps1
+```
+
+依次完成：打包 → scp 上传 → 解压 → 执行 `scripts/migrations/*.sql` → 重建 `app` 容器 → 验证 `/login` → 从线上刷新 `scripts/schema.sql`。**迁移在重建容器之前执行**，保证新代码启动时库结构已就绪。
+
+结构变更：
+
+```powershell
+# 1) 写幂等 DDL，文件名以日期开头，新表新字段必须带 COMMENT
+#    scripts/migrations/20261212_add_xxx.sql
+# 2) 部署，迁移由 apply_migrations.sh 自动执行并记入 .applied_migrations
+.\scripts\deploy_update.ps1
+```
+
+`scripts/schema.sql` 是由 `scripts/dump_schema.ps1` 从线上导出的结构快照，文件头标注 `[AUTO-GENERATED]`，**不手工编辑**；需要单独刷新时执行 `.\scripts\dump_schema.ps1`。从零建空库时执行 `psql -f scripts/schema.sql`；带数据恢复则直接用 `.sql.gz` 备份（已含完整结构）。
+
+备份与本地副本：
+
+```powershell
+.\scripts\pull_backup.ps1    # 拉服务器最新备份到本机备份目录，保留 8 份
+.\scripts\sync_local_db.ps1  # 用最新备份重建本机容器库（只读副本，计划任务每 2 天自动执行）
+```
+
+服务端每日 03:30 由 cron 执行 `scripts/backup_db.sh`，压缩导出到 `/root/backups`，保留 7 天。
+
+> 本机容器库是只读副本：日常读写请走线上地址，两边同时写会导致数据分叉，且下次同步会被线上数据整体覆盖。
+
+
 ### 5. 测试
 
 ```powershell
@@ -450,6 +494,9 @@ sports-health-platform/
 ├─ config.py               # pydantic-settings 配置
 ├─ database.py             # SQLAlchemy 引擎 / SessionLocal / Base
 ├─ models_registry.py      # 全部模型集中注册（建表入口）
+├─ Dockerfile              # 镜像构建（python:3.12-slim + uv 按 uv.lock 安装）
+├─ docker-compose.yml      # 三服务：app / db(pgvector) / caddy
+├─ deploy/Caddyfile        # HTTPS 证书与反向代理配置
 ├─ app/
 │  ├─ core/                # 公共认证、错误、分页、运动契约与操作、运动周视图窗口（sport_week）
 │  ├─ modules/
@@ -494,7 +541,16 @@ sports-health-platform/
 │  ├─ backfill_notes_embedding.py  # 2026-12：历史随记向量回填 / 换模型后重算（--limit / --dry-run / --sleep）
 │  ├─ backfill_note_chunks.py      # 2026-12：历史随记切块 + 块向量回填（--limit / --dry-run / --sleep）
 │  ├─ generate_reports.py       # 报告生成 CLI：--scan 手动补跑上周周报/上月月报（与页面「立即执行」同路径）
-│  └─ schema.sql           # 全量建表 DDL（整改后结构，含中文 COMMENT 段）
+│  ├─ migrations/               # 结构变更增量 SQL（幂等 DDL，文件名日期序，部署时自动执行）
+│  ├─ apply_migrations.sh       # 服务器端按序执行未应用迁移，成功记入 .applied_migrations
+│  ├─ dump_schema.ps1           # 从线上 pg_dump 导出 public schema，覆盖 schema.sql
+│  ├─ deploy_update.ps1         # 一键更新：打包 → 上传 → 迁移 → 重建 → 验证 → 刷新快照
+│  ├─ backup_db.sh              # 服务器端每日 03:30 备份（gzip + 完整性校验，保留 7 天）
+│  ├─ pull_backup.ps1           # 拉取线上最新备份到本机，保留 8 份
+│  ├─ sync_local_db.ps1         # 用最新备份重建本机只读副本（临时库校验后改名替换）
+│  ├─ db_dump.ps1               # 本机容器库导出到 backups/
+│  ├─ db_restore.ps1            # 把备份恢复进本机容器库
+│  └─ schema.sql                # 结构快照（dump_schema.ps1 自动导出，勿手工编辑）
 └─ tests/                  # pytest 单测（含运动契约、总览聚合与 AI 运动报告）
 ```
 
@@ -567,9 +623,9 @@ sports-health-platform/
 
 ## 交付环境
 
-- 端口：8010（.env 的 PORT 控制）
-- 默认账号：admin / admin123（生产部署前请修改，见 scripts/init_db.py 参数）
-- 数据库：本地 PostgreSQL `sports-health-platform`（连接信息见 sh-database Skill）
+- 端口：容器内 `8010`；线上由 Caddy 在 80/443 终结 HTTPS 并反代 `app:8010`，`app` 与 `db` 端口只绑 `127.0.0.1`
+- 账号：由 `scripts/init_db.py` 创建，生产环境不使用示例口令
+- 数据库：生产为云主机 Docker 卷内的 PostgreSQL 16 + pgvector；本机经 `scripts/sync_local_db.ps1` 维护只读副本（`127.0.0.1:15432`）
 - 图表：echarts 5.5.1（本地 vendor，无外网依赖）；彩带特效为自研轻量 confetti.js（无外部 CDN）
 
 

@@ -2,9 +2,10 @@
 import logging
 import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -132,6 +133,29 @@ _include(notes_pages)
 _include(notes_api)
 _include(system_pages)
 _include(system_api)
+
+
+_BASE_DIR = Path(__file__).resolve().parent
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    """PWA 清单：图标、启动地址与显示模式。"""
+    return FileResponse(
+        _BASE_DIR / "app" / "static" / "manifest.webmanifest",
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    """Service Worker：必须从根路径提供，否则作用域被限制在 /static/。"""
+    return FileResponse(
+        _BASE_DIR / "app" / "static" / "sw.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
 
 
 @app.get("/", include_in_schema=False)

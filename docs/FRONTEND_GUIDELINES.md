@@ -52,3 +52,12 @@
 - 身材页趋势折线五档（30 天 / 月 / 一月半 / 半年 / 一年）共用同一套图表样式：线宽 2.5、圆点 5px、点上数值标签、渐变面积、axis tooltip，不得为某一档单独关标签、改点型或换配色；点位变密时只由 ECharts `labelLayout.hideOverlap` 统一避让重叠标签。30 天 / 一月半档为最近 30 / 45 天逐日 1 点，月档为本月 1 号至今天逐日 1 点，无记录为 null 断线。
 - 身材页「全部记录」用 `.seg` 在「基础数据 / 围度」两段切换，两段分别只展示基础表与围度表的记录、各自独立分页（`GET /api/body-metrics?group=basic|girth`），某日只记一组时另一段不会出现该日期；基础段列为日期、身高、体重、体脂率、操作，围度段列为日期、臂围、胸围、腰围、臀围、大腿围、小腿围、操作，列头标签与单位取自服务端 `body_labels` / `body_units`，新增列时同步空态 `colspan`（列数 + 2）。当前段与页码写入 URL hash（`#basic/2`），切换、翻页、保存后刷新均保持原段原页。行内编辑与删除只作用于当前段所属表，不再出现「当天未记录围度」的跨表报错。
 - 身材页卡片排布（2026-12-05）：顶部先 4 张基础指标卡（当前体重/身高/BMI/体脂率），下方紧接一排 6 张围度卡（胸围/臂围/腰围/臀围/大腿围/小腿围），两排都是 `.stat-grid`，围度行列为 6 列、≤1100px 3 列、≤640px 2 列；围度卡副文案优先「目标 X cm」，无目标显示「最近记录 日期」，差值行用绝对值和 ↑/↓ 方向色。再往下为单张「趋势」卡，内部左右并列绝对趋势与相对变化率趋势、中间 1px 竖线分隔，区间五档控件固定在卡头、对两张图同时生效（不得只放在某一侧）；卡头左侧另有 `‹ 窗口文案 ›` 翻页，窗口文案与前后锚点全部取接口返回，前端不自行推算月份，`next_anchor` 为空时禁用「›」。下排「身材维度」剪影（380px）与「达成成就」等高，趋势卡与下排间距 30px，1100px 以下两图纵向堆叠、竖线转横线。相对变化率趋势把 `trend_keys` 的 8 个指标按 `(v / 区间首个非空值 − 1) × 100%` 归一化后同轴叠加，指标 chips 放在图下作为可交互图例（颜色取 `--chart-series-1..8`，默认体重 + 腰围，可全不选），区间与 X 轴跟随卡头 `#rangeSeg`、同批日期点，不做平滑；Y 轴对称包含 0 基线（虚线），最小可视范围 ±2%，刻度带正负号；tooltip 同时给原值与相对值。该图为「只看涨跌步调」，不得改回绝对数值轴，也不得为单条线单独设轴。
+
+## PWA 与移动端安装
+
+- 清单与脚本：`app/static/manifest.webmanifest`、`app/static/sw.js`，由 `main.py` 以根路径 `/manifest.webmanifest`、`/sw.js` 提供。Service Worker 必须走根路径，否则作用域会被限制在 `/static/`。
+- 图标四张，位于 `app/static/icons/`：`icon-192.png`、`icon-512.png`（透明圆角，`purpose: any`）、`icon-maskable-512.png`（`#1b2434` 满底，`purpose: maskable`）、`apple-touch-icon-180.png`（iOS 主屏）。改图时四张同步；小尺寸从 512 用 `HighQualityBicubic` 缩放生成，headless 直接截 192/180 会出空白。
+- `base.html` 头部注入 `manifest`、`theme-color`（#1b2434）、`apple-touch-icon` 与 `mobile-web-app-capable` 系列标签，`</body>` 前注册 Service Worker。
+- 缓存策略：只缓存同源 `/static/` 的 GET 请求（cache-first）。不得缓存页面 HTML 与 `/api`，否则登录态和业务数据会读到旧内容。静态资源更新时改 `sw.js` 的 `CACHE` 版本号，旧缓存在 `activate` 时清除。
+- `display: standalone`：安装后无地址栏，仍可下拉刷新。iOS 独立 Web App 与 Safari 不共享 Cookie，首次从主屏打开需重新登录一次。
+- 安装：Android Chrome 菜单「安装应用 / 添加到主屏幕」；iOS Safari 分享菜单「添加到主屏幕」。必须用完整的 `https://` 地址访问。

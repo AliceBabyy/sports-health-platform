@@ -50,6 +50,8 @@
 | 系统管理 system | `/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 4 | 35 | 39 |
 | **合计** | — | **24** | **163** | **187** |
 
+> `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
+
 ## 2. 全局与认证
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
@@ -60,6 +62,8 @@
 | `GET /register` | 无 | 无 | HTML 页面 / 303 | 注册页；会话有效时 303 → `/body` |
 | `POST /register` | Form | `username`（3~32）、`password`（≥6）、`display_name`、`gender`（`男`/`女`/空）、`age`（空或 1~120）、`restore_account`（bool） | 303 → `/body`（新建）或 `/profile`（恢复停用账号）；失败返回 HTML（含 `error`） | 注册；勾选恢复且原密码正确时复用原账号并登录 |
 | `GET /logout` | 无 | 无 | 303 → `/login` | 清空会话并登出 |
+| `GET /manifest.webmanifest` | 无 | 无 | `application/manifest+json` | PWA 清单：名称、图标、`start_url`、`display=standalone`、主题色 |
+| `GET /sw.js` | 无 | 无 | `application/javascript`（带 `Service-Worker-Allowed: /`） | PWA Service Worker，仅缓存 `/static/` 下 GET 资源，不缓存 HTML 与接口 |
 
 > `app/modules/auth/router_api.py` 仅声明 `/api/auth` 前缀，当前没有任何接口，属预留。
 

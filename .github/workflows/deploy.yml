@@ -30,3 +30,18 @@ jobs:
             git reset --hard origin/master
             docker compose up -d --build
             docker compose ps
+
+      # 无论成功还是失败都推一条飞书消息；没配 webhook 时静默跳过
+      - name: 飞书通知
+        if: always()
+        env:
+          WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+          STATUS: ${{ job.status }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "未配置 FEISHU_WEBHOOK，跳过"; exit 0; fi
+          if [ "$STATUS" = "success" ]; then ICON="✅"; WORD="成功"; else ICON="❌"; WORD="失败"; fi
+          TEXT="$ICON 部署$WORD｜$COMMIT_MSG｜$RUN_URL"
+          jq -n --arg c "$TEXT" '{msg_type:"text", content:{text:$c}}' \
+            | curl -s -X POST "$WEBHOOK" -H "Content-Type: application/json" -d @- > /dev/null || true

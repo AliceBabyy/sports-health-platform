@@ -36,8 +36,9 @@
 .chat-body.is-empty .chat-composer-wrap { padding-top: 0; }
 
 /* ---------- 会话列表 ---------- */
-/* 抽屉头部只在窄屏出现（见文件末尾媒体查询） */
+/* 抽屉头部只在窄屏出现（见文件末尾媒体查询）；遮罩默认不存在 */
 .sessions-drawer-head { display: none; }
+.agent-sessions-scrim { display: none; }
 .agent-sessions {
   flex: none;
   border-right: 1px solid var(--color-border);
@@ -1189,7 +1190,6 @@
     background: rgba(12, 18, 28, .42);
     z-index: 84;
   }
-  .agent-sessions-scrim { display: none; }
 
   /* 抽屉头部：标题 + 关闭（桌面不显示） */
   .sessions-drawer-head {

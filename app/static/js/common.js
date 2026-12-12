@@ -586,14 +586,20 @@
     });
 
     apply();
-    // 只在断点切换时重算，避免移动端地址栏伸缩触发 resize 把抽屉关掉
+    // 只在断点切换时重算：桌面跨 1100 仍按原逻辑自动收起，移动端地址栏伸缩不触发收起
     let wasNarrow = isNarrow();
+    let wasMid = window.innerWidth <= 1100;
     let timer;
     window.addEventListener('resize', () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const now = isNarrow();
-        if (now !== wasNarrow) { wasNarrow = now; apply(); }
+        const nowNarrow = isNarrow();
+        const nowMid = window.innerWidth <= 1100;
+        if (nowNarrow !== wasNarrow || nowMid !== wasMid) {
+          wasNarrow = nowNarrow;
+          wasMid = nowMid;
+          apply();
+        }
       }, 150);
     });
   })();

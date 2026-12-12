@@ -1,0 +1,32 @@
+name: 部署到服务器
+
+# push 到 master 时自动触发；也可以在 Actions 页面点按钮手动跑一次
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# 连续 push 时只跑最后一次，避免两个构建同时在服务器上抢 CPU
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 远程拉取并重建
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          # 服务器上要装依赖、构建镜像，留足时间
+          command_timeout: 10m
+          script: |
+            set -e
+            cd /opt/sh
+            git fetch origin master
+            git reset --hard origin/master
+            docker compose up -d --build
+            docker compose ps

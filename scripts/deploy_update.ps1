@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     本地一键更新：打包当前代码 → 上传服务器 → 重建应用容器。
 
@@ -14,10 +14,12 @@
 param(
     [string]$Server = "root@8.210.253.224",
     [string]$RemoteDir = "/opt/sh",
-    [string]$SiteUrl = "http://8.210.253.224:8010"
+    [string]$SiteUrl = "https://8.210.253.224.sslip.io"
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 默认可能不启用 TLS 1.2，会导致后面 HTTPS 验证失败
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 $root = Split-Path -Parent $PSScriptRoot
 $pkg = Join-Path $env:TEMP "sh-update.tar.gz"
 

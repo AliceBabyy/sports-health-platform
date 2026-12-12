@@ -34,3 +34,14 @@
 .login-foot { margin-top: 16px; font-size: 13px; color: var(--color-text-secondary); text-align: center; }
 .login-link { color: var(--color-primary); text-decoration: underline; }
 .restore-option { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
+
+/* 移动端（≤560px）：登录/注册卡片贴边更窄，字段单列（2026-12-12） */
+@media (max-width: 560px) {
+  .login-wrap { padding: 16px 12px; align-items: flex-start; padding-top: max(10vh, 56px); min-height: 100dvh; }
+  .login-card { padding: 26px 20px; }
+  .login-logo { margin-bottom: 16px; }
+  .login-logo .logo-name { font-size: 23px; }
+  .login-card .input, .login-card .select { font-size: 16px; }
+  .reg-row { grid-template-columns: 1fr; }
+  .login-card .btn { min-height: 42px; }
+}

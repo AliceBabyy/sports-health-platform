@@ -1,72 +1,72 @@
 ﻿<#
 .SYNOPSIS
-    把服务器最新备份同步到本机 Docker 数据库（每 2 天自动跑）。
+    把服务器最新备份同步到本机 PostgreSQL（Navicat 直连 5432）。
 
 .DESCRIPTION
-    流程：确保 Docker 与 sh-db 运行 → 拉服务器最新备份 → 先恢复到临时库
-    → 校验通过后再替换正式库。恢复失败时旧库保持不动，不会出现"库被清空"。
+    流程：确保本机 PostgreSQL 服务运行 → 拉服务器最新备份 → 解压
+    → 先恢复到临时库并把关校验 → 通过后才替换正式库。
+    恢复失败时旧库保持不动，不会出现"库被清空"。
 
-    本机这份库是只读副本，用于本地查询/调试。所有写入请走公网站点，
-    否则两边数据会分叉。
+    本机这份库是只读副本，用于本地查询/调试。
+    所有写入请走公网站点，否则两边数据会分叉。
 
 .EXAMPLE
     .\scripts\sync_local_db.ps1
+    .\scripts\sync_local_db.ps1 -Keep 4
 #>
 param(
-    [string]$Server   = "root@8.210.253.224",
-    [string]$LocalDir = "E:\备份\sports-health-platform",
-    [int]$Keep        = 8,
-    [string]$DbName   = "sports-health-platform"
+    [string]$Server     = "root@8.210.253.224",
+    [string]$LocalDir   = "E:\备份\sports-health-platform",
+    [int]   $Keep       = 8,
+    [string]$DbName     = "sports-health-platform",
+    [string]$PgBin      = "C:\Program Files\PostgreSQL\16\bin",
+    [string]$PgHost     = "127.0.0.1",
+    [int]   $PgPort     = 5432,
+    [string]$PgUser     = "postgres",
+    [string]$PgPassword = "123456"
 )
 
-# PowerShell 5.1 下 docker 往 stderr 写提示会被当成错误，设为 Stop 会中断脚本。
-# 关键步骤靠 $LASTEXITCODE 与 throw 兜底。
+# PowerShell 5.1 下原生命令写 stderr 会被当成错误，关键步骤靠 $LASTEXITCODE 兜底
 $ErrorActionPreference = "Continue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$root    = Split-Path -Parent $PSScriptRoot
+$psql = Join-Path $PgBin "psql.exe"
+$env:PGPASSWORD = $PgPassword
+$env:PGCLIENTENCODING = "UTF8"
+
 $logFile = Join-Path $LocalDir "sync.log"
 if (-not (Test-Path $LocalDir)) { New-Item -ItemType Directory -Path $LocalDir -Force | Out-Null }
 
 function Write-Log([string]$msg, [string]$level = "INFO") {
     $line = "[{0}] {1} {2}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $level, $msg
     Write-Host $line
-    Add-Content -Path $logFile -Value $line -Encoding UTF8
+    Add-Content -Path $logFile -Value $line -Encoding utf8
 }
 
-# 统一用标准输入执行 SQL：规避 PowerShell 5.1 传参时吞掉标识符双引号的问题
-function Invoke-Sql([string]$db, [string]$sql, [switch]$TuplesOnly) {
-    $argv = @("compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", $db)
-    if ($TuplesOnly) { $argv += "-t" }
-    $sql | & docker @argv 2>$null
+function Invoke-Sql([string]$db, [string]$sql) {
+    $out = & $psql -U $PgUser -h $PgHost -p $PgPort -d $db -v ON_ERROR_STOP=1 -q -c $sql 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "SQL 执行失败：$sql`n$out" }
 }
 
-Set-Location $root
+function Query-Scalar([string]$db, [string]$sql) {
+    $out = & $psql -U $PgUser -h $PgHost -p $PgPort -d $db -t -A -c $sql 2>$null
+    return ("$out").Trim()
+}
+
 Write-Log "===== 开始同步 ====="
 
-# ---------- 1. 确保 Docker 与数据库容器就绪 ----------
-if (-not (Get-Process "Docker Desktop" -ErrorAction SilentlyContinue)) {
-    Write-Log "Docker Desktop 未运行，正在启动"
-    Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-    $deadline = (Get-Date).AddSeconds(180)
-    while ((Get-Date) -lt $deadline) {
-        docker info 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 5
-    }
+# ---------- 1. 确保本机 PostgreSQL 就绪 ----------
+$svc = Get-Service "postgresql-x64-16" -ErrorAction SilentlyContinue
+if (-not $svc) { throw "未找到服务 postgresql-x64-16" }
+if ($svc.Status -ne "Running") {
+    Write-Log "PostgreSQL 服务未运行，尝试启动"
+    try { Start-Service "postgresql-x64-16" }
+    catch { throw "启动服务失败，请用管理员 PowerShell 执行：Start-Service postgresql-x64-16" }
+    Start-Sleep -Seconds 3
 }
-
-"select 1;" | & docker compose exec -T db psql -U postgres -d postgres 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    & docker compose up -d db 2>$null | Out-Null
-    $healthy = $false
-    for ($i = 0; $i -lt 40; $i++) {
-        $st = (docker inspect --format "{{.State.Health.Status}}" sh-db 2>$null)
-        if ("$st".Trim() -eq "healthy") { $healthy = $true; break }
-        Start-Sleep -Seconds 3
-    }
-    if (-not $healthy) { throw "sh-db 未进入 healthy 状态，中止" }
-}
+if (-not (Test-Path $psql)) { throw "找不到 psql：$psql" }
+if ((Query-Scalar "postgres" "select 1") -ne "1") { throw "无法连接本机 PostgreSQL $PgHost`:$PgPort" }
+Write-Log "PostgreSQL 就绪（$PgHost`:$PgPort）"
 
 # ---------- 2. 拉最新备份 ----------
 $latest = ("$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new $Server 'ls -t /root/backups/*.sql.gz 2>/dev/null | head -1')").Trim()
@@ -84,35 +84,54 @@ if (Test-Path $target) {
 $mb = [math]::Round((Get-Item $target).Length / 1MB, 1)
 Write-Log "备份文件 $name（$mb MB）"
 
-# ---------- 3. 恢复到临时库 ----------
-$tmpDb = "sh_restore_tmp"
-Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);" | Out-Null
-Invoke-Sql "postgres" "CREATE DATABASE $tmpDb;" | Out-Null
+# ---------- 3. 解压到临时文件 ----------
+$tmpSql = Join-Path $env:TEMP "sh_restore.sql"
+if (Test-Path $tmpSql) { Remove-Item $tmpSql -Force }
+Write-Log "解压中"
+try {
+    $in  = [IO.File]::OpenRead($target)
+    $gz  = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress)
+    $out = [IO.File]::Create($tmpSql)
+    try { $gz.CopyTo($out) } finally { $out.Dispose(); $gz.Dispose(); $in.Dispose() }
+} catch {
+    if (Test-Path $tmpSql) { Remove-Item $tmpSql -Force }
+    throw "解压失败：$($_.Exception.Message)"
+}
+$sqlMb = [math]::Round((Get-Item $tmpSql).Length / 1MB, 1)
+Write-Log "解压完成（$sqlMb MB）"
 
-docker cp $target sh-db:/tmp/restore.sql.gz 2>$null | Out-Null
-docker compose exec -T db bash -c "gunzip -c /tmp/restore.sql.gz | psql -U postgres -d $tmpDb -v ON_ERROR_STOP=1 -q" 2>$null | Out-Null
+# ---------- 4. 恢复到临时库 ----------
+$tmpDb = "sh_restore_tmp"
+Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);"
+Invoke-Sql "postgres" "CREATE DATABASE $tmpDb;"
+
+Write-Log "恢复到临时库 $tmpDb"
+& $psql -U $PgUser -h $PgHost -p $PgPort -d $tmpDb -v ON_ERROR_STOP=1 -q -f $tmpSql 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);" | Out-Null
+    Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);"
+    Remove-Item $tmpSql -Force -ErrorAction SilentlyContinue
     throw "恢复失败，已丢弃临时库，正式库未改动"
 }
+Remove-Item $tmpSql -Force -ErrorAction SilentlyContinue
 
-$tables = ("$(Invoke-Sql $tmpDb "select count(*) from information_schema.tables where table_schema='public';" -TuplesOnly)").Trim()
+# ---------- 5. 校验 ----------
+$tables = Query-Scalar $tmpDb "select count(*) from information_schema.tables where table_schema='public';"
 if ([int]$tables -lt 30) {
-    Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);" | Out-Null
+    Invoke-Sql "postgres" "DROP DATABASE IF EXISTS $tmpDb WITH (FORCE);"
     throw "临时库只有 $tables 张表，异常，已丢弃"
 }
-Write-Log "临时库校验通过，表数 $tables"
+$vec = Query-Scalar $tmpDb "select count(*) from pg_extension where extname='vector';"
+Write-Log "临时库校验通过：$tables 张表，vector 扩展 $vec"
 
-# ---------- 4. 替换正式库 ----------
-Invoke-Sql "postgres" "DROP DATABASE IF EXISTS `"$DbName`" WITH (FORCE);" | Out-Null
-Invoke-Sql "postgres" "ALTER DATABASE $tmpDb RENAME TO `"$DbName`";" | Out-Null
-$exists = ("$(Invoke-Sql "postgres" "select count(*) from pg_database where datname='$DbName';" -TuplesOnly)").Trim()
-if ($exists -ne "1") { throw "数据库替换失败，正式库当前不可用" }
+# ---------- 6. 替换正式库 ----------
+Invoke-Sql "postgres" "DROP DATABASE IF EXISTS `"$DbName`" WITH (FORCE);"
+Invoke-Sql "postgres" "ALTER DATABASE $tmpDb RENAME TO `"$DbName`";"
+if ((Query-Scalar "postgres" "select count(*) from pg_database where datname='$DbName';") -ne "1") {
+    throw "数据库替换失败，正式库当前不可用"
+}
 
-docker compose exec -T db rm -f /tmp/restore.sql.gz 2>$null | Out-Null
-
-# ---------- 5. 统计与清理 ----------
-$stats = ("$(Invoke-Sql $DbName "select (select count(*) from users) || ' users, ' || (select count(*) from training_records) || ' training, ' || pg_size_pretty(pg_database_size(current_database()));" -TuplesOnly)").Trim()
+# ---------- 7. 统计与清理 ----------
+$stats = Query-Scalar $DbName "select (select count(*) from users)::text || ' users, ' || (select count(*) from training_records)::text || ' training, ' || pg_size_pretty(pg_database_size(current_database()));"
 Write-Log "替换完成：$stats"
 
 Get-ChildItem $LocalDir -Filter "sh-db-*.sql.gz" | Sort-Object LastWriteTime -Descending |

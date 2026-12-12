@@ -306,3 +306,106 @@
   .page-head h1 { font-size: 18px; }
   .page-head { margin-bottom: 14px; }
 }
+
+/* ==================== 移动端（≤768px）：抽屉导航 + 紧凑外壳（2026-12-12） ==================== */
+.sidebar-scrim { display: none; }
+
+@media (max-width: 768px) {
+  /* 侧边栏改为左侧抽屉，主区占满屏宽 */
+  .sidebar {
+    width: min(84vw, 300px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateX(-100%);
+    transition: transform .24s cubic-bezier(.32, .72, 0, 1);
+    box-shadow: none;
+    z-index: 80;
+    overscroll-behavior: contain;
+  }
+  .app-shell.sidebar-open .sidebar {
+    transform: none;
+    box-shadow: 0 12px 48px rgba(12, 18, 28, .3);
+  }
+  .app-shell.sidebar-open .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(12, 18, 28, .42);
+    z-index: 75;
+  }
+  /* 覆盖收起态的 52px 位移，主区始终满宽 */
+  .main,
+  .app-shell.sidebar-collapsed .main { margin-left: 0; width: 100%; }
+
+  /* 顶栏：只留页面名 + 头像 + 退出 */
+  .topbar {
+    height: calc(48px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 10px 0 8px;
+  }
+  .sidebar-toggle { width: 32px; height: 32px; margin-right: 6px; }
+  .topbar-left .breadcrumb { font-size: 13.5px; }
+  .crumb-root { display: none; }
+  .topbar-right { gap: 10px; }
+  .user-chip { padding: 4px; margin-right: 0; }
+  .user-chip-name { display: none; }
+  .topbar .logout { font-size: 12px; }
+
+  /* 内容区 */
+  .content { padding: 14px 12px calc(36px + env(safe-area-inset-bottom, 0px)); }
+  .page-head { margin-bottom: 12px; }
+  .page-head h1 { font-size: 18px; }
+  .page-head .page-desc { font-size: 12.5px; }
+  .page-head-actions { gap: 8px; margin-top: 8px; }
+
+  /* 栅格：双栏强制单列，统计卡两列 */
+  .two-col { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .three-row-stack { gap: 12px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-card { padding: 12px 14px; }
+  .stat-card .value { font-size: 21px; }
+
+  /* 卡片 */
+  .card { padding: 14px; }
+  .card-title { font-size: 14px; margin-bottom: 12px; }
+  .card-title .sub { font-size: 11.5px; }
+
+  /* 触控尺寸 */
+  .btn { min-height: 38px; padding: 8px 14px; }
+  .btn-sm { min-height: 32px; padding: 5px 10px; }
+  .seg button { padding: 8px 12px; }
+  .pagination button { min-width: 34px; min-height: 32px; }
+
+  /* 表格横向滚动更顺滑 */
+  .table-wrap, .sw-scroll, .pc-items-wrap, .plan-form-scroll {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  table.tbl { font-size: 12.5px; }
+  table.tbl th, table.tbl td { padding: 8px 9px; }
+
+  /* 弹窗接近全屏，按钮铺满便于点按 */
+  .modal {
+    width: 100% !important;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 24px);
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    border-radius: 14px;
+  }
+  .modal-actions { margin-top: 16px; }
+  .modal-actions .btn { flex: 1 1 0; }
+  .dl-grid { grid-template-columns: 1fr; }
+
+  /* 表单单列 */
+  .form-grid { grid-template-columns: 1fr; gap: 12px; }
+
+  /* toast 不贴边 */
+  .toast-wrap { width: calc(100vw - 24px); }
+  .toast { text-align: center; }
+
+  .date-nav { flex-wrap: wrap; }
+
+  /* 归档指标卡换行 */
+  .archive-grid { flex-wrap: wrap; gap: 16px; }
+  .archive-item { flex: 1 1 42%; }
+  .archive-divider { display: none; }
+}

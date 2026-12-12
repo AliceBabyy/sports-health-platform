@@ -533,33 +533,69 @@
     sync(document);   // 首屏已有内容（如详情弹窗预填）先量一次
   })();
 
-  /* ---------- 侧边栏收起/展开（顶栏按钮 + 窄屏自动收起 + localStorage 记忆） ---------- */
+  /* ---------- 侧边栏：桌面收起/展开；移动端抽屉（2026-12-12） ---------- */
   (function sidebar() {
     const shell = document.querySelector('.app-shell');
     if (!shell) return;
     const KEY = 'sh.sidebar.collapsed';
     const btn = document.getElementById('sidebarToggle');
+    const scrim = document.getElementById('sidebarScrim');
+    const mq = window.matchMedia('(max-width: 768px)');
+
+    function isNarrow() { return mq.matches; }
+    function closeDrawer() { shell.classList.remove('sidebar-open'); }
 
     function apply() {
+      if (isNarrow()) {
+        // 窄屏走抽屉：去掉折叠态，避免残留 52px 图标条；抽屉默认关闭
+        shell.classList.remove('sidebar-collapsed');
+        if (btn) btn.classList.remove('collapsed');
+        closeDrawer();
+        return;
+      }
+      closeDrawer();
       const saved = localStorage.getItem(KEY);
-      let collapsed;
-      if (window.innerWidth <= 768) collapsed = true;                    // 窄屏强制收起
-      else if (window.innerWidth <= 1100 && saved === null) collapsed = true; // 中屏默认收起
-      else collapsed = saved === '1';
+      const collapsed = window.innerWidth <= 1100 && saved === null ? true : saved === '1';
       shell.classList.toggle('sidebar-collapsed', collapsed);
       if (btn) btn.classList.toggle('collapsed', collapsed);
     }
 
     if (btn) {
       btn.addEventListener('click', () => {
+        if (isNarrow()) { shell.classList.toggle('sidebar-open'); return; }
         const now = shell.classList.contains('sidebar-collapsed');
         localStorage.setItem(KEY, now ? '0' : '1'); // 当前收起→展开；当前展开→收起
         apply();
       });
     }
+
+    if (scrim) scrim.addEventListener('click', closeDrawer);
+
+    // 点抽屉里的导航链接后自动收起；点分组展开箭头不收起
+    const nav = document.getElementById('sidebarNav');
+    if (nav) {
+      nav.addEventListener('click', (e) => {
+        if (!isNarrow() || !e.target.closest('a')) return;
+        if (e.target.closest('[data-toggle-group]')) return;
+        closeDrawer();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') closeDrawer();
+    });
+
     apply();
+    // 只在断点切换时重算，避免移动端地址栏伸缩触发 resize 把抽屉关掉
+    let wasNarrow = isNarrow();
     let timer;
-    window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(apply, 120); });
+    window.addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const now = isNarrow();
+        if (now !== wasNarrow) { wasNarrow = now; apply(); }
+      }, 150);
+    });
   })();
 
   /* ---------- 侧边栏分组展开/收起（chevron，点击不跳转） ---------- */

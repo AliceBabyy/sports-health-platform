@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}体序 · BODY ALMANAC{% endblock %}</title>
 <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -12,15 +12,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="体序">
-<link rel="stylesheet" href="/static/css/tokens.css?v=20261209a">
-<link rel="stylesheet" href="/static/css/base.css?v=20261209a">
-<link rel="stylesheet" href="/static/css/layout.css?v=20261202a">
+<link rel="stylesheet" href="/static/css/tokens.css?v=20261212a">
+<link rel="stylesheet" href="/static/css/base.css?v=20261212a">
+<link rel="stylesheet" href="/static/css/layout.css?v=20261212a">
 {% block extra_css %}{% endblock %}
 </head>
 <body>
 {% if user is defined and user %}
 <div class="app-shell">
   {% include "layout/sidebar.html" %}
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
   <div class="main">
     {% include "layout/topbar.html" %}
     <main class="content">{% block content %}{% endblock %}</main>
@@ -43,7 +44,7 @@
   </div>
 </div>
 
-<script src="/static/js/common.js?v=20261210a"></script>
+<script src="/static/js/common.js?v=20261212a"></script>
 <script src="/static/js/sidebar_advice.js?v=20261127g"></script>
 {% block extra_js %}{% endblock %}
 <script>

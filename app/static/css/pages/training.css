@@ -87,3 +87,16 @@
 .plan-form-item.dragging { opacity: .45; background: var(--bg-card); border: 1px dashed var(--color-accent); border-radius: 6px; }
 .plan-form-item.drag-over-before { box-shadow: 0 -2px 0 0 var(--color-accent); }
 .plan-form-item.drag-over-after { box-shadow: 0 2px 0 0 var(--color-accent); }
+
+/* ==================== 移动端（≤768px）（2026-12-12） ==================== */
+@media (max-width: 768px) {
+  /* 计划编辑表仍横向滚动，但降低最小宽度，手机上少滚一屏 */
+  .plan-form-scroll .plan-form-head,
+  .plan-form-scroll .plan-form-item { min-width: 700px; }
+  .pc-items { min-width: 540px; }
+  .plan-card { padding: 12px 12px; margin-bottom: 10px; }
+  .plan-card-title { font-size: 14px; }
+  .plan-actions { gap: 4px; }
+  .start-modal .modal { width: 100%; }
+  .note-text { max-width: 200px; }
+}

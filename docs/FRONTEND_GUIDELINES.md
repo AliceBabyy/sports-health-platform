@@ -61,3 +61,24 @@
 - 缓存策略：只缓存同源 `/static/` 的 GET 请求（cache-first）。不得缓存页面 HTML 与 `/api`，否则登录态和业务数据会读到旧内容。静态资源更新时改 `sw.js` 的 `CACHE` 版本号，旧缓存在 `activate` 时清除。
 - `display: standalone`：安装后无地址栏，仍可下拉刷新。iOS 独立 Web App 与 Safari 不共享 Cookie，首次从主屏打开需重新登录一次。
 - 安装：Android Chrome 菜单「安装应用 / 添加到主屏幕」；iOS Safari 分享菜单「添加到主屏幕」。必须用完整的 `https://` 地址访问。
+
+## 移动端适配
+
+移动端不是另做一套页面，桌面结构与数据接口完全复用，只在小屏切布局，断点分工如下。
+
+| 断点 | 主要变化 | 位置 |
+| --- | --- | --- |
+| ≤1100px | 双栏塌成单列、统计卡 4→2 列 | `layout.css` |
+| ≤768px | 侧边栏变抽屉、顶栏精简、内容满宽、弹窗近全屏、表格压缩 | `layout.css`、`base.css` |
+| ≤640px | 页面级微调（周条带、统计卡、日历格） | 各 `pages/*.css` |
+| ≤560px | 登录/注册卡片收边、字段单列 | `login.css` |
+
+要点：
+
+- 侧边栏抽屉：≤768px 时 `.sidebar` 移出视口，`.app-shell.sidebar-open` 时滑入，`.sidebar-scrim` 全屏遮罩拦截点击；顶栏汉堡按钮在小屏切换抽屉、在桌面切换 52px 收起态，逻辑在 `common.js` 的 `sidebar()`。窄屏不再加 `sidebar-collapsed`，避免残留图标条。
+- 顶栏：小屏宽度 48px（叠加 `env(safe-area-inset-top)`），面包屑只显示当前页名，隐藏用户名文字只留头像。
+- 周视图：`sport_week.css` 在 ≤768px 把七日条带从横向 7 列改为竖排「一天一行」，左列星期+日期+加号，右侧 chip 竖排，不再需要横向滚动。
+- 弹窗：≤768px 宽度铺满视口（`!important` 覆盖页面级固定宽度），高度按 `100dvh` 限制，底部按钮等分宽度。
+- 触控：按钮最小高度 38px（`.btn-sm` 32px），表单控件字号 ≥16px 防止 iOS 聚焦自动放大。
+- 安全区：`base.html` 的 viewport 带 `viewport-fit=cover`，顶栏、内容区、抽屉、登录页均使用 `env(safe-area-inset-*)`，适配刘海屏与 PWA 独立窗口。
+- 新增页面要求：内容区不得产生横向溢出；宽表格必须包在 `.table-wrap` 内靠横向滚动；固定宽度容器需在小屏媒体查询里放开。

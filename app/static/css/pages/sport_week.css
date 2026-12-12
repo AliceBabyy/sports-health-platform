@@ -109,3 +109,47 @@
   font-size: 11px;
   color: var(--color-text-secondary);
 }
+
+/* ==================== 移动端（≤768px）：七日条带改竖排，一天一行（2026-12-12） ==================== */
+@media (max-width: 768px) {
+  .sw-scroll { overflow: visible; }
+  .sw-strip {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    gap: 8px;
+  }
+  .sw-day {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+  .sw-day-head {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 2px;
+    width: 58px;
+    flex: 0 0 58px;
+    border-right: 1px dashed var(--color-border);
+    padding-right: 8px;
+  }
+  .sw-wd { font-size: 13.5px; }
+  .sw-md { display: block; margin-left: 0; font-size: 11px; }
+  .sw-add { margin-top: 6px; padding: 2px 4px; font-size: 16px; }
+  .sw-day-body { flex: 1 1 auto; min-width: 0; justify-content: center; }
+  .sw-chip { padding: 7px 9px; }
+  .sw-main { font-size: 13px; }
+  .sw-day-foot {
+    flex: 0 0 auto;
+    align-self: center;
+    border-top: 0;
+    border-left: 1px dashed var(--color-border);
+    padding: 0 0 0 8px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .sw-sum { flex-wrap: wrap; font-size: 12.5px; }
+  .sw-toolbar { justify-content: flex-start; }
+}

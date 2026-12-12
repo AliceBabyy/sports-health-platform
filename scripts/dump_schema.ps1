@@ -56,7 +56,7 @@ $header = @(
     ''
 )
 
-[System.IO.File]::WriteAllLines($candidate, ($header + $body), (New-Object System.Text.UTF8Encoding $false))
+[System.IO.File]::WriteAllText($candidate, (($header + $body) -join "`n") + "`n", (New-Object System.Text.UTF8Encoding $false))
 Copy-Item $candidate $Output -Force
 
 $kb = [math]::Round((Get-Item $Output).Length / 1KB, 1)

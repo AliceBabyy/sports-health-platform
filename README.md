@@ -469,12 +469,14 @@ docker compose up -d --build
 
 ```powershell
 .\scripts\pull_backup.ps1    # 拉服务器最新备份到本机备份目录，保留 8 份
-.\scripts\sync_local_db.ps1  # 用最新备份重建本机容器库（只读副本，计划任务每 2 天自动执行）
+.\scripts\sync_local_db.ps1  # 用最新备份重建本机 PostgreSQL 只读副本（127.0.0.1:5432，计划任务每 2 天自动执行）
 ```
 
 服务端每日 03:30 由 cron 执行 `scripts/backup_db.sh`，压缩导出到 `/root/backups`，保留 7 天。
 
-> 本机容器库是只读副本：日常读写请走线上地址，两边同时写会导致数据分叉，且下次同步会被线上数据整体覆盖。
+本机副本直接恢复进原生 PostgreSQL 16（`127.0.0.1:5432`，已装 pgvector 0.8.2），不依赖 Docker，Navicat 等工具可直连。脚本先恢复到临时库 `sh_restore_tmp`，校验表数与 `vector` 扩展通过后才改名替换正式库，失败时原库保持不动。
+
+> 本机库是只读副本：日常读写请走线上地址，两边同时写会导致数据分叉，且下次同步会被线上数据整体覆盖。
 
 
 ### 5. 测试
@@ -625,7 +627,7 @@ sports-health-platform/
 
 - 端口：容器内 `8010`；线上由 Caddy 在 80/443 终结 HTTPS 并反代 `app:8010`，`app` 与 `db` 端口只绑 `127.0.0.1`
 - 账号：由 `scripts/init_db.py` 创建，生产环境不使用示例口令
-- 数据库：生产为云主机 Docker 卷内的 PostgreSQL 16 + pgvector；本机经 `scripts/sync_local_db.ps1` 维护只读副本（`127.0.0.1:15432`）
+- 数据库：生产为云主机 Docker 卷内的 PostgreSQL 16 + pgvector；本机经 `scripts/sync_local_db.ps1` 恢复进原生 PostgreSQL 16 + pgvector 的只读副本（`127.0.0.1:5432`）
 - 图表：echarts 5.5.1（本地 vendor，无外网依赖）；彩带特效为自研轻量 confetti.js（无外部 CDN）
 
 

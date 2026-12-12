@@ -77,7 +77,7 @@
 ## 七、部署与运维契约
 
 1. 生产环境为云主机上的 Docker Compose 三服务：`app`（FastAPI）、`db`（PostgreSQL + pgvector）、`caddy`（HTTPS 与反向代理）。`app` 与 `db` 端口只绑 `127.0.0.1`，公网仅开放 80/443，外部访问统一经 Caddy。
-2. 生产库是唯一写入主库。本机 Docker 库是 `scripts/sync_local_db.ps1` 同步过来的只读副本，不得在本机执行业务写入，否则下次同步会被生产数据整体覆盖。
+2. 生产库是唯一写入主库。本机 PostgreSQL 16（`127.0.0.1:5432`）里的副本由 `scripts/sync_local_db.ps1` 从生产备份重建，是只读副本，不得在本机执行业务写入，否则下次同步会被生产数据整体覆盖。
 3. 数据库结构变更一律写 `scripts/migrations/日期_描述.sql`：幂等 DDL（`IF NOT EXISTS` / `OR REPLACE`）、新表新字段必须带 `COMMENT`，由 `scripts/apply_migrations.sh` 在部署时执行并记入 `.applied_migrations`。不得直接在生产库手工改结构。
 4. `scripts/schema.sql` 是 `scripts/dump_schema.ps1` 从生产库导出的结构快照，文件头标注 `[AUTO-GENERATED]`，禁止手工编辑。表结构变更只需写迁移文件，部署流程会自动刷新该快照。
 5. 部署统一走 `scripts/deploy_update.ps1`（打包 → 上传 → 执行迁移 → 重建容器 → 验证 `/login` → 刷新 `schema.sql`），不得跳过迁移直接重启容器。

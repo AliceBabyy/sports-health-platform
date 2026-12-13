@@ -11,13 +11,30 @@
 .sec-head .sec-actions { display: flex; align-items: center; gap: 8px; }
 .sec-gap { height: 26px; }
 
-/* 便签置顶区：单独一栏放在普通便签上方 */
-.sticky-pinned { margin-bottom: 14px; }
-.pinned-label {
-  display: flex; align-items: center; gap: 6px;
-  margin-bottom: 8px; font-size: 11.5px; color: var(--color-text-tertiary);
+/* 便签置顶区：独立分组 + 底部分隔线，和普通便签墙拉开距离 */
+.sticky-pinned {
+  position: relative;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px dashed var(--color-border-strong);
 }
-.pinned-dot { width: 12px; height: 2px; border-radius: 1px; background: var(--color-accent); }
+.sticky-pinned::after {
+  content: ""; position: absolute; left: 0; bottom: -1px;
+  width: 34px; height: 2px; border-radius: 2px; background: var(--color-accent);
+}
+.pinned-label {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 10px; font-size: 12px; font-weight: 500; color: var(--color-accent-strong);
+}
+.pinned-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-ring);
+}
+.pinned-count {
+  margin-left: auto; color: var(--color-text-tertiary);
+  font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums;
+}
 
 /* ---------- Markdown 阅读域 ----------
    base.css 规定全站 b/strong 为 400，正文里的加粗必须在本作用域内显式恢复，
@@ -108,9 +125,18 @@
 .nc-tool:hover { background: var(--bg-section); color: var(--color-text); }
 .nc-tool svg { display: block; }
 .nc-tool.is-on { color: var(--color-accent-strong); }
-.nc-pin { display: inline-flex; align-items: center; color: var(--color-accent-strong); }
-.nc-pin svg { display: block; }
-.note-card.is-pinned { box-shadow: inset 0 0 0 0.667px var(--color-accent-ring); }
+.nc-pin {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  height: 18px; padding: 0 6px 0 5px;
+  border-radius: 999px; background: var(--color-accent-soft);
+  color: var(--color-accent-strong); font-size: 10.5px; line-height: 1; font-weight: 500;
+  white-space: nowrap;
+}
+.nc-pin svg { display: block; width: 11px; height: 11px; }
+.nc-pin-text { letter-spacing: .02em; }
+.note-card.is-pinned {
+  box-shadow: inset 0 0 0 0.667px var(--color-accent-ring), inset 0 2px 0 var(--color-accent);
+}
 
 /* 便签过长默认收起：约 6 行后渐隐，底部「展开」。
    收起边界用不透明渐隐盖住半行，避免出现“被切一半的文字”。 */

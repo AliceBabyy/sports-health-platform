@@ -359,15 +359,21 @@
           '<circle cx="8" cy="12" r="1.4"/><circle cx="16" cy="12" r="1.4"/>' +
           '<circle cx="8" cy="18" r="1.4"/><circle cx="16" cy="18" r="1.4"/>' +
         '</svg></span>' +
-      '<input class="input" name="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '">' +
-      '<input class="input" name="body_part" placeholder="部位" value="' + App.escapeHtml(it.body_part || '') + '">' +
-      '<input class="input num" type="number" step="0.01" name="weight_kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '">' +
-      '<input class="input num" type="number" min="1" name="sets" value="' + (it.sets != null ? it.sets : '') + '">' +
-      '<input class="input" name="reps" placeholder="如 10+8+6" value="' + App.escapeHtml(it.reps != null ? it.reps : '') + '">' +
-      '<input class="input num" type="number" step="0.01" name="target_weight_kg" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '" placeholder="目标重量">' +
-      '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + App.escapeHtml(it.remark || '') + '">' +
-      '<button type="button" class="btn btn-sm btn-danger" title="删除行">✕</button>';
-    div.querySelector('button').addEventListener('click', function () {
+      '<label class="pf-cell pf-cell-full"><span class="pf-label">动作</span>' +
+        '<input class="input" name="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">部位</span>' +
+        '<input class="input" name="body_part" placeholder="部位" value="' + App.escapeHtml(it.body_part || '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">重量</span>' +
+        '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量 kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">组数</span>' +
+        '<input class="input num" type="number" min="1" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">次数</span>' +
+        '<input class="input" name="reps" placeholder="次数 如 10+8+6" value="' + App.escapeHtml(it.reps != null ? it.reps : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">目标</span>' +
+        '<input class="input num" type="number" step="0.01" name="target_weight_kg" placeholder="目标重量" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">备注</span>' +
+        '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + App.escapeHtml(it.remark || '') + '"></label>' +
+      '<button type="button" class="btn btn-sm btn-danger" title="删除行">✕</button>';    div.querySelector('button').addEventListener('click', function () {
       App.confirmDialog({ title: '删除动作行', message: '删除该行动作？' })
         .then(function (ok) { if (ok) div.remove(); });
     });

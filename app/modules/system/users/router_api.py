@@ -41,6 +41,20 @@ def create_user(
     return service.create_user(db, payload.model_dump())
 
 
+@router.get("/users/{user_id}")
+def get_user_detail(
+    user_id: int,
+    log_page: int = Query(1),
+    log_page_size: int = Query(50),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return service.get_user_detail(
+        db, user_id, current_user_id=user.id,
+        log_page=log_page, log_page_size=log_page_size,
+    )
+
+
 @router.put("/users/{user_id}")
 def update_user(
     user_id: int,

@@ -1,4 +1,6 @@
 """系统用户管理 service：用户列表/筛选/统计、新建、编辑、启停、重置密码与彻底删除账号数据。"""
+from datetime import date, datetime
+from decimal import Decimal
 from math import ceil
 import logging
 
@@ -29,9 +31,13 @@ from app.modules.cycle.models import PeriodLog, PeriodRecord, PeriodSetting
 from app.modules.daily_advice.models import DailyAdvice
 from app.modules.dance.models import DanceNote, DanceRecord
 from app.modules.notes.models import Note, NoteChunk, NoteRevision
+from app.modules.profile.aspect_skills import skill_name
 from app.modules.profile.models import HealthProfile
 from app.modules.report.models import Report
 from app.modules.state_record.models import (
+    MOOD_STATES,
+    STATE_MODELS,
+    STATE_TYPE_LABELS,
     AppetiteRecord,
     InflammationRecord,
     MoodRecord,
@@ -40,6 +46,7 @@ from app.modules.state_record.models import (
 )
 from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.system.ai_config.models import AiProvider
+from app.modules.system.users.models import UserAccessLog
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
 
 STATUSES = ("启用", "停用")
@@ -373,7 +380,8 @@ def _purge_user_data(db: Session, user_id: int) -> None:
             db.query(child).filter(getattr(child, key).in_(ids)).delete(synchronize_session=False)
         db.query(parent).filter(parent.user_id == user_id).delete(synchronize_session=False)
 
-    # 身材数据、生理周期
+    # 访问痕迹、身材数据、生理周期
+    db.query(UserAccessLog).filter(UserAccessLog.user_id == user_id).delete(synchronize_session=False)
     for model in (
         BodyBasicRecord, BodyBasicGoalRecord, BodyDimensionsRecord, BodyDimensionsGoalRecord,
         PeriodSetting, PeriodRecord, PeriodLog,
@@ -396,3 +404,481 @@ def delete_user(db: Session, actor: User, user_id: int) -> dict:
         db.rollback()
         raise
     return {"ok": True, "deleted_user_id": deleted_id}
+
+
+# ---------- 用户详情：信息汇总、数据痕迹与访问记录 ----------
+
+def _ser(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    return value
+
+
+def _row_dict(row, exclude: tuple[str, ...] = ("user_id",)) -> dict | None:
+    if row is None:
+        return None
+    return {
+        col.key: _ser(getattr(row, col.key))
+        for col in inspect(row).mapper.column_attrs
+        if col.key not in exclude
+    }
+
+
+def _safe_count(db: Session, model, user_id: int, *filters) -> int:
+    q = db.query(model).filter(model.user_id == user_id)
+    if filters:
+        q = q.filter(*filters)
+    return int(q.count() or 0)
+
+
+def _sport_block(db: Session, model, user_id: int) -> tuple[dict, list]:
+    q = db.query(model).filter(model.user_id == user_id)
+    total = q.count()
+    recorded = q.filter(model.status == "recorded").count()
+    planned = q.filter(model.status == "planned").count()
+    duration_s = db.query(func.coalesce(func.sum(model.duration_s), 0)).filter(
+        model.user_id == user_id, model.status == "recorded",
+    ).scalar() or 0
+    calories = db.query(func.coalesce(func.sum(model.calories), 0)).filter(
+        model.user_id == user_id, model.status == "recorded",
+    ).scalar() or 0
+    latest_date = db.query(func.max(model.date)).filter(model.user_id == user_id).scalar()
+    recent = q.order_by(model.date.desc(), model.id.desc()).limit(8).all()
+    return {
+        "total": total,
+        "planned": planned,
+        "recorded": recorded,
+        "duration_s": int(duration_s or 0),
+        "calories": float(calories or 0),
+        "latest_date": _ser(latest_date),
+    }, recent
+
+
+def _event(events: list, time_value, kind: str, title: str, detail: str = "") -> None:
+    ts = _ser(time_value)
+    if not ts:
+        return
+    if len(ts) == 10:
+        ts = ts + "T00:00:00"
+    events.append({"time": ts, "kind": kind, "title": title, "detail": detail})
+
+
+def get_user_detail(
+    db: Session,
+    user_id: int,
+    current_user_id: int | None = None,
+    log_page: int = 1,
+    log_page_size: int = 50,
+) -> dict:
+    """管理员查看单个用户的全量档案：基础信息 + 各模块数据统计/最近记录 + 访问痕迹 + 活动时间线。"""
+    user = _get_user(db, user_id)
+    uid = user.id
+
+    # ---- 访问/登录痕迹 ----
+    log_page = max(1, int(log_page or 1))
+    log_page_size = max(1, min(100, int(log_page_size or 50)))
+    logs_q = db.query(UserAccessLog).filter(UserAccessLog.user_id == uid)
+    logs_total = logs_q.count()
+    logs = (
+        logs_q.order_by(UserAccessLog.created_at.desc(), UserAccessLog.id.desc())
+        .offset((log_page - 1) * log_page_size)
+        .limit(log_page_size)
+        .all()
+    )
+    login_count = _safe_count(db, UserAccessLog, uid, UserAccessLog.action == "login")
+    login_failed_count = _safe_count(db, UserAccessLog, uid, UserAccessLog.action == "login_failed")
+    last_login = db.query(func.max(UserAccessLog.created_at)).filter(
+        UserAccessLog.user_id == uid, UserAccessLog.action == "login",
+    ).scalar()
+    access_logs = [
+        {
+            "id": row.id,
+            "action": row.action,
+            "method": row.method,
+            "path": row.path,
+            "query": row.query,
+            "status_code": row.status_code,
+            "ip": row.ip,
+            "user_agent": row.user_agent,
+            "created_at": _ser(row.created_at),
+        }
+        for row in logs
+    ]
+
+    # ---- 身材 ----
+    body_models = {
+        "basic": BodyBasicRecord,
+        "basic_goal": BodyBasicGoalRecord,
+        "dimensions": BodyDimensionsRecord,
+        "dimensions_goal": BodyDimensionsGoalRecord,
+    }
+    body_counts = {key: _safe_count(db, model, uid) for key, model in body_models.items()}
+    body_latest = {}
+    for key, model in body_models.items():
+        row = (
+            db.query(model).filter(model.user_id == uid)
+            .order_by(model.record_date.desc(), model.id.desc()).first()
+        )
+        body_latest[key] = _row_dict(row, exclude=("user_id",))
+
+    # ---- 三项运动 ----
+    training_stats, training_rows = _sport_block(db, TrainingRecord, uid)
+    swim_stats, swim_rows = _sport_block(db, SwimRecord, uid)
+    dance_stats, dance_rows = _sport_block(db, DanceRecord, uid)
+
+    training_ids = [r.id for r in training_rows]
+    items_map: dict[int, list] = {}
+    if training_ids:
+        for item in (
+            db.query(TrainingRecordItem)
+            .filter(TrainingRecordItem.training_id.in_(training_ids))
+            .order_by(TrainingRecordItem.sort.asc(), TrainingRecordItem.id.asc())
+            .all()
+        ):
+            items_map.setdefault(item.training_id, []).append(item.exercise_name)
+    training_recent = []
+    for r in training_rows:
+        names = items_map.get(r.id, [])
+        summary = "、".join(names[:3]) + (" 等" if len(names) > 3 else "") if names else "—"
+        training_recent.append({
+            "id": r.id, "date": _ser(r.date), "status": str(r.status),
+            "duration_s": r.duration_s, "calories": _ser(r.calories),
+            "summary": summary, "remark": r.remark,
+            "updated_at": _ser(r.updated_at), "created_at": _ser(r.created_at),
+        })
+    training_stats["recent"] = training_recent
+
+    swim_recent = []
+    for r in swim_rows:
+        parts = []
+        if r.distance_m is not None:
+            parts.append(f"{r.distance_m} m")
+        if r.main_stroke:
+            parts.append(str(r.main_stroke))
+        if r.laps is not None:
+            parts.append(f"{r.laps} 趟")
+        swim_recent.append({
+            "id": r.id, "date": _ser(r.date), "status": str(r.status),
+            "duration_s": r.duration_s, "calories": _ser(r.calories),
+            "distance_m": r.distance_m, "main_stroke": r.main_stroke,
+            "laps": r.laps, "total_strokes": r.total_strokes,
+            "summary": " · ".join(parts) if parts else "—",
+            "remark": r.remark,
+            "updated_at": _ser(r.updated_at), "created_at": _ser(r.created_at),
+        })
+    swim_stats["recent"] = swim_recent
+
+    dance_recent = []
+    for r in dance_rows:
+        parts = [p for p in (r.dance_type, r.style, r.teacher) if p]
+        dance_recent.append({
+            "id": r.id, "date": _ser(r.date), "status": str(r.status),
+            "duration_s": r.duration_s, "calories": _ser(r.calories),
+            "dance_type": r.dance_type, "style": r.style, "teacher": r.teacher,
+            "stars": r.stars,
+            "summary": " · ".join(parts) if parts else "—",
+            "remark": r.remark,
+            "updated_at": _ser(r.updated_at), "created_at": _ser(r.created_at),
+        })
+    dance_stats["recent"] = dance_recent
+
+    # ---- 生理周期 ----
+    setting = db.get(PeriodSetting, uid)
+    cycle_record = (
+        db.query(PeriodRecord).filter(PeriodRecord.user_id == uid)
+        .order_by(PeriodRecord.start_date.desc(), PeriodRecord.id.desc()).first()
+    )
+    cycle_log = (
+        db.query(PeriodLog).filter(PeriodLog.user_id == uid)
+        .order_by(PeriodLog.log_date.desc(), PeriodLog.id.desc()).first()
+    )
+    cycle = {
+        "setting": _row_dict(setting, exclude=("user_id",)) if setting else None,
+        "record_count": _safe_count(db, PeriodRecord, uid),
+        "log_count": _safe_count(db, PeriodLog, uid),
+        "latest_record": _row_dict(cycle_record, exclude=("user_id",)),
+        "latest_log": _row_dict(cycle_log, exclude=("user_id",)),
+    }
+
+    # ---- 状态记录五类 ----
+    state_records = []
+    for key, model in STATE_MODELS.items():
+        q = db.query(model).filter(model.user_id == uid)
+        latest = q.order_by(model.date.desc(), model.id.desc()).first()
+        latest_dict = _row_dict(latest, exclude=("user_id",)) if latest else None
+        if latest_dict and key == "mood":
+            states = latest_dict.get("state") or []
+            latest_dict["state_labels"] = [MOOD_STATES.get(s, s) for s in states]
+        state_records.append({
+            "key": key,
+            "label": STATE_TYPE_LABELS.get(key, key),
+            "count": q.count(),
+            "latest": latest_dict,
+        })
+
+    # ---- 健康档案 ----
+    entries = (
+        db.query(HealthProfile).filter(HealthProfile.user_id == uid)
+        .order_by(
+            HealthProfile.set_generated_at.desc(),
+            HealthProfile.set_id.asc(),
+            HealthProfile.sort_order.asc(),
+            HealthProfile.id.asc(),
+        ).all()
+    )
+    sets_map: dict[tuple, dict] = {}
+    for entry in entries:
+        map_key = (entry.skill_key, entry.set_id)
+        item = sets_map.get(map_key)
+        if item is None:
+            item = {
+                "set_id": entry.set_id,
+                "skill_key": entry.skill_key,
+                "skill_name": skill_name(entry.skill_key),
+                "generated_at": _ser(entry.set_generated_at),
+                "updated_at": _ser(getattr(entry, "updated_at", None)),
+                "questions": [],
+            }
+            sets_map[map_key] = item
+        answer = (entry.answer or "").strip()
+        item["questions"].append({
+            "local_key": entry.local_key,
+            "aspect": entry.aspect,
+            "label": entry.label,
+            "answer": entry.answer or "",
+            "answered": bool(answer),
+        })
+    hp_sets = list(sets_map.values())
+    hp_question_count = sum(len(s["questions"]) for s in hp_sets)
+    hp_answered_count = sum(1 for s in hp_sets for q in s["questions"] if q["answered"])
+    health_profile = {
+        "set_count": len(hp_sets),
+        "skill_count": len({s["skill_key"] for s in hp_sets}),
+        "question_count": hp_question_count,
+        "answered_count": hp_answered_count,
+        "sets": hp_sets,
+    }
+
+    # ---- 随记 ----
+    live_notes_filter = Note.deleted_at.is_(None)
+    sticky_count = _safe_count(db, Note, uid, live_notes_filter, Note.note_type == "sticky")
+    note_count = _safe_count(db, Note, uid, live_notes_filter, Note.note_type == "note")
+    deleted_note_count = _safe_count(db, Note, uid, Note.deleted_at.is_not(None))
+    char_sum = db.query(func.coalesce(func.sum(func.length(Note.content)), 0)).filter(
+        Note.user_id == uid, live_notes_filter,
+    ).scalar() or 0
+    note_rows = (
+        db.query(Note).filter(Note.user_id == uid, live_notes_filter)
+        .order_by(Note.updated_at.desc(), Note.id.desc()).limit(8).all()
+    )
+    notes = {
+        "sticky_count": sticky_count,
+        "note_count": note_count,
+        "deleted_count": deleted_note_count,
+        "char_count": int(char_sum or 0),
+        "chunk_count": _safe_count(db, NoteChunk, uid),
+        "revision_count": _safe_count(db, NoteRevision, uid),
+        "recent": [
+            {
+                "id": r.id, "note_type": r.note_type, "title": r.title,
+                "summary": r.summary, "pinned": bool(r.pinned), "color": r.color,
+                "char_count": len(r.content or ""),
+                "updated_at": _ser(r.updated_at), "created_at": _ser(r.created_at),
+            }
+            for r in note_rows
+        ],
+    }
+
+    # ---- 报告 ----
+    report_rows = (
+        db.query(Report).filter(Report.user_id == uid)
+        .order_by(Report.created_at.desc(), Report.id.desc()).limit(8).all()
+    )
+    reports = {
+        "total": _safe_count(db, Report, uid),
+        "weekly": _safe_count(db, Report, uid, Report.period_type == "weekly"),
+        "monthly": _safe_count(db, Report, uid, Report.period_type == "monthly"),
+        "recent": [
+            {
+                "id": r.id, "period_type": r.period_type,
+                "period_start": _ser(r.period_start), "period_end": _ser(r.period_end),
+                "status": r.status, "mode": r.mode, "headline": r.headline,
+                "created_at": _ser(r.created_at), "generated_at": _ser(r.generated_at),
+            }
+            for r in report_rows
+        ],
+    }
+
+    # ---- 每日建议 ----
+    advice_latest = (
+        db.query(DailyAdvice).filter(DailyAdvice.user_id == uid)
+        .order_by(DailyAdvice.advice_date.desc(), DailyAdvice.id.desc()).first()
+    )
+    daily_advice = {
+        "total": _safe_count(db, DailyAdvice, uid),
+        "latest": (
+            {
+                "advice_date": _ser(advice_latest.advice_date),
+                "status": advice_latest.status,
+                "verdict": advice_latest.verdict,
+                "focus": advice_latest.focus,
+                "intensity": advice_latest.intensity,
+                "text": advice_latest.text,
+                "generated_at": _ser(advice_latest.generated_at),
+                "updated_at": _ser(advice_latest.updated_at),
+            }
+            if advice_latest else None
+        ),
+    }
+
+    # ---- AI 助手 ----
+    conversations = (
+        db.query(AgentConversation).filter(AgentConversation.user_id == uid)
+        .order_by(AgentConversation.last_message_at.desc(), AgentConversation.id.desc())
+        .limit(10).all()
+    )
+    persona_ids = {c.persona_id for c in conversations if c.persona_id}
+    persona_names = {}
+    if persona_ids:
+        persona_names = {
+            p.id: p.name for p in db.query(AgentPersona).filter(AgentPersona.id.in_(persona_ids)).all()
+        }
+    personas = (
+        db.query(AgentPersona).filter(AgentPersona.owner_user_id == uid)
+        .order_by(AgentPersona.updated_at.desc(), AgentPersona.id.desc()).all()
+    )
+    skills = (
+        db.query(AgentSkill).filter(AgentSkill.owner_user_id == uid)
+        .order_by(AgentSkill.updated_at.desc(), AgentSkill.id.desc()).all()
+    )
+    latest_skill_run = db.query(func.max(AgentSkillRun.created_at)).filter(
+        AgentSkillRun.user_id == uid,
+    ).scalar()
+    agent = {
+        "conversation_count": _safe_count(db, AgentConversation, uid),
+        "conversations": [
+            {
+                "id": c.id, "title": c.title, "model_name": c.model_name,
+                "persona_name": persona_names.get(c.persona_id) if c.persona_id else None,
+                "pinned": bool(c.pinned), "thread_id": str(c.thread_id),
+                "last_message_at": _ser(c.last_message_at), "created_at": _ser(c.created_at),
+            }
+            for c in conversations
+        ],
+        "persona_count": len(personas),
+        "personas": [
+            {
+                "id": p.id, "name": p.name, "persona_key": p.persona_key,
+                "status": p.status, "updated_at": _ser(p.updated_at),
+            }
+            for p in personas
+        ],
+        "skill_count": len(skills),
+        "skills": [
+            {
+                "id": s.id, "name": s.name, "skill_key": s.skill_key,
+                "status": s.status, "updated_at": _ser(s.updated_at),
+            }
+            for s in skills
+        ],
+        "skill_run_count": _safe_count(db, AgentSkillRun, uid),
+        "latest_skill_run_at": _ser(latest_skill_run),
+    }
+
+    # ---- 活动时间线（汇总最近痕迹，按时间倒序） ----
+    events: list[dict] = []
+    action_labels = {
+        "login": "登录成功", "login_failed": "登录失败",
+        "logout": "退出登录", "page": "页面访问",
+    }
+    for log in access_logs[:8]:
+        _event(
+            events, log["created_at"], "access",
+            f"{action_labels.get(log['action'], log['action'])} {log['path']}",
+            " · ".join(p for p in (log["ip"], f"HTTP {log['status_code']}" if log["status_code"] else "") if p),
+        )
+    for r in training_recent[:4]:
+        _event(events, r["updated_at"] or r["created_at"], "training",
+               f"健身 {r['date']} · {r['status']}", r["summary"])
+    for r in swim_recent[:4]:
+        _event(events, r["updated_at"] or r["created_at"], "swim",
+               f"游泳 {r['date']} · {r['status']}", r["summary"])
+    for r in dance_recent[:4]:
+        _event(events, r["updated_at"] or r["created_at"], "dance",
+               f"舞蹈 {r['date']} · {r['status']}", r["summary"])
+    if body_latest.get("basic"):
+        b = body_latest["basic"]
+        _event(events, b.get("updated_at"), "body",
+               f"身材记录 {b.get('record_date', '')}",
+               " · ".join(f"{k}={v}" for k, v in (
+                   ("身高", b.get("height_cm")), ("体重", b.get("weight_kg")), ("体脂", b.get("body_fat_pct")),
+               ) if v is not None))
+    for r in notes["recent"][:5]:
+        _event(events, r["updated_at"], "notes",
+               f"随记 · {r['title'] or ('便签' if r['note_type'] == 'sticky' else '笔记')}",
+               f"{r['char_count']} 字")
+    for s in state_records:
+        if s["latest"]:
+            lt = s["latest"]
+            val = "、".join(lt.get("state_labels") or []) if s["key"] == "mood" else (
+                f"{lt['star']} 星" if lt.get("star") is not None else "未评分"
+            )
+            _event(events, lt.get("updated_at") or lt.get("date"), "state",
+                   f"状态 · {s['label']} {lt.get('date', '')}", lt.get("remark") or val)
+    for r in reports["recent"][:3]:
+        _event(events, r["generated_at"] or r["created_at"], "report",
+               f"{'周报' if r['period_type'] == 'weekly' else '月报'} {r['period_start']}",
+               r["headline"] or r["status"])
+    if daily_advice["latest"]:
+        a = daily_advice["latest"]
+        _event(events, a["updated_at"] or a["generated_at"], "advice",
+               f"每日建议 {a['advice_date']} · {a['status']}",
+               a.get("verdict") or "")
+    for c in agent["conversations"][:4]:
+        _event(events, c["last_message_at"] or c["created_at"], "agent",
+               f"AI 会话 · {c['title']}", c.get("persona_name") or "")
+    events.sort(key=lambda e: e["time"] or "", reverse=True)
+    timeline = events[:30]
+
+    summary = {
+        "sport_total": training_stats["total"] + swim_stats["total"] + dance_stats["total"],
+        "notes_total": sticky_count + note_count,
+        "conversation_total": agent["conversation_count"],
+        "access_total": logs_total,
+        "login_count": login_count,
+        "last_login": _ser(last_login),
+    }
+
+    return {
+        "user": _to_dict(user, current_user_id),
+        "summary": summary,
+        "access": {
+            "total": logs_total,
+            "login_count": login_count,
+            "login_failed_count": login_failed_count,
+            "last_login": _ser(last_login),
+            "page": log_page,
+            "page_size": log_page_size,
+            "pages": ceil(logs_total / log_page_size) if logs_total else 0,
+            "logs": access_logs,
+        },
+        "body": {
+            "counts": body_counts,
+            "latest": body_latest,
+        },
+        "sports": {
+            "training": training_stats,
+            "swim": swim_stats,
+            "dance": dance_stats,
+        },
+        "cycle": cycle,
+        "state_records": state_records,
+        "health_profile": health_profile,
+        "notes": notes,
+        "reports": reports,
+        "daily_advice": daily_advice,
+        "agent": agent,
+        "timeline": timeline,
+    }

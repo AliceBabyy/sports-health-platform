@@ -55,6 +55,11 @@ app = FastAPI(title="个人健康管理平台 · 体序 BODY ALMANAC", lifespan=
 # 管理员区门禁（先加 = 内层，在 SessionMiddleware 解析会话之后执行）
 app.add_middleware(AdminGateMiddleware, session_factory=SessionLocal)
 
+# 用户访问痕迹（位于 SessionMiddleware 内层、AdminGate 外层，可读到会话并记录页面访问）
+from app.modules.system.users.access_log import AccessLogMiddleware  # noqa: E402
+
+app.add_middleware(AccessLogMiddleware, session_factory=SessionLocal)
+
 # 会话中间件（SameSite=Lax 防 CSRF；Secure 由配置控制）
 app.add_middleware(
     SessionMiddleware,

@@ -21,3 +21,22 @@ def users_management_page(
         "system/users_management.html",
         {"active": "users_management", "page_title": "用户管理", "current_user_id": user.id},
     )
+
+
+@router.get("/users-management/{user_id}")
+def user_detail_page(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return render_page(
+        request,
+        "system/user_detail.html",
+        {
+            "active": "users_management",
+            "page_title": "用户详情",
+            "detail_user_id": user_id,
+            "current_user_id": user.id,
+        },
+    )

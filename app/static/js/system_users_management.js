@@ -87,6 +87,7 @@
       '<td data-label="状态"><span class="um-badge ' + statusCls + '">' + esc(row.status) + '</span></td>' +
       '<td data-label="注册时间"><span class="um-date">' + esc(fmtDate(row.created_at)) + '</span></td>' +
       '<td class="um-cell-actions"><div class="um-actions">' +
+        '<button class="btn btn-sm" type="button" data-action="detail" data-id="' + row.id + '">详情</button>' +
         '<button class="btn btn-sm" type="button" data-action="edit" data-id="' + row.id + '">编辑</button>' +
         '<button class="btn btn-sm" type="button" data-action="password" data-id="' + row.id + '">重置密码</button>' +
         toggleBtn + deleteBtn +
@@ -280,7 +281,8 @@
     const row = findRow(Number(btn.dataset.id));
     if (!row) return;
     const action = btn.dataset.action;
-    if (action === 'edit') openUserModal(row);
+    if (action === 'detail') location.href = '/system/users-management/' + row.id;
+    else if (action === 'edit') openUserModal(row);
     else if (action === 'password') openPwdModal(row);
     else if (action === 'toggle') toggleStatus(row);
     else if (action === 'delete') removeUser(row);

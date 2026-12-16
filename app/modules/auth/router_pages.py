@@ -10,6 +10,7 @@ from app.core.exceptions import AppError
 from app.core.templating import render_page
 from app.modules.auth.models import User
 from app.modules.auth.service import authenticate, create_user, restore_user
+from app.modules.system.users.access_log import record_access
 from database import get_db
 
 router = APIRouter()
@@ -42,11 +43,21 @@ def login_submit(
 ):
     user = authenticate(db, username.strip(), password)
     if user is None:
+        failed_user = db.query(User).filter(User.username == username.strip()).first()
+        if failed_user is not None:
+            record_access(
+                db, failed_user.id, "login_failed", request=request,
+                method="POST", path="/login", status_code=401,
+            )
         return render_page(
             request, "auth/login.html", {"active": "login", "error": "用户名或密码错误", "username": username}
         )
     request.session.clear()
     request.session["user_id"] = user.id
+    record_access(
+        db, user.id, "login", request=request,
+        method="POST", path="/login", status_code=303,
+    )
     return RedirectResponse("/body", status_code=303)
 
 
@@ -114,6 +125,12 @@ def _register_error(request: Request, error: str, username: str, display_name: s
 
 
 @router.get("/logout")
-def logout(request: Request):
+def logout(request: Request, db: Session = Depends(get_db)):
+    user_id = request.session.get("user_id")
+    if user_id:
+        record_access(
+            db, int(user_id), "logout", request=request,
+            method="GET", path="/logout", status_code=303,
+        )
     request.session.clear()
     return RedirectResponse("/login", status_code=303)

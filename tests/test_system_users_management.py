@@ -1,5 +1,5 @@
 """系统用户管理：列表筛选统计、新建校验、编辑与管理员保护、重置密码、彻底删除账号数据。"""
-from datetime import date
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
@@ -12,7 +12,10 @@ from app.modules.auth.models import User
 from app.modules.body.models import BodyBasicRecord
 from app.modules.cycle.models import PeriodSetting
 from app.modules.notes.models import Note
+from app.modules.profile.models import HealthProfile
 from app.modules.system.users import service
+from app.modules.system.users.access_log import record_access
+from app.modules.system.users.models import UserAccessLog
 from app.modules.training.models import TrainingRecord, TrainingRecordItem
 
 
@@ -181,6 +184,7 @@ def test_delete_user_purges_related_data(db):
         db.add(plan)
         db.add(Note(user_id=user.id, title="随笔", note_type="sticky", content="内容"))
         db.add(AgentConversation(user_id=user.id, thread_id=uuid4()))
+        record_access(db, user.id, "login", method="POST", path="/login", status_code=303)
     persona = AgentPersona(
         scope="user", owner_user_id=target.id, persona_key="my_coach",
         name="我的教练", description="测试角色",
@@ -199,10 +203,74 @@ def test_delete_user_purges_related_data(db):
     result = service.delete_user(db, admin, target.id)
     assert result == {"ok": True, "deleted_user_id": target.id}
     assert db.get(User, target.id) is None
-    for model in (BodyBasicRecord, PeriodSetting, TrainingRecord, Note, AgentConversation):
+    for model in (BodyBasicRecord, PeriodSetting, TrainingRecord, Note, AgentConversation, UserAccessLog):
         assert db.query(model).filter_by(user_id=target.id).count() == 0
-        assert db.query(model).filter_by(user_id=other.id).count() == 1
+        if model is not UserAccessLog:
+            assert db.query(model).filter_by(user_id=other.id).count() == 1
+    assert db.query(UserAccessLog).filter_by(user_id=other.id).count() == 1
     assert db.query(TrainingRecordItem).count() == 1
     assert db.query(AgentPersona).filter_by(owner_user_id=target.id).count() == 0
     assert db.query(AgentPersonaVersion).filter_by(persona_id=persona.id).count() == 0
     assert db.get(User, other.id) is not None
+
+
+def test_user_detail_aggregates_profile_traces_and_access(db):
+    admin = _make_user(db, "admin1", role=ADMIN_ROLE)
+    target = _make_user(db, "target1")
+    other = _make_user(db, "other1")
+
+    db.add(BodyBasicRecord(
+        user_id=target.id, record_date=date(2026, 2, 1),
+        height_cm=170, weight_kg=62.5, body_fat_pct=18.0,
+    ))
+    plan = TrainingRecord(user_id=target.id, date=date(2026, 2, 2), status="recorded", duration_s=1800, calories=220)
+    plan.items.append(TrainingRecordItem(exercise_name="深蹲"))
+    db.add(plan)
+    db.add(Note(user_id=target.id, title="目标随笔", note_type="note", content="写下目标内容"))
+    db.add(Note(user_id=target.id, title="便签内容", note_type="sticky", content="便签"))
+    db.add(HealthProfile(
+        user_id=target.id, set_id="s1", skill_key="profile_diet", aspect="diet",
+        local_key="q1", label="每天吃什么？", answer="清淡为主",
+        set_generated_at=datetime(2026, 2, 1, 10, 0, 0),
+    ))
+    db.add(AgentConversation(user_id=target.id, title="我的会话", thread_id=uuid4(), model_name="test-model"))
+    db.add(Note(user_id=other.id, title="别人的随记", note_type="note", content="不应出现"))
+    db.commit()
+
+    record_access(db, target.id, "login_failed", method="POST", path="/login", status_code=401)
+    record_access(db, target.id, "login", method="POST", path="/login", status_code=303)
+    record_access(db, target.id, "page", method="GET", path="/body", status_code=200)
+    record_access(db, target.id, "page", method="GET", path="/training", status_code=200)
+
+    detail = service.get_user_detail(db, target.id, current_user_id=admin.id, log_page=1, log_page_size=2)
+    assert detail["user"]["username"] == "target1"
+    assert detail["summary"]["access_total"] == 4
+    assert detail["summary"]["login_count"] == 1
+    assert detail["summary"]["sport_total"] == 1
+    assert detail["summary"]["notes_total"] == 2
+    assert detail["access"]["login_failed_count"] == 1
+    assert len(detail["access"]["logs"]) == 2
+    assert detail["access"]["pages"] == 2
+    assert detail["access"]["last_login"] is not None
+
+    assert detail["body"]["counts"]["basic"] == 1
+    assert detail["body"]["latest"]["basic"]["weight_kg"] == 62.5
+    assert detail["sports"]["training"]["recorded"] == 1
+    assert detail["sports"]["training"]["duration_s"] == 1800
+    assert detail["sports"]["training"]["recent"][0]["summary"] == "深蹲"
+    assert detail["notes"]["note_count"] == 1
+    assert detail["notes"]["sticky_count"] == 1
+    assert detail["health_profile"]["set_count"] == 1
+    assert detail["health_profile"]["answered_count"] == 1
+    assert detail["health_profile"]["sets"][0]["questions"][0]["answer"] == "清淡为主"
+    assert detail["agent"]["conversation_count"] == 1
+    assert detail["agent"]["conversations"][0]["title"] == "我的会话"
+    assert any(e["kind"] == "access" for e in detail["timeline"])
+    assert len(detail["timeline"]) <= 30
+
+    page2 = service.get_user_detail(db, target.id, log_page=2, log_page_size=2)
+    assert len(page2["access"]["logs"]) == 2
+    assert page2["access"]["page"] == 2
+
+    with pytest.raises(AppError):
+        service.get_user_detail(db, 99999)

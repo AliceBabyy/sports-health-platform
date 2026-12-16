@@ -47,8 +47,8 @@
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
-| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 5 | 41 | 46 |
-| **合计** | — | **25** | **169** | **194** |
+| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 6 | 42 | 48 |
+| **合计** | — | **26** | **170** | **195** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -328,12 +328,14 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /system/users-management` | 无 | 无 | HTML 页面 | 用户管理页：统计条、关键词/角色/状态筛选、用户表格（编辑、重置密码、启停、删除）与新建用户弹窗 |
+| `GET /system/users-management` | 无 | 无 | HTML 页面 | 用户管理页：统计条、关键词/角色/状态筛选、用户表格（详情、编辑、重置密码、启停、删除）与新建用户弹窗 |
+| `GET /system/users-management/{user_id}` | 路径参数 | 路径 `user_id` | HTML 页面 | 用户详情页：账号信息、访问记录、活动时间线及该用户全部健康/运动/AI 数据痕迹；普通用户受管理员门禁拦截 |
 | `GET /system/scheduler` | 无 | 无 | HTML 页面 | 任务卡列表、新建/编辑弹窗与执行历史 |
 | `GET /system/personas` | 无 | 无 | HTML 页面 | 内置角色列表、编辑区、工具/技能勾选；左栏固定「通用对话」管理普通会话范围 |
 | `GET /system/skills` | 无 | 无 | HTML 页面 | 内置技能列表、声明式定义编辑、基础信息与试运行/运行记录 |
 | `GET /system/ai` | 无 | 无 | HTML 页面 | AI 配置工作台：来源、模型清单与 7 个功能路由 |
 | `GET /api/system/users-management` | Query | `keyword`（可选，匹配用户名或昵称）、`role`（可选，`管理员`/`普通用户`）、`status`（可选，`启用`/`停用`）、`page`（默认 1）、`page_size`（默认 20，最大 100） | 分页包 + `summary{total,active,disabled,admins,normal}`，`list[]` 元素为 `system_user`（A.26） | 用户列表：筛选、分页与全局账号统计 |
+| `GET /api/system/users-management/users/{user_id}` | 路径参数 + Query | 路径 `user_id`；Query `log_page`（默认 1）、`log_page_size`（默认 50，最大 100） | `system_user_detail`（A.27） | 用户详情：基础信息、聚合统计、分页访问记录、活动时间线及各模块数据痕迹 |
 | `POST /api/system/users-management/users` | JSON | `username`、`password`、`display_name`、`gender`（可空：`男`/`女`）、`age`（可空，1~120 整数）、`role`（`管理员`/`普通用户`，默认 `普通用户`）、`status`（`启用`/`停用`，默认 `启用`）；`extra=forbid` | `system_user`（A.26，201） | 新建用户账号；校验用户名唯一与长度、密码 6 位以上、昵称必填 |
 | `PUT /api/system/users-management/users/{user_id}` | 路径参数 + JSON | `display_name`、`gender`（可空）、`age`（可空）、`role`、`status`；`extra=forbid` | `system_user`（A.26） | 编辑用户资料/角色/状态；用户名不可改；不能降级或停用当前登录管理员，不能移除最后一个启用管理员 |
 | `POST /api/system/users-management/users/{user_id}/status` | 路径参数 + JSON | `status`（`启用`/`停用`） | `system_user`（A.26） | 启用/停用账号；保护规则同上 |
@@ -375,7 +377,9 @@
 | `DELETE /api/system/ai-config/routes/{feature_key}` | 路径参数 | 无 | `{ok:true}` | 删除路由；该功能变为未配置，调用时直接报错，不回落 `.env` |
 | `POST /api/system/ai-config/apply` | 无 | 无 | `{ok:true, source, providers, models, routes}` | 清空运行时快照并立即重读三表（保存本身已自动刷新，此接口用于手动兜底） |
 
-> 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
+> 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录、访问日志中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
+>
+> 访问痕迹口径：`user_access_logs` 记录 `login`（登录成功）、`login_failed`（登录失败且用户名存在）、`logout`（退出登录）与 `page`（已登录用户 GET 页面访问，跳过 `/api`、`/static`、`/login`、`/logout`、`/register`、`/manifest.webmanifest`、`/sw.js`、`/favicon.ico`）。写入失败只记应用日志、不影响业务请求；历史访问无法回溯，详情页只展示该表上线后的记录。活动时间线汇总最近 30 条访问与各模块动态。
 >
 > 表达式口径：cron 为标准五段式（分 时 日 月 星期），**星期字段只接受 mon~sun 英文缩写**，数字写法返回 400；interval 形如 `10m`/`2h`/`1d`（最小 60 秒）；date 形如 `2026-11-20 15:40` 且必须晚于当前时间。任务参数结构由代码注册表约束，多余字段返回 422。任务为实例级配置，不按用户隔离。本模块全部页面与接口仅 `管理员` 可访问（401/403 口径见 1.2）。「立即执行」为同步执行，耗时较长时请求会等待。
 >
@@ -694,6 +698,28 @@
 | `status` | 状态：`启用` / `停用` |
 | `is_self` | 是否为当前登录管理员本人 |
 | `created_at` / `updated_at` | 注册时间 / 更新时间（ISO datetime） |
+
+### A.27 用户详情对象 SystemUserDetail
+
+顶层字段：`{user, summary, access, body, sports, cycle, state_records, health_profile, notes, reports, daily_advice, agent, timeline}`。
+
+| 字段 | 说明 |
+| --- | --- |
+| `user` | `system_user`（A.26），`is_self` 对当前登录管理员计算 |
+| `summary` | `{sport_total, notes_total, conversation_total, access_total, login_count, last_login}` |
+| `access` | `{total, login_count, login_failed_count, last_login, page, page_size, pages, logs[]}`；`logs[]` 元素 `{id, action, method, path, query, status_code, ip, user_agent, created_at}`，按时间倒序分页 |
+| `body` | `{counts:{basic,basic_goal,dimensions,dimensions_goal}, latest:{basic,basic_goal,dimensions,dimensions_goal}}`；`latest` 各块为该表最新一行字典或 `null` |
+| `sports` | `{training, swim, dance}`，每项 `{total, planned, recorded, duration_s, calories, latest_date, recent[]}`；`duration_s`/`calories` 仅累计 `recorded`，`recent` 最多 8 条并含各运动摘要字段（训练 `summary`/`remark`、游泳 `summary`/`distance_m`/`main_stroke`/`laps`、舞蹈 `summary`/`dance_type`/`style`/`teacher`/`stars`） |
+| `cycle` | `{setting, record_count, log_count, latest_record, latest_log}`，无数据时对应项为 `null` |
+| `state_records[]` | 五类状态数组，元素 `{key, label, count, latest}`；`latest` 为最近一行（情绪含 `state_labels`）或 `null` |
+| `health_profile` | `{set_count, skill_count, question_count, answered_count, sets[]}`；`sets[]` 元素 `{set_id, skill_key, skill_name, generated_at, updated_at, questions[]}`，`questions[]` 元素 `{local_key, aspect, label, answer, answered}` |
+| `notes` | `{sticky_count, note_count, deleted_count, char_count, chunk_count, revision_count, recent[]}` |
+| `reports` | `{total, weekly, monthly, recent[]}` |
+| `daily_advice` | `{total, latest}`；`latest` 为 `{advice_date, status, verdict, focus, intensity, text, generated_at, updated_at}` 或 `null` |
+| `agent` | `{conversation_count, conversations[], persona_count, personas[], skill_count, skills[], skill_run_count, latest_skill_run_at}` |
+| `timeline[]` | 最近 30 条活动时间线，元素 `{time, kind, title, detail}`，`kind` 含 `access`/`training`/`swim`/`dance`/`body`/`notes`/`state`/`report`/`advice`/`agent` |
+
+> `user_id` 不存在时返回 404。账号删除后访问日志随外键/清理逻辑一并移除。
 
 ## 18. 维护
 

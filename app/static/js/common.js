@@ -571,12 +571,13 @@
 
     if (scrim) scrim.addEventListener('click', closeDrawer);
 
-    // 点抽屉里的导航链接后自动收起；点分组展开箭头不收起
+    // 点抽屉里的导航链接后自动收起；分组头和展开箭头不收起
     const nav = document.getElementById('sidebarNav');
     if (nav) {
       nav.addEventListener('click', (e) => {
         if (!isNarrow() || !e.target.closest('a')) return;
         if (e.target.closest('[data-toggle-group]')) return;
+        if (e.target.closest('.nav-group-head')) return; // 窄屏点分组头只展开，留在抽屉里
         closeDrawer();
       });
     }
@@ -615,5 +616,24 @@
       const g = chev.closest('.nav-group');
       if (g) g.classList.toggle('open');
     });
+  })();
+
+  /* ---------- 窄屏：点分组头先展开子菜单，不直接跳转（2026-12-13） ----------
+     手机上分组头默认是链接（点了跳总览并关闭抽屉），用户要进子页得来回点两次。
+     改为：未展开时点击只展开并留在抽屉里；已展开时再点才跳转。桌面不受影响。 */
+  (function navGroupNarrow() {
+    const nav = document.getElementById('sidebarNav');
+    if (!nav) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    nav.addEventListener('click', function (e) {
+      if (!mq.matches) return;
+      const head = e.target.closest('.nav-group-head');
+      if (!head) return;
+      if (e.target.closest('[data-toggle-group]')) return;  // 箭头交给上面的开合逻辑
+      const g = head.closest('.nav-group');
+      if (!g || g.classList.contains('open')) return;        // 已展开：保持跳转
+      e.preventDefault();
+      g.classList.add('open');
+    }, true);
   })();
 })();

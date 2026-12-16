@@ -77,6 +77,9 @@
 .plan-form-scroll { max-width: 100%; overflow-x: auto; }
 .plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 880px; }
 .plan-form-item input { width: 100%; }
+/* 单元格包装：桌面靠表头识别字段，包装层不参与布局 */
+.pf-cell { display: contents; }
+.pf-label { display: none; }
 .plan-form-head { display: grid; grid-template-columns: 28px 1.4fr 1.25fr 0.8fr 0.7fr 0.9fr 0.85fr 1.6fr 36px; gap: 8px; margin-bottom: 8px; }
 .plan-form-item .drag-handle {
   cursor: grab; color: var(--color-text-secondary); display: inline-flex; align-items: center;
@@ -88,11 +91,49 @@
 .plan-form-item.drag-over-before { box-shadow: 0 -2px 0 0 var(--color-accent); }
 .plan-form-item.drag-over-after { box-shadow: 0 2px 0 0 var(--color-accent); }
 
-/* ==================== 移动端（≤768px）（2026-12-12） ==================== */
+/* ==================== 移动端（≤768px）（2026-12-12，2026-12-13 动作明细改卡片） ==================== */
 @media (max-width: 768px) {
-  /* 计划编辑表仍横向滚动，但降低最小宽度，手机上少滚一屏 */
-  .plan-form-scroll .plan-form-head,
-  .plan-form-scroll .plan-form-item { min-width: 700px; }
+  /* 动作明细：九列表格改竖向卡片。输入框会吞掉横向拖拽手势，手机上横滑不可靠，这里干脆不横滑 */
+  .plan-form-head { display: none; }
+  .plan-form-scroll { overflow: visible; }
+  .plan-form-scroll .plan-form-item {
+    min-width: 0;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 38px 12px 28px;
+    margin-bottom: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--bg-section);
+    position: relative;
+  }
+  .plan-form-item .drag-handle {
+    position: absolute;
+    left: 4px;
+    top: 12px;
+    height: auto;
+    padding: 0;
+  }
+  .pf-cell { display: block; min-width: 0; }
+  .pf-cell-full { grid-column: 1 / -1; }
+  .pf-label {
+    display: block;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+    margin-bottom: 3px;
+  }
+  .plan-form-item label { margin: 0; }
+  .plan-form-item > button {
+    position: absolute;
+    right: 6px;
+    top: 8px;
+    padding: 4px 8px;
+  }
+  .plan-form-item input { min-height: 38px; }
+
+  /* 计划详情的只读动作表仍是表格，保留横向滚动 */
   .pc-items { min-width: 540px; }
   .plan-card { padding: 12px 12px; margin-bottom: 10px; }
   .plan-card-title { font-size: 14px; }

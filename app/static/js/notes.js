@@ -95,7 +95,7 @@
     return '<article class="note-card' + color + (pinned ? " is-pinned" : "") + '" data-id="' + s.id + '">' +
       '<div class="nc-head">' +
         (pinned
-          ? '<span class="nc-pin" title="已置顶">' + ICON_PIN + '</span>'
+          ? '<span class="nc-pin" title="已置顶">' + ICON_PIN + '<span class="nc-pin-text">置顶</span></span>'
           : '<span class="nc-grip" title="拖动调整顺序">⠿</span>') +
         '<div class="nc-title' + (s.title ? "" : " is-empty") + '" title="' + esc(s.title) + '">' + esc(s.title) + '</div>' +
         '<div class="nc-tools">' +
@@ -161,6 +161,7 @@
     });
     $("pinnedGrid").innerHTML = pinnedHtml;
     $("stickyPinned").hidden = pinnedList.length === 0;
+    $("pinnedCount").textContent = pinnedList.length + " 条";
 
     const shown = state.showAllStickies ? normalList : normalList.slice(0, STICKY_PREVIEW);
     let html = "";

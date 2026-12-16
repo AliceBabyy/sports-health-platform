@@ -9,6 +9,7 @@ from app.core.templating import render_page
 from app.modules.auth.models import User
 from app.modules.state_record import service
 from app.modules.state_record.models import (
+    APPETITE_LEVELS,
     MOOD_STATE_HINTS,
     MOOD_STATES,
     STATE_TYPES,
@@ -41,6 +42,9 @@ def state_record_page(
             "mood_states": [
                 {"key": key, "label": label, "hint": MOOD_STATE_HINTS[key]}
                 for key, label in MOOD_STATES.items()
+            ],
+            "appetite_levels": [
+                {"key": key, "label": label} for key, label in APPETITE_LEVELS.items()
             ],
         },
     )

@@ -1,22 +1,30 @@
 """状态记录 schemas：各记录项共用日期 / 类型 / 描述，评分按类型区分。
 
+- 食欲（appetite）使用 `level`：五档单选键，可空；
 - 情绪（mood）使用 `state`：四象限多选键数组，可空；
-- 其余四类使用 `star`：0~5，可空（null 表示未评星，0 为明确最低分）。
+- 其余三类使用 `star`：0~5，可空（null 表示未评星，0 为明确最低分）。
 """
 from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.modules.state_record.models import MOOD_STATE_KEYS, STATE_TYPES, TYPE_MOOD
+from app.modules.state_record.models import (
+    APPETITE_LEVEL_KEYS,
+    MOOD_STATE_KEYS,
+    STATE_TYPES,
+    TYPE_APPETITE,
+    TYPE_MOOD,
+)
 
 
 class StateRecordIn(BaseModel):
-    """新增 / 编辑入参：type 定位落在哪张表；情绪传 state，其余类型传 star。"""
+    """新增 / 编辑入参：type 定位落在哪张表；食欲传 level，情绪传 state，其余传 star。"""
 
     date: date
     type: Literal[tuple(STATE_TYPES)]  # type: ignore[valid-type]
     star: int | None = Field(default=None, ge=0, le=5)
+    level: Literal[tuple(APPETITE_LEVEL_KEYS)] | None = None  # type: ignore[valid-type]
     state: list[Literal[tuple(MOOD_STATE_KEYS)]] | None = None  # type: ignore[valid-type]
     remark: str | None = Field(default=None, max_length=255)
 
@@ -33,8 +41,18 @@ class StateRecordIn(BaseModel):
         if self.type == TYPE_MOOD:
             if self.star is not None:
                 raise ValueError("情绪记录使用 state 多选，不再接受 star")
-        elif self.state:
-            raise ValueError("仅情绪记录支持 state")
+            if self.level is not None:
+                raise ValueError("仅食欲记录支持 level")
+        elif self.type == TYPE_APPETITE:
+            if self.star is not None:
+                raise ValueError("食欲记录使用 level 五档，不再接受 star")
+            if self.state:
+                raise ValueError("仅情绪记录支持 state")
+        else:
+            if self.level is not None:
+                raise ValueError("仅食欲记录支持 level")
+            if self.state:
+                raise ValueError("仅情绪记录支持 state")
         return self
 
 

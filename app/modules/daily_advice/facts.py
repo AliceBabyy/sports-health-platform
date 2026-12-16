@@ -25,10 +25,12 @@ from app.core.constants import (
     today_local,
 )
 from app.modules.state_record.models import (
+    APPETITE_LEVELS,
     MOOD_STATES,
     NEGATIVE_MOOD_STATES,
     STATE_TYPE_LABELS,
     STATE_TYPES,
+    TYPE_APPETITE,
     TYPE_MOOD,
     mood_state_text,
 )
@@ -515,15 +517,17 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
 
 
 def _state_block(db: Session, user_id: int, day: date) -> dict:
-    """今天 / 昨天 / 近 3 天的各记录项状态（星级或情绪多选 + 备注）。"""
+    """今天 / 昨天 / 近 3 天的各记录项状态（食欲 level 五档、情绪 state 多选、其余 star + 备注）。"""
     days = [day, day - timedelta(days=1), day - timedelta(days=2)]
     by_date = {d: state_service.get_by_date(db, user_id, d) for d in days}
 
     def brief(record):
         if not record:
-            return {"star": None, "state": [], "remark": None}
+            return {"star": None, "level": None, "level_label": None, "state": [], "remark": None}
         return {
             "star": record.get("star"),
+            "level": record.get("level"),
+            "level_label": record.get("level_label"),
             "state": list(record.get("state") or []),
             "remark": record.get("remark"),
         }
@@ -539,23 +543,36 @@ def _state_block(db: Session, user_id: int, day: date) -> dict:
         ]
         state_keys: list[str] = []
         state_days = 0
+        level_keys: list[str] = []
         for d in days:
             record = by_date[d].get(t)
             keys = (record or {}).get("state") or []
             if keys:
                 state_days += 1
                 state_keys.extend(keys)
+            level = (record or {}).get("level")
+            if level:
+                level_keys.append(level)
         avg3[t] = {
             "avg": round(sum(stars) / len(stars), 1) if stars else None,
-            "rated_days": state_days if t == TYPE_MOOD else len(stars),
+            "rated_days": (
+                state_days if t == TYPE_MOOD
+                else len(level_keys) if t == TYPE_APPETITE
+                else len(stars)
+            ),
             "states": (
                 {k: state_keys.count(k) for k in dict.fromkeys(state_keys)}
                 if t == TYPE_MOOD else {}
+            ),
+            "levels": (
+                {k: level_keys.count(k) for k in dict.fromkeys(level_keys)}
+                if t == TYPE_APPETITE else {}
             ),
         }
     return {
         "labels": {t: STATE_TYPE_LABELS[t] for t in STATE_TYPES},
         "state_labels": {k: mood_state_text(k) for k in MOOD_STATES},
+        "appetite_levels": APPETITE_LEVELS,
         "today": today_block,
         "yesterday": yesterday_block,
         "avg_3d": avg3,
@@ -665,7 +682,7 @@ def _completeness(body, yesterday, recent, state, today, cycle) -> dict:
     def _rated(record: dict | None) -> bool:
         if not record:
             return False
-        return record.get("star") is not None or bool(record.get("state"))
+        return record.get("star") is not None or record.get("level") is not None or bool(record.get("state"))
 
     has_state = any(
         _rated(state["today"][t]) or _rated(state["yesterday"][t])

@@ -3,7 +3,8 @@
 本模块不是运动模块，不套用 SportRecordMixin（无计划态、起止时间、心率、热量等字段）；
 统一字段：id / user_id / date / 评分 / remark（可空）/ created_at / updated_at。
 评分按记录项区分：
-- 食欲 / 肌肉疼痛 / 炎症 / 恢复：`star`（0~5，可空；0=明确最低分，null=未评）；
+- 食欲：`level`（五档食欲状态键，可空，单选），不再使用星级；
+- 肌肉疼痛 / 炎症 / 恢复：`star`（0~5，可空；0=明确最低分，null=未评）；
 - 情绪：`state`（四象限多选字典键数组，可空），不再使用星级。
 """
 from datetime import date, datetime
@@ -64,6 +65,18 @@ def mood_state_text(key: str) -> str:
     return f"{MOOD_STATES[key]}（{MOOD_STATE_HINTS[key]}）"
 
 
+# ---------- 食欲五档（单选） ----------
+# 键是落库值，上线后不得改名；中文标签只用于展示。
+APPETITE_LEVELS = {
+    "none": "无食欲",
+    "low": "食欲冷淡",
+    "normal": "食欲正常",
+    "slightly_high": "食欲略高",
+    "high": "食欲亢奋",
+}
+APPETITE_LEVEL_KEYS = tuple(APPETITE_LEVELS)
+
+
 class _StateRecordMixin:
     """各状态记录表共用字段（模块内私有；与运动记录契约无关）。"""
 
@@ -81,19 +94,23 @@ class _StateRecordMixin:
 
 
 class _StarStateMixin(_StateRecordMixin):
-    """星级类记录项（食欲 / 肌肉疼痛 / 炎症 / 恢复）追加 star。"""
+    """星级类记录项（肌肉疼痛 / 炎症 / 恢复）追加 star。"""
 
     star: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="星级 0~5，可空；0=最低分，null=未评")
 
 
-class AppetiteRecord(_StarStateMixin, Base):
-    """食欲记录（user + date 唯一）。"""
+class AppetiteRecord(_StateRecordMixin, Base):
+    """食欲记录（user + date 唯一）：level 为五档单选键，可空，不使用星级。"""
 
     __tablename__ = "state_appetite_record"
     __table_args__ = (
         UniqueConstraint("user_id", "date", name="uq_state_appetite_user_date"),
         Index("ix_state_appetite_record_user_date_id", "user_id", "date", "id"),
-        {"comment": "食欲状态记录（按天，每类每天一行）"},
+        {"comment": "食欲状态记录（按天，每类每天一行；五档单选）"},
+    )
+    level: Mapped[str | None] = mapped_column(
+        String(16), nullable=True,
+        comment="食欲等级：none 无食欲 / low 食欲冷淡 / normal 食欲正常 / slightly_high 食欲略高 / high 食欲亢奋，可空",
     )
 
 

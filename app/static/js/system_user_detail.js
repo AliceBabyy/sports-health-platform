@@ -11,6 +11,7 @@
   const sectionBodyEl = document.getElementById('udSectionBody');
 
   const esc = App.escapeHtml.bind(App);
+  const APPETITE_CN = { none: '无食欲', low: '食欲冷淡', normal: '食欲正常', slightly_high: '食欲略高', high: '食欲亢奋' };
   const state = { data: null, logPage: 1, pwdTarget: null, editing: null, sectionKey: null };
 
   const U = {
@@ -246,6 +247,7 @@
       let val = '—', remark = '—';
       if (l) {
         if (st.key === 'mood') val = (l.state_labels || []).join('、') || '未选择';
+        else if (st.key === 'appetite') val = l.level_label || APPETITE_CN[l.level] || '—';
         else val = l.star != null ? l.star + ' 星' : '未评分';
         remark = l.remark || '—';
       }

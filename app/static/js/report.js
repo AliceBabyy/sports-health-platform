@@ -257,6 +257,15 @@
     Object.keys(f.state.types || {}).forEach(function (k) {
       const t = f.state.types[k];
       if (!t) return;
+      if (k === 'appetite') {
+        // 食欲是五档单选，没有均分，展示各档位出现天数；旧报告只有旧星级均分时按旧口径兜底
+        const dist = Object.keys(t.levels || {}).map(function (label) {
+          return label + ' ' + t.levels[label] + ' 天';
+        }).join(' · ');
+        const text = dist || (t.avg != null ? '均分 ' + esc(t.avg) + ' 星（旧口径）' : '未记录');
+        stateRows.push(evRow(t.label, text + ' · 共 ' + esc(t.days) + ' 天'));
+        return;
+      }
       if (k === 'mood') {
         // 情绪是四象限多选，没有均分，改看各状态出现天数；旧报告只有旧星级均分时按旧口径兜底
         const dist = Object.keys(t.states || {}).map(function (label) {
@@ -266,7 +275,7 @@
         stateRows.push(evRow(t.label, text + ' · 共 ' + esc(t.days) + ' 天'));
         return;
       }
-      stateRows.push(evRow(t.label, (t.avg == null ? '未评分' : esc(t.avg) + ' 星') + ' · ' + esc(t.days) + ' 天'));
+      stateRows.push(evRow(t.label, (t.avg == null ? '未记录' : esc(t.avg) + ' 星') + ' · ' + esc(t.days) + ' 天'));
     });
     stateRows.push(evRow('肌肉疼痛≥2', esc(f.state.pain_days) + ' 天'));
     const moodNegative = f.state.mood_negative_days != null ? f.state.mood_negative_days : f.state.mood_low_days;

@@ -31,11 +31,13 @@ from app.modules.cycle import service as cycle_service
 from app.modules.dance.models import DanceRecord
 from app.modules.overview.service import _fitness_minutes
 from app.modules.state_record.models import (
+    APPETITE_LEVELS,
     MOOD_STATES,
     NEGATIVE_MOOD_STATES,
     STATE_MODELS,
     STATE_TYPES,
     STATE_TYPE_LABELS,
+    TYPE_APPETITE,
     TYPE_MOOD,
 )
 from app.modules.swim.models import SwimRecord
@@ -424,7 +426,7 @@ def _body_facts(db: Session, user_id: int, period: Period) -> dict:
 
 # ---------- 状态记录 ----------
 def _state_facts(db: Session, user_id: int, start: date, end: date) -> dict:
-    """状态记录周期汇总：星级类算均分；情绪按四象限多选计天数，不算均分。"""
+    """状态记录周期汇总：食欲按五档计天数、情绪按四象限计天数、其余星级类算均分。"""
     types = {}
     pain_days = 0
     mood_negative_days = 0
@@ -447,10 +449,25 @@ def _state_facts(db: Session, user_id: int, start: date, end: date) -> dict:
                 "rated_days": sum(1 for r in rows if r.state),
                 "avg": None,
                 "states": dict(mood_state_days),
+                "levels": {},
             }
             mood_negative_days = sum(
                 1 for r in rows if any(k in NEGATIVE_MOOD_STATES for k in (r.state or []))
             )
+            continue
+        if t == TYPE_APPETITE:
+            level_days: Counter = Counter()
+            for r in rows:
+                if r.level in APPETITE_LEVELS:
+                    level_days[APPETITE_LEVELS[r.level]] += 1
+            types[t] = {
+                "label": STATE_TYPE_LABELS[t],
+                "days": len(rows),
+                "rated_days": sum(1 for r in rows if r.level in APPETITE_LEVELS),
+                "avg": None,
+                "states": {},
+                "levels": dict(level_days),
+            }
             continue
         rated = [r.star for r in rows if r.star is not None]
         types[t] = {
@@ -459,6 +476,7 @@ def _state_facts(db: Session, user_id: int, start: date, end: date) -> dict:
             "rated_days": len(rated),
             "avg": round(sum(rated) / len(rated), 1) if rated else None,
             "states": {},
+            "levels": {},
         }
         if t == "myalgia":
             pain_days = sum(1 for r in rows if r.star is not None and r.star >= 2)

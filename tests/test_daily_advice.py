@@ -297,7 +297,26 @@ def test_state_block_mood_multi_state(db):
     assert block["avg_3d"]["mood"]["rated_days"] == 1
     assert block["avg_3d"]["mood"]["states"] == {"negative_low": 1, "negative_high": 1}
     assert block["avg_3d"]["appetite"]["states"] == {}
+    assert block["avg_3d"]["appetite"]["levels"] == {}
     assert block["state_labels"]["negative_high"] == "消极高唤醒（焦虑、易怒、敏感）"
+
+
+def test_state_block_appetite_five_levels(db):
+    """食欲事实块：today 带 level/level_label，近 3 天按档位计天、不算均分。"""
+    from app.modules.state_record.models import AppetiteRecord
+
+    db.add(AppetiteRecord(user_id=1, date=TODAY, level="slightly_high"))
+    db.add(AppetiteRecord(user_id=1, date=TODAY - timedelta(days=1), level="high"))
+    db.commit()
+    data = facts.build_facts(db, _user(), TODAY)
+    block = data["state"]
+    assert block["today"]["appetite"]["level"] == "slightly_high"
+    assert block["today"]["appetite"]["level_label"] == "食欲略高"
+    assert block["today"]["appetite"]["star"] is None
+    assert block["avg_3d"]["appetite"]["avg"] is None
+    assert block["avg_3d"]["appetite"]["rated_days"] == 2
+    assert block["avg_3d"]["appetite"]["levels"] == {"slightly_high": 1, "high": 1}
+    assert block["appetite_levels"]["none"] == "无食欲"
 
 
 def test_hard_limits_recovery_and_inflammation(db):

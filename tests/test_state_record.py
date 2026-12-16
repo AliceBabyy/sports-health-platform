@@ -11,17 +11,21 @@ from app.modules.state_record.schemas import StateRecordIn
 U1 = 1
 
 
-def _payload(day: str, type_key: str, star=None, remark=None, state=None) -> StateRecordIn:
-    return StateRecordIn(date=date.fromisoformat(day), type=type_key, star=star, state=state, remark=remark)
+def _payload(day: str, type_key: str, star=None, remark=None, state=None, level=None) -> StateRecordIn:
+    return StateRecordIn(
+        date=date.fromisoformat(day), type=type_key, star=star, level=level, state=state, remark=remark
+    )
 
 
 def test_create_and_get_by_date(db):
-    service.create_record(db, U1, _payload("2026-11-10", "appetite", 4, "胃口正常"))
+    service.create_record(db, U1, _payload("2026-11-10", "appetite", remark="胃口正常", level="normal"))
     service.create_record(db, U1, _payload("2026-11-10", "myalgia", 2, "大腿酸胀"))
     service.create_record(db, U1, _payload("2026-11-10", "inflammation", None, None))
 
     day = service.get_by_date(db, U1, date(2026, 11, 10))
-    assert day["appetite"]["star"] == 4
+    assert day["appetite"]["level"] == "normal"
+    assert day["appetite"]["level_label"] == "食欲正常"
+    assert day["appetite"]["star"] is None
     assert day["appetite"]["type_label"] == "食欲"
     assert day["myalgia"]["remark"] == "大腿酸胀"
     assert day["inflammation"]["star"] is None  # 未评星可空
@@ -35,16 +39,16 @@ def test_create_and_get_by_date(db):
 
 
 def test_same_type_same_day_unique(db):
-    service.create_record(db, U1, _payload("2026-11-10", "appetite", 3, "第一次"))
+    service.create_record(db, U1, _payload("2026-11-10", "appetite", remark="第一次", level="normal"))
     with pytest.raises(AppError) as exc:
-        service.create_record(db, U1, _payload("2026-11-10", "appetite", 5, "重复"))
+        service.create_record(db, U1, _payload("2026-11-10", "appetite", remark="重复", level="high"))
     assert exc.value.status == 409
     # 不同类型同日不冲突
     service.create_record(db, U1, _payload("2026-11-10", "myalgia", 1, "疼痛"))
 
 
 def test_list_merges_state_tables_and_sorts(db):
-    service.create_record(db, U1, _payload("2026-11-08", "appetite", 3))
+    service.create_record(db, U1, _payload("2026-11-08", "appetite", level="normal"))
     service.create_record(db, U1, _payload("2026-11-10", "myalgia", 2))
     service.create_record(db, U1, _payload("2026-11-09", "inflammation", 4))
 
@@ -64,7 +68,8 @@ def test_list_merges_state_tables_and_sorts(db):
 
 def test_list_pagination(db):
     for i in range(12):
-        service.create_record(db, U1, _payload(f"2026-11-{i + 1:02d}", "appetite", i % 5 + 1))
+        levels = ("none", "low", "normal", "slightly_high", "high")
+        service.create_record(db, U1, _payload(f"2026-11-{i + 1:02d}", "appetite", level=levels[i % 5]))
     first = service.list_records(db, U1, page=1, page_size=10)
     second = service.list_records(db, U1, page=2, page_size=10)
     assert first["total"] == 12 and first["pages"] == 2
@@ -74,9 +79,10 @@ def test_list_pagination(db):
 
 
 def test_update_record(db):
-    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", 2, "旧描述"))
-    updated = service.update_record(db, U1, row["id"], _payload("2026-11-10", "appetite", 5, "新描述"))
-    assert updated["star"] == 5
+    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", remark="旧描述", level="low"))
+    updated = service.update_record(db, U1, row["id"], _payload("2026-11-10", "appetite", remark="新描述", level="high"))
+    assert updated["level"] == "high"
+    assert updated["level_label"] == "食欲亢奋"
     assert updated["remark"] == "新描述"
 
     # 类型定位错误（另一张表无此 id）→ None
@@ -84,23 +90,47 @@ def test_update_record(db):
     assert missing is None
 
 
-def test_star_zero_is_lowest_score_and_persists(db):
-    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", 0, "几乎没胃口"))
-    assert row["star"] == 0  # 0 为明确最低分，不得被当成未评
+def test_appetite_levels_and_rules(db):
+    """食欲用五档 level 单选：可空、中文标签、拒绝 star/state、非法档位 422。"""
+    from pydantic import ValidationError
+
+    from app.modules.state_record.models import APPETITE_LEVELS, APPETITE_LEVEL_KEYS
+
+    assert APPETITE_LEVEL_KEYS == ("none", "low", "normal", "slightly_high", "high")
+    assert APPETITE_LEVELS["none"] == "无食欲"
+    assert APPETITE_LEVELS["high"] == "食欲亢奋"
+
+    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", level="none", remark="几乎没胃口"))
+    assert row["level"] == "none"  # 明确最低档，不得被当成未评
+    assert row["level_label"] == "无食欲"
+    assert row["star"] is None
 
     day = service.get_by_date(db, U1, date(2026, 11, 10))
-    assert day["appetite"]["star"] == 0
+    assert day["appetite"]["level"] == "none"
 
-    updated = service.update_record(db, U1, row["id"], _payload("2026-11-10", "appetite", 0, "仍很差"))
-    assert updated["star"] == 0
+    updated = service.update_record(db, U1, row["id"], _payload("2026-11-10", "appetite", level="slightly_high"))
+    assert updated["level"] == "slightly_high"
+    assert updated["level_label"] == "食欲略高"
+
+    blank = service.create_record(db, U1, _payload("2026-11-11", "appetite", remark="只写备注"))
+    assert blank["level"] is None and blank["level_label"] is None
+
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "appetite", star=4)
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "appetite", level="very_low")
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "myalgia", level="normal")
+    with pytest.raises(ValidationError):
+        _payload("2026-11-10", "mood", level="normal")
 
 
 def test_star_out_of_range_rejected():
     from pydantic import ValidationError
     with pytest.raises(ValidationError):
-        _payload("2026-11-10", "appetite", 6)
+        _payload("2026-11-10", "myalgia", 6)
     with pytest.raises(ValidationError):
-        _payload("2026-11-10", "appetite", -1)
+        _payload("2026-11-10", "myalgia", -1)
 
 
 def test_mood_record_uses_multi_state(db):
@@ -162,7 +192,7 @@ def test_mood_state_rules(db):
 
 
 def test_list_includes_mood_and_type_filter(db):
-    service.create_record(db, U1, _payload("2026-11-10", "appetite", 4))
+    service.create_record(db, U1, _payload("2026-11-10", "appetite", level="slightly_high"))
     service.create_record(db, U1, _payload("2026-11-09", "mood", state=["negative_low"], remark="略低落"))
 
     all_rows = service.list_records(db, U1)
@@ -203,13 +233,13 @@ def test_state_types_cover_all_records():
 
 
 def test_delete_record(db):
-    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", 3))
+    row = service.create_record(db, U1, _payload("2026-11-10", "appetite", level="normal"))
     assert service.delete_record(db, U1, "appetite", row["id"]) is True
     assert service.delete_record(db, U1, "appetite", row["id"]) is False
 
 
 def test_batch_delete_cross_tables(db):
-    a = service.create_record(db, U1, _payload("2026-11-10", "appetite", 3))
+    a = service.create_record(db, U1, _payload("2026-11-10", "appetite", level="normal"))
     m = service.create_record(db, U1, _payload("2026-11-10", "myalgia", 2))
     i = service.create_record(db, U1, _payload("2026-11-10", "inflammation", 1))
 
@@ -240,7 +270,7 @@ def test_phase_group_map_covers_eight_phases():
 
 
 def test_calendar_marks_records_and_blank_phase_without_cycle(db):
-    service.create_record(db, U1, _payload("2026-11-10", "appetite", 4))
+    service.create_record(db, U1, _payload("2026-11-10", "appetite", level="normal"))
     user = SimpleNamespace(id=U1, gender="女")
     cal = service.calendar_with_records(db, user, 2026, 11)
     by_date = {d["date"]: d for d in cal["days"]}

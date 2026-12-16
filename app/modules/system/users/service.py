@@ -35,6 +35,7 @@ from app.modules.profile.aspect_skills import skill_name
 from app.modules.profile.models import HealthProfile
 from app.modules.report.models import Report
 from app.modules.state_record.models import (
+    APPETITE_LEVELS,
     MOOD_STATES,
     STATE_MODELS,
     STATE_TYPE_LABELS,
@@ -611,6 +612,8 @@ def get_user_detail(
         if latest_dict and key == "mood":
             states = latest_dict.get("state") or []
             latest_dict["state_labels"] = [MOOD_STATES.get(s, s) for s in states]
+        if latest_dict and key == "appetite":
+            latest_dict["level_label"] = APPETITE_LEVELS.get(latest_dict.get("level"), None)
         state_records.append({
             "key": key,
             "label": STATE_TYPE_LABELS.get(key, key),
@@ -822,9 +825,12 @@ def get_user_detail(
     for s in state_records:
         if s["latest"]:
             lt = s["latest"]
-            val = "、".join(lt.get("state_labels") or []) if s["key"] == "mood" else (
-                f"{lt['star']} 星" if lt.get("star") is not None else "未评分"
-            )
+            if s["key"] == "mood":
+                val = "、".join(lt.get("state_labels") or []) or "未选择"
+            elif s["key"] == "appetite":
+                val = lt.get("level_label") or "未评"
+            else:
+                val = f"{lt['star']} 星" if lt.get("star") is not None else "未评"
             _event(events, lt.get("updated_at") or lt.get("date"), "state",
                    f"状态 · {s['label']} {lt.get('date', '')}", lt.get("remark") or val)
     for r in reports["recent"][:3]:

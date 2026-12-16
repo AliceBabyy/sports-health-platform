@@ -2,9 +2,12 @@
 # 状态记录迁移（幂等，可重复执行）：
 # 1) 建 state_appetite_record / state_myalgia_record / state_inflammation_record / state_mood_record /
 #    state_recovery_record 五张按天记录表；表名统一带 state_ 前缀（旧库改名见 scripts/migrate_state_table_prefix.py）。
-# 2) 评分字段按记录项区分：
-#    - 食欲 / 肌肉疼痛 / 炎症 / 恢复：star（0~5 可空；0=最低分，null=未评）；
+# 2) 评级字段按记录项区分：
+#    - 食欲：level（varchar(16) 五档单选：none/low/normal/slightly_high/high，可空）；
+#    - 肌肉疼痛 / 炎症 / 恢复：star（0~5 可空；0=最低分，null=未评）；
 #    - 情绪：state（jsonb 数组，四象限多选，可空）。
+# 2.1) 2026-12-16 食欲表由 star 改为 level：已有库自动加列、按旧星级回填（0/1→none、2→low、3→normal、
+#    4→slightly_high、5→high，null→null）、再删 star 并加 CHECK ck_state_appetite_level；新建库直接建 level 列。
 # 3) 2026-12-09 情绪表由 star 改为 state：已有库自动加列、按旧星级与备注回填、再删 star；
 #    新建库直接建 state 列。旧数据回填规则（一次性、有损，回填后可在页面逐条改）：
 #    备注命中「冷静 / 平静 / 平稳 / 稳定 / 正常 / 健壮」→ positive_low；
@@ -27,11 +30,24 @@ MOOD_SCORE_DDL = "state      jsonb        NULL"
 MOOD_COMMENT = "情绪状态记录（按天，每类每天一行；四象限多选）"
 
 STAR_TABLES = {
-    "state_appetite_record": ("uq_state_appetite_user_date", "ix_state_appetite_record_user_date_id", "食欲状态记录（按天，每类每天一行）"),
     "state_myalgia_record": ("uq_state_myalgia_user_date", "ix_state_myalgia_record_user_date_id", "肌肉疼痛状态记录（按天，每类每天一行）"),
     "state_inflammation_record": ("uq_state_inflammation_user_date", "ix_state_inflammation_record_user_date_id", "炎症状态记录（按天，每类每天一行）"),
     "state_recovery_record": ("uq_state_recovery_user_date", "ix_state_recovery_record_user_date_id", "恢复状态记录（按天，每类每天一行）"),
 }
+APPETITE_TABLE = "state_appetite_record"
+APPETITE_SCORE_DDL = "level      varchar(16)  NULL"
+APPETITE_BACKFILL_SQL = """
+UPDATE state_appetite_record
+SET level = CASE
+    WHEN star IS NULL THEN NULL
+    WHEN star <= 1 THEN 'none'
+    WHEN star = 2 THEN 'low'
+    WHEN star = 3 THEN 'normal'
+    WHEN star = 4 THEN 'slightly_high'
+    ELSE 'high'
+END
+WHERE level IS NULL AND star IS NOT NULL
+"""
 
 MOOD_BACKFILL_SQL = """
 UPDATE state_mood_record
@@ -103,6 +119,35 @@ def _upgrade_mood(cur) -> None:
     )
 
 
+def _upgrade_appetite(cur) -> None:
+    """旧库把食欲表 star 换成 level：加列 → 回填 → 删 star → 加 CHECK。"""
+    cols = _columns(cur, APPETITE_TABLE)
+    if "level" not in cols:
+        cur.execute(f'ALTER TABLE "{APPETITE_TABLE}" ADD COLUMN level varchar(16) NULL')
+        print("完成：state_appetite_record 新增 level 列。")
+    if "star" in cols:
+        cur.execute(APPETITE_BACKFILL_SQL)
+        cur.execute(f'ALTER TABLE "{APPETITE_TABLE}" DROP COLUMN star')
+        print("完成：state_appetite_record 已回填 level 并移除 star。")
+    cur.execute(
+        f"""
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_state_appetite_level') THEN
+                ALTER TABLE "{APPETITE_TABLE}"
+                    ADD CONSTRAINT ck_state_appetite_level
+                    CHECK (level IS NULL OR level IN ('none', 'low', 'normal', 'slightly_high', 'high'));
+            END IF;
+        END $$;
+        """
+    )
+    cur.execute(f'COMMENT ON TABLE "{APPETITE_TABLE}" IS %s', ("食欲状态记录（按天，每类每天一行；五档单选）",))
+    cur.execute(
+        f'COMMENT ON COLUMN "{APPETITE_TABLE}".level IS %s',
+        ("食欲等级：none 无食欲 / low 食欲冷淡 / normal 食欲正常 / slightly_high 食欲略高 / high 食欲亢奋，可空",),
+    )
+
+
 def run() -> None:
     conn = psycopg2.connect(DSN)
     conn.autocommit = True
@@ -111,6 +156,13 @@ def run() -> None:
             _create_table(cur, table, unique, idx, comment, "star       smallint     NULL")
             cur.execute(f'COMMENT ON COLUMN "{table}".star IS %s', ("星级 0~5，可空；0=最低分，null=未评",))
             print(f"完成：{table} 表结构与注释已就绪。")
+        _create_table(
+            cur, APPETITE_TABLE, "uq_state_appetite_user_date",
+            "ix_state_appetite_record_user_date_id",
+            "食欲状态记录（按天，每类每天一行；五档单选）", APPETITE_SCORE_DDL,
+        )
+        _upgrade_appetite(cur)
+        print(f"完成：{APPETITE_TABLE} 表结构与注释已就绪。")
         _create_table(
             cur, MOOD_TABLE, "uq_state_mood_user_date",
             "ix_state_mood_record_user_date_id", MOOD_COMMENT, MOOD_SCORE_DDL,

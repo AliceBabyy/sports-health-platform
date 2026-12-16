@@ -182,9 +182,12 @@ async def get_state_records(
 ) -> dict:
     """取状态记录：食欲 appetite / 肌肉疼痛 myalgia / 炎症 inflammation / 情绪 mood / 恢复 recovery。
 
-    食欲、肌肉疼痛、炎症、恢复用 star（0~5 可空，0=最低分）；情绪 mood 用 state 四象限多选
-    （positive_high 积极高唤醒 / positive_low 积极低唤醒 / negative_high 消极高唤醒 / negative_low 消极低唤醒），
-    外加 remark 描述。范围可选：days_back 或 start_date + end_date；都不传取全部历史；limit 为可选条数。
+    食欲 appetite 用 level（五档单选键：none 无食欲 / low 食欲冷淡 / normal 食欲正常 /
+    slightly_high 食欲略高 / high 食欲亢奋，可空，中文见 level_label）；
+    肌肉疼痛、炎症、恢复用 star（0~5 可空，0=最低分，越高越明显/越好）；
+    情绪 mood 用 state 四象限多选（positive_high 积极高唤醒 / positive_low 积极低唤醒 /
+    negative_high 消极高唤醒 / negative_low 消极低唤醒），外加 remark 描述。
+    范围可选：days_back 或 start_date + end_date；都不传取全部历史；limit 为可选条数。
     问某天 / 某段时间的食欲、肌肉酸痛、炎症、情绪或恢复状态时调用。
     """
     uid = _user_id(config)

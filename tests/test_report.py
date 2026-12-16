@@ -64,6 +64,26 @@ def test_resolve_period_month_partial():
     assert p.partial is True
 
 
+# ---------- 状态记录事实（食欲五档） ----------
+def test_state_facts_appetite_levels(db):
+    from app.modules.state_record.models import AppetiteRecord
+
+    db.add(AppetiteRecord(user_id=1, date=date(2026, 11, 10), level="normal"))
+    db.add(AppetiteRecord(user_id=1, date=date(2026, 11, 11), level="high"))
+    db.add(AppetiteRecord(user_id=1, date=date(2026, 11, 12), level=None, remark="只写了备注"))
+    db.commit()
+    period = facts.resolve_period("weekly", LAST_WEEK, today=TODAY)
+    data = facts.build_facts(db, _user(), period)
+    t = data["state"]["types"]["appetite"]
+    assert t["days"] == 3
+    assert t["rated_days"] == 2
+    assert t["avg"] is None
+    assert t["states"] == {}
+    assert t["levels"] == {"食欲正常": 1, "食欲亢奋": 1}
+    assert data["state"]["types"]["mood"]["levels"] == {}
+    assert data["state"]["types"]["recovery"]["levels"] == {}
+
+
 # ---------- 事实快照 ----------
 def test_build_facts_empty(db):
     p = facts.resolve_period("weekly", LAST_WEEK, today=TODAY)

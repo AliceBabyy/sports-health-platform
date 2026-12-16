@@ -187,7 +187,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `get_swim_records` | 游泳明细、距离、时长、配速、划频、泳姿、练习计划 `practice_plan` 和心得 |
 | `get_dance_records` | 舞蹈明细、舞种、老师、风格、评分、热量和心得 |
 | `get_body_measurements` | 基础、期望、围度、目标四组身材数据及指定指标趋势 |
-| `get_state_records` | 食欲、肌肉疼痛、炎症、恢复四类星级记录，以及情绪四象限多选（`state` 键数组 + 中文 `state_labels`） |
+| `get_state_records` | 食欲五档单选 `level`（`none` 无食欲 / `low` 食欲冷淡 / `normal` 食欲正常 / `slightly_high` 食欲略高 / `high` 食欲亢奋 + `level_label`）、肌肉疼痛 / 炎症 / 恢复星级 `star`，以及情绪四象限多选（`state` 键数组 + 中文 `state_labels`）；返回 `appetite_levels` 字典与口径 `note` |
 | `get_cycle_records` | 周期参考值、月经记录、派生长度、每日疼痛与 note、当前阶段；仅女性账号，其他账号 403 |
 | `get_profile_info` | 昵称、性别、年龄、账号状态、注册时间，专项档案（女性 10 个、男性与未填性别 9 个，不含生理期；每项含最近一套与兼容保留历史（最多 3 套），题目带 `local_key/aspect/label/hint/placeholder/max_length/answer`），以及 `health_profile_meta`（`filled/set_count/skill_count/created_at/updated_at`），不含密码等敏感字段 |
 | `get_notes` | 用户随记（便签 + 笔记）：`keyword`（≤60 字，可空）先做关键词（标题 > 摘要 > 正文）召回，命中不够时才用语义向量补位，关键词命中始终排在前面；`note_type` 可限定 `sticky`/`note`；`limit` 默认 10、上限 50。返回 `notes[]{id, note_type, title, summary, updated_at, char_count, content, matched_in, matched_by, truncated, outline[], outline_truncated}` 与 `total/count/matched/retrieval/budget/trace`，单条正文截断 1500 字、总量预算 12000 字，超出部分只报数量不返回正文；`outline` 是块级目录（`chunk_id/ordinal/heading_path/start_offset/end_offset/chars/text_hash`），`truncated=true` 时据此改走 `get_note_chunks`，不要拿截断正文回写 |
@@ -477,7 +477,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |
 | 报告迁移与定时任务 | `scripts/migrate_reports.py`、`scripts/generate_reports.py`、`scripts/migrate_scheduler.py`、`app/modules/system/scheduler/`（定时任务定义/执行/管理页） |
 | 每日建议事实 / 清洗 / 服务 / 模型 | `app/modules/daily_advice/facts.py`、`ai.py`、`service.py`、`models.py`、`schemas.py` |
-| 每日建议提示词 | `app/ai/prompts/daily_advice_v6.txt` |
+| 每日建议提示词 | `app/ai/prompts/daily_advice_v7.txt`（2026-12-16 起，替换并删除 v6；状态块食欲改为 `level` 五档） |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
 | 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |

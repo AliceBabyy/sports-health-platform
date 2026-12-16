@@ -147,10 +147,56 @@
 .ud-path { font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace); font-size: 11.5px; word-break: break-all; }
 .ud-ua { max-width: 260px; color: var(--color-text-tertiary); font-size: 11.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* 直接展示区（账号信息 + 身材数据）与更多数据按钮 */
+.ud-primary-grid { display: flex; flex-direction: column; gap: 12px; }
+.ud-sec-sub { display: block; margin: 10px 0 6px; }
+.ud-more-card { margin-top: 12px; }
+.ud-btn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ud-sec-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--bg-section);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s;
+  min-width: 0;
+  font: inherit;
+}
+.ud-sec-btn:hover { border-color: var(--color-accent); background: var(--bg-card); }
+.ud-sec-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.ud-sec-name { font-size: 13.5px; color: var(--color-text); }
+.ud-sec-hint { font-size: 11.5px; color: var(--color-text-tertiary); word-break: break-word; }
+.ud-sec-arrow { font-size: 11.5px; color: var(--color-accent-strong); margin-top: 2px; }
+
+/* 弹窗：区块详情 */
+.ud-section-modal {
+  width: min(920px, calc(100vw - 32px));
+  max-width: 920px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ud-section-body {
+  overflow-y: auto;
+  padding: 4px 2px 12px;
+  min-height: 60px;
+  flex: 1 1 auto;
+}
+.ud-section-body .ud-card-sub { margin-bottom: 8px; }
+.ud-section-body .ud-log-pages { position: sticky; bottom: 0; background: var(--bg-card); padding-bottom: 2px; }
+
 /* ---------- 手机端 ---------- */
 @media (max-width: 900px) {
   .ud-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ud-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ud-btn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
   .ud-head-top { align-items: flex-start; }
@@ -169,4 +215,10 @@
   .ud-table th, .ud-table td { padding: 6px 7px; }
   .ud-log-pages { flex-wrap: wrap; }
   .ud-log-btns .btn { min-height: 34px; }
+  .ud-sec-btn { padding: 10px 12px; min-height: 64px; }
+  .ud-section-modal { width: calc(100vw - 20px); max-height: 90vh; }
+  .ud-section-body { max-height: none; }
+}
+@media (max-width: 480px) {
+  .ud-btn-grid { grid-template-columns: 1fr; }
 }

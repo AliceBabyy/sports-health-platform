@@ -2,7 +2,7 @@
 {% block title %}用户详情 · 系统设置 · 体序{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="/static/css/pages/system_users_management.css?v=20261216b">
-<link rel="stylesheet" href="/static/css/pages/system_user_detail.css?v=20261216a">
+<link rel="stylesheet" href="/static/css/pages/system_user_detail.css?v=20261216b">
 {% endblock %}
 {% block content %}
 <div class="ud-page" data-user-id="{{ detail_user_id }}" data-current-user-id="{{ current_user_id }}">
@@ -82,7 +82,17 @@
     </form>
   </div>
 </div>
+<div class="modal-mask" id="udSectionModal">
+  <div class="modal ud-section-modal">
+    <div class="modal-title" id="udSectionTitle">数据详情</div>
+    <div class="ud-section-body" id="udSectionBody"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-close="udSectionModal">关闭</button>
+    </div>
+  </div>
+</div>
+
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/system_user_detail.js?v=20261216a"></script>
+<script src="/static/js/system_user_detail.js?v=20261216b"></script>
 {% endblock %}

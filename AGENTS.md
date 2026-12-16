@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | 任意功能或模块 | `docs/ARCHITECTURE.md` | `README.md`、`docs/ARCHITECTURE.md`、`scripts/schema.sql`、`docs/数据库建表设计.md` |
 | AI 功能 | `docs/ARCHITECTURE.md`、`docs/AI_ARCHITECTURE.md`、`docs/AIplan.md` | `docs/AI_ARCHITECTURE.md`；版本进度维护 `docs/AIplan.md`；并同步上述通用文档 |
-| 前端页面、样式或交互 | `docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md` | `docs/FRONTEND_GUIDELINES.md`，并同步上述通用文档 |
+| 前端页面、样式或交互 | `docs/ARCHITECTURE.md`、`docs/FRONTEND_GUIDELINES.md` | `docs/FRONTEND_GUIDELINES.md`（含移动端适配），并同步上述通用文档 |
 | 运动模块 | `docs/ARCHITECTURE.md`、`docs/SPORT_MODULE_GUIDELINES.md`、`docs/数据库建表设计.md` | `docs/SPORT_MODULE_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/数据库建表设计.md`、`scripts/schema.sql`，并同步 `README.md` |
 | 状态记录（新增或修改记录项） | `docs/ARCHITECTURE.md`、`docs/STATE_RECORD_GUIDELINES.md`、`docs/数据库建表设计.md` | `docs/STATE_RECORD_GUIDELINES.md`、`docs/ARCHITECTURE.md`、`docs/数据库建表设计.md`、`scripts/schema.sql`、`scripts/migrate_state_record.py`、`docs/API_REFERENCE.md`，并同步 `README.md` |
 | 数据库表或字段 | `docs/数据库建表设计.md`、`docs/ARCHITECTURE.md`、`scripts/migrations/README.md` | `docs/数据库建表设计.md`、`scripts/migrations/*.sql`，并维护数据库 `COMMENT` 注释；`scripts/schema.sql` 由部署脚本自动导出，不手工编辑 |
 | 任意 HTTP 接口（新增、删除、改字段或改权限） | `docs/API_REFERENCE.md`、`docs/ARCHITECTURE.md` | `docs/API_REFERENCE.md`（同步模块表与计数）；涉及模块职责时同步 `docs/ARCHITECTURE.md` |
-| 部署、运维脚本或服务器配置 | `docs/ARCHITECTURE.md` 第 12 节、`README.md` 4.2 | `docs/ARCHITECTURE.md`、`README.md` |
+| 部署、运维脚本或服务器配置 | `docs/ARCHITECTURE.md` 第 12 节、`README.md` 4.2、`.github/workflows/deploy.yml` | `docs/ARCHITECTURE.md`、`README.md` |
 
 1. `docs/ARCHITECTURE.md` 只记录已实现的系统结构、功能和约束，不记录未实现内容或设计设想。
 2. `docs/AIplan.md` 只在 AI 功能发生改动时维护；前端和运动模块分别按对应规范文档维护。
@@ -62,6 +62,7 @@
 
 1. 删除多余标语、说明文字和次要标签。删除后若界面难以理解，说明布局有问题，应直接重新设计。
 2. 每次开发后如需重启服务，完成操作后必须关闭服务，不得保留监听端口。
+3. **每次新增、修改或更新页面功能、交互或样式后，必须同步检查并维护手机端布局**：新增按钮/字段/弹窗/列表要在 ≤768px 窄屏下可操作、不互相遮挡、不产生页面级横向溢出；宽表格必须包在 `.table-wrap` 内横向滚动，弹窗宽度按公共规则近全屏，触控控件保持可点高度。移动端复用桌面结构与接口，不另做页面。涉及页面展示的接口或样式改动同样适用，并在交付前完成窄屏验证。
 
 ## 六、接口文档契约
 
@@ -79,7 +80,7 @@
 1. 生产环境为云主机上的 Docker Compose 三服务：`app`（FastAPI）、`db`（PostgreSQL + pgvector）、`caddy`（HTTPS 与反向代理）。`app` 与 `db` 端口只绑 `127.0.0.1`，公网仅开放 80/443，外部访问统一经 Caddy。
 2. 生产库是唯一写入主库。本机 PostgreSQL 16（`127.0.0.1:5432`）里的副本由 `scripts/sync_local_db.ps1` 从生产备份重建，是只读副本，不得在本机执行业务写入，否则下次同步会被生产数据整体覆盖。
 3. 数据库结构变更一律写 `scripts/migrations/日期_描述.sql`：幂等 DDL（`IF NOT EXISTS` / `OR REPLACE`）、新表新字段必须带 `COMMENT`，由 `scripts/apply_migrations.sh` 在部署时执行并记入 `.applied_migrations`。不得直接在生产库手工改结构。
-4. `scripts/schema.sql` 是 `scripts/dump_schema.ps1` 从生产库导出的结构快照，文件头标注 `[AUTO-GENERATED]`，禁止手工编辑。表结构变更只需写迁移文件，部署流程会自动刷新该快照。
-5. 部署统一走 `scripts/deploy_update.ps1`（打包 → 上传 → 执行迁移 → 重建容器 → 验证 `/login` → 刷新 `schema.sql`），不得跳过迁移直接重启容器。
+4. `scripts/schema.sql` 是 `scripts/dump_schema.ps1` 从生产库导出的结构快照，文件头标注 `[AUTO-GENERATED]`，禁止手工编辑。GitHub Actions 通道不负责回写快照，表结构变更部署后在本机执行 `.\scripts\dump_schema.ps1` 并提交；`deploy_update.ps1` 通道会自动刷新。
+5. 部署主通道为 GitHub Actions：`.github/workflows/deploy.yml` 在 push `master` 或手动触发后经 SSH 登录服务器执行「`git reset --hard origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → 轮询验证 `/login` 200」，失败则中断并输出 app 日志，最后发飞书通知（未配置 webhook 跳过）。仓库 Secrets 只用 `SSH_HOST`、`SSH_USER`、`SSH_KEY` 与可选的 `FEISHU_WEBHOOK`，不得写入仓库或文档。`scripts/deploy_update.ps1` 保留为本地手动/离线通道（打包 → 上传 → 解压 → 迁移 → 重建 → 验证 → 刷新 `schema.sql`），两条通道都不得跳过迁移直接重启容器。
 6. 备份：生产库每日 03:30 由 `scripts/backup_db.sh` 导出到 `/root/backups` 并保留 7 天；本机用 `scripts/pull_backup.ps1` 拉取最新副本，保留 8 份。执行破坏性结构变更（改类型、删列）前先手动跑一次备份。
 7. 服务器地址、SSH 私钥、数据库口令与 `.env.docker` 不得写入仓库或文档。

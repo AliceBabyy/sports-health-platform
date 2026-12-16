@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}健康档案 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/health_profile.css?v=20261128d">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/health_profile.css?v=20261216a">{% endblock %}
 {% block content %}
 <div class="page-head hp-page-head">
   <div class="hp-page-title">
     <h1>健康档案</h1>
-    <div class="page-desc">每个专项分开记录；点「新增/编辑」打开弹窗，修改问题与回答，也可自定义添加新问题。</div>
+    <div class="page-desc">每个专项分开记录；点「新增/编辑」打开弹窗，修改或删除问题与回答，也可自定义添加新问题。</div>
   </div>
   {% if filled %}
   <button class="btn btn-sm hp-clear" id="hpClear" type="button">清空档案</button>
@@ -97,5 +97,5 @@
 <script>
   window.INIT_HP_CARDS = {{ cards | tojson }};
 </script>
-<script src="/static/js/health_profile.js?v=20261128d"></script>
+<script src="/static/js/health_profile.js?v=20261216a"></script>
 {% endblock %}

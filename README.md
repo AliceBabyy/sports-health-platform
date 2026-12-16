@@ -268,7 +268,7 @@ SSR 单体应用：**FastAPI + Jinja2 + SQLAlchemy + PostgreSQL**，端口 **801
 
 V1 范围：注册/登录认证 + 模块（身材数据 BD / 状态记录 SR / 健身训练 TR / 游泳 SW / 舞蹈 DA / 生理周期 MC / 个人信息 PR）。
 
-健康档案（2026-11-26 专项化重构，2026-11-27 视图优化）：侧栏「个人信息」分组新增子页 `/profile/health-profile`，固定可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期），已建立卡默认只读展示题目与答案全文（未答显示「—」），卡头「新增/编辑」打开弹窗，弹窗内可改问题文字和回答，末尾「+ 添加一个问题」可自定义追加，题数不设上限。页头展示已建立专项/累计问题/已填写回答/最近更新四项概况；题目由「健康档案测试」角色按 10 个专项（展示名统一 `测试-` 前缀：测试-目标档案/测试-饮食档案/测试-运动档案/测试-健身档案/测试-睡眠档案/测试-生活方式/测试-生理期档案/测试-形体矫正/测试-伤病档案/测试-档案补充）在对话中生成，每套 3~10 题（健身档案 6~10 题）；`health_profile` 按 `set_id` 分套、一行一道题，字段 `set_id / skill_key / aspect / local_key(q1、q2...) / label / hint / placeholder / max_length / answer / sort_order / set_generated_at`，唯一约束 `(user_id,set_id,local_key)`；AI 单批仍只生成 3~10 题，已有专项时同标题覆盖、新标题追加，保存后的总题数可超过 10，同一专项持续累积一套，旧套兼容保留但不自动删除。文本不做结构化解析，只作 AI 每日建议与 Agent 只读工具的参考，不参与代码硬约束。现有库运行 `python scripts/migrate_health_profile_aspects.py`（仅原表 0 行时执行）；已有数据的库补 `sport` aspect 运行 `python scripts/migrate_health_profile_sport.py`（只改 CHECK，不删数据）；曾建过四个临时健身专项的库运行 `python scripts/migrate_profile_fitness_merge.py` 清理旧技能（保留既有档案答案）；支持超过 10 题前运行 `python scripts/migrate_health_profile_local_key.py` 放宽题号字段。
+健康档案（2026-11-26 专项化重构，2026-11-27 视图优化）：侧栏「个人信息」分组新增子页 `/profile/health-profile`，固定可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期），已建立卡默认只读展示题目与答案全文（未答显示「—」），卡头「新增/编辑」打开弹窗，弹窗内可改问题文字和回答、逐题点「删除」移除问题（保存后题号重排），全部删空并确认保存则删除该专项档案；末尾「+ 添加一个问题」可自定义追加，题数不设上限。页头展示已建立专项/累计问题/已填写回答/最近更新四项概况；题目由「健康档案测试」角色按 10 个专项（展示名统一 `测试-` 前缀：测试-目标档案/测试-饮食档案/测试-运动档案/测试-健身档案/测试-睡眠档案/测试-生活方式/测试-生理期档案/测试-形体矫正/测试-伤病档案/测试-档案补充）在对话中生成，每套 3~10 题（健身档案 6~10 题）；`health_profile` 按 `set_id` 分套、一行一道题，字段 `set_id / skill_key / aspect / local_key(q1、q2...) / label / hint / placeholder / max_length / answer / sort_order / set_generated_at`，唯一约束 `(user_id,set_id,local_key)`；AI 单批仍只生成 3~10 题，已有专项时同标题覆盖、新标题追加，保存后的总题数可超过 10，同一专项持续累积一套，旧套兼容保留但不自动删除。文本不做结构化解析，只作 AI 每日建议与 Agent 只读工具的参考，不参与代码硬约束。现有库运行 `python scripts/migrate_health_profile_aspects.py`（仅原表 0 行时执行）；已有数据的库补 `sport` aspect 运行 `python scripts/migrate_health_profile_sport.py`（只改 CHECK，不删数据）；曾建过四个临时健身专项的库运行 `python scripts/migrate_profile_fitness_merge.py` 清理旧技能（保留既有档案答案）；支持超过 10 题前运行 `python scripts/migrate_health_profile_local_key.py` 放宽题号字段。
 
 账号注销：个人信息页可退出登录，或在输入当前密码后选择“注销但保留数据”（users.status=停用，禁止登录）和“注销并清除所有数据”（删除用户及所有关联记录）。停用账号可在注册页勾选恢复并凭同名账号、原密码恢复原 user_id 和数据。管理员角色已用于 `/system` 管理区（定时任务、内置角色、内置技能）；停用账号的恢复与清除仍通过受控数据库操作。现有库运行 `python scripts/migrate_user_status.py` 增加状态列。
 严格按《个人健康管理平台开发需求文档》V1 + UI 设计图 + 技术栈实现。
@@ -446,13 +446,17 @@ gunzip -c sh-db.sql.gz | docker compose exec -T db psql -U postgres -d sports-he
 docker compose up -d --build
 ```
 
-日常更新（本机执行一条命令）：
+日常更新（主通道，GitHub Actions）：
+
+push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.yml`。工作流经 SSH 登录服务器执行：拉取 `origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → 轮询验证 `http://127.0.0.1:8010/login` 返回 200（失败输出 `docker compose logs app` 并中止），最后向飞书推送成功/失败通知（未配置则跳过）。仓库 Secrets 需配置 `SSH_HOST`、`SSH_USER`、`SSH_KEY`，可选 `FEISHU_WEBHOOK`。
+
+本地手动更新（备用/离线通道）：
 
 ```powershell
 .\scripts\deploy_update.ps1
 ```
 
-依次完成：打包 → scp 上传 → 解压 → 执行 `scripts/migrations/*.sql` → 重建 `app` 容器 → 验证 `/login` → 从线上刷新 `scripts/schema.sql`。**迁移在重建容器之前执行**，保证新代码启动时库结构已就绪。
+依次完成：打包 → scp 上传 → 解压 → 执行 `scripts/migrations/*.sql` → 重建 `app` 容器 → 验证 `/login` → 从线上刷新 `scripts/schema.sql`。**迁移在重建容器之前执行**，保证新代码启动时库结构已就绪。两条通道都不跳过迁移；GitHub Actions 不回写 `schema.sql`，结构变更部署后用 `.\scripts\dump_schema.ps1` 在本机刷新并提交。
 
 结构变更：
 

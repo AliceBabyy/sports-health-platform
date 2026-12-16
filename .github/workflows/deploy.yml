@@ -15,21 +15,39 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: 远程拉取并重建
+      # 与 scripts/deploy_update.ps1 保持同一顺序：拉代码 → 起库 → 迁移 → 重建 → 验证 /login
+      # 迁移失败会中断脚本，不会重建容器；服务器上的 .env.docker 与数据卷不受影响
+      - name: 远程拉取、迁移并重建
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
-          # 服务器上要装依赖、构建镜像，留足时间
-          command_timeout: 10m
+          # 服务器上要装依赖、构建镜像并等待应用启动，留足时间
+          command_timeout: 15m
           script: |
-            set -e
+            set -euo pipefail
             cd /opt/sh
             git fetch origin master
             git reset --hard origin/master
+            docker compose up -d db
+            bash scripts/apply_migrations.sh
             docker compose up -d --build
             docker compose ps
+
+            # 等待应用就绪并验证 /login 返回 200
+            ok=0
+            for i in $(seq 1 24); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/login || true)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              sleep 5
+            done
+            if [ "$ok" != "1" ]; then
+              echo "应用验证失败：/login 未返回 200"
+              docker compose logs app --tail 80
+              exit 1
+            fi
+            echo "部署完成：/login -> 200"
 
       # 无论成功还是失败都推一条飞书消息；没配 webhook 时静默跳过
       - name: 飞书通知

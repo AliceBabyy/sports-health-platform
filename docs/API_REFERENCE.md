@@ -217,14 +217,14 @@
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /profile` | 无 | 无 | HTML 页面 | 账号资料页（基本资料、密码、注销；显示账号创建/更新时间） |
-| `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套，未建立显示新增入口；点「新增/编辑」打开弹窗，可改问题、改回答并追加新题 |
+| `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套，未建立显示新增入口；点「新增/编辑」打开弹窗，可改问题、删除问题、改回答并追加新题 |
 | `POST /api/profile` | JSON | `display_name`（≤32，必填）、`gender`（`男`/`女`/空）、`age`（字符串，空或 1~120） | `{ok, display_name, gender, age}` | 更新基本资料，返回最新值供顶栏同步 |
 | `POST /api/profile/password` | JSON | `current_password`、`new_password`、`confirm_password` | `{ok}` | 修改密码：校验当前密码、两次新密码一致、新密码 ≥6 且不得与旧密码相同 |
 | `DELETE /api/profile/account` | JSON | `mode`（`retain`/`purge`）、`current_password` | `{ok}` | 注销账号：`retain` 停用保留数据，`purge` 删除用户及全部关联数据；成功后清会话 |
 | `GET /api/profile/health-profile` | 无 | 无 | `{ok, filled, sets:[{set_id, skill_key, name, generated_at, items[]{local_key, aspect, label, hint, placeholder, max_length, answer}}]}` | 读取已存储的专项档案；每个专项只返回最近一套，未填写时 `filled=false`、`sets=[]`；非女性账号不返回 `profile_cycle` 套 |
 | `PUT /api/profile/health-profile` | JSON | `items[]{set_id, local_key(q1、q2...，≤64), answer(≤255)}` | 同 GET | 逐题保存已存储档案：`(set_id, local_key)` 必须已存在，空串清空该题但保留题目；不新增、不删除套装；未知题或超长 400 |
 | `POST /api/profile/health-profile/sets` | JSON | `skill_key`、`questions[]{local_key(q1、q2...，≤64), aspect, label(≤48), hint(≤120), placeholder(≤120), max_length(50~255), answer(≤255)}`（至少 1 题，不设上限） | 同 GET | 页面新增专项：无该专项时建一套；已有最近一套时直接编辑；题号须从 q1 连续，aspect 须属于该专项，题目总数不设上限；题目重复/超限 400 |
-| `PUT /api/profile/health-profile/sets/{set_id}` | 路径参数 + JSON | 路径 `set_id`；体 `skill_key`（可空，必须与套一致）、`questions[]`（字段同上） | 同 GET | 页面编辑专项：改问题文本与答案，并在末尾追加 qN+1；不创建新套；`set_id` 不存在或越权 400 |
+| `PUT /api/profile/health-profile/sets/{set_id}` | 路径参数 + JSON | 路径 `set_id`；体 `skill_key`（可空，必须与套一致）、`questions[]`（字段同上，可为空数组） | 同 GET | 页面编辑专项：提交的 q1..qN 整体覆盖该套（改问题与答案、追加），未出现在本次提交中的旧题行会被删除；`questions=[]` 时删除整套；不创建新套；`set_id` 不存在或越权 400 |
 | `DELETE /api/profile/health-profile` | 无 | 无 | `{ok}` | 清空该用户全部专项档案行，页面回到空态 |
 
 ## 11. 总览 overview

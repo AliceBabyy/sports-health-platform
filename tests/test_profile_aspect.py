@@ -360,6 +360,55 @@ def test_page_set_can_create_edit_and_append_questions(db):
     assert view.sets[0]["questions"][-1]["local_key"] == "q12"
 
 
+def test_page_set_can_delete_questions_and_whole_set(db):
+    user = _user(db, "page_delete_user")
+
+    def page_questions(labels, answers=None):
+        answers = answers or {}
+        return [
+            {
+                "local_key": f"q{index + 1}",
+                "aspect": "diet",
+                "label": label,
+                "hint": "",
+                "placeholder": "",
+                "max_length": 200,
+                "answer": answers.get(f"q{index + 1}", ""),
+            }
+            for index, label in enumerate(labels)
+        ]
+
+    created = service.save_health_profile_page_set(
+        db, user, "profile_diet",
+        page_questions(["问题 A？", "问题 B？", "问题 C？"], {"q1": "A", "q2": "B", "q3": "C"}),
+    )
+    set_id = created["set_id"]
+
+    # 删除中间一题：剩余题重新编号为 q1、q2，旧的 q3 行被删除
+    updated = service.update_health_profile_page_set(
+        db, user, set_id,
+        page_questions(["问题 A？", "问题 C？"], {"q1": "A", "q2": "C"}),
+    )
+    assert updated["status"] == "updated"
+    assert updated["question_count"] == 2
+    view = service.get_health_profile(db, user.id)
+    latest = latest_set(view.all_sets, "profile_diet")
+    assert [q["local_key"] for q in latest["questions"]] == ["q1", "q2"]
+    assert [q["label"] for q in latest["questions"]] == ["问题 A？", "问题 C？"]
+    assert [q["answer"] for q in latest["questions"]] == ["A", "C"]
+
+    # 提交空题列表：整套删除
+    deleted = service.update_health_profile_page_set(db, user, set_id, [])
+    assert deleted["status"] == "deleted"
+    assert deleted["question_count"] == 0
+    assert service.get_health_profile(db, user.id) is None
+
+    from app.modules.profile.schemas import HealthProfileSetIn
+    assert HealthProfileSetIn.model_validate({"skill_key": "profile_diet", "questions": []}).questions == []
+    with pytest.raises(AppError):
+        service.save_health_profile_page_set(db, user, "profile_diet", [])
+
+
 def test_profile_info_returns_aspect_questionnaires(db):
     from app.modules.agent.tools import queries
 

@@ -304,7 +304,11 @@ def update_health_profile_page_set(
     questions: list[dict],
     skill_key: str = "",
 ) -> dict:
-    """页面编辑已有套：改问题文本、改答案，并在末尾追加 qN+1 新问题。"""
+    """页面编辑已有套：改题、改答案、追加 qN+1，或删除题目。
+
+    提交的题号须从 q1 连续；未出现在本次提交中的旧题行会被删除；
+    提交空数组时删除整套（返回 status=deleted）。
+    """
     set_entries = [
         entry for entry in _entries(db, user.id)
         if entry.set_id == set_id
@@ -318,11 +322,27 @@ def update_health_profile_page_set(
     if skill is None:
         raise AppError(400, "未知的档案专项")
     _check_profile_skill_access(db, user.id, skill)
+
+    if not questions:
+        for entry in set_entries:
+            db.delete(entry)
+        db.commit()
+        return {
+            "ok": True,
+            "status": "deleted",
+            "skill_key": actual_skill_key,
+            "skill_name": skill_name(actual_skill_key),
+            "set_id": set_id,
+            "question_count": 0,
+        }
+
     normalized, answers = _page_set_questions(questions, skill)
 
     entry_map = {entry.local_key: entry for entry in set_entries}
     generated_at = set_entries[0].set_generated_at
+    kept_keys: set[str] = set()
     for question in normalized:
+        kept_keys.add(question["local_key"])
         key = question["local_key"]
         entry = entry_map.get(key)
         if entry is None:
@@ -348,6 +368,10 @@ def update_health_profile_page_set(
         entry.max_length = question["max_length"]
         entry.answer = answers.get(key)
         entry.sort_order = question["sort_order"]
+
+    for entry in set_entries:
+        if entry.local_key not in kept_keys:
+            db.delete(entry)
 
     db.commit()
     return {

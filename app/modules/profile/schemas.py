@@ -58,9 +58,9 @@ class HealthProfileQuestionIn(BaseModel):
 
 
 class HealthProfileSetIn(BaseModel):
-    """页面新增/编辑一整套专项：至少 1 题，可继续追加，不限制题数。"""
+    """页面新增/编辑一整套专项：新增至少 1 题；编辑已有套时可为空数组（删除整套）。"""
 
     model_config = ConfigDict(extra="forbid")
 
     skill_key: str = Field(default="", max_length=64, description="专项 key；编辑已有套时可空")
-    questions: list[HealthProfileQuestionIn] = Field(min_length=1)
+    questions: list[HealthProfileQuestionIn] = Field(default_factory=list)

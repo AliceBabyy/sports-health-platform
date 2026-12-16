@@ -50,7 +50,7 @@
 
   function renderEditor() {
     if (!state) return;
-    const rows = state.questions.map(function (q, index) {
+    const rows = state.questions.length ? state.questions.map(function (q, index) {
       const value = esc(q.label);
       const answer = esc(q.answer);
       return '' +
@@ -58,13 +58,15 @@
           '<div class="hp-qedit-head">' +
             '<span class="hp-qno">' + String(index + 1).padStart(2, '0') + '</span>' +
             '<input class="input hp-q-label" type="text" maxlength="48" value="' + value + '" placeholder="写下问题">' +
+            '<button class="hp-q-del" type="button" data-action="remove-question" data-index="' + index +
+              '" aria-label="删除这道问题" title="删除这道问题">删除</button>' +
           '</div>' +
           (q.hint ? '<div class="hp-qhint">' + esc(q.hint) + '</div>' : '') +
           '<textarea class="input hp-q-answer" rows="2" maxlength="' + q.max_length + '" placeholder="' +
             esc(q.placeholder || '写下你的回答') + '">' + answer + '</textarea>' +
           '<div class="hp-qedit-foot"><span class="hp-char-count">0/' + q.max_length + '</span></div>' +
         '</div>';
-    }).join('');
+    }).join('') : '<div class="hp-qedit-empty">已删除全部问题，保存后将移除这个专项档案。</div>';
 
     body.innerHTML = rows +
       '<button class="hp-add-question" type="button"><span aria-hidden="true">+</span> 添加一个问题</button>';
@@ -90,6 +92,14 @@
       q.label = row.querySelector('.hp-q-label').value;
       q.answer = row.querySelector('.hp-q-answer').value;
     });
+  }
+
+  function removeQuestion(index) {
+    if (!state) return;
+    capture();
+    state.questions.splice(index, 1);
+    state.questions.forEach(function (q, i) { q.local_key = 'q' + (i + 1); });
+    renderEditor();
   }
 
   function addQuestion() {
@@ -125,7 +135,7 @@
     };
     title.textContent = (state.setId ? '编辑档案 · ' : '新增档案 · ') + state.skillName;
     sub.textContent = state.setId
-      ? '已有 ' + state.questions.length + ' 题；问题文字和回答都可以修改，也可以在末尾继续添加。'
+      ? '已有 ' + state.questions.length + ' 题；可修改、删除问题与回答，也可以在末尾继续添加。'
       : '从空白问题开始；写下问题与回答，也可以继续添加更多问题。';
     renderEditor();
     App.openModal('hpModal');
@@ -135,14 +145,23 @@
     if (!state || !saveBtn) return;
     capture();
     if (!state.questions.length) {
-      App.toast('至少需要一个问题', true);
-      return;
+      if (!state.setId) {
+        App.toast('至少需要一个问题', true);
+        return;
+      }
+      const ok = await App.confirmDialog({
+        title: '删除专项档案',
+        message: '「' + state.skillName + '」的全部问题与回答都会被删除，不可找回。',
+        confirmText: '删除',
+      });
+      if (!ok) return;
     }
     const blank = state.questions.find(function (q) { return !q.label.trim(); });
     if (blank) {
       App.toast('请先填写问题', true);
       return;
     }
+    const deletingSet = !state.questions.length && !!state.setId;
     const payload = {
       skill_key: state.skillKey,
       questions: state.questions.map(function (q) {
@@ -165,7 +184,7 @@
         : '/api/profile/health-profile/sets';
       await App.api(url, { method: state.setId ? 'PUT' : 'POST', body: payload });
       App.closeModal('hpModal');
-      App.toast('已保存');
+      App.toast(deletingSet ? '已删除该专项档案' : '已保存');
       setTimeout(function () { location.reload(); }, 350);
     } catch (err) {
       App.toast(err.message, true);
@@ -180,6 +199,13 @@
     if (!btn) return;
     const card = btn.closest('.hp-card');
     if (card) openCard(card);
+  });
+
+  body?.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-action="remove-question"]');
+    if (!btn) return;
+    const index = parseInt(btn.dataset.index || '-1', 10);
+    if (Number.isInteger(index) && index >= 0) removeQuestion(index);
   });
 
   modal?.querySelectorAll('[data-close="hpModal"]').forEach(function (btn) {

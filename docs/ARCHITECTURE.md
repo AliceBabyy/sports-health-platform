@@ -59,7 +59,7 @@
 | notes | notes / notes_revisions / note_chunks | 随记：便签（sticky）+ 笔记（note）同表；便签墙就地编辑 / 过长收起 / 拖拽排序，笔记分页列表 + 详情 / 编辑弹窗（正文 Markdown，编辑器所见即所得，支持插入表格；详情可切块视图查看切块边界与 hash）；标题 > 摘要 > 正文优先级搜索；软删除；块级 RAG（切块 + 偏移 + sha256 + 块向量），AI 只读 `get_notes`（带 outline）/ `get_note_chunks`、新建 `create_note`、元数据写 `update_note`、正文局部写 `patch_note`（含块级 `replace_chunk` / `append_to_chunk`，改前快照落 `notes_revisions`）；对话「保存为笔记」 |
 | report | reports | AI 运动周报/月报：/reports 单页周/月切换；事实层确定性计算（三运动 + 身材 + 状态 + 周期）→ 叙事层结构化输出 → 依据层；同周期快照复用、过期检测、软删除；空数据走规则文案不调模型；由 system/scheduler 子包按周一/每月 1 日 cron 触发 |
 | daily_advice | daily_advice | 侧栏「今日训练建议」：/api/daily-advice 读取与重新生成；事实层确定性计算（基础信息 + 身材 + 昨日/近 7 天负荷 + 近 30 天运动类型与习惯 + 最近一次运动 + 状态含恢复 + 当天计划 + 女性周期）→ 硬约束由代码降档 → 模型只解释；先判断今天是否训练日、有计划以计划为主线，不默认每天健身；一天一条，00:01 由 system/scheduler 子包触发，启动补跑缺失行 |
-| system | scheduled_jobs / job_runs / agent_personas / agent_chat_defaults / agent_skills | 系统管理区：聚合页面前缀 `/system` 与 API 前缀 `/api/system`，**仅管理员可访问**（AdminGateMiddleware 按前缀拦截），子模块以相对前缀 router 挂入；当前含 `scheduler/`（定时任务）、`personas/`（内置角色 CRUD + 任意工具/技能勾选 + 通用对话配置）与 `skills/`（平台内置技能管理：代码技能元数据可编辑+启停、定义只读，提示词与声明式技能 CRUD/版本/校验/试运行/运行记录），页面 `/system/scheduler`、`/system/personas`、`/system/skills` |
+| system | scheduled_jobs / job_runs / agent_personas / agent_chat_defaults / agent_skills | 系统管理区：聚合页面前缀 `/system` 与 API 前缀 `/api/system`，**仅管理员可访问**（AdminGateMiddleware 按前缀拦截），子模块以相对前缀 router 挂入；当前含 `users/`（用户管理：全量用户列表筛选分页、新建、编辑资料/角色/状态、启停、重置密码、彻底删除；保护当前登录管理员与至少一个启用管理员）、`scheduler/`（定时任务）、`personas/`（内置角色 CRUD + 任意工具/技能勾选 + 通用对话配置）与 `skills/`（平台内置技能管理：代码技能元数据可编辑+启停、定义只读，提示词与声明式技能 CRUD/版本/校验/试运行/运行记录），页面 `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai` |
 | agent | agent_conversations / agent_personas / agent_persona_versions / agent_skills / agent_skill_versions / agent_skill_runs | LangGraph 多会话/多轮问答；工具循环（agent ⇄ ToolNode）；10 个只读工具覆盖身材/状态记录/健身/游泳/舞蹈/生理周期/个人资料/随记/随记块，范围与条数按意图可选、不传即全量；平台代码/声明式/提示词技能（普通用户只读） + 用户私有提示词技能；10 个健康档案专项技能与保存工具、`custom_fitness_plan` 等均对所有角色开放，管理员可为任意角色自由勾选；生理周期数据工具、生理期档案专项与声明式 `cycle_records` 数据源只对女性账号开放（统一按 `gender == 女` 白名单，男性与未填性别调工具 403、专项技能 403、斜杠建议与技能列表不展示）；`custom_fitness_plan` 定制健身计划技能读取档案与运动数据，确认后保存健身计划（日期可指定，默认今天）；游泳计划修改走 `update_swim_plans`，只改 planned；斜杠自然语言触发、参数解析与追问续接；按用户技能集与角色/通用对话授权装配图；多角色（营养师/电子私教/健身教练/健康档案测试内置 + 用户自定义提示词角色，角色会话创建时固定版本、不可切换，角色定义只提供提示词；工具/技能默认全部开放，管理员可写显式白名单；普通会话范围由单行 `agent_chat_defaults` 统一管理，不是角色）；SSE 流式（含工具/技能/思考事件）；会话 CRUD/置顶/归属隔离；用户角色删除确认后可级联删除该角色全部会话与 checkpointer 线程；模型下拉；最近一轮可重新生成并覆盖；生成中途可停止并保留半截回答，停止后可「继续」续写或重新生成；按轮开启的 Tavily 联网搜索（默认关闭，未开启时不装配 `web_search`）；硬删除 |
 
 ## 5. 认证与会话机制
@@ -123,7 +123,7 @@
 
 ## 10. 前端组织
 
-- 页面模板 `app/templates`：`base.html` 提供公共布局与 `#modalDetail` 详情弹窗；`layout/sidebar.html` 为分组导航（身材数据 / 状态记录 / 运动训练·计划[健身/游泳/舞蹈/随记/报告] / 生理周期 / 个人信息 / 系统设置[定时任务/内置角色/内置技能/AI 配置]，仅女性账号显示周期入口；状态记录对男女开放，不做男性重定向）。
+- 页面模板 `app/templates`：`base.html` 提供公共布局与 `#modalDetail` 详情弹窗；`layout/sidebar.html` 为分组导航（身材数据 / 状态记录 / 运动训练·计划[健身/游泳/舞蹈/随记/报告] / 生理周期 / 个人信息 / 系统设置[用户管理/定时任务/内置角色/内置技能/AI 配置]，仅女性账号显示周期入口；状态记录对男女开放，不做男性重定向）。
 - `app/core/templating.py::render_page` 统一注入登录用户、导航高亮、面包屑、侧栏「今日」信息与常量；`today` 按请求取当天（`date.today()`），进程长跑跨天不会停留在启动日。侧栏「今日训练建议」以 `daily_advice` 轻量对象注入（一次索引查询，异常降级 `None` 不阻塞页面），卡片位于 `.today-card` 下方，收起侧栏时一并隐藏；`.sidebar-nav` 为 `flex:1 1 auto; min-height:0; overflow-y:auto`，避免小高度屏导航被卡片挤出。
 - 静态资源 `app/static`：css（base/layout/pages/*，含三运动共用的 `pages/sport_week.css`）、js（common.js 共享弹窗与工具函数 + 三运动共用的 `sport_week.js` + 各模块页面脚本）、vendor（echarts）、img。
 - 三运动页顶部都有新建计划、新增记录、Excel/JSON/AI 导入（AI 弹窗为第三个面板：文字 + 图片 + 识别结果）；主体第一块为周视图（ISO 周七日条带，常驻在上，2026-12-05 日/周合并），第二块为选中日详情，其后是档案、全部记录。周视图每条计划/记录独立 chip、点击打开原编辑弹窗；点击某天选中该日并高亮，下方日卡片切换为当天详情；每天「＋」按该日新建计划；`sport_week.js` / `sport_week.css` 为三模块共用。全部记录首列日期、次列类型、末列操作，含查看详情、编辑、删除及批量删除；健身全部记录列出类型/备注/时长/动作/容量（备注列 2026-11-10 由「训练内容」替换，训练内容仍在详情展示）。共用双栏使用可收缩网格列，宽表在卡片内部横向滚动；健身动作表和编辑动作区单独滚动。
@@ -142,6 +142,7 @@
 - 内置技能管理页 `/system/skills`：挂在侧栏「系统设置 → 内置技能」（`active=system_skills`），仅管理员可见；左侧按提示词/声明式/代码技能分组，进入页面优先选中提示词/声明式技能，没有时选中首个代码技能；右侧技能名/键/别名/分类/状态/能力描述与内容编辑。代码技能定义只读，名称/别名/描述/分类/状态可调整；提示词技能用纯文本域编辑提示词；声明式技能编辑 DSL。提示词与声明式技能均支持新建、版本化保存、校验、试运行、启停与删除；被内置角色显式白名单引用时删除返回 409。保存/启停/删除后重建常驻系统图并清空按用户图缓存，立即生效。页级脚本 `app/static/js/system_skills.js`，样式 `css/pages/system_skills.css`，模板 `app/templates/system/skills.html`。
 - 报告页 `/reports`：周报/月报单页（`?type=weekly|monthly&anchor=YYYY-MM-DD`），侧栏「运动训练/计划」第四项；顶部周期步进 + 进行中标记 + 生成/重新生成；4 张事实卡 → 叙事（亮点/留意/建议/周期视角/数据说明）→ 判断依据（运动/身体/状态/周期/完整度，周期块仅在有周期数据时渲染）→ 历史报告（软删除）。总览页顶部提供「周报」「月报」入口。页级脚本 `app/static/js/report.js`，样式 `css/pages/report.css`。
 - 定时任务页 `/system/scheduler`：挂在侧栏「系统设置」分组下（`active=scheduler`）；任务卡列表（任务名与说明、表达式中文化、下次执行、上次结果与累计次数、启用状态）+ 新建/编辑弹窗（触发类型 cron/interval/date、表达式、时区、参数）+ 执行历史（时间/来源/结果/耗时/摘要，分页）；卡片操作「立即执行 / 编辑 / 停用启用 / 删除」。页级脚本 `app/static/js/system_scheduler.js`，样式 `css/pages/system_scheduler.css`，模板 `app/templates/system/scheduler.html`。
+- 用户管理页 `/system/users-management`：挂在侧栏「系统设置 → 用户管理」（`active=users_management`），仅管理员可见；`app/modules/system/users/` 独立子包（`schemas.py` / `service.py` / 两个 router），API 统一 `/api/system/users-management`。页面顶部四格统计（全部/启用/停用/管理员），下方关键词+角色+状态筛选与用户表格（用户与 ID、性别/年龄、角色、状态、注册时间、操作：编辑 / 重置密码 / 停用启用 / 删除），新建与编辑共用弹窗（用户名创建后只读、初始密码仅新建可填、昵称/性别/年龄/角色/状态；编辑当前登录账号时角色和状态置灰并提示），重置密码独立弹窗（新密码+确认），删除走公共确认弹窗并提示不可恢复。页级脚本 `app/static/js/system_users_management.js`，样式 `css/pages/system_users_management.css`，模板 `app/templates/system/users_management.html`。手机端（≤768px）表格转为逐行卡片（`data-label` 左侧字段名、右侧值、操作按钮两列网格），筛选控件两列换行，统计条两列，弹窗单列铺满。服务端保护：不能修改当前登录管理员自己的角色、不能停用/删除当前登录账号，任何降级/停用/删除操作至少保留一个启用管理员；删除为彻底清理该用户在所有业务表、AI 会话/checkpointer 线程、私有角色与技能中的关联数据，其他用户不受影响。
 - AI 配置页 `/system/ai`：挂在侧栏「系统设置 → AI 配置」（`active=system_ai`），仅管理员可见；左侧按来源/模型清单/功能路由三组列出，右侧为对应编辑表单。来源可配 `base_url`、密钥变量名或加密写库、超时、重试与附加请求头；模型可配别名、上游模型名、能力、结构化方式、`extra_body`/通用参数、是否进对话下拉；功能路由固定 7 个键（`agent.chat`、`agent.skill_parse`、`import.text`、`import.vision`、`report.weekly`、`report.monthly`、`advice.daily`），每键只配一个模型。三表是唯一运行时来源，`.env` 不保存模型配置；保存后服务端清空运行时快照，下一次模型调用即按新配置执行，缺路由或别名未登记会直接报错。页面提供「测试连接」与「应用配置」。页级脚本 `app/static/js/system_ai.js`，样式 `css/pages/system_ai.css`，模板 `app/templates/system/ai.html`。
 
 ## 专项规范索引
@@ -169,7 +170,7 @@ sports-health-platform/
 │  │  ├─ notes/        # 随记：便签 + 笔记单表 CRUD / 软删 / 排序 / 分页搜索 + AI 取数口径
 │  │  ├─ report/       # AI 运动报告：reports 表 + 事实快照 + 叙事 + 自动生成
 │  │  ├─ daily_advice/ # 侧栏每日训练建议：facts + sanitize + service + /api/daily-advice
-│  │  ├─ system/       # 系统管理区：聚合 /system 页面与 /api/system API；scheduler/ 定时任务、personas/ 内置角色、skills/ 内置技能
+│  │  ├─ system/       # 系统管理区：聚合 /system 页面与 /api/system API；users/ 用户管理、scheduler/ 定时任务、personas/ 内置角色、skills/ 内置技能、ai_config/ 模型配置
 │  │  └─ agent/        # AI 助手：LangGraph 图 + checkpointer + 会话/SSE + skills 技能子系统
 │  ├─ templates/       # Jinja2 页面
 │  └─ static/          # css / js / vendor(echarts) / img

@@ -102,6 +102,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 `agent_persona_versions`、`agent_personas.tool_grants / skill_grants` 两列与 `agent_chat_defaults`，会话表增加两列。迁移
 `python scripts/migrate_agent_personas.py`、`python scripts/migrate_agent_persona_grants.py`、`python scripts/migrate_agent_chat_defaults.py`，种子 `python scripts/seed_agent_personas.py`。
 
+**V2.30 用户管理（2026-12-16）**：系统设置新增「用户管理」页 `/system/users-management`（侧栏「系统设置 → 用户管理」，`app/modules/system/users/`），仅管理员可访问：支持查看全部用户、按关键词/角色/状态筛选分页与全局统计，新建账号，编辑昵称/性别/年龄/角色/状态，启停账号，重置密码与彻底删除账号（同时清理该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记、报告、每日建议、AI 会话及 checkpointer、私有角色/技能中的全部数据）。保护规则：当前登录管理员不能降级/停用/删除自己，任何操作至少保留一个启用管理员账号。API 统一为 `/api/system/users-management`，自动受管理员前缀门禁保护；页面脚本 `app/static/js/system_users_management.js`、样式 `css/pages/system_users_management.css`，窄屏表格自动转为卡片布局。
+
 **健康档案专项技能（2026-11-26 重构）**：平台内置 `health_profile_test` 角色，健康档案拆成 10 个专项，每个专项一个平台代码技能，展示名统一加 `测试-` 前缀：
 `profile_goal`（测试-目标档案）、`profile_diet`（测试-饮食档案）、`profile_exercise`（测试-运动档案）、
 `profile_fitness`（测试-健身档案）、`profile_sleep`（测试-睡眠档案）、

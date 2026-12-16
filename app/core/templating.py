@@ -46,6 +46,7 @@ NAV_GROUPS = [
         "label": "系统设置",
         "short": "系统",
         "children": [
+            {"key": "users_management", "url": "/system/users-management", "label": "用户管理", "short": "用户"},
             {"key": "scheduler", "url": "/system/scheduler", "label": "定时任务", "short": "定时"},
             {"key": "system_personas", "url": "/system/personas", "label": "内置角色", "short": "角色"},
             {"key": "system_skills", "url": "/system/skills", "label": "内置技能", "short": "技能"},

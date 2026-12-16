@@ -47,8 +47,8 @@
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
-| 系统管理 system | `/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 4 | 35 | 39 |
-| **合计** | — | **24** | **163** | **187** |
+| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 5 | 41 | 46 |
+| **合计** | — | **25** | **169** | **194** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -324,14 +324,21 @@
 
 ## 16. 系统管理 system
 
-> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。
+> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
+| `GET /system/users-management` | 无 | 无 | HTML 页面 | 用户管理页：统计条、关键词/角色/状态筛选、用户表格（编辑、重置密码、启停、删除）与新建用户弹窗 |
 | `GET /system/scheduler` | 无 | 无 | HTML 页面 | 任务卡列表、新建/编辑弹窗与执行历史 |
 | `GET /system/personas` | 无 | 无 | HTML 页面 | 内置角色列表、编辑区、工具/技能勾选；左栏固定「通用对话」管理普通会话范围 |
 | `GET /system/skills` | 无 | 无 | HTML 页面 | 内置技能列表、声明式定义编辑、基础信息与试运行/运行记录 |
 | `GET /system/ai` | 无 | 无 | HTML 页面 | AI 配置工作台：来源、模型清单与 7 个功能路由 |
+| `GET /api/system/users-management` | Query | `keyword`（可选，匹配用户名或昵称）、`role`（可选，`管理员`/`普通用户`）、`status`（可选，`启用`/`停用`）、`page`（默认 1）、`page_size`（默认 20，最大 100） | 分页包 + `summary{total,active,disabled,admins,normal}`，`list[]` 元素为 `system_user`（A.26） | 用户列表：筛选、分页与全局账号统计 |
+| `POST /api/system/users-management/users` | JSON | `username`、`password`、`display_name`、`gender`（可空：`男`/`女`）、`age`（可空，1~120 整数）、`role`（`管理员`/`普通用户`，默认 `普通用户`）、`status`（`启用`/`停用`，默认 `启用`）；`extra=forbid` | `system_user`（A.26，201） | 新建用户账号；校验用户名唯一与长度、密码 6 位以上、昵称必填 |
+| `PUT /api/system/users-management/users/{user_id}` | 路径参数 + JSON | `display_name`、`gender`（可空）、`age`（可空）、`role`、`status`；`extra=forbid` | `system_user`（A.26） | 编辑用户资料/角色/状态；用户名不可改；不能降级或停用当前登录管理员，不能移除最后一个启用管理员 |
+| `POST /api/system/users-management/users/{user_id}/status` | 路径参数 + JSON | `status`（`启用`/`停用`） | `system_user`（A.26） | 启用/停用账号；保护规则同上 |
+| `POST /api/system/users-management/users/{user_id}/reset-password` | 路径参数 + JSON | `password`（至少 6 位，最长 64 字符） | `{ok, user_id}` | 管理员重置指定用户密码；旧密码立即失效 |
+| `DELETE /api/system/users-management/users/{user_id}` | 路径参数 | 无 | `{ok, deleted_user_id}` | 彻底删除用户及其全部业务数据（健康/运动/随记/报告/建议/会话/私有技能角色等）；不能删除自己或最后一个启用管理员 |
 | `GET /api/system/scheduler/jobs` | 无 | 无 | `{list[], total}`，元素为 `scheduled_job`（A.17） | 任务列表：表达式、下次执行、上次结果与累计次数 |
 | `POST /api/system/scheduler/jobs` | JSON | `job_key`（必填，须存在于代码注册表）、`trigger_type`（`cron`/`date`/`interval`）、`trigger_expr`（必填）、`timezone`（可空，默认 Asia/Shanghai）、`params`（对象，默认 `{}`）、`enabled`（默认 true）、`misfire_grace_seconds`（可空，0~86400） | `scheduled_job`（201） | 新建任务；表达式与参数在此校验，保存即注册内存作业 |
 | `PATCH /api/system/scheduler/jobs/{job_id}` | JSON | 上述字段均可选且可空（`job_key` 不可改） | `scheduled_job` | 改表达式 / 启停 / 改名；停用即移除内存作业 |
@@ -368,6 +375,8 @@
 | `DELETE /api/system/ai-config/routes/{feature_key}` | 路径参数 | 无 | `{ok:true}` | 删除路由；该功能变为未配置，调用时直接报错，不回落 `.env` |
 | `POST /api/system/ai-config/apply` | 无 | 无 | `{ok:true, source, providers, models, routes}` | 清空运行时快照并立即重读三表（保存本身已自动刷新，此接口用于手动兜底） |
 
+> 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
+>
 > 表达式口径：cron 为标准五段式（分 时 日 月 星期），**星期字段只接受 mon~sun 英文缩写**，数字写法返回 400；interval 形如 `10m`/`2h`/`1d`（最小 60 秒）；date 形如 `2026-11-20 15:40` 且必须晚于当前时间。任务参数结构由代码注册表约束，多余字段返回 422。任务为实例级配置，不按用户隔离。本模块全部页面与接口仅 `管理员` 可访问（401/403 口径见 1.2）。「立即执行」为同步执行，耗时较长时请求会等待。
 >
 > 内置角色口径：`scope=system`，普通用户只读，管理员可增删改查。`tool_grants` / `skill_grants` 为 `null` 时使用全部已注册工具与全部平台技能；非空数组（含空数组）为显式白名单，空数组表示不使用任何工具/技能。所有工具与平台技能都可授权给任意角色，不再有“专项技能只允许某角色”的校验。`key` 创建后不可修改；删除被 `agent_conversations.persona_id` 引用的角色返回 409。通用对话配置 `agent_chat_defaults` 是单行、非角色配置，只作用于未绑定角色的普通会话，不参与角色列表与选择。
@@ -671,6 +680,20 @@
 | `days[]` | 固定 7 项，周一起；字段 `date`、`weekday`（周一~周日）、`plans`、`records`、`minutes`、`kcal`、`list[]` |
 | `days[].list[]` | 该日全部计划/记录，元素为对应运动对象（训练 A.4 / 游泳 A.5 / 舞蹈 A.6），可直接打开编辑 |
 | `stats` | 周合计 `{plans, records, minutes, kcal}`；`plans` 只计数，`minutes` / `kcal` 只累计 `recorded` |
+
+### A.26 用户管理对象 SystemUser
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 用户主键 |
+| `username` | 登录名（唯一，创建后不可修改） |
+| `display_name` | 昵称 |
+| `gender` | 性别：`男` / `女`，可为空 |
+| `age` | 年龄 1~120 整数，可为空 |
+| `role` | 角色：`管理员` / `普通用户` |
+| `status` | 状态：`启用` / `停用` |
+| `is_self` | 是否为当前登录管理员本人 |
+| `created_at` / `updated_at` | 注册时间 / 更新时间（ISO datetime） |
 
 ## 18. 维护
 

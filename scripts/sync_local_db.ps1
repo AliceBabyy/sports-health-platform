@@ -44,13 +44,21 @@ function Write-Log([string]$msg, [string]$level = "INFO") {
 }
 
 function Invoke-Sql([string]$db, [string]$sql) {
-    $out = & $psql -U $PgUser -h $PgHost -p $PgPort -d $db -v ON_ERROR_STOP=1 -q -c $sql 2>&1
+    # 通过标准输入传 SQL：PowerShell 5.1 调原生 exe 会把参数里的双引号吃掉，
+    # 导致 DROP DATABASE "sports-health-platform" 变成不带引号的非法标识符。
+    $out = $sql | & $psql -U $PgUser -h $PgHost -p $PgPort -d $db -v ON_ERROR_STOP=1 -q 2>&1
     if ($LASTEXITCODE -ne 0) { throw "SQL 执行失败：$sql`n$out" }
 }
 
 function Query-Scalar([string]$db, [string]$sql) {
     $out = & $psql -U $PgUser -h $PgHost -p $PgPort -d $db -t -A -c $sql 2>$null
     return ("$out").Trim()
+}
+
+# 任何一步抛错都写进 sync.log 并让计划任务以失败退出，避免失败时日志停在半截
+trap {
+    Write-Log "同步失败：$($_.Exception.Message)" "ERROR"
+    exit 1
 }
 
 Write-Log "===== 开始同步 ====="

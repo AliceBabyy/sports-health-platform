@@ -43,6 +43,19 @@ function Write-Log([string]$msg, [string]$level = "INFO") {
     Add-Content -Path $logFile -Value $line -Encoding utf8
 }
 
+# 飞书通知：webhook 从服务器 /opt/sh/.feishu_webhook 读取（由部署工作流写入，不入库）；没有则静默跳过
+function Send-Feishu([string]$text) {
+    try {
+        $url = ("$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 $Server 'cat /opt/sh/.feishu_webhook 2>/dev/null')").Trim()
+        if ([string]::IsNullOrWhiteSpace($url)) { return }
+        $body = @{ msg_type = "text"; content = @{ text = $text } } | ConvertTo-Json -Depth 4 -Compress
+        $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+        Invoke-RestMethod -Uri $url -Method Post -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 10 | Out-Null
+    } catch {
+        Write-Log "飞书通知发送失败：$($_.Exception.Message)" "WARN"
+    }
+}
+
 function Invoke-Sql([string]$db, [string]$sql) {
     # 通过标准输入传 SQL：PowerShell 5.1 调原生 exe 会把参数里的双引号吃掉，
     # 导致 DROP DATABASE "sports-health-platform" 变成不带引号的非法标识符。
@@ -55,9 +68,10 @@ function Query-Scalar([string]$db, [string]$sql) {
     return ("$out").Trim()
 }
 
-# 任何一步抛错都写进 sync.log 并让计划任务以失败退出，避免失败时日志停在半截
+# 任何一步抛错都写进 sync.log、推飞书并让计划任务以失败退出，避免失败时日志停在半截
 trap {
     Write-Log "同步失败：$($_.Exception.Message)" "ERROR"
+    Send-Feishu "❌ 本地库同步失败｜$($_.Exception.Message)"
     exit 1
 }
 
@@ -146,3 +160,4 @@ Get-ChildItem $LocalDir -Filter "sh-db-*.sql.gz" | Sort-Object LastWriteTime -De
     Select-Object -Skip $Keep | ForEach-Object { Remove-Item $_.FullName -Force; Write-Log "清理旧备份 $($_.Name)" }
 
 Write-Log "===== 同步结束 ====="
+Send-Feishu "✅ 本地库同步成功｜$name｜$stats"

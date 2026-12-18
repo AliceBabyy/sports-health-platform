@@ -481,7 +481,7 @@ push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.ym
 .\scripts\sync_local_db.ps1  # 用最新备份重建本机 PostgreSQL 只读副本（127.0.0.1:5432，计划任务每 2 天自动执行）
 ```
 
-服务端每日 03:30 由 cron 执行 `scripts/backup_db.sh`，压缩导出到 `/root/backups`，保留 7 天。备份成功/失败、本地同步成功/失败都会推飞书；webhook 由部署工作流从 GitHub Secret 写到服务器 `/opt/sh/.feishu_webhook`（不入库），未配置则静默跳过。
+服务端每日 03:30 由 cron 执行 `scripts/backup_db.sh`，压缩导出到 `/root/backups`，保留 7 天。备份成功/失败、本地同步成功/失败都会推飞书，分别用服务器本地的 `/opt/sh/.feishu_backup_webhook`（备份机器人）与 `/opt/sh/.feishu_sync_webhook`（本地同步机器人），600 权限、不入库，未配置则静默跳过。
 
 本机副本直接恢复进原生 PostgreSQL 16（`127.0.0.1:5432`，已装 pgvector 0.8.2），不依赖 Docker，Navicat 等工具可直连。脚本先恢复到临时库 `sh_restore_tmp`，校验表数与 `vector` 扩展通过后才改名替换正式库，失败时原库保持不动。
 

@@ -2,7 +2,7 @@
 # 每日数据库备份：pg_dump 压缩存到 /root/backups，保留 7 天
 # 手动执行：/bin/bash /opt/sh/scripts/backup_db.sh
 # 恢复：gunzip -c 备份文件 | docker compose exec -T db psql -U postgres -d sports-health-platform
-# 结果通过飞书通知：webhook 存在 /opt/sh/.feishu_webhook（由部署工作流写入，不入库），没有则静默跳过
+# 结果通过飞书通知：webhook 存在 /opt/sh/.feishu_backup_webhook（服务器本地配置，不入库），没有则静默跳过
 
 set -euo pipefail
 
@@ -14,7 +14,7 @@ BACKUP_DIR=/root/backups
 DB_NAME=sports-health-platform
 KEEP_DAYS=7
 MIN_SIZE=1048576   # 小于 1MB 视为异常
-WEBHOOK_FILE=/opt/sh/.feishu_webhook
+WEBHOOK_FILE=/opt/sh/.feishu_backup_webhook
 
 notify() {
     local text="$1"

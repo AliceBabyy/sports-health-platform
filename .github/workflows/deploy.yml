@@ -15,25 +15,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      # 把仓库 Secret 里的飞书 webhook 写到服务器本地文件（600 权限，不入库），
-      # 供服务器备份脚本与本地同步脚本读取；未配置 Secret 时跳过
-      - name: 下发飞书 Webhook 到服务器
-        uses: appleboy/ssh-action@v1.2.0
-        env:
-          FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          command_timeout: 2m
-          envs: FEISHU_WEBHOOK
-          script: |
-            if [ -z "${FEISHU_WEBHOOK:-}" ]; then echo "未配置 FEISHU_WEBHOOK，跳过"; exit 0; fi
-            umask 077
-            printf '%s' "$FEISHU_WEBHOOK" > /opt/sh/.feishu_webhook
-            chmod 600 /opt/sh/.feishu_webhook
-            echo "webhook 已写入 /opt/sh/.feishu_webhook"
-
       # 与 scripts/deploy_update.ps1 保持同一顺序：拉代码 → 起库 → 迁移 → 重建 → 验证 /login
       # 迁移失败会中断脚本，不会重建容器；服务器上的 .env.docker 与数据卷不受影响
       - name: 远程拉取、迁移并重建

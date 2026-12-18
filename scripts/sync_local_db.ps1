@@ -43,10 +43,10 @@ function Write-Log([string]$msg, [string]$level = "INFO") {
     Add-Content -Path $logFile -Value $line -Encoding utf8
 }
 
-# 飞书通知：webhook 从服务器 /opt/sh/.feishu_webhook 读取（由部署工作流写入，不入库）；没有则静默跳过
+# 飞书通知：webhook 从服务器 /opt/sh/.feishu_sync_webhook 读取（服务器本地配置，不入库）；没有则静默跳过
 function Send-Feishu([string]$text) {
     try {
-        $url = ("$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 $Server 'cat /opt/sh/.feishu_webhook 2>/dev/null')").Trim()
+        $url = ("$(ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 $Server 'cat /opt/sh/.feishu_sync_webhook 2>/dev/null')").Trim()
         if ([string]::IsNullOrWhiteSpace($url)) { return }
         $body = @{ msg_type = "text"; content = @{ text = $text } } | ConvertTo-Json -Depth 4 -Compress
         $bytes = [Text.Encoding]::UTF8.GetBytes($body)

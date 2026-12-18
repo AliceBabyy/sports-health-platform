@@ -139,7 +139,9 @@
   .sw-md { display: block; margin-left: 0; font-size: 11px; }
   .sw-add { margin-top: 6px; padding: 2px 4px; font-size: 16px; }
   .sw-day-body { flex: 1 1 auto; min-width: 0; justify-content: center; }
-  .sw-chip { padding: 7px 9px; }
+  .sw-chip { padding: 7px 9px; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; }
+  .sw-chip-line { min-width: 0; }
+  .sw-main, .sw-meta { min-width: 0; max-width: 100%; }
   .sw-main { font-size: 13px; }
   .sw-day-foot {
     flex: 0 0 auto;

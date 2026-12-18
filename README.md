@@ -207,6 +207,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.47 便签置顶视觉强化（2026-12-13）**：置顶便签栏头由单字「置顶」改为「置顶便签」，左侧强调圆点、右侧显示条数；栏底增加低对比虚线与 34×2px 强调短线，和普通便签墙拉开 24px 间距。置顶卡片左上角由裸图钉改为「图钉 + 置顶」小胶囊徽标（`--color-accent-soft` 底、10.5px 强调色文字），并保留顶部 2px 强调线与卡片描边；置顶卡仍不参与拖拽、工具条常显。仅改 `app/templates/notes/index.html`、`app/static/js/notes.js`、`app/static/css/pages/notes.css`，便签样式与脚本静态版本升到 `?v=20261213a`。
 
+**V2.48 手机端输入框/便签/健身卡片修复（2026-12-18）**：`common.js` 新增 `viewportSync()` 监听 `visualViewport`，写入 `--app-vvh` / `--app-vvtop` 并标记 `html.kb-open`；AI 助手工作台软键盘弹起时贴合视觉视口、输入框随键盘上浮，移动端弹窗也按视觉视口限高。便签在触屏/≤768px 常显工具条并加大按钮，点标题或正文直接进入就地编辑，工具条 `pointerdown` 保留选区，编辑器显式允许选中并字号 16px。健身计划卡片的只读动作明细在 ≤768px 由六列表格改为两列字段卡片（`td[data-label]`），不再依赖横滑；周条带 chip 与总览月历/周条带网格加 `min-width: 0` / `minmax(0, 1fr)`，防止同一天多条计划把页面撑宽。静态资源版本升到 `20261218a`，文档同步 `FRONTEND_GUIDELINES.md` / `ARCHITECTURE.md`。
+
 **V2.43 训练热身动作（2026-12-07）**：`training_records` 新增 `warm_up varchar(255) NULL`，用于记录用户填写的热身动作（计划态/记录态均可填、可空），与整条备注 `remark`、动作级 `remark` 相互独立。ORM、`PlanSaveIn`/`PlanCreateIn`/`JsonImportPlanIn`、service 序列化/新建/编辑/复制到今日、`POST/PUT /api/training` 与 Excel 分组落库全链路透传；Excel 模板在「备注」后新增「热身动作」列并按训练组取首个非空值，JSON 导入字段映射「热身动作」，AI 导入 schema 与提示词升 `sport_import_training.v4`，要求把热身写进 `warm_up` 而不是 `remark` 或动作列表。Agent 四个训练写工具（新建/修改计划、修改记录）与 `import_sport_records` 均支持 `warm_up`，修改时沿用“不传保留、传空串清空”；聊天提示词升 `agent_chat.v16`，定制健身计划技能升 `skill_custom_fitness_plan.v4`（旧 v15 / v3 文件与映射已删除）。训练页弹窗新增「热身动作」输入，计划卡片、历史列表、详情弹窗、总览日卡与单日详情同步展示；总览保存备注时原样回传 `warm_up`，避免覆盖丢失。现有库执行 `python scripts/migrate_training_warm_up.py`；全量 545 项测试通过。
 
 **V2.16 内置技能元数据可编辑（2026-11-27）**：`/system/skills` 的代码技能不再只能启停，管理员可修改名称、

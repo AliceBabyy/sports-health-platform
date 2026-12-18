@@ -11,6 +11,7 @@
 /* 今日训练卡片（一计划一卡片，2026-11 整改） */
 .plan-card {
   min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--bg-card);
@@ -20,16 +21,18 @@
 .plan-card:last-child { margin-bottom: 0; }
 .plan-card.is-recorded { background: var(--bg-section); }
 .plan-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.plan-card-title { font-size: 15px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-card-head > * { min-width: 0; }
+.plan-card-title { font-size: 15px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .plan-card-title .pc-meta { font-size: 12.5px; color: var(--color-text-secondary); }
 .pc-remark { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 8px; line-height: 1.5; }
 .pc-warmup { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 4px; line-height: 1.5; white-space: pre-line; }
 
-.pc-items-wrap { max-width: 100%; overflow-x: auto; }
+.pc-items-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
 .pc-items { min-width: 620px; margin-top: 12px; }
 .pc-items th, .pc-items td { padding: 8px 10px; vertical-align: middle; }
 .pc-items th { font-size: 12px; font-weight: 400; color: var(--color-text-secondary); }
 .pc-items td { font-size: 13px; }
+.pc-items td.pc-c-idx { color: var(--color-text-secondary); }
 .pc-items th.num, .pc-items td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pc-empty { text-align: center; color: var(--color-text-secondary); padding: 18px 0; }
 .pc-item-remark { margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--color-text-secondary); font-weight: 400; }
@@ -133,11 +136,48 @@
   }
   .plan-form-item input { min-height: 38px; }
 
-  /* 计划详情的只读动作表仍是表格，保留横向滚动 */
-  .pc-items { min-width: 540px; }
+  /* 计划动作明细改竖向卡片（2026-12-18）：手机上不再横滑，避免同一天多张计划卡片互相撑宽页面 */
+  .daily-card, #planWrap, #weekPanel, .sport-week-card { min-width: 0; max-width: 100%; }
+  .pc-items-wrap { width: 100%; max-width: 100%; overflow: visible; }
+  .pc-items { display: block; width: 100%; min-width: 0; margin-top: 10px; }
+  .pc-items thead { display: none; }
+  .pc-items tbody { display: flex; flex-direction: column; gap: 8px; }
+  .pc-items tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 10px 10px 10px 34px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--bg-card);
+  }
+  .pc-items td {
+    display: block; min-width: 0; padding: 0; border: 0;
+    text-align: left; font-size: 12.5px; line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .pc-items td.num { text-align: left; }
+  .pc-items td::before {
+    content: attr(data-label); display: block;
+    margin-bottom: 1px; font-size: 10.5px; line-height: 1.3;
+    font-weight: 400; color: var(--color-text-secondary);
+  }
+  .pc-items td.pc-c-idx {
+    position: absolute; left: 10px; top: 10px;
+    width: 18px; height: 18px; line-height: 18px; text-align: center;
+    border-radius: 50%; background: var(--bg-section);
+    color: var(--color-text-secondary); font-size: 11px;
+  }
+  .pc-items td.pc-c-idx::before,
+  .pc-items td.pc-c-name::before,
+  .pc-items td[colspan]::before { display: none; }
+  .pc-items td.pc-c-name { grid-column: 1 / -1; font-size: 13.5px; color: var(--color-text); }
+  .pc-items td.pc-c-sets { grid-column: 1 / -1; }
+  .pc-items td[colspan] { grid-column: 1 / -1; padding: 10px 0 10px 8px; text-align: center; }
   .plan-card { padding: 12px 12px; margin-bottom: 10px; }
   .plan-card-title { font-size: 14px; }
-  .plan-actions { gap: 4px; }
+  .plan-actions { gap: 4px; flex-wrap: wrap; }
   .start-modal .modal { width: 100%; }
   .note-text { max-width: 200px; }
 }

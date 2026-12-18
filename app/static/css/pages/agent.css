@@ -1153,13 +1153,24 @@
   .question-rail-panel { width: min(240px, calc(100vw - 72px)); }
 }
 @media (max-width: 768px) {
-  /* 单列铺满：高度跟随视觉视口，输入框始终贴底 */
+  /* 单列铺满：高度跟随视觉视口（--app-vvh 由 common.js 按 visualViewport 实时写入），输入框始终贴底 */
   .agent-workbench {
     grid-template-columns: 1fr;
-    height: calc(100dvh - 48px - env(safe-area-inset-top, 0px));
+    height: calc(var(--app-vvh, 100dvh) - 48px - env(safe-area-inset-top, 0px));
     min-height: 0;
   }
   .agent-workbench.sessions-collapsed { grid-template-columns: 1fr; }
+  /* 软键盘弹起：工作台直接贴合视觉视口（顶到键盘上沿），不受 iOS 页面自动平移影响 */
+  html.kb-open .agent-workbench {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--app-vvtop, 0px);
+    height: var(--app-vvh, 100dvh);
+    padding-top: env(safe-area-inset-top, 0px);
+    z-index: 70;
+  }
+  html.kb-open .chat-composer-wrap { padding-bottom: 8px; }
 
   /* 会话列表改为左侧抽屉 */
   .agent-sessions {

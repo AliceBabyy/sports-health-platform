@@ -48,7 +48,23 @@
     noteOriginal: "",
     saving: false,
     dragId: null,
+    stickyRange: null,       // 最近一次留在便签编辑器内的选区（触屏点工具条时恢复）
   };
+
+  let lastTouchAt = 0;
+  let lastPointerType = "";
+  document.addEventListener("touchstart", function () { lastTouchAt = Date.now(); }, { capture: true, passive: true });
+  document.addEventListener("pointerdown", function (e) { lastPointerType = e.pointerType || ""; }, true);
+  function isTouchTap() { return lastPointerType === "touch" || Date.now() - lastTouchAt < 800; }
+
+  document.addEventListener("selectionchange", function () {
+    if (!state.editingSticky) return;
+    const editor = $("stickyEditor");
+    const sel = window.getSelection();
+    if (editor && sel && sel.rangeCount && editor.contains(sel.anchorNode)) {
+      state.stickyRange = sel.getRangeAt(0).cloneRange();
+    }
+  });
 
   function fmtTime(iso) {
     if (!iso) return "—";
@@ -190,6 +206,7 @@
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
+      state.stickyRange = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
     }
     measureClamps();
   }
@@ -342,11 +359,23 @@
     const editor = $("stickyEditor");
     if (!editor) return;
     editor.focus();
+    const sel = window.getSelection();
+    // 触屏点按钮时焦点/选区可能先丢到按钮上：恢复到最近一次在编辑器内的选区再执行
+    if (state.stickyRange && sel && (sel.rangeCount === 0 || !editor.contains(sel.anchorNode))) {
+      try {
+        sel.removeAllRanges();
+        sel.addRange(state.stickyRange);
+      } catch (e) { /* 选区失效则按当前光标执行 */ }
+    }
     if (cmd === "bold") document.execCommand("bold");
     else if (cmd === "italic") document.execCommand("italic");
     else if (cmd === "underline") document.execCommand("underline");
     else if (cmd === "strike") document.execCommand("strikeThrough");
     else if (cmd === "ul") document.execCommand("insertUnorderedList");
+    const cur = window.getSelection();
+    if (cur && cur.rangeCount && editor.contains(cur.anchorNode)) {
+      state.stickyRange = cur.getRangeAt(0).cloneRange();
+    }
     updateStickyCount();
   }
 
@@ -368,11 +397,22 @@
         const cmdBtn = e.target.closest("[data-sticky-cmd]");
         if (cmdBtn) { stickyExec(cmdBtn.dataset.stickyCmd); return; }
         const actBtn = e.target.closest("[data-sticky-act]");
-        if (!actBtn) return;
+        const card = e.target.closest(".note-card");
+        if (!actBtn) {
+          // 触屏没有 hover 工具条：点便签标题或正文直接进入就地编辑（桌面仍走 hover 工具条）
+          if (card && !card.classList.contains("is-editing") && isTouchTap() &&
+              e.target.closest(".nc-body, .nc-title") && !e.target.closest("a")) {
+            const sel = window.getSelection();
+            if (sel && !sel.isCollapsed) return;   // 正在选文字，保留选区
+            const id = Number(card.dataset.id);
+            const s = state.stickies.find(function (item) { return item.id === id; });
+            if (s) startStickyEdit(s);
+          }
+          return;
+        }
         const act = actBtn.dataset.stickyAct;
         if (act === "save") { saveSticky(); return; }
         if (act === "cancel") { leaveStickyEditor(); return; }
-        const card = actBtn.closest(".note-card");
         const id = Number(card && card.dataset.id);
         const s = state.stickies.find(function (item) { return item.id === id; });
         if (!s) return;
@@ -385,6 +425,13 @@
           renderStickies();
         }
       });
+
+      // 触屏点编辑工具条/色板不抢编辑器焦点与选区，保证选中文字后点加粗仍然生效
+      container.addEventListener("pointerdown", function (e) {
+        if (e.target.closest(".note-card.is-editing") && e.target.closest(".md-btn")) {
+          e.preventDefault();
+        }
+      }, { passive: false });
 
       // 拖拽只在按手柄时开启，避免正文里的文字选不中；工具条按钮不抢焦点，保住正文选区
       container.addEventListener("mousedown", function (e) {

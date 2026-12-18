@@ -383,11 +383,16 @@
   table.tbl { font-size: 12.5px; }
   table.tbl th, table.tbl td { padding: 8px 9px; }
 
-  /* 弹窗接近全屏，按钮铺满便于点按 */
+  /* 弹窗接近全屏，按钮铺满便于点按；高度跟随视觉视口，键盘弹起时不被遮挡 */
+  .modal-mask {
+    top: var(--app-vvtop, 0px);
+    bottom: auto;
+    height: var(--app-vvh, 100dvh);
+  }
   .modal {
     width: 100% !important;
     max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--app-vvh, 100dvh) - 24px);
     padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
     border-radius: 14px;
     overflow-x: hidden;   /* 横向手势交给内部滚动容器，避免整窗横滚 */

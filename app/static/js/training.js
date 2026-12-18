@@ -104,12 +104,12 @@
       ? '<div class="pc-item-remark">' + App.escapeHtml(it.remark) + '</div>'
       : '';
     return '<tr>' +
-      '<td class="num" style="color:var(--color-text-secondary)">' + (i + 1) + '</td>' +
-      '<td>' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
-      '<td>' + App.escapeHtml(it.body_part || '—') + '</td>' +
-      '<td class="num">' + (it.weight_kg != null ? it.weight_kg : '—') + '</td>' +
-      '<td class="num">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td>' +
-      '<td class="num">' + (it.target_weight_kg != null ? it.target_weight_kg : '—') + '</td></tr>';
+      '<td class="num pc-c-idx" data-label="">' + (i + 1) + '</td>' +
+      '<td class="pc-c-name" data-label="动作">' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
+      '<td class="pc-c-part" data-label="部位">' + App.escapeHtml(it.body_part || '—') + '</td>' +
+      '<td class="num pc-c-weight" data-label="重量 kg">' + (it.weight_kg != null ? it.weight_kg : '—') + '</td>' +
+      '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td>' +
+      '<td class="num pc-c-target" data-label="目标重量">' + (it.target_weight_kg != null ? it.target_weight_kg : '—') + '</td></tr>';
   }
 
   function renderOverview(plans) {

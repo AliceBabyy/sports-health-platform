@@ -396,6 +396,24 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
 .nm-table-hint .nm-hint-tip { display: none; }
 .nm-table-hint.is-idle .nm-hint-tip { display: inline; }
 
+/* 触屏便签（2026-12-18）：无 hover 时工具条常显且按钮加大；点标题/正文直接进入编辑
+   （notes.js 触屏点击进入 startStickyEdit），编辑器显式允许选中并避免 iOS 聚焦缩放。 */
+@media (hover: none), (max-width: 768px) {
+  .nc-tools { opacity: 1; gap: 2px; }
+  .nc-tool { width: 30px; height: 30px; }
+  .nc-head { min-height: 32px; }
+  .nc-title-input { font-size: 16px; }
+  .nc-editor {
+    font-size: 16px;
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  .md-btn { min-width: 32px; height: 30px; }
+  .nc-color { width: 26px; height: 26px; }
+  .nc-color.is-active::after { left: 9px; top: 5px; }
+}
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 1100px) {
   .note-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

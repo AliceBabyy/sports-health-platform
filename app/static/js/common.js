@@ -636,4 +636,30 @@
       g.classList.add('open');
     }, true);
   })();
+
+  /* ---------- 移动端软键盘视口同步（2026-12-18） ----------
+     iOS / Android 软键盘弹起时 100dvh 不一定收缩，固定在底部的输入框会被键盘遮住。
+     实时把 visualViewport 的高度与偏移写入 CSS 变量，页面固定高度容器与弹窗跟随键盘。
+     同时用 html.kb-open 标记「键盘确实弹起」（布局视口比视觉视口高出 120px 以上）。 */
+  (function viewportSync() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    let raf = 0;
+    function apply() {
+      raf = 0;
+      const h = Math.max(1, Math.round(vv.height));
+      const top = Math.max(0, Math.round(vv.offsetTop || 0));
+      // 键盘判断看布局视口与视觉视口的高度差（offsetTop 是页面被顶上去的距离，不参与判断）
+      const narrowed = vv.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - h));
+      root.style.setProperty('--app-vvh', h + 'px');
+      root.style.setProperty('--app-vvtop', top + 'px');
+      root.classList.toggle('kb-open', narrowed > 120);
+    }
+    function schedule() { if (!raf) raf = requestAnimationFrame(apply); }
+    vv.addEventListener('resize', schedule);
+    vv.addEventListener('scroll', schedule);
+    window.addEventListener('orientationchange', schedule);
+    apply();
+  })();
 })();

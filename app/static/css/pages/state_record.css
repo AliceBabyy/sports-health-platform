@@ -250,4 +250,12 @@
   .archive-card .archive-tools .seg button { flex: 1 1 auto; padding: 8px 4px; font-size: 13px; }
   .archive-card .archive-tools .btn { flex: none; margin-left: auto; }
   .row-actions .btn + .btn { margin-left: 8px; }
+  /* 状态记录表（桌面 6 列结构不变，移动端卡片首行合并「勾选 + 日期」） */
+  .mobile-cards table.tbl td.cell-check {
+    position: absolute; left: 12px; top: 14px;
+    display: flex; align-items: center;
+    padding: 0; margin: 0;
+  }
+  .mobile-cards table.tbl td.cell-check .batch-row { margin: 0; width: 22px; height: 22px; }
+  .mobile-cards table.tbl td.cell-lead { padding-left: 28px; }
 }

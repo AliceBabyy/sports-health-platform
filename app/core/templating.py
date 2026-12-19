@@ -25,9 +25,9 @@ NAV_GROUPS = [
         "children": [
             {"key": "reports", "url": "/reports", "label": "周/月运动报告", "short": "周/月运动报告"},
             {"key": "notes", "url": "/notes", "label": "随记", "short": "随记"},
-            {"key": "training", "url": "/training", "label": "健身", "short": "健身"},
-            {"key": "swim", "url": "/swim", "label": "游泳", "short": "游泳"},
-            {"key": "dance", "url": "/dance", "label": "舞蹈", "short": "舞蹈"},
+            {"key": "training", "url": "/training", "label": "💪健身", "short": "健身"},
+            {"key": "swim", "url": "/swim", "label": "🏊‍♀️游泳", "short": "游泳"},
+            {"key": "dance", "url": "/dance", "label": "💃舞蹈", "short": "舞蹈"},
         ],
     },
     {"key": "cycle", "url": "/cycle", "label": "生理周期", "short": "周期", "children": []},

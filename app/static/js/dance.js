@@ -2,7 +2,6 @@
    2026-11-04 整改：起止时间（datetime）+ 舞蹈老师；时长自动由起止时间推导；聚合舞蹈档案卡片。 */
 (function () {
   const App = window.App;
-  const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="18" r="2.6"/><path d="M9.6 18V7l9-2.5v11"/><circle cx="16" cy="15.5" r="2.6"/></svg>';
   let currentPage = 1, editingId = null, filterType = null, formMode = 'recorded';
   let editingWasRecorded = false;   // 打开编辑弹窗时原行是否已是记录态（决定保存后是否弹庆祝）
   let noteTargetId = null;          // 心得弹窗当前编辑的舞蹈记录 id
@@ -56,7 +55,7 @@
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
       if (!res.list.length) {
-        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">' + EMPTY_ICON + '</div>这一天还没有舞蹈数据，可新建计划或记录。</div>';
+        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">💃</div>这一天还没有舞蹈数据，可新建计划或记录。</div>';
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
@@ -175,7 +174,7 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('danceBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">' + EMPTY_ICON + '</div>暂无舞蹈数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">💃</div>暂无舞蹈数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +

@@ -124,7 +124,7 @@
   flex: none; border: 0; background: transparent; cursor: pointer;
   font-size: 13px; line-height: 1; color: var(--color-text-secondary); padding: 2px 4px; border-radius: 4px;
 }
-.ws-day .wd-add:hover { color: var(--color-accent-text); background: var(--color-accent-soft); }
+.ws-day .wd-add:hover { color: var(--color-accent); background: var(--color-accent-soft); }
 .ws-day .wd-sports { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .ws-day .wd-empty { font-size: 11px; color: var(--color-text-secondary); padding: 3px 0; }
 
@@ -256,18 +256,8 @@
   .ov-item-modal .ove-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .week-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .ws-day { padding: 10px; }
-  .ws-day .wd-sports { margin-top: 6px; gap: 4px; }
-  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .sum-item { padding: 12px; }
-  .sum-label { font-size: 12px; }
-  .sum-value { font-size: 22px; font-weight: var(--fw-semibold); }
-  .sum-value small { font-size: 12px; }
-  .sum-sub { font-size: 11.5px; margin-top: 4px; }
-  .summary-card .chart { height: 210px !important; }
-  .ov-period-nav { margin-left: 0; width: 100%; }
-  .ov-period-nav .dn-label { flex: 1; min-width: 0; }
+  .week-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-grid { grid-template-columns: 1fr; }
   .ov-cal-title .sub { display: none; }
   .ov-cal-head, .ov-cal-grid { gap: 4px; }
   .ov-cal-cell { min-height: 52px; padding: 5px 3px 6px; }
@@ -290,5 +280,21 @@
   }
   .ov-cal-cell .cd-marks .ov-chip .oc-line,
   .ov-cal-cell .cd-marks .ov-chip .oc-remark { display: none; }
-  .ws-day .wd-add { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin: -10px -8px -10px 0; }
+  .ws-day .wd-add { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; margin: -6px -6px -6px 0; }
+}
+/* 移动端（2026-12-19，仅 ≤640px）：汇总卡 2 列、图表降高、周卡紧凑、触控 44px */
+@media (max-width: 640px) {
+  .week-strip { gap: 8px; }
+  .ws-day { padding: 10px; }
+  .ws-day .wd-sports { margin-top: 6px; gap: 4px; }
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .sum-item { padding: 12px; }
+  .sum-label { font-size: 12px; }
+  .sum-value { font-size: 22px; font-weight: var(--fw-semibold); }
+  .sum-value small { font-size: 12px; }
+  .sum-sub { font-size: 11.5px; margin-top: 4px; }
+  .summary-card .chart { height: 210px !important; }
+  .ov-period-nav { margin-left: 0; width: 100%; }
+  .ov-period-nav .dn-label { flex: 1; min-width: 0; }
+  .ws-day .wd-add { min-width: 44px; min-height: 44px; margin: -10px -8px -10px 0; }
 }

@@ -425,13 +425,14 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { loadList(res.page - 1); return; }
       const tbody = document.getElementById('recordBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">暂无记录，可在上方「当日状态」直接填写</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state">暂无记录，可在右侧「当日状态」直接填写</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           const key = r.id + ':' + r.type;
           const checked = state.checked[key] ? 'checked' : '';
           return '<tr>' +
-            '<td class="num cell-lead"><input type="checkbox" class="batch-row" value="' + esc(key) + '" ' + checked + ' aria-label="选择记录">' + esc(r.date) + '</td>' +
+            '<td class="cell-check"><input type="checkbox" class="batch-row" value="' + esc(key) + '" ' + checked + ' aria-label="选择记录"></td>' +
+            '<td class="num cell-lead" data-label="">' + esc(r.date) + '</td>' +
             '<td data-label="类型"><span class="tag ' + (TYPE_TAG[r.type] || 'tag-gray') + '">' + esc(r.type_label) + '</span></td>' +
             '<td data-label="状态 / 程度">' + scoreHtml(r) + '</td>' +
             '<td class="desc-cell" data-label="描述" title="' + esc(r.remark || '') + '">' + esc(r.remark || '—') + '</td>' +

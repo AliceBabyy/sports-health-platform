@@ -3,7 +3,6 @@
    计划 = 目标距离/时长/主泳姿/练习计划/备注，完成后一键「去记录」补全实测。 */
 (function () {
   const App = window.App;
-  const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M3 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M8 11V6l8-2v7"/></svg>';
   let currentPage = 1, editingId = null, formMode = 'recorded';
   let editingRow = null;
   let editingWasRecorded = false;   // 打开编辑弹窗时原行是否已是记录态（决定保存后是否弹庆祝）
@@ -45,7 +44,7 @@
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
       if (!res.list.length) {
-        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">' + EMPTY_ICON + '</div>这一天还没有游泳数据，可新建计划或记录。</div>';
+        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">🏊</div>这一天还没有游泳数据，可新建计划或记录。</div>';
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
@@ -169,7 +168,7 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('swimBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="14"><div class="empty-state"><div class="icon">' + EMPTY_ICON + '</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +

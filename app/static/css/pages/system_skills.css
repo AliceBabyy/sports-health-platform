@@ -85,7 +85,7 @@
 
 .system-skills-page .kind-option:has(input:checked) {
   border-color: var(--color-accent);
-  color: var(--color-accent-text);
+  color: var(--color-accent);
 }
 
 .system-skills-page .kind-choice-hint {

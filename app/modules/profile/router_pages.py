@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import is_female
 from app.core.deps import get_current_user
-from app.core.templating import render_page
+from app.core.templating import is_mobile_request, render_page
 from app.modules.auth.models import User
 from app.modules.profile import service
 from app.modules.profile.aspect_skills import ASPECT_SKILLS, skill_name
@@ -20,6 +20,13 @@ def profile_page(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    # 手机端“我的”是独立聚合页；桌面端即使带 home 参数也保持原账号资料页。
+    if request.query_params.get("home") == "1" and is_mobile_request(request):
+        return render_page(
+            request,
+            "profile/home.html",
+            {"active": "profile_home", "page_title": "我的"},
+        )
     return render_page(
         request,
         "profile/index.html",

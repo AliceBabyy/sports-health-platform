@@ -71,7 +71,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /body` | 无 | 无 | HTML 页面 | 身材页：最新快照、达成成就、初始趋势 |
+| `GET /body` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 身材页：最新快照、达成成就、初始趋势；桌面端忽略 `records` |
 | `GET /api/body-metrics` | Query | `page`、`page_size`、`group`（可空；`basic`/`girth`） | `{list:[{record_date, values{指标key: 数值}}], total, page, page_size, pages}` | 记录分页列表：不传 `group` 按日期合并 4 组；传 `basic`/`girth` 只返回该组所属表的记录，日期倒序 |
 | `GET /api/body-metrics/template` | 无 | 无 | xlsx 文件流（`body_import_template.xlsx`） | 下载导入模板（基础记录/维度记录两 Sheet + 填写说明） |
 | `POST /api/body-metrics/import` | Multipart | `file`（.xlsx，≤20MB） | `{ok, imported, failed[]{sheet,row,column,reason}}` | 导入 Excel；同日同组覆盖，留空列沿用该字段最近非空值 |
@@ -98,7 +98,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /training` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案） |
+| `GET /training` | Query | `date`（可选，默认今天，作为选中日）、`records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案）；桌面端忽略 `records` |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
 | `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
 | `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
@@ -123,7 +123,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /swim` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 游泳页：周视图常驻在上，下方为选中日详情（计划 + 记录两态） |
+| `GET /swim` | Query | `date`（可选，默认今天，作为选中日）、`records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 游泳页：周视图常驻在上，下方为选中日详情（计划 + 记录两态）；桌面端忽略 `records` |
 | `GET /api/swim-records` | Query | `page`、`page_size` | 分页包（A.1），`list` 为游泳对象（A.5） | 全部记录分页，日期与 id 倒序 |
 | `GET /api/swim-records/daily` | Query | `date`（必填） | `{date, list:[游泳对象]}` | 某日全部计划与记录 |
 | `GET /api/swim-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为游泳对象（A.5） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
@@ -145,7 +145,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /dance` | Query | `date`（可选，默认今天，作为选中日） | HTML 页面 | 舞蹈页：周视图常驻在上，下方为选中日详情（计划 + 记录两态） |
+| `GET /dance` | Query | `date`（可选，默认今天，作为选中日）、`records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 舞蹈页：周视图常驻在上，下方为选中日详情（计划 + 记录两态）；桌面端忽略 `records` |
 | `GET /api/dance-records` | Query | `page`、`page_size`、`dance_type`（可选筛选） | 分页包（A.1），`list` 为舞蹈对象（A.6） | 全部记录分页，可按舞种筛选 |
 | `GET /api/dance-records/daily` | Query | `date`（必填） | `{date, list:[舞蹈对象]}` | 某日全部计划与记录 |
 | `GET /api/dance-records/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为舞蹈对象（A.6） | 锚点日所在 ISO 周七日逐日计划与记录，含日/周汇总 |
@@ -167,7 +167,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /cycle` | 无 | 无 | HTML 页面 / 303 | 周期页；非女性账号（男性或未填性别）303 → `/body` |
+| `GET /cycle` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 / 303 | 周期页；非女性账号（男性或未填性别）303 → `/body`；桌面端忽略 `records` |
 | `GET /api/cycle/settings` | 无 | 无 | `{cycle_length, period_length}` | 读取参考周期与参考经期（默认 28 / 5） |
 | `PUT /api/cycle/settings` | JSON | `cycle_length`（22~45）、`period_length`（2~8） | `{cycle_length, period_length}` | 修改参考值；须满足 `period_length + 15 ≤ cycle_length` |
 | `GET /api/cycle/periods` | 无 | 无 | `{list:[{id, start_date, end_date, period_length, cycle_length}]}` | 月经记录列表，长度按记录实时派生，算不出为 `null` |
@@ -185,7 +185,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /state-record` | 无 | 无 | HTML 页面 | 状态记录页：月历 + 当日五类记录 + 全部记录 |
+| `GET /state-record` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 状态记录页：月历 + 当日五类记录；桌面端仍含全部记录并忽略 `records` |
 | `GET /api/state-record` | Query | `page`、`page_size`、`type`（可选，`appetite`/`myalgia`/`inflammation`/`mood`/`recovery`） | 分页包（A.1），`list` 为状态记录对象（A.7） | 跨五表合并分页，日期与 id 倒序；`type` 非法 400 |
 | `GET /api/state-record/daily` | Query | `date`（必填） | `{date, records{appetite, myalgia, inflammation, mood, recovery：记录对象或 null}}` | 某日五类记录，未记录的类型为 `null` |
 | `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record}]}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录 |
@@ -216,7 +216,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /profile` | 无 | 无 | HTML 页面 | 账号资料页（基本资料、密码、注销；显示账号创建/更新时间） |
+| `GET /profile` | Query | `home`（可选；手机端为 `1` 时显示“我的”聚合页） | HTML 页面 | 默认账号资料页（基本资料、密码、注销；显示账号创建/更新时间）；手机端 `home=1` 显示健康档案、运动报告、全部记录与系统设置入口，桌面端忽略 |
 | `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套，未建立显示新增入口；点「新增/编辑」打开弹窗，可改问题、删除问题、改回答并追加新题 |
 | `POST /api/profile` | JSON | `display_name`（≤32，必填）、`gender`（`男`/`女`/空）、`age`（字符串，空或 1~120） | `{ok, display_name, gender, age}` | 更新基本资料，返回最新值供顶栏同步 |
 | `POST /api/profile/password` | JSON | `current_password`、`new_password`、`confirm_password` | `{ok}` | 修改密码：校验当前密码、两次新密码一致、新密码 ≥6 且不得与旧密码相同 |

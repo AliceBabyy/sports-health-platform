@@ -6,7 +6,8 @@
 {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>健身训练</h1>
+  {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
+  <h1>{{ '全部健身记录' if request.query_params.get('records') == '1' else '健身训练' }}</h1>
   <div class="page-desc">一个训练计划一张卡片，卡片内每个动作一行；练完点「完成训练」转为训练记录。</div>
   <div class="page-head-actions">
     <button class="btn" id="btnNewPlan">＋ 新建计划</button>
@@ -86,7 +87,7 @@
     </div>
 
     <!-- 全部记录 -->
-    <div class="card">
+    <div class="card mobile-record-archive" id="trainingRecordsCard">
       <div class="card-title">全部记录 <button type="button" class="btn btn-sm btn-danger batch-delete" id="trainingBatchDelete" disabled>删除所选</button></div>
       <div class="table-wrap history-table table-actions mobile-cards compact-training">
         <table class="tbl">

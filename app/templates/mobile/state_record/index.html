@@ -3,8 +3,14 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/state_record.css?v=20261219e">{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>状态记录</h1>
+  {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
+  <h1>{{ '全部状态记录' if request.query_params.get('records') == '1' else '状态记录' }}</h1>
   <div class="page-desc">{% if calendar.cycle_enabled %}按天记录食欲、肌肉疼痛、炎症、情绪与恢复状况，结合生理周期阶段回看身体状态。{% else %}按天记录食欲、肌肉疼痛、炎症、情绪与恢复状况。{% endif %}</div>
+  {% if 'cycle' in (nav_groups | map(attribute='key') | list) %}
+  <div class="page-head-actions mobile-page-links">
+    <a class="page-jump" href="/cycle"><span>生理周期</span><small>经期记录与周期预测</small><i>›</i></a>
+  </div>
+  {% endif %}
 </div>
 
 <div class="three-row-stack state-layout">
@@ -42,7 +48,7 @@
   </div>
 
   <!-- 全部记录（置于最下方） -->
-  <div class="card archive-card">
+  <div class="card archive-card mobile-record-archive" id="stateRecordsCard">
   <div class="card-title">
     <span>全部记录</span>
     <span class="archive-tools">

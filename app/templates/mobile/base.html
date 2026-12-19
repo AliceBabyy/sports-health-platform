@@ -17,9 +17,9 @@
 <link rel="stylesheet" href="/static/mobile/css/base.css?v=20261219e">
 <link rel="stylesheet" href="/static/mobile/css/layout.css?v=20261219e">
 {% block extra_css %}{% endblock %}
-<link rel="stylesheet" href="/static/mobile/css/ui-v3.css?v=20261219q">
+<link rel="stylesheet" href="/static/mobile/css/ui-v3.css?v=20261219r">
 </head>
-<body class="mobile-view" data-active="{{ active|default('') }}">
+<body class="mobile-view{{ ' records-focus' if request.query_params.get('records') == '1' else '' }}" data-active="{{ active|default('') }}">
 {% if user is defined and user %}
 <div class="app-shell mobile-shell">
   <div class="main">

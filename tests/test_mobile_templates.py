@@ -79,3 +79,36 @@ def test_mobile_template_tree_compiles_and_is_self_contained():
     assert "m-topbar-brand" in topbar and "breadcrumb" not in topbar
     desktop_base = (Path(templates.env.loader.searchpath[0]) / "base.html").read_text(encoding="utf-8")
     assert "ui-v3.css" not in desktop_base
+
+
+def test_mobile_direct_navigation_profile_hub_and_record_archives():
+    root = Path(templates.env.loader.searchpath[0]) / "mobile"
+    tabs = (root / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
+    for href in ('href="/body"', 'href="/state-record"', 'href="/overview"',
+                 'href="/notes"', 'href="/agent"', 'href="/profile?home=1"'):
+        assert href in tabs
+    for removed_sheet in ("sheetRecord", "sheetSport", "sheetProfile"):
+        assert removed_sheet not in tabs
+
+    hub = (root / "profile" / "home.html").read_text(encoding="utf-8")
+    assert 'class="me-identity" href="/profile"' in hub
+    assert 'href="/reports?type=weekly"' in hub
+    for href in ('href="/training?records=1"', 'href="/dance?records=1"',
+                 'href="/swim?records=1"', 'href="/state-record?records=1"',
+                 'href="/cycle?records=1"', 'href="/body?records=1#basic/1"'):
+        assert href in hub
+
+    archive_ids = {
+        "body/index.html": "bodyRecordsCard",
+        "training/index.html": "trainingRecordsCard",
+        "swim/index.html": "swimRecordsCard",
+        "dance/index.html": "danceRecordsCard",
+        "state_record/index.html": "stateRecordsCard",
+        "cycle/index.html": "cycleRecordsCard",
+    }
+    for rel, element_id in archive_ids.items():
+        text = (root / rel).read_text(encoding="utf-8")
+        assert f'id="{element_id}"' in text
+        assert "mobile-record-archive" in text
+    base = (root / "base.html").read_text(encoding="utf-8")
+    assert "records-focus" in base

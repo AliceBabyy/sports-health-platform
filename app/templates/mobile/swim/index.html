@@ -6,7 +6,8 @@
 {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>游泳</h1>
+  {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
+  <h1>{{ '全部游泳记录' if request.query_params.get('records') == '1' else '游泳' }}</h1>
   <div class="page-desc">按次记录距离、配速与划水效率，用于观察有氧能力的变化。计划与记录统一管理。</div>
   <div class="page-head-actions">
     <button class="btn" id="btnAddSwimPlan">＋ 新建计划</button>
@@ -57,7 +58,7 @@
   {% if stats.latest %}<div class="sp-latest-plain">最近一次：{{ stats.latest.date }} · {{ stats.latest.distance_m or '—' }} m · {{ stats.latest.main_stroke_label or '—' }}</div>{% endif %}
 </div>
 
-<div class="card swim-page">
+<div class="card swim-page mobile-record-archive" id="swimRecordsCard">
   <div class="card-title">全部记录
     <span>
       {% for stroke, n in stats.stroke_count.items() %}

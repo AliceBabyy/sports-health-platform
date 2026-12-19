@@ -6,7 +6,8 @@
 {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>舞蹈</h1>
+  {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
+  <h1>{{ '全部舞蹈记录' if request.query_params.get('records') == '1' else '舞蹈' }}</h1>
   <div class="page-desc">按课程记录舞种、风格与强度，回看身体对不同舞种的适应。计划与记录统一管理。</div>
   <div class="page-head-actions">
     <button class="btn" id="btnAddDancePlan">＋ 新建计划</button>
@@ -66,7 +67,7 @@
   </div>
 </div>
 
-<div class="card dance-page">
+<div class="card dance-page mobile-record-archive" id="danceRecordsCard">
   <div class="card-title">全部记录
     <div class="filter-chips" id="danceFilters"></div>
     <button type="button" class="btn btn-sm btn-danger batch-delete" id="danceBatchDelete" disabled>删除所选</button>

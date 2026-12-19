@@ -2979,3 +2979,41 @@ body.mobile-view[data-active="agent_chat"] .content { padding: 0; }
 .mobile-view .skills-work {
   scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px);
 }
+
+/* V2.57.4 首屏标题呼吸感：更大、更轻，上下留白更充分 */
+.mobile-view .content {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
+}
+body.mobile-view .page-head {
+  margin-top: 12px;
+  margin-bottom: 24px;
+}
+body.mobile-view .page-head h1 {
+  color: #3f3f3f;
+  font-size: 26px;
+  line-height: 1.35;
+  font-weight: 400 !important;
+  letter-spacing: -0.02em;
+}
+body.mobile-view .page-head .page-head-actions { margin-top: 18px; }
+body.mobile-view[data-active="body"] .page-head .page-head-actions.add-actions { margin-top: 18px; }
+.mobile-view .ov-page-head { margin-bottom: 22px; }
+.mobile-view .skills-work {
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 18px);
+}
+
+/* V2.57.5 标题细体字：优先系统自带细体字面，字重 300，字距略放宽；不引入字体文件 */
+body.mobile-view {
+  --m-title-font: "PingFang SC", "HarmonyOS Sans SC", "MiSans",
+    "Noto Sans SC Light", "Noto Sans CJK SC Light", "Source Han Sans SC Light",
+    "Microsoft YaHei UI Light", "Microsoft YaHei Light",
+    "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+}
+body.mobile-view .page-head h1 {
+  font-family: var(--m-title-font);
+  font-weight: 300 !important;
+  letter-spacing: 0.02em;
+  color: #3d3d3d;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}

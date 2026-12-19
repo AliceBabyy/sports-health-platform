@@ -52,8 +52,8 @@
 .cmp-chip.active { color: var(--color-text); background: var(--bg-section); border-color: var(--dot); }
 .cmp-chip.active .cmp-dot { opacity: 1; }
 @media (max-width: 768px) {
-  .trend-step { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
-  .cmp-chip { min-height: 32px; }
+  .trend-step { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+  .cmp-chip { min-height: 44px; padding-left: 12px; padding-right: 12px; }
 }
 /* 未选指标 / 区间无记录时的覆盖层（图表留空，卡片保持等高） */
 .cmp-empty {
@@ -80,7 +80,7 @@
 /* 箭头纵向堆叠：上方小字标注变化数据，下方渐变蓝绿箭头 */
 .goal-arrow-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 72px; }
 .goal-delta { font-size: 11px; line-height: 1.2; white-space: nowrap; color: var(--color-text-tertiary); }
-.goal-delta.down { color: var(--color-accent-strong); }
+.goal-delta.down { color: var(--color-accent-text); }
 .goal-delta.up { color: var(--state-warning); }
 .goal-delta.same, .goal-delta.muted { color: var(--color-text-tertiary); }
 .goal-arrow { font-size: 16px; line-height: 1; font-weight: 700; background: linear-gradient(90deg, var(--color-accent-light), var(--color-accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }

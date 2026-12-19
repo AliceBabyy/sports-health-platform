@@ -81,13 +81,13 @@
 
 /* 徽标 */
 .ud-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; line-height: 1.5; white-space: nowrap; }
-.ud-badge-admin { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.ud-badge-admin { background: var(--color-accent-soft); color: var(--color-accent-text); }
 .ud-badge-normal { background: var(--tag-gray-bg); color: var(--tag-gray-fg); }
 .ud-badge-on { background: var(--tag-mint-bg); color: var(--tag-mint-fg); }
 .ud-badge-off { background: var(--state-danger-bg); color: var(--state-danger); }
 .ud-badge-info { background: var(--bg-section); color: var(--color-text-secondary); }
 .ud-badge-warn { background: var(--tag-appetite-bg); color: var(--tag-appetite-fg); }
-.ud-self-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.ud-self-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--color-accent-soft); color: var(--color-accent-text); }
 
 .ud-muted { color: var(--color-text-tertiary); }
 .ud-empty { padding: 14px 4px; font-size: 12px; color: var(--color-text-tertiary); text-align: center; }
@@ -172,7 +172,7 @@
 .ud-sec-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .ud-sec-name { font-size: 13.5px; color: var(--color-text); }
 .ud-sec-hint { font-size: 11.5px; color: var(--color-text-tertiary); word-break: break-word; }
-.ud-sec-arrow { font-size: 11.5px; color: var(--color-accent-strong); margin-top: 2px; }
+.ud-sec-arrow { font-size: 11.5px; color: var(--color-accent-text); margin-top: 2px; }
 
 /* 弹窗：区块详情 */
 .ud-section-modal {

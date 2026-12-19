@@ -89,7 +89,7 @@
   justify-content: center; height: 100%; padding: 6px 0; user-select: none; -webkit-user-select: none;
 }
 .plan-form-item .drag-handle:active { cursor: grabbing; }
-.plan-form-item .drag-handle:hover { color: var(--color-accent); }
+.plan-form-item .drag-handle:hover { color: var(--color-accent-text); }
 .plan-form-item.dragging { opacity: .45; background: var(--bg-card); border: 1px dashed var(--color-accent); border-radius: 6px; }
 .plan-form-item.drag-over-before { box-shadow: 0 -2px 0 0 var(--color-accent); }
 .plan-form-item.drag-over-after { box-shadow: 0 2px 0 0 var(--color-accent); }

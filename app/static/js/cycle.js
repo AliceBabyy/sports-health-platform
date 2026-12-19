@@ -235,7 +235,7 @@
     const page = state.recordsPage;
     const rows = state.periods.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-    let html = '<div class="table-wrap table-actions"><table class="tbl record-table">' +
+    let html = '<div class="table-wrap table-actions mobile-cards"><table class="tbl record-table">' +
       '<colgroup><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:90px"><col style="width:180px"></colgroup>' +
       '<thead><tr><th>开始日期</th><th>结束日期</th><th>经期长度</th><th>周期长度</th><th>操作</th></tr></thead><tbody>';
     if (!rows.length) {
@@ -243,11 +243,11 @@
     } else {
       html += rows.map(function (r) {
         return '<tr>' +
-          '<td class="num">' + App.escapeHtml(r.start_date) + '</td>' +
-          '<td class="num">' + (r.end_date ? App.escapeHtml(r.end_date) : '—') + '</td>' +
-          '<td class="num">' + (r.period_length ? r.period_length + ' 天' : '—') + '</td>' +
-          '<td class="num">' + (r.cycle_length ? r.cycle_length + ' 天' : '—') + '</td>' +
-          '<td class="row-actions">' +
+          '<td class="num cell-lead" data-label="开始日期">' + App.escapeHtml(r.start_date) + '</td>' +
+          '<td class="num" data-label="结束日期">' + (r.end_date ? App.escapeHtml(r.end_date) : '—') + '</td>' +
+          '<td class="num" data-label="经期长度">' + (r.period_length ? r.period_length + ' 天' : '—') + '</td>' +
+          '<td class="num" data-label="周期长度">' + (r.cycle_length ? r.cycle_length + ' 天' : '—') + '</td>' +
+          '<td class="row-actions" data-label="操作">' +
           '<button class="btn btn-sm" data-act="view-period" data-id="' + r.id + '">查看</button>' +
           '<button class="btn btn-sm" data-act="edit-period" data-id="' + r.id + '">编辑</button>' +
           '<button class="btn btn-sm btn-danger" data-act="del-period" data-id="' + r.id + '">删除</button>' +
@@ -264,7 +264,7 @@
     const periodMap = {};
     state.periods.forEach(function (r) { periodMap[r.id] = r; });
 
-    let html = '<div class="table-wrap table-actions"><table class="tbl record-table">' +
+    let html = '<div class="table-wrap table-actions mobile-cards"><table class="tbl record-table">' +
       '<colgroup><col style="width:110px"><col style="width:90px"><col style="width:130px"><col><col style="width:110px"></colgroup>' +
       '<thead><tr><th>日期</th><th>疼痛</th><th>所属经期</th><th>note</th><th>操作</th></tr></thead><tbody>';
     if (!res.list.length) {
@@ -277,11 +277,11 @@
           : '<span class="log-pain p' + r.pain_level + '">' + PAIN_LABELS[r.pain_level] + '</span>';
         const note = r.note || '—';
         return '<tr>' +
-          '<td class="num">' + App.escapeHtml(r.date) + '</td>' +
-          '<td>' + pain + '</td>' +
-          '<td class="num">' + (rec ? App.escapeHtml(rec.start_date) + ' 起' : '—') + '</td>' +
-          '<td class="desc-cell" title="' + App.escapeHtml(note) + '">' + App.escapeHtml(note) + '</td>' +
-          '<td class="row-actions"><button class="btn btn-sm" data-act="view-log" data-id="' + r.id + '">查看详情</button></td>' +
+          '<td class="num cell-lead" data-label="日期">' + App.escapeHtml(r.date) + '</td>' +
+          '<td data-label="疼痛">' + pain + '</td>' +
+          '<td class="num" data-label="所属经期">' + (rec ? App.escapeHtml(rec.start_date) + ' 起' : '—') + '</td>' +
+          '<td class="desc-cell" data-label="note" title="' + App.escapeHtml(note) + '">' + App.escapeHtml(note) + '</td>' +
+          '<td class="row-actions" data-label="操作"><button class="btn btn-sm" data-act="view-log" data-id="' + r.id + '">查看详情</button></td>' +
           '</tr>';
       }).join('');
     }

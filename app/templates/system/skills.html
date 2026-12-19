@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}内置技能 · 系统设置 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">
-<link rel="stylesheet" href="/static/css/pages/system_skills.css?v=20261127a">
+<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219b">
+<link rel="stylesheet" href="/static/css/pages/system_skills.css?v=20261219b">
 {% endblock %}
 {% block content %}
 <div class="skills-page system-skills-page">
@@ -176,5 +176,5 @@
 <script>
 window.INIT_SYSTEM_SKILLS = {{ skills | tojson }};
 </script>
-<script src="/static/js/system_skills.js?v=20261219a"></script>
+<script src="/static/js/system_skills.js?v=20261219b"></script>
 {% endblock %}

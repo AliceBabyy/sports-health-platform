@@ -72,7 +72,7 @@
   background: var(--color-accent-soft);
   font-size: 11px;
   line-height: 16px;
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .s-persona-icon { flex: none; }
 .s-persona-name {
@@ -192,10 +192,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-item.active .s-title { color: var(--color-accent-strong); }
+.session-item.active .s-title { color: var(--color-accent-text); }
 .session-item.pinned .s-title {
   font-weight: 600;
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .s-pin {
   display: inline-flex;
@@ -206,7 +206,7 @@
   height: 18px;
   border-radius: 999px;
   background: var(--color-accent-ring);
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .session-item .s-actions {
   position: relative;
@@ -428,7 +428,7 @@
   border-radius: 999px;
   background: var(--color-text-tertiary);
 }
-.question-item.is-active { color: var(--color-accent-strong); }
+.question-item.is-active { color: var(--color-accent-text); }
 .question-item.is-active .question-dash { width: 15px; background: var(--color-accent-strong); }
 
 /* 流式开始和过程中临时补足底部空间，让本轮提问能停在消息区顶部；结束或失败后移除 */
@@ -447,7 +447,7 @@
   justify-content: center;
   font-size: 12px;
   box-shadow: inset 0 0 0 1px var(--color-accent);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 .msg-body {
   display: flex;
@@ -494,7 +494,7 @@
 }
 .msg-user-act:hover { background: var(--bg-section); color: var(--color-text-secondary); }
 .msg-user-act svg { display: block; }
-.msg-user-act.is-primary { color: var(--color-accent-strong); font-weight: 500; }
+.msg-user-act.is-primary { color: var(--color-accent-text); font-weight: 500; }
 /* 就地编辑：气泡直接变成输入区，确认后才截断后续回答 */
 .msg-row.user.is-editing .msg-body { width: min(560px, 100%); }
 .msg-row.user.is-editing .msg-bubble { width: 100%; padding: 8px 12px; }
@@ -542,8 +542,8 @@
 .msg-act:hover { background: var(--bg-section); color: var(--color-text-secondary); }
 .msg-act svg { display: block; }
 /* 「保存为笔记」成功后留在原地做状态提示，不再重复点击 */
-.msg-act.is-saved { color: var(--color-accent-strong); }
-.msg-act.is-saved:hover { color: var(--color-accent-strong); }
+.msg-act.is-saved { color: var(--color-accent-text); }
+.msg-act.is-saved:hover { color: var(--color-accent-text); }
 /* 中断后的「继续」：与圆形图标同为灰阶，但带文字、胶囊形，便于一眼识别 */
 .msg-act-continue {
   width: auto;
@@ -553,7 +553,7 @@
   font-size: 11.5px;
   color: var(--color-text-secondary);
 }
-.msg-act-continue:hover { color: var(--color-accent-strong); }
+.msg-act-continue:hover { color: var(--color-accent-text); }
 .msg-stopped {
   margin-top: 8px;
   font-size: 11.5px;
@@ -589,7 +589,7 @@
 .msg-bubble.streaming::after {
   content: "▍";
   margin-left: 2px;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   animation: agent-blink 1s steps(2) infinite;
 }
 @keyframes agent-blink { 50% { opacity: 0; } }
@@ -619,7 +619,7 @@
   letter-spacing: .3px;
   color: var(--color-text-tertiary);
 }
-.ask-card.is-pending .ask-label { color: var(--color-accent-strong); }
+.ask-card.is-pending .ask-label { color: var(--color-accent-text); }
 .ask-no { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 .ask-tag {
   padding: 0 5px;
@@ -640,7 +640,7 @@
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
-.ask-label-btn:hover { color: var(--color-accent-strong); }
+.ask-label-btn:hover { color: var(--color-accent-text); }
 .ask-question {
   font-size: 13.5px;
   line-height: 1.65;
@@ -663,11 +663,11 @@
   cursor: pointer;
   transition: border-color .15s, color .15s, background .15s;
 }
-.ask-opt:hover { border-color: var(--color-accent); color: var(--color-accent-strong); }
+.ask-opt:hover { border-color: var(--color-accent); color: var(--color-accent-text); }
 .ask-opt.active {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .ask-reply {
   display: flex;
@@ -697,7 +697,7 @@
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
-.ask-skip:hover { color: var(--color-accent-strong); background: var(--bg-section); }
+.ask-skip:hover { color: var(--color-accent-text); background: var(--bg-section); }
 .ask-answer {
   margin-top: 8px;
   font-size: 13px;
@@ -886,7 +886,7 @@
   content: "▸";
   display: inline-block;
   margin-right: 6px;
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   transition: transform 0.15s ease;
 }
 .tool-detail[open] summary::before { transform: rotate(90deg); }
@@ -987,7 +987,7 @@
   justify-content: center;
   border-radius: 50%;
   background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -1020,7 +1020,7 @@
   white-space: nowrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .ss-tag {
   flex: none;
@@ -1117,7 +1117,7 @@
 .web-toggle[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
 }
 .web-toggle:disabled {
   opacity: .45;
@@ -1129,15 +1129,16 @@
   height: 38px;
   border: 0;
   border-radius: 50%;
-  background: var(--color-accent);
+  background: var(--color-accent-text);
   color: var(--color-on-dark);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background .15s, opacity .15s;
+  transition: background .15s, opacity .15s, transform .1s;
 }
-.send-btn:hover { background: var(--color-accent-strong); }
+.send-btn:hover { background: var(--color-accent-text-hover); }
+.send-btn:active { transform: scale(.95); }
 .send-btn:disabled { opacity: .5; cursor: not-allowed; }
 /* 流式期间同一按钮变「停止」：深色底 + 方形图标，尺寸不变，避免位置跳动 */
 .send-btn.is-stop { background: var(--color-primary); }
@@ -1235,11 +1236,14 @@
   .chat-head, .message-list, .chat-composer-wrap { padding-left: 12px; padding-right: 12px; }
   .chat-composer-wrap { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .skill-suggest { left: 12px; right: 12px; }
-  .chat-model { min-width: 104px; min-height: 32px; }
+  .composer-row { gap: 8px; }
+  .chat-model { flex: 1 1 0; min-width: 0; max-width: 180px; min-height: 44px; }
   .agent-chat { min-height: 0; }
-  /* 触控目标补到 32px 以上 */
-  .session-toggle { width: 32px; height: 32px; }
-  .s-more { width: 32px; height: 32px; }
-  .sessions-close { width: 34px; height: 34px; }
-  .web-toggle { height: 32px; }
+  /* 触控目标 44px（2026-12-19） */
+  .session-toggle { width: 44px; height: 44px; }
+  .s-more { width: 44px; height: 44px; }
+  .sessions-close { width: 44px; height: 44px; border-radius: 10px; }
+  .web-toggle { min-height: 44px; }
+  .send-btn { width: 44px; height: 44px; }
+  .chat-input textarea { min-height: 44px; }
 }

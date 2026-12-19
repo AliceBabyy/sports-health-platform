@@ -557,13 +557,13 @@
             dur = App.fmtDuration(s);
           }
           // 列表不展示心得字段：心得只在「查看详情」/「编辑」中查看与编辑（照搬游泳/舞蹈）
-          return '<tr><td class="num"><input type="checkbox" class="batch-row" value="' + p.id + '" aria-label="选择训练记录">' + p.date + '</td>' +
-            '<td>' + statusTag(p) + '</td>' +
-            '<td>' + App.escapeHtml(p.remark || '—') + (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') + '</td>' +
-            '<td class="num">' + dur + '</td>' +
-            '<td class="num">' + p.item_count + ' 个</td>' +
-            '<td class="num" style="color:var(--color-text-secondary)">' + p.total_volume + ' kg</td>' +
-            '<td><div class="plan-actions">' +
+          return '<tr><td class="num cell-lead"><input type="checkbox" class="batch-row" value="' + p.id + '" aria-label="选择训练记录">' + p.date + '</td>' +
+            '<td data-label="类型">' + statusTag(p) + '</td>' +
+            '<td data-label="备注 / 热身">' + App.escapeHtml(p.remark || '—') + (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') + '</td>' +
+            '<td class="num" data-label="时长">' + dur + '</td>' +
+            '<td class="num" data-label="动作">' + p.item_count + ' 个</td>' +
+            '<td class="num" data-label="容量" style="color:var(--color-text-secondary)">' + p.total_volume + ' kg</td>' +
+            '<td data-label="操作"><div class="plan-actions">' +
               '<button type="button" class="btn btn-sm" data-hact="view" data-row=\'' + JSON.stringify(p).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
               '<button type="button" class="btn btn-sm" data-hact="reuse" data-id="' + p.id + '">设为今日计划</button>' +
               '<button type="button" class="btn btn-sm" data-hact="edit" data-id="' + p.id + '" data-row=\'' + JSON.stringify(p).replace(/'/g, "&#39;") + '\'>编辑</button>' +

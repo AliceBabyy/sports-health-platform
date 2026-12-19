@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}状态记录 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261219a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261219b">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>状态记录</h1>
@@ -55,16 +55,16 @@
       <button type="button" class="btn btn-sm btn-danger" id="btnBatchDelete" disabled>删除所选</button>
     </span>
   </div>
-  <div class="table-wrap table-actions">
+  <div class="table-wrap table-actions mobile-cards">
     <table class="tbl">
       <colgroup>
-        <col style="width:38px"><col style="width:110px"><col style="width:110px">
+        <col style="width:130px"><col style="width:110px">
         <col style="width:150px"><col style="width:1fr"><col style="width:220px">
       </colgroup>
       <thead>
         <tr>
-          <th><input type="checkbox" class="batch-all" id="selectAll" aria-label="选择本页全部"></th>
-          <th>日期</th><th>类型</th><th>状态 / 程度</th><th>描述</th><th>操作</th>
+          <th>日期 <input type="checkbox" class="batch-all" id="selectAll" aria-label="选择本页全部"></th>
+          <th>类型</th><th>状态 / 程度</th><th>描述</th><th>操作</th>
         </tr>
       </thead>
       <tbody id="recordBody"></tbody>
@@ -113,5 +113,5 @@ window.MOOD_STATES = {{ mood_states | tojson }};
 window.APPETITE_LEVELS = {{ appetite_levels | tojson }};
 window.TODAY_STR = '{{ today_str }}';
 </script>
-<script src="/static/js/state_record.js?v=20261216a"></script>
+<script src="/static/js/state_record.js?v=20261219b"></script>
 {% endblock %}

@@ -21,7 +21,7 @@
   color: var(--tag-gray-fg);
   white-space: nowrap;
 }
-.sch-state.on { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.sch-state.on { background: var(--color-accent-soft); color: var(--color-accent-text); }
 .sch-state.off { background: var(--state-danger-bg); color: var(--state-danger); }
 .sch-tz { font-size: 11.5px; color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
 
@@ -127,7 +127,7 @@
 .sch-run-status.success { background: var(--tag-mint-bg); color: var(--tag-mint-fg); }
 .sch-run-status.failed { background: var(--state-danger-bg); color: var(--state-danger); }
 .sch-run-status.skipped { background: var(--tag-appetite-bg); color: var(--tag-appetite-fg); }
-.sch-run-status.running { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.sch-run-status.running { background: var(--color-accent-soft); color: var(--color-accent-text); }
 .sch-history-foot {
   display: flex;
   align-items: center;
@@ -153,5 +153,27 @@
 @media (max-width: 900px) {
   .sch-head { grid-template-columns: 1fr; }
   .sch-head-side { justify-content: flex-start; }
-  .sch-grid { grid-template-columns: 1fr; gap: 10px; }
+  .sch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+}
+/* 移动端（2026-12-19）：任务卡纵向排布，操作按钮等宽换行，长说明不再被挤压 */
+@media (max-width: 640px) {
+  .sch-page { gap: 14px; }
+  .sch-title { font-size: 20px; font-weight: var(--fw-semibold); }
+  .sch-sub { font-size: 12.5px; line-height: 1.65; }
+  .sch-head-side { gap: 8px; }
+  .sch-card { padding: 14px; }
+  .sch-card-head { flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+  .sch-name-wrap { flex-wrap: wrap; row-gap: 2px; flex: 1 1 100%; }
+  .sch-name { font-size: 15px; font-weight: var(--fw-semibold); }
+  .sch-badges { flex-wrap: wrap; }
+  .sch-grid { grid-template-columns: 1fr; gap: 10px; margin: 10px 0; }
+  .sch-value { word-break: break-word; }
+  .sch-card-foot { flex-direction: column; align-items: stretch; gap: 10px; }
+  .sch-desc { font-size: 12px; line-height: 1.6; }
+  .sch-actions { flex-wrap: wrap; gap: 8px; width: 100%; }
+  .sch-actions .btn { flex: 1 1 auto; min-height: 44px; padding: 8px 10px; font-size: 13px; }
+  .sch-history { padding: 14px; }
+  .sch-history-head { flex-wrap: wrap; gap: 8px; }
+  .sch-history-note { margin-right: 0; flex: 1 1 100%; order: 3; }
+  .sch-table { min-width: 560px; }
 }

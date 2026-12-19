@@ -161,8 +161,13 @@
       setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2600);
     },
 
-    openModal(id) { const m = document.getElementById(id); if (m) m.classList.add('open'); },
-    closeModal(id) { const m = document.getElementById(id); if (m) m.classList.remove('open'); },
+    openModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('open'); this.syncModalScroll(); } },
+    closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('open'); this.syncModalScroll(); } },
+    /* 有弹窗打开时锁住背景滚动（移动端底部抽屉拖动时不带动页面） */
+    syncModalScroll() {
+      const anyOpen = !!document.querySelector('.modal-mask.open');
+      document.documentElement.classList.toggle('modal-open', anyOpen);
+    },
 
     /* ---------- 统一「查看详情」内容（健身/游泳/舞蹈；记录列表与总览单条弹窗共用，2026-12-10） ----------
        返回 { title, sub, html }，由调用方决定填进哪个弹窗；用户文本一律先 escapeHtml。 */
@@ -343,7 +348,7 @@
         });
       }
       function close() {
-        mask.classList.remove('open');
+        App.closeModal('celebrateMask');
         // 彩带下次重画
         setTimeout(function () { const s = mask.querySelector('.celebrate-stage'); if (s) s.innerHTML = ''; }, 400);
         // 走了「记录心得」分支：等心得弹窗关闭后再由 onNote 链路触发收尾；否则直接 onClose
@@ -410,7 +415,7 @@
         const finish = function (ok) {
           const r = mask._resolve;
           mask._resolve = null;
-          mask.classList.remove('open');
+          App.closeModal(mask.id);
           if (r) r(ok);
         };
         if (!mask) {
@@ -461,7 +466,7 @@
     // 含表单的弹窗：点击遮罩不关闭——避免误触空白处丢失已填内容（只能由取消/保存按钮关闭）；
     // 纯展示类弹窗（无表单，如总览单日详情、庆祝弹窗）保持遮罩点击即关闭。
     if (mask.querySelector('.modal form, .modal textarea, .modal input, .modal select')) return;
-    mask.classList.remove('open');
+    App.closeModal(mask.id);
   });
 
   /* ---------- 弹窗内多行文本框：高度随内容自动增长，到达上限后在框内滚动 ---------- */
@@ -642,6 +647,22 @@
       e.preventDefault();
       g.classList.add('open');
     }, true);
+  })();
+
+  /* ---------- 移动端底部导航：运动 Tab 打开运动切换底部抽屉（2026-12-19） ---------- */
+  (function bottomTabs() {
+    const sheets = document.querySelectorAll('.modal-mask[id^="sheet"]');
+    if (!sheets.length) return;
+    document.addEventListener('click', function (e) {
+      const open = e.target.closest('[data-open-modal]');
+      if (open) { App.openModal(open.dataset.openModal); return; }
+      const close = e.target.closest('.modal-mask[id^="sheet"] [data-close]');
+      if (close) App.closeModal(close.dataset.close);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      sheets.forEach(function (m) { if (m.classList.contains('open')) App.closeModal(m.id); });
+    });
   })();
 
   /* ---------- 移动端软键盘视口同步（2026-12-18） ----------

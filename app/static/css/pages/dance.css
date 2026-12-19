@@ -12,7 +12,11 @@
   cursor: pointer;
   background: var(--bg-card);
 }
-.chip.active { background: transparent; border-color: var(--color-accent); color: var(--color-accent); font-weight: 400; }
+.chip.active { background: transparent; border-color: var(--color-accent); color: var(--color-accent-text); font-weight: 400; }
+@media (max-width: 768px) {
+  .filter-chips { flex-wrap: wrap; gap: 8px; }
+  .filter-chips .chip { min-height: 40px; padding: 8px 14px; display: inline-flex; align-items: center; font-size: 13px; }
+}
 .stars { display: inline-flex; gap: 3px; color: var(--color-star); font-size: 14px; letter-spacing: 1px; }
 
 /* 计划态隐藏记录专属字段 */

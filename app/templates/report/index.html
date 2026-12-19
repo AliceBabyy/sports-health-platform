@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}AI 运动报告 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/report.css?v=20261117b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/report.css?v=20261219b">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>AI 运动报告</h1>
@@ -45,7 +45,7 @@
 
 <div class="card" id="rpHistoryCard">
   <div class="card-title">历史报告 <span class="sub">软删除后不再自动生成</span></div>
-  <div class="table-wrap table-actions">
+  <div class="table-wrap table-actions mobile-cards">
     <table class="tbl rp-history-table">
       <thead>
         <tr><th>周期</th><th>类型</th><th>主题</th><th>状态</th><th>生成时间</th><th>操作</th></tr>
@@ -69,5 +69,5 @@ window.INIT_REPORT = {
   autoEnabled: {{ 'true' if auto_enabled else 'false' }}
 };
 </script>
-<script src="/static/js/report.js?v=20261209a"></script>
+<script src="/static/js/report.js?v=20261219b"></script>
 {% endblock %}

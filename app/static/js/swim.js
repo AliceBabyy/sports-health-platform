@@ -3,6 +3,7 @@
    计划 = 目标距离/时长/主泳姿/练习计划/备注，完成后一键「去记录」补全实测。 */
 (function () {
   const App = window.App;
+  const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M3 19c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><path d="M8 11V6l8-2v7"/></svg>';
   let currentPage = 1, editingId = null, formMode = 'recorded';
   let editingRow = null;
   let editingWasRecorded = false;   // 打开编辑弹窗时原行是否已是记录态（决定保存后是否弹庆祝）
@@ -44,7 +45,7 @@
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
       if (!res.list.length) {
-        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">🏊</div>这一天还没有游泳数据，可新建计划或记录。</div>';
+        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">' + EMPTY_ICON + '</div>这一天还没有游泳数据，可新建计划或记录。</div>';
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
@@ -168,24 +169,24 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('swimBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="14"><div class="empty-state"><div class="icon">🏊</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14"><div class="empty-state"><div class="icon">' + EMPTY_ICON + '</div>暂无游泳数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +
-            '<td class="num"><input type="checkbox" class="batch-row" value="' + r.id + '" aria-label="选择游泳记录">' + r.date + '</td>' +
-            '<td>' + statusTag(r) + '</td>' +
-            '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
-            '<td class="num">' + fmtDur(r.duration_s) + '</td>' +
-            '<td class="num">' + (r.pace != null ? r.pace : '—') + '</td>' +
-            '<td class="num">' + (r.avg_heart_rate != null ? r.avg_heart_rate : '—') + '</td>' +
-            '<td class="num">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
-            '<td class="num">' + (r.total_strokes != null ? r.total_strokes : '—') + '</td>' +
-            '<td>' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
-            '<td class="num">' + (r.laps != null ? r.laps : '—') + '</td>' +
-            '<td class="num">' + (r.avg_stroke_rate != null ? r.avg_stroke_rate : '—') + '</td>' +
-            '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
+            '<td class="num cell-lead"><input type="checkbox" class="batch-row" value="' + r.id + '" aria-label="选择游泳记录">' + r.date + '</td>' +
+            '<td data-label="类型">' + statusTag(r) + '</td>' +
+            '<td class="num" data-label="距离">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
+            '<td class="num" data-label="时长">' + fmtDur(r.duration_s) + '</td>' +
+            '<td class="num" data-label="配速">' + (r.pace != null ? r.pace : '—') + '</td>' +
+            '<td class="num" data-label="平均心率">' + (r.avg_heart_rate != null ? r.avg_heart_rate : '—') + '</td>' +
+            '<td class="num" data-label="最高心率">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
+            '<td class="num" data-label="总划水">' + (r.total_strokes != null ? r.total_strokes : '—') + '</td>' +
+            '<td data-label="主泳姿">' + App.escapeHtml(r.main_stroke_label || '—') + '</td>' +
+            '<td class="num" data-label="趟数">' + (r.laps != null ? r.laps : '—') + '</td>' +
+            '<td class="num" data-label="平均划频">' + (r.avg_stroke_rate != null ? r.avg_stroke_rate : '—') + '</td>' +
+            '<td class="num" data-label="活动卡路里">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
             planCell(r) +
-            '<td class="row-actions"><button class="btn btn-sm" data-act="view" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
+            '<td class="row-actions" data-label="操作"><button class="btn btn-sm" data-act="view" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
             '<button class="btn btn-sm" data-act="edit" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>编辑</button>' +
             '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + r.id + '">删除</button></td></tr>';
         }).join('');

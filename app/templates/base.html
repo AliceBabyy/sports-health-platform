@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="体序">
-<link rel="stylesheet" href="/static/css/tokens.css?v=20261212a">
-<link rel="stylesheet" href="/static/css/base.css?v=20261219a">
-<link rel="stylesheet" href="/static/css/layout.css?v=20261219a">
+<link rel="stylesheet" href="/static/css/tokens.css?v=20261219b">
+<link rel="stylesheet" href="/static/css/base.css?v=20261219b">
+<link rel="stylesheet" href="/static/css/layout.css?v=20261219b">
 {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body data-active="{{ active|default('') }}">
 {% if user is defined and user %}
 <div class="app-shell">
   {% include "layout/sidebar.html" %}
@@ -26,6 +26,7 @@
     {% include "layout/topbar.html" %}
     <main class="content">{% block content %}{% endblock %}</main>
   </div>
+  {% include "layout/bottom_tabs.html" %}
 </div>
 {% else %}
 {% block standalone %}{% endblock %}
@@ -44,8 +45,8 @@
   </div>
 </div>
 
-<script src="/static/js/common.js?v=20261219a"></script>
-<script src="/static/js/sidebar_advice.js?v=20261127g"></script>
+<script src="/static/js/common.js?v=20261219b"></script>
+<script src="/static/js/sidebar_advice.js?v=20261219b"></script>
 {% block extra_js %}{% endblock %}
 <script>
 // PWA：注册 Service Worker（仅缓存静态资源，不影响页面与接口请求）

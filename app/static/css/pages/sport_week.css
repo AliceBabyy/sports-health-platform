@@ -8,7 +8,7 @@
 .sw-today-badge {
   font-size: 11px;
   font-weight: 400;
-  color: var(--color-accent-strong);
+  color: var(--color-accent-text);
   border: 1px solid var(--color-accent);
   border-radius: 999px;
   padding: 1px 7px;
@@ -53,7 +53,7 @@
   background: var(--color-accent-soft);
   box-shadow: 0 0 0 1px var(--color-accent);
 }
-.sw-day.is-selected .sw-wd { color: var(--color-accent-strong); }
+.sw-day.is-selected .sw-wd { color: var(--color-accent-text); }
 
 .sw-day-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .sw-wd { font-size: 13px; color: var(--color-text); white-space: nowrap; }

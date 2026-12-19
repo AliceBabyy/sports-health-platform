@@ -425,18 +425,17 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { loadList(res.page - 1); return; }
       const tbody = document.getElementById('recordBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state">暂无记录，可在右侧「当日状态」直接填写</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state">暂无记录，可在上方「当日状态」直接填写</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           const key = r.id + ':' + r.type;
           const checked = state.checked[key] ? 'checked' : '';
           return '<tr>' +
-            '<td><input type="checkbox" class="batch-row" value="' + esc(key) + '" ' + checked + ' aria-label="选择记录"></td>' +
-            '<td class="num">' + esc(r.date) + '</td>' +
-            '<td><span class="tag ' + (TYPE_TAG[r.type] || 'tag-gray') + '">' + esc(r.type_label) + '</span></td>' +
-            '<td>' + scoreHtml(r) + '</td>' +
-            '<td class="desc-cell" title="' + esc(r.remark || '') + '">' + esc(r.remark || '—') + '</td>' +
-            '<td class="row-actions">' +
+            '<td class="num cell-lead"><input type="checkbox" class="batch-row" value="' + esc(key) + '" ' + checked + ' aria-label="选择记录">' + esc(r.date) + '</td>' +
+            '<td data-label="类型"><span class="tag ' + (TYPE_TAG[r.type] || 'tag-gray') + '">' + esc(r.type_label) + '</span></td>' +
+            '<td data-label="状态 / 程度">' + scoreHtml(r) + '</td>' +
+            '<td class="desc-cell" data-label="描述" title="' + esc(r.remark || '') + '">' + esc(r.remark || '—') + '</td>' +
+            '<td class="row-actions" data-label="操作">' +
               '<button class="btn btn-sm" data-act="view" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
               '<button class="btn btn-sm" data-act="edit" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>编辑</button>' +
               '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + r.id + '" data-type="' + r.type + '">删除</button>' +

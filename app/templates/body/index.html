@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/stat_card.html" import stat_card %}
 {% block title %}身材数据 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css?v=20261219a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/body.css?v=20261219b">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>身材数据</h1>
@@ -335,6 +335,6 @@ window.GROUP_LABELS = {{ group_labels | tojson }};
 window.CARD_KEYS = {{ card_keys | tojson }};
 window.TREND_KEYS = {{ trend_keys | tojson }};
 </script>
-<script src="/static/vendor/echarts.min.js?v=20261031"></script>
-<script src="/static/js/body.js?v=20261205c"></script>
+<script src="/static/vendor/echarts.min.js?v=20261219b"></script>
+<script src="/static/js/body.js?v=20261219b"></script>
 {% endblock %}

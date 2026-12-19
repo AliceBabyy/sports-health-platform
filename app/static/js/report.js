@@ -390,12 +390,12 @@
     body.innerHTML = state.histItems.map(function (it) {
       const st = STATUS_META[it.status] || ['—', 'tag-gray'];
       return '<tr>' +
-        '<td>' + esc(it.period_label) + '</td>' +
-        '<td>' + esc(it.type_label) + '</td>' +
-        '<td><span class="rp-hl">' + esc(it.headline || '—') + '</span></td>' +
-        '<td><span class="tag ' + st[1] + ' no-dot">' + st[0] + '</span></td>' +
-        '<td>' + esc(it.generated_at ? it.generated_at.replace('T', ' ').slice(0, 16) : '—') + '</td>' +
-        '<td><div class="rp-row-actions">' +
+        '<td class="cell-lead">' + esc(it.period_label) + '</td>' +
+        '<td data-label="类型">' + esc(it.type_label) + '</td>' +
+        '<td data-label="主题"><span class="rp-hl">' + esc(it.headline || '—') + '</span></td>' +
+        '<td data-label="状态"><span class="tag ' + st[1] + ' no-dot">' + st[0] + '</span></td>' +
+        '<td data-label="生成时间">' + esc(it.generated_at ? it.generated_at.replace('T', ' ').slice(0, 16) : '—') + '</td>' +
+        '<td data-label="操作"><div class="rp-row-actions">' +
         '<button type="button" class="btn btn-sm" data-view-anchor="' + esc(it.period_start) + '" data-view-type="' + esc(it.type) + '">查看</button>' +
         '<button type="button" class="btn btn-sm btn-danger" data-del="' + it.id + '">删除</button>' +
         '</div></td>' +

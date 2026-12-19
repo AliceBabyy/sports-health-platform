@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261219a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/notes.css?v=20261219b">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>随记</h1>
@@ -20,7 +20,7 @@
 </div>
 <div class="note-grid" id="noteGrid"></div>
 <div class="empty-state" id="stickyEmpty" hidden>
-  <div class="icon">🗒</div>
+  <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8.5 10h7M8.5 14h4.5"/></svg></div>
   <div>还没有便签，点「新建便签」随手记一条。</div>
 </div>
 
@@ -40,7 +40,7 @@
       <button type="button" class="btn btn-sm" id="btnNoteSearch">搜索</button>
     </span>
   </div>
-  <div class="table-wrap table-actions">
+  <div class="table-wrap table-actions mobile-cards">
     <table class="tbl">
       <colgroup>
         <col style="width:28%"><col style="width:38%"><col style="width:16%"><col style="width:190px">
@@ -117,7 +117,7 @@
               <button type="button" class="md-btn" data-cmd="hr" title="分割线">—</button>
               <span class="md-sep"></span>
               <button type="button" class="md-btn" data-cmd="table" title="插入表格">▦</button>
-              <button type="button" class="md-btn" data-cmd="link" title="插入链接">🔗</button>
+              <button type="button" class="md-btn" data-cmd="link" title="插入链接"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg></button>
             </div>
           </div>
           <div class="nm-table-hint" id="tableHint">
@@ -151,6 +151,6 @@ window.INIT_STICKIES = {{ init_stickies | tojson }};
 window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
-<script src="/static/js/markdown.js?v=20261209c"></script>
-<script src="/static/js/notes.js?v=20261218a"></script>
+<script src="/static/js/markdown.js?v=20261219b"></script>
+<script src="/static/js/notes.js?v=20261219b"></script>
 {% endblock %}

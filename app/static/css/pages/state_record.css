@@ -209,13 +209,45 @@
   .cal-day .cd-num { font-size: 11px; }
   .cal-day .cd-dot { top: 6px; right: 5px; }
 }
-/* 移动端（2026-12-19）：全部记录筛选独占一行可横滑、触控目标补到 32px */
+/* 移动端（2026-12-19）：月历只留日号 + 阶段圆点；筛选条独占一行平分；触控目标 44px */
 @media (max-width: 640px) {
+  .calendar-head { align-items: flex-start; }
+  .calendar-title { font-size: 17px; font-weight: var(--fw-semibold); }
+  .calendar-sub { display: none; }
+  .cal-nav { gap: 6px; }
+  .cal-nav-btn { width: 44px; height: 44px; font-size: 22px; }
+  .cal-grid { gap: 4px; }
+  .cal-weekday { font-size: 11.5px; padding: 2px 0 4px; }
+  .cal-day {
+    min-height: 44px;
+    padding: 4px 2px;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 8px;
+  }
+  .cal-day .cd-num { margin-bottom: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; }
+  .cal-day .cd-phase { display: none; }
+  .cal-day.ph-menses .cd-num::before,
+  .cal-day.ph-foll .cd-num::before,
+  .cal-day.ph-luteal .cd-num::before {
+    content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ph-dot); flex: none;
+  }
+  .cal-day .cd-dot { top: 5px; right: 5px; width: 5px; height: 5px; }
+  .day-detail .dd-date { font-size: 16px; font-weight: var(--fw-semibold); }
+  .dd-block .dd-title { font-size: 14px; font-weight: var(--fw-semibold); }
+  .dd-appetite-row, .appetite-chips { gap: 8px; }
+  .appetite-chip { min-height: 44px; padding: 8px 14px; font-size: 13px; }
+  .star-widget .sw-star { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 44px; margin-right: 0; font-size: 22px; }
+  .star-zero { width: 44px; height: 44px; font-size: 13px; border-radius: 10px; }
+  .dd-remark { min-height: 48px; }
+  .dd-mood-row, .mood-chips { gap: 8px; }
+  .mood-chip { min-height: 56px; padding: 10px 12px; border-radius: 10px; }
+  .mood-chip .mc-label { font-size: 13px; }
+  .mood-chip .mc-hint { font-size: 11.5px; }
+  .tag-phase-menses, .tag-phase-foll, .tag-phase-luteal { min-height: 26px; }
   .archive-card .card-title { flex-wrap: wrap; gap: 8px; }
-  .archive-card .archive-tools { display: flex; width: 100%; flex-wrap: nowrap; gap: 8px; }
-  .archive-card .archive-tools .seg { flex: 1 1 auto; min-width: 0; }
-  .archive-card .archive-tools .btn { flex: none; white-space: nowrap; }
-  .star-zero { width: 32px; height: 32px; }
-  .appetite-chip { min-height: 32px; }
-  .cal-nav-btn { width: 32px; height: 32px; }
+  .archive-card .archive-tools { display: flex; width: 100%; flex-wrap: wrap; gap: 8px; }
+  .archive-card .archive-tools .seg { flex: 1 1 100%; width: 100%; }
+  .archive-card .archive-tools .seg button { flex: 1 1 auto; padding: 8px 4px; font-size: 13px; }
+  .archive-card .archive-tools .btn { flex: none; margin-left: auto; }
+  .row-actions .btn + .btn { margin-left: 8px; }
 }

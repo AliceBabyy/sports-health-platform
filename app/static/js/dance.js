@@ -2,6 +2,7 @@
    2026-11-04 整改：起止时间（datetime）+ 舞蹈老师；时长自动由起止时间推导；聚合舞蹈档案卡片。 */
 (function () {
   const App = window.App;
+  const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="18" r="2.6"/><path d="M9.6 18V7l9-2.5v11"/><circle cx="16" cy="15.5" r="2.6"/></svg>';
   let currentPage = 1, editingId = null, filterType = null, formMode = 'recorded';
   let editingWasRecorded = false;   // 打开编辑弹窗时原行是否已是记录态（决定保存后是否弹庆祝）
   let noteTargetId = null;          // 心得弹窗当前编辑的舞蹈记录 id
@@ -55,7 +56,7 @@
       const records = res.list.filter(r => r.status !== 'planned');
       let html = '';
       if (!res.list.length) {
-        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">💃</div>这一天还没有舞蹈数据，可新建计划或记录。</div>';
+        html = '<div class="empty-state" style="padding:14px 0"><div class="icon">' + EMPTY_ICON + '</div>这一天还没有舞蹈数据，可新建计划或记录。</div>';
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
@@ -174,22 +175,22 @@
       if (!res.list.length && res.page > 1 && res.total > 0) { load(res.page - 1); return; }
       const tbody = document.getElementById('danceBody');
       if (!res.list.length) {
-        tbody.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">💃</div>暂无舞蹈数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12"><div class="empty-state"><div class="icon">' + EMPTY_ICON + '</div>暂无舞蹈数据，点击右上角「新增记录 / 新建计划」开始</div></td></tr>';
       } else {
         tbody.innerHTML = res.list.map(function (r) {
           return '<tr>' +
-            '<td class="num"><input type="checkbox" class="batch-row" value="' + r.id + '" aria-label="选择舞蹈记录">' + r.date + '</td>' +
-            '<td>' + statusTag(r) + '</td>' +
-            '<td class="num">' + timeRange(r) + '</td>' +
-            '<td>' + App.escapeHtml(r.dance_type || '—') + '</td>' +
-            '<td>' + App.escapeHtml(r.teacher || '—') + '</td>' +
-            '<td class="stars" title="' + (r.stars != null ? r.stars : 0) + ' 星">' + (r.stars != null ? STAR_TEXT[r.stars] : '—') + '</td>' +
-            '<td>' + App.escapeHtml(r.style || '—') + '</td>' +
-            '<td class="num">' + fmtDur(r.duration_s) + '</td>' +
-            '<td class="num">' + (r.avg_heart_rate != null ? r.avg_heart_rate : '—') + '</td>' +
-            '<td class="num">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
-            '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
-            '<td class="row-actions"><button class="btn btn-sm" data-act="view" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
+            '<td class="num cell-lead"><input type="checkbox" class="batch-row" value="' + r.id + '" aria-label="选择舞蹈记录">' + r.date + '</td>' +
+            '<td data-label="类型">' + statusTag(r) + '</td>' +
+            '<td class="num" data-label="上课时间">' + timeRange(r) + '</td>' +
+            '<td data-label="舞种">' + App.escapeHtml(r.dance_type || '—') + '</td>' +
+            '<td data-label="老师">' + App.escapeHtml(r.teacher || '—') + '</td>' +
+            '<td class="stars" data-label="星级" title="' + (r.stars != null ? r.stars : 0) + ' 星">' + (r.stars != null ? STAR_TEXT[r.stars] : '—') + '</td>' +
+            '<td data-label="风格">' + App.escapeHtml(r.style || '—') + '</td>' +
+            '<td class="num" data-label="时长">' + fmtDur(r.duration_s) + '</td>' +
+            '<td class="num" data-label="平均心率">' + (r.avg_heart_rate != null ? r.avg_heart_rate : '—') + '</td>' +
+            '<td class="num" data-label="最大心率">' + (r.max_heart_rate != null ? r.max_heart_rate : '—') + '</td>' +
+            '<td class="num" data-label="卡路里">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
+            '<td class="row-actions" data-label="操作"><button class="btn btn-sm" data-act="view" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
             '<button class="btn btn-sm" data-act="edit" data-id="' + r.id + '" data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'>编辑</button>' +
             '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + r.id + '">删除</button></td></tr>';
         }).join('');

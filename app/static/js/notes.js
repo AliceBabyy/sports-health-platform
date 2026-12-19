@@ -507,16 +507,16 @@
     } else {
       body.innerHTML = data.list.map(function (n) {
         return '<tr data-id="' + n.id + '"' + (n.pinned ? ' class="is-pinned"' : "") + '>' +
-          '<td class="col-title" title="' + esc(n.title) + '"><div class="col-title-inner">' +
+          '<td class="col-title cell-lead" data-label="标题" title="' + esc(n.title) + '"><div class="col-title-inner">' +
             '<button type="button" class="pin-btn' + (n.pinned ? " is-on" : "") + '" data-note-act="pin" title="' +
               (n.pinned ? "取消置顶" : "置顶") + '" aria-label="' + (n.pinned ? "取消置顶" : "置顶") + '">' + ICON_PIN + '</button>' +
             '<span class="col-title-text">' + esc(n.title) + '</span>' +
             (n.pinned ? '<span class="pin-tag">置顶</span>' : "") +
           '</div></td>' +
-          '<td class="col-sum" title="' + esc(n.summary || "") + '">' +
+          '<td class="col-sum" data-label="摘要" title="' + esc(n.summary || "") + '">' +
             (n.summary ? esc(n.summary) : '<span style="color:var(--color-text-tertiary)">—</span>') + '</td>' +
-          '<td class="col-time">' + fmtTime(n.updated_at) + '</td>' +
-          '<td><div class="op-cell">' +
+          '<td class="col-time" data-label="更新时间">' + fmtTime(n.updated_at) + '</td>' +
+          '<td data-label="操作"><div class="op-cell">' +
             '<button type="button" class="btn btn-sm" data-note-act="detail">查看详情</button>' +
             '<button type="button" class="btn btn-sm" data-note-act="edit">编辑</button>' +
             '<button type="button" class="btn btn-sm btn-danger" data-note-act="delete">删除</button>' +

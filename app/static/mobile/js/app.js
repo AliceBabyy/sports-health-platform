@@ -562,29 +562,122 @@
     });
   })();
 
-  /* ---------- 移动端软键盘视口同步（2026-12-18） ----------
-     iOS / Android 软键盘弹起时 100dvh 不一定收缩，固定在底部的输入框会被键盘遮住。
-     实时把 visualViewport 的高度与偏移写入 CSS 变量，页面固定高度容器与弹窗跟随键盘。
-     同时用 html.kb-open 标记「键盘确实弹起」（布局视口比视觉视口高出 120px 以上）。 */
+  /* ---------- 手机端子页面返回：优先浏览器上一页，直接打开时回对应父页面 ---------- */
+  (function mobileBackNavigation() {
+    if (document.body.classList.contains('records-focus')) return;
+    const path = location.pathname;
+    const rules = {
+      '/training': '/overview', '/swim': '/overview', '/dance': '/overview',
+      '/cycle': '/state-record', '/reports': '/profile?home=1',
+      '/profile': '/profile?home=1', '/profile/health-profile': '/profile?home=1',
+      '/agent/skills': '/agent', '/agent/personas': '/agent',
+      '/system/users-management': '/profile?home=1', '/system/scheduler': '/profile?home=1',
+      '/system/personas': '/profile?home=1', '/system/skills': '/profile?home=1',
+      '/system/ai': '/profile?home=1',
+    };
+    let fallback = rules[path];
+    if (path.indexOf('/system/users-management/') === 0) fallback = '/system/users-management';
+    if (!fallback) return;
+    const head = document.querySelector('.content > .page-head') || document.querySelector('.content .page-head');
+    if (!head || head.querySelector('.archive-back, [data-mobile-back]')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mobile-back';
+    button.dataset.mobileBack = '1';
+    button.setAttribute('aria-label', '返回上一页');
+    button.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>返回</span>';
+    button.addEventListener('click', function () {
+      let sameOrigin = false;
+      try { sameOrigin = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) { /* 直接打开 */ }
+      if (sameOrigin && history.length > 1) history.back();
+      else location.href = fallback;
+    });
+    head.insertBefore(button, head.firstChild);
+  })();
+
+  /* ---------- 移动端软键盘视口同步（2026-12-18；V2.59 补焦点输入框主动避让） ---------- */
   (function viewportSync() {
     const vv = window.visualViewport;
-    if (!vv) return;
     const root = document.documentElement;
     let raf = 0;
+    let revealTimer = 0;
+    let keyboardOpen = false;
+    let fullLayoutHeight = Math.max(window.innerHeight, vv ? vv.height : 0);
+
+    function isTyping(el) {
+      if (!el || !el.tagName) return false;
+      if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+      if (el.tagName !== 'INPUT') return false;
+      return !/^(button|submit|reset|checkbox|radio|file|range|color)$/i.test(el.type || 'text');
+    }
+
+    function scrollableParent(el) {
+      const modal = el.closest('.modal-mask.open .modal');
+      if (modal && modal.scrollHeight > modal.clientHeight) return modal;
+      let node = el.parentElement;
+      while (node && node !== document.body && node !== document.documentElement) {
+        const style = getComputedStyle(node);
+        if (/auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 2) return node;
+        node = node.parentElement;
+      }
+      return document.scrollingElement;
+    }
+
+    function revealFocused() {
+      revealTimer = 0;
+      const el = document.activeElement;
+      if (!isTyping(el) || !el.isConnected) return;
+      const height = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? (vv.offsetTop || 0) : 0;
+      const rect = el.getBoundingClientRect();
+      const margin = 18;
+      if (rect.top >= offsetTop + margin && rect.bottom <= offsetTop + height - margin) return;
+      const targetTop = offsetTop + Math.max(64, height * 0.38);
+      const delta = rect.top - targetTop;
+      const scroller = scrollableParent(el);
+      if (scroller === document.scrollingElement) window.scrollBy(0, delta);
+      else if (scroller) scroller.scrollTop += delta;
+    }
+
+    function scheduleReveal(delay) {
+      clearTimeout(revealTimer);
+      revealTimer = setTimeout(revealFocused, delay == null ? 80 : delay);
+    }
+
     function apply() {
       raf = 0;
+      if (!vv) return;
+      if (!keyboardOpen) fullLayoutHeight = Math.max(fullLayoutHeight, window.innerHeight, vv.height);
       const h = Math.max(1, Math.round(vv.height));
       const top = Math.max(0, Math.round(vv.offsetTop || 0));
-      // 键盘判断看布局视口与视觉视口的高度差（offsetTop 是页面被顶上去的距离，不参与判断）
-      const narrowed = vv.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - h));
+      const narrowed = vv.scale > 1.01 ? 0 : Math.max(0, Math.round(fullLayoutHeight - h));
+      keyboardOpen = narrowed > 120;
       root.style.setProperty('--app-vvh', h + 'px');
       root.style.setProperty('--app-vvtop', top + 'px');
-      root.classList.toggle('kb-open', narrowed > 120);
+      root.classList.toggle('kb-open', keyboardOpen);
+      if (isTyping(document.activeElement)) scheduleReveal(70);
     }
     function schedule() { if (!raf) raf = requestAnimationFrame(apply); }
-    vv.addEventListener('resize', schedule);
-    vv.addEventListener('scroll', schedule);
-    window.addEventListener('orientationchange', schedule);
+
+    document.addEventListener('focusin', function (e) {
+      if (!isTyping(e.target)) return;
+      fullLayoutHeight = Math.max(fullLayoutHeight, window.innerHeight, vv ? vv.height : 0);
+      scheduleReveal(0);
+      scheduleReveal(180);
+      setTimeout(function () { if (isTyping(e.target)) scheduleReveal(0); }, 380);
+    });
+    document.addEventListener('focusout', function () {
+      setTimeout(function () { if (!isTyping(document.activeElement)) keyboardOpen = false; }, 80);
+    });
+    if (vv) {
+      vv.addEventListener('resize', schedule);
+      vv.addEventListener('scroll', schedule);
+    }
+    window.addEventListener('orientationchange', function () {
+      fullLayoutHeight = window.innerHeight;
+      schedule();
+      scheduleReveal(250);
+    });
     apply();
   })();
 })();

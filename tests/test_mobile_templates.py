@@ -112,3 +112,30 @@ def test_mobile_direct_navigation_profile_hub_and_record_archives():
         assert "mobile-record-archive" in text
     base = (root / "base.html").read_text(encoding="utf-8")
     assert "records-focus" in base
+
+
+def test_mobile_keyboard_back_navigation_rulers_and_agent_model_header():
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    body = (mobile / "body" / "index.html").read_text(encoding="utf-8")
+    assert "BODY_USER_GENDER" in body
+    assert "mobile/js/pages/ruler-input.js" in body
+    assert "mobile/js/pages/body-ruler.js" in body
+    desktop_body = (root / "body" / "index.html").read_text(encoding="utf-8")
+    assert "body-ruler.js" not in desktop_body
+
+    agent = (mobile / "agent" / "index.html").read_text(encoding="utf-8")
+    head = agent.split('class="chat-head"', 1)[1].split('class="chat-body"', 1)[0]
+    composer = agent.split('class="composer-row"', 1)[1]
+    assert 'id="chatModel"' in head
+    assert 'id="chatModel"' not in composer
+
+    static = root.parent / "static" / "mobile"
+    app_js = (static / "js" / "app.js").read_text(encoding="utf-8")
+    assert "revealFocused" in app_js
+    assert "data-mobile-back" in app_js
+    ruler_js = (static / "js" / "pages" / "body-ruler.js").read_text(encoding="utf-8")
+    assert "gender === '男' ? 175" in ruler_js
+    assert "gender === '男' ? 75" in ruler_js
+    assert "gender === '女' ? 160" in ruler_js
+    assert "gender === '女' ? 60" in ruler_js

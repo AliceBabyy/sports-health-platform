@@ -77,9 +77,10 @@
     els.personaList.innerHTML = S.personas.length
       ? S.personas.map(itemHtml).join("")
       : '<div class="si-empty">暂无内置角色</div>';
-    els.defaultChatList.querySelector("[data-default-chat]").addEventListener("click", selectDefaultChat);
+    const work = document.querySelector(".skills-work");
+    els.defaultChatList.querySelector("[data-default-chat]").addEventListener("click", () => { selectDefaultChat(); App.revealStacked(work); });
     document.querySelectorAll(".system-personas-page .skill-item[data-id]").forEach(btn => {
-      btn.addEventListener("click", () => selectPersona(Number(btn.dataset.id)));
+      btn.addEventListener("click", () => { selectPersona(Number(btn.dataset.id)); App.revealStacked(work); });
     });
   }
 
@@ -397,8 +398,8 @@
   }
 
   function bind() {
-    els.btnNewPersona.addEventListener("click", newPersona);
-    els.btnEmptyNew.addEventListener("click", newPersona);
+    els.btnNewPersona.addEventListener("click", () => { newPersona(); App.revealStacked(document.querySelector(".skills-work")); });
+    els.btnEmptyNew.addEventListener("click", () => { newPersona(); App.revealStacked(document.querySelector(".skills-work")); });
     els.btnSave.addEventListener("click", savePersona);
     els.btnDelete.addEventListener("click", deletePersona);
     els.btnResetGrants.addEventListener("click", resetGrants);

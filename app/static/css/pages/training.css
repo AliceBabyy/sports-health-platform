@@ -155,8 +155,11 @@
   .pc-items td {
     display: block; min-width: 0; padding: 0; border: 0;
     text-align: left; font-size: 12.5px; line-height: 1.5;
+    /* 覆盖 table.tbl td 的 nowrap，动作备注等长文本在卡片内换行，避免撑宽整页 */
+    white-space: normal;
     overflow-wrap: anywhere;
   }
+  .plan-card .pc-items td { white-space: normal; }
   .pc-items td.num { text-align: left; }
   .pc-items td::before {
     content: attr(data-label); display: block;

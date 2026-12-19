@@ -444,6 +444,13 @@
         mask.classList.add('open');
       });
     },
+
+    /* 窄屏上下堆叠的工作台（技能/角色/AI 配置）：点击左栏条目或新建后，若编辑区还在屏幕下方就滚到它 */
+    revealStacked(el) {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.top > window.innerHeight * 0.45) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
   };
   window.App = App;
   document.addEventListener('click', function (e) {

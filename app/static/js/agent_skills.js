@@ -40,11 +40,12 @@
       ? mine.map(itemHtml).join("")
       : '<div class="si-empty"><span>还没有自定义技能</span>' +
         '<button class="si-empty-new" type="button">新建一个</button></div>';
+    const work = document.querySelector(".skills-work");
     document.querySelectorAll(".skill-item").forEach(btn => {
-      btn.addEventListener("click", () => selectSkill(Number(btn.dataset.id)));
+      btn.addEventListener("click", () => { selectSkill(Number(btn.dataset.id)); App.revealStacked(work); });
     });
     document.querySelectorAll(".si-empty-new").forEach(btn => {
-      btn.addEventListener("click", newSkill);
+      btn.addEventListener("click", () => { newSkill(); App.revealStacked(work); });
     });
   }
 
@@ -350,8 +351,8 @@
   }
 
   function bind() {
-    els.btnNewSkill.addEventListener("click", newSkill);
-    els.btnEmptyNew.addEventListener("click", newSkill);
+    els.btnNewSkill.addEventListener("click", () => { newSkill(); App.revealStacked(document.querySelector(".skills-work")); });
+    els.btnEmptyNew.addEventListener("click", () => { newSkill(); App.revealStacked(document.querySelector(".skills-work")); });
     els.btnValidate.addEventListener("click", () => validateDefinition().catch(err => showResult(err.message, true)));
     els.btnSave.addEventListener("click", () => saveDraft().catch(err => showResult(err.message, true)));
     els.btnPublish.addEventListener("click", () => publishSkill().catch(err => showResult(err.message, true)));

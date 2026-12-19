@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}内置角色 · 系统设置 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261117t">
+<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">
 <link rel="stylesheet" href="/static/css/pages/agent_personas.css?v=20261118a">
 <link rel="stylesheet" href="/static/css/pages/system_personas.css?v=20261128a">
 {% endblock %}
@@ -50,7 +50,7 @@
         <div class="empty-graphic" aria-hidden="true">
           <span>角色名</span><i></i><span>人设提示词</span><i></i><span>工具 / 技能白名单</span>
         </div>
-        <div class="empty-title">左侧选择通用对话或内置角色</div>
+        <div class="empty-title">从列表中选择通用对话或内置角色</div>
         <div class="empty-sub">通用对话管理所有未绑定角色的普通会话；内置角色仅影响绑定该角色的会话。</div>
         <button class="btn btn-primary btn-sm" id="btnEmptyNew" type="button">新建内置角色</button>
       </div>
@@ -130,5 +130,5 @@ window.INIT_TOOL_OPTIONS = {{ tool_options | tojson }};
 window.INIT_SKILL_OPTIONS = {{ skill_options | tojson }};
 window.PERSONA_MAX_CHARS = {{ persona_max_chars }};
 </script>
-<script src="/static/js/system_personas.js?v=20261128a"></script>
+<script src="/static/js/system_personas.js?v=20261219a"></script>
 {% endblock %}

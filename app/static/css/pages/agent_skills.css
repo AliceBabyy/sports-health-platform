@@ -147,6 +147,7 @@
 }
 .skill-item.active .si-arrow { color: var(--color-accent-strong); }
 .si-meta {
+  display: block;
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -179,6 +180,8 @@
 
 /* ---------- 右侧工作区 ---------- */
 .skills-work {
+  /* 窄屏上下堆叠时点击左栏条目/新建后由 App.revealStacked 滚动到这里，给吸顶栏留出高度 */
+  scroll-margin-top: 56px;
   display: flex;
   flex-direction: column;
   min-width: 0;

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}AI 配置 · 系统设置 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261117t">
+<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">
 <link rel="stylesheet" href="/static/css/pages/system_ai.css?v=20261128a">
 {% endblock %}
 {% block content %}
@@ -250,5 +250,5 @@
 <script>
 window.INIT_AI_CONFIG = {{ config | tojson }};
 </script>
-<script src="/static/js/system_ai.js?v=20261211a"></script>
+<script src="/static/js/system_ai.js?v=20261219a"></script>
 {% endblock %}

@@ -1,5 +1,4 @@
 /* 身材数据页 */
-.stat-grid { grid-template-columns: repeat(4, 1fr); }
 /* 六项围度一排：与上方基础指标卡同款，窄屏折成 3 列 / 2 列 */
 .girth-grid { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 1100px) { .girth-grid { grid-template-columns: repeat(3, 1fr); } }
@@ -52,6 +51,10 @@
 .cmp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dot); opacity: .3; transition: opacity .15s; }
 .cmp-chip.active { color: var(--color-text); background: var(--bg-section); border-color: var(--dot); }
 .cmp-chip.active .cmp-dot { opacity: 1; }
+@media (max-width: 768px) {
+  .trend-step { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+  .cmp-chip { min-height: 32px; }
+}
 /* 未选指标 / 区间无记录时的覆盖层（图表留空，卡片保持等高） */
 .cmp-empty {
   position: absolute; inset: 0; z-index: 2;
@@ -114,7 +117,8 @@
   color: var(--color-text-secondary);
   letter-spacing: 0.5px;
 }
-.form-grid { grid-template-columns: repeat(3, 1fr); }
+/* 三列仅限桌面；≤768px 由 base/layout 的移动端规则统一为单列，页面样式不得覆盖 */
+@media (min-width: 769px) { .form-grid { grid-template-columns: repeat(3, 1fr); } }
 /* 4 个分类添加按钮 */
 .add-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .add-actions .btn { white-space: nowrap; }

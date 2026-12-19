@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}内置技能 · 系统设置 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261117t">
+<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">
 <link rel="stylesheet" href="/static/css/pages/system_skills.css?v=20261127a">
 {% endblock %}
 {% block content %}
@@ -56,7 +56,7 @@
         <div class="empty-graphic" aria-hidden="true">
           <span>技能名</span><i></i><span>提示词或定义</span><i></i><span>斜杠触发</span>
         </div>
-        <div class="empty-title">左侧选择一个内置技能，或新建一个</div>
+        <div class="empty-title">从列表中选择一个内置技能，或新建一个</div>
         <div class="empty-sub">代码技能定义由代码注册、只读，名称与启停可在此调整；提示词与声明式技能可完整编辑。</div>
         <button class="btn btn-primary btn-sm" id="btnEmptyNew" type="button">新建内置技能</button>
       </div>
@@ -176,5 +176,5 @@
 <script>
 window.INIT_SYSTEM_SKILLS = {{ skills | tojson }};
 </script>
-<script src="/static/js/system_skills.js?v=20261127b"></script>
+<script src="/static/js/system_skills.js?v=20261219a"></script>
 {% endblock %}

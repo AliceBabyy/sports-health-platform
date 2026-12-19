@@ -223,6 +223,9 @@
   line-height: 1;
   cursor: pointer;
 }
+@media (max-width: 768px) {
+  .hp-modal-close { top: 8px; right: 8px; width: 34px; height: 34px; }
+}
 .hp-modal-head {
   flex: none;
   padding: 22px 28px 14px;

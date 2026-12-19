@@ -114,7 +114,7 @@
 @media (max-width: 768px) {
   .sw-scroll { overflow: visible; }
   .sw-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     gap: 8px;
   }
@@ -123,6 +123,8 @@
     align-items: stretch;
     gap: 10px;
     min-height: 0;
+    min-width: 0;
+    max-width: 100%;
     padding: 10px 12px;
   }
   .sw-day-head {
@@ -137,7 +139,11 @@
   }
   .sw-wd { font-size: 13.5px; }
   .sw-md { display: block; margin-left: 0; font-size: 11px; }
-  .sw-add { margin-top: 6px; padding: 2px 4px; font-size: 16px; }
+  .sw-add {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 32px; min-height: 32px;
+    margin-top: 4px; padding: 2px; font-size: 16px;
+  }
   .sw-day-body { flex: 1 1 auto; min-width: 0; justify-content: center; }
   .sw-chip { padding: 7px 9px; width: 100%; min-width: 0; max-width: 100%; overflow: hidden; }
   .sw-chip-line { min-width: 0; }

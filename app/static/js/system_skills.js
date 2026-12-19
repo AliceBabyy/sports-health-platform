@@ -80,8 +80,9 @@
     els.declarativeList.innerHTML = declarative.length
       ? declarative.map(itemHtml).join("")
       : '<div class="si-empty">暂无声明式技能</div>';
+    const work = document.querySelector(".skills-work");
     document.querySelectorAll(".system-skills-page .skill-item").forEach(btn => {
-      btn.addEventListener("click", () => selectSkill(Number(btn.dataset.id)));
+      btn.addEventListener("click", () => { selectSkill(Number(btn.dataset.id)); App.revealStacked(work); });
     });
   }
 
@@ -441,8 +442,8 @@
   }
 
   function bind() {
-    els.btnNewSkill.addEventListener("click", newSkill);
-    els.btnEmptyNew.addEventListener("click", newSkill);
+    els.btnNewSkill.addEventListener("click", () => { newSkill(); App.revealStacked(document.querySelector(".skills-work")); });
+    els.btnEmptyNew.addEventListener("click", () => { newSkill(); App.revealStacked(document.querySelector(".skills-work")); });
     els.btnSave.addEventListener("click", () => save().catch(err => showResult({ summary: err.message }, true)));
     els.btnValidate.addEventListener("click", () => validateContent().catch(err =>
       showResult({ summary: err.message }, true)));

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}健身训练 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/training.css?v=20261218a">
-<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261218a">
+<link rel="stylesheet" href="/static/css/pages/training.css?v=20261219a">
+<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261219a">
 {% endblock %}
 {% block content %}
 <div class="page-head">
@@ -88,7 +88,7 @@
     <!-- 全部记录 -->
     <div class="card">
       <div class="card-title">全部记录 <button type="button" class="btn btn-sm btn-danger batch-delete" id="trainingBatchDelete" disabled>删除所选</button></div>
-      <div class="table-wrap history-table">
+      <div class="table-wrap history-table table-actions">
         <table class="tbl">
           <thead><tr><th>日期 <input type="checkbox" class="batch-all" id="trainingSelectAll" aria-label="选择本页全部训练"></th><th>类型</th><th>备注 / 热身</th><th>时长</th><th>动作</th><th>容量</th><th>操作</th></tr></thead>
           <tbody id="historyBody"></tbody>

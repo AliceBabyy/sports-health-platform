@@ -2,7 +2,7 @@
 {% block title %}舞蹈记录 · 体序{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="/static/css/pages/dance.css?v=20261104f">
-<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261218a">
+<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261219a">
 {% endblock %}
 {% block content %}
 <div class="page-head">
@@ -71,7 +71,7 @@
     <div class="filter-chips" id="danceFilters"></div>
     <button type="button" class="btn btn-sm btn-danger batch-delete" id="danceBatchDelete" disabled>删除所选</button>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap table-actions">
     <table class="tbl">
       <thead>
         <tr>
@@ -202,5 +202,5 @@
 {% block extra_js %}
 <script>window.INIT_DATE = "{{ selected_date }}";</script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>
-<script src="/static/js/dance.js?v=20261205a"></script>
+<script src="/static/js/dance.js?v=20261219a"></script>
 {% endblock %}

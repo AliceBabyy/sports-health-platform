@@ -254,7 +254,7 @@
         marks = mk.length ? mk.join('') : '<span class="cd-empty">—</span>';
       }
       cells += '<div class="ov-cal-cell' + (iso === todayStr ? ' is-today' : '') + '" data-add-day="' + iso + '" title="为这一天添加计划">' +
-        '<div class="cd-num num" data-open-day="' + iso + '" title="查看当日详情">' + day + '</div><div class="cd-marks">' + marks + '</div></div>';
+        '<div class="cd-num num" data-open-day="' + iso + '" title="查看当日详情">' + day + '</div><div class="cd-marks" data-open-day="' + iso + '">' + marks + '</div></div>';
     }
 
     const grid = document.getElementById('ovCalGrid');

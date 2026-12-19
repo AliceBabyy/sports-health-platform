@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}运动训练/计划 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261218a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261219a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>运动训练/计划</h1>
@@ -49,7 +49,7 @@
 <!-- 月视图：日历（最上面）→ 运动情况（次数/时长 + 每日时长图） -->
 <div id="ovMonthView" class="ov-view" style="display:none">
   <div class="card">
-    <div class="card-title">日历 <span class="sub">点「标签」看这一条 · 点「日号」看当日全部 · 点空白新建计划</span></div>
+    <div class="card-title ov-cal-title">日历 <span class="sub">点「标签」看这一条 · 点「日号」看当日全部 · 点空白新建计划</span></div>
     <div id="ovCalGrid"></div>
     <div class="legend">
       <span class="legend-block"><span class="sdot" style="background:var(--ov-fit)"></span>健身</span>
@@ -112,7 +112,7 @@
 {% block extra_js %}
 <script>window.INIT_TODAY = "{{ today }}";</script>
 <script src="/static/vendor/echarts.min.js"></script>
-<script src="/static/js/overview.js?v=20261210a"></script>
+<script src="/static/js/overview.js?v=20261219a"></script>
 {% endblock %}
 
 

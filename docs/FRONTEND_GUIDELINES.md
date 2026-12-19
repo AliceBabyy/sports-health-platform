@@ -79,16 +79,21 @@
 
 - 侧边栏抽屉：≤768px 时 `.sidebar` 移出视口，`.app-shell.sidebar-open` 时滑入，`.sidebar-scrim` 全屏遮罩拦截点击；顶栏汉堡按钮在小屏切换抽屉、在桌面切换 52px 收起态，逻辑在 `common.js` 的 `sidebar()`。窄屏不再加 `sidebar-collapsed`，避免残留图标条。
 - 顶栏：小屏宽度 48px（叠加 `env(safe-area-inset-top)`），面包屑只显示当前页名，隐藏用户名文字只留头像。
-- 周视图：`sport_week.css` 在 ≤768px 把七日条带从横向 7 列改为竖排「一天一行」，左列星期+日期+加号，右侧 chip 竖排，不再需要横向滚动。
+- 周视图：`sport_week.css` 在 ≤768px 把七日条带从横向 7 列改为竖排「一天一行」，左列星期+日期+加号（`.sw-add` ≥32px），右侧 chip 竖排，不再需要横向滚动；条带列宽固定 `minmax(0, 1fr)` 且 `.sw-day` 设 `min-width: 0; max-width: 100%`，禁止 chip 内容把整页撑宽；游泳/舞蹈选中日详情里的计划表、记录表同样包在 `.table-wrap` 内各自横滑。
 - 弹窗：≤768px 宽度铺满视口（`!important` 覆盖页面级固定宽度），高度按 `var(--app-vvh, 100dvh)` 限制，底部按钮等分宽度；弹窗本身 `overflow-x: hidden`，横向手势交给内部的滚动容器，避免整窗横滚。
 - 软键盘视口（2026-12-18）：`common.js` 的 `viewportSync()` 监听 `visualViewport`，实时把视觉视口高度与偏移写入 `:root` 的 `--app-vvh` / `--app-vvtop`，并在键盘确实弹起（布局视口比视觉视口高出 120px 以上）时给 `<html>` 加 `kb-open`。AI 工作台、移动端弹窗遮罩与高度统一读这两个变量，不再只依赖不会随键盘收缩的 `100dvh`。
-- 触控：按钮最小高度 38px（`.btn-sm` 32px），表单控件字号 ≥16px 防止 iOS 聚焦自动放大。
+- 触控：按钮最小高度 38px（`.btn-sm` 32px），表单控件字号 ≥16px 防止 iOS 聚焦自动放大（含页面/ID 选择器覆盖的场景，见下方 2026-12-19 条目）。
 - 安全区：`base.html` 的 viewport 带 `viewport-fit=cover`，顶栏、内容区、抽屉、登录页均使用 `env(safe-area-inset-*)`，适配刘海屏与 PWA 独立窗口。
 - 新增页面要求：内容区不得产生横向溢出；宽表格必须包在 `.table-wrap` 内靠横向滚动；固定宽度容器需在小屏媒体查询里放开。
 - 侧边栏分组：窄屏下分组头（`a.nav-group-head`）首次点击只展开子菜单，不跳转、不关抽屉；已展开时再点才跳转到分组总览。箭头（`[data-toggle-group]`）始终只做开合。实现见 `common.js` 的 `navGroupNarrow()`（捕获阶段拦截）与 `closeDrawer` 的点击委托（排除 `.nav-group-head`）；桌面点分组头仍是直接跳转，行为不变。
 - 多列可编辑明细不要靠横滑：手机上的 `input` 会吞掉横向拖拽手势，用户落在输入框上时容器不滚动。健身计划动作行在 ≤768px 改为竖排卡片（隐藏 `.plan-form-head`、`.plan-form-item` 两列 grid、动作名跨两列、拖拽手柄与删除按钮绝对定位），字段名由 `.pf-cell > .pf-label` 承担。`.pf-cell` 桌面为 `display: contents`、`.pf-label` 为 `display: none`，包装层不参与桌面九列布局。
 - 计划卡片动作明细（2026-12-18）：手机上的只读动作表同样不横滑，`.pc-items` 在 ≤768px 把表头隐藏、每行动作变两列字段卡片（`td[data-label]` 字段名、序号小圆标绝对定位、动作名与组数跨两列），桌面仍是原六列表格。这样同一天多张计划卡片里不再有 540px 最小宽度表格，避免撑宽整页。
-- 便签触屏（2026-12-18）：`@media (hover: none), (max-width: 768px)` 下 `.nc-tools` 常显、按钮加大到 30px、编辑器字号 16px 且显式 `user-select: text`；`notes.js` 在触屏点便签标题/正文直接进入 `startStickyEdit`（选中文字时不触发），工具条/色板用 `pointerdown` 阻止抢焦点并保存/恢复编辑器选区，保证手机上选中文字后点加粗等按钮仍然生效。桌面仍为 hover 出工具条与编辑按钮。
+- 便签触屏（2026-12-18，2026-12-19 触控尺寸补齐）：`@media (hover: none), (max-width: 768px)` 下 `.nc-tools` 常显、按钮 34px、编辑器字号 16px 且显式 `user-select: text`，`.nc-more` / `.pin-btn` / `.nm-x` 等触控目标 ≥32px；`notes.js` 在触屏点便签标题/正文直接进入 `startStickyEdit`（选中文字时不触发），工具条/色板用 `pointerdown` 阻止抢焦点并保存/恢复编辑器选区，保证手机上选中文字后点加粗等按钮仍然生效。桌面仍为 hover 出工具条与编辑按钮。新建/编辑笔记弹窗的 Markdown 工具条在 ≤760px 换行排布（`flex-wrap: wrap; overflow-x: visible`），不出现横向滚动条。便签网格 ≤760px 用 `minmax(0, 1fr)` 且卡片 `min-width: 0`。
+- 总览月历窄屏（2026-12-19）：≤640px 时月历格仅约 40px 宽，`.cd-marks` 改横向绕排的 7px 彩色圆点（`.ov-chip` 收成圆点、隐藏文字、`pointer-events: none`；圆点背景取所属运动的 `currentColor`），不再一字一行竖排；`.cd-marks` 带 `data-open-day`，点圆点区与点日号一样打开当日全部，点格子其余空白仍是新建计划；日历卡头副标题（操作提示）在窄屏隐藏。月历图例 `.legend/.sdot` 的样式由 `overview.css` 自带（该页不加载 `cycle.css` / `state_record.css`）。
+- 宽表操作列（2026-12-19）：带操作列的表格容器统一加类 `table-actions`（身材、健身全部记录、游泳、舞蹈、状态记录、报告历史、随记笔记表、周期记录表）；≤768px 时 `thead th:last-child` 与 `tbody td:last-child:not([colspan])` 以 `position: sticky; right: 0` 固定在表格容器右侧并加左侧阴影，横向滚动时无需划到表尾即可点操作；`td.row-actions` 在该场景恢复为 `display: table-cell`（否则 flex 会破坏粘性），按钮间距用 `.btn + .btn { margin-left: 6px }` 补齐。新表格若操作列在末列，加 `table-actions` 即可，不要另写一套粘性样式。
+- 配置工作台窄屏（2026-12-19）：`/agent/skills`、`/agent/personas`、`/system/skills`、`/system/personas`、`/system/ai` 上下堆叠后，点击左栏条目或「新建」按钮会调用 `App.revealStacked(document.querySelector(".skills-work"))`，当编辑区顶边已在屏幕下半区时平滑滚入视口；`.skills-work` 设 `scroll-margin-top: 56px` 避开吸顶栏。只在用户点击回调里调用，初始自动选中不得触发滚动。工作台空态统一写「从列表中选择…」，不写「左侧」。
+- 表单控件字号与触控（2026-12-19）：≤768px 在 `base.css` 用 `!important` 把非勾选/单选/文件/滑块的 `input`、`select`、`textarea`、`.input`、`.select` 字号统一提到 16px，页面 CSS 或 ID 选择器不得再压低；`checkbox/radio` 18px（`.batch-row/.batch-all` 在 `layout.css` 同步覆盖）；`.seg` 在 ≤640px 于自身容器内横向滑动且按钮 `flex: 0 0 auto; white-space: nowrap`，不压缩换行（状态记录「全部记录」筛选条独占一行，`cal-nav-btn`、`.dn-btn`、`.sw-add`、`.wd-add`、`.advice-refresh/.advice-toggle`、`.s-more`、`.sessions-close`、`.web-toggle`、`.chat-model`、`.md-btn`、`.nc-tool`、`.star-zero`、`.appetite-chip`、`.trend-step`、`.cmp-chip`、弹窗关闭按钮与 `.modal-note a` 等小控件在移动端补到 ≥32px 可点区域）。
+- 页面 CSS 防覆盖：`body.css` 不得在顶层重写 `.stat-grid` 列数（否则覆盖 `layout.css` 的 4→2→单列响应式），三列 `.form-grid` 只在 `@media (min-width: 769px)` 生效；健身计划卡片 `.pc-items td` 在 ≤768px 必须显式 `white-space: normal` 覆盖 `table.tbl td` 的 `nowrap`，长备注换行不撑宽页面；页面级网格防撑宽统一 `repeat(N, minmax(0, 1fr))` / `minmax(0, 1fr)` + 子项 `min-width: 0`。
 - 网格防撑宽：总览月历/周条带等 7 列网格统一用 `repeat(N, minmax(0, 1fr))` 且格子 `min-width: 0`；运动周视图 chip、健身计划卡片在窄屏都设 `min-width: 0; max-width: 100%`，防止同一天多条计划把页面撑宽。
 - 迭代维护要求（开发契约）：每次新增、修改或更新页面功能、交互或样式，都必须同步检查并维护移动端布局，不得只改桌面端。交付前按上表断点检查 ≤768px：新按钮/字段/操作在触控下可点、不被遮挡，长文本与标题能换行或截断，弹窗内容可滚动且底部操作可见，页面无横向溢出。健康档案弹窗问题标题行的「删除」按钮在 ≤720px 保留可点高度（≥32px），回答框与提示与问题左对齐。
 

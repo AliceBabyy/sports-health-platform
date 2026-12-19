@@ -2,7 +2,7 @@
 {% block title %}游泳记录 · 体序{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="/static/css/pages/swim.css?v=20261208a">
-<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261218a">
+<link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261219a">
 {% endblock %}
 {% block content %}
 <div class="page-head">
@@ -65,7 +65,7 @@
       {% endfor %}
     </span><button type="button" class="btn btn-sm btn-danger batch-delete" id="swimBatchDelete" disabled>删除所选</button>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap table-actions">
     <table class="tbl">
       <thead>
         <tr>
@@ -195,5 +195,5 @@
 {% block extra_js %}
 <script>window.INIT_DATE = "{{ selected_date }}";</script>
 <script src="/static/js/sport_week.js?v=20261205a"></script>
-<script src="/static/js/swim.js?v=20261208b"></script>
+<script src="/static/js/swim.js?v=20261219a"></script>
 {% endblock %}

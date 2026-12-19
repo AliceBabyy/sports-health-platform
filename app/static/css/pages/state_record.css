@@ -209,3 +209,13 @@
   .cal-day .cd-num { font-size: 11px; }
   .cal-day .cd-dot { top: 6px; right: 5px; }
 }
+/* 移动端（2026-12-19）：全部记录筛选独占一行可横滑、触控目标补到 32px */
+@media (max-width: 640px) {
+  .archive-card .card-title { flex-wrap: wrap; gap: 8px; }
+  .archive-card .archive-tools { display: flex; width: 100%; flex-wrap: nowrap; gap: 8px; }
+  .archive-card .archive-tools .seg { flex: 1 1 auto; min-width: 0; }
+  .archive-card .archive-tools .btn { flex: none; white-space: nowrap; }
+  .star-zero { width: 32px; height: 32px; }
+  .appetite-chip { min-height: 32px; }
+  .cal-nav-btn { width: 32px; height: 32px; }
+}

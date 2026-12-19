@@ -48,7 +48,7 @@
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             plans.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
@@ -57,11 +57,11 @@
                 planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div>';
+            }).join('') + '</tbody></table></div></div>';
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
@@ -73,7 +73,7 @@
                 planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div>';
+            }).join('') + '</tbody></table></div></div>';
         }
       }
       dailyWrap.innerHTML = html;

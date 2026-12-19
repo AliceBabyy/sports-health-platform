@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}角色管理 · AI 助手 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261117t">
+<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">
 <link rel="stylesheet" href="/static/css/pages/agent_personas.css?v=20261118a">
 {% endblock %}
 {% block content %}
@@ -48,7 +48,7 @@
         <div class="empty-graphic" aria-hidden="true">
           <span>角色名</span><i></i><span>人设提示词</span><i></i><span>固定角色会话</span>
         </div>
-        <div class="empty-title">左侧选择一个角色，或新建一个</div>
+        <div class="empty-title">从列表中选择一个角色，或新建一个</div>
         <div class="empty-sub">平台角色只读；用户角色只写一段人设提示词，全部工具与技能默认可用。</div>
         <button class="btn btn-primary btn-sm" id="btnEmptyNew" type="button">新建角色</button>
       </div>
@@ -98,5 +98,5 @@
 window.INIT_PERSONAS = {{ personas | tojson }};
 window.PERSONA_MAX_CHARS = {{ persona_max_chars }};
 </script>
-<script src="/static/js/agent_personas.js?v=20261208a"></script>
+<script src="/static/js/agent_personas.js?v=20261219a"></script>
 {% endblock %}

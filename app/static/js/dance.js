@@ -59,7 +59,7 @@
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th>备注</th><th></th></tr></thead><tbody>' +
             plans.map(function (r) {
               return '<tr>' +
                 '<td>' + App.escapeHtml(r.dance_type || '舞蹈计划') + '</td>' +
@@ -67,11 +67,11 @@
                 '<td class="num">' + (r.start_time ? timeRange(r) : '—') + '</td>' +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 danceDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div>';
+            }).join('') + '</tbody></table></div></div>';
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th class="num">时长</th><th>风格</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th class="num">时长</th><th>风格</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td>' + App.escapeHtml(r.dance_type || '—') + '</td>' +
@@ -82,7 +82,7 @@
                 '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 danceDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div>';
+            }).join('') + '</tbody></table></div></div>';
         }
       }
       dailyWrap.innerHTML = html;

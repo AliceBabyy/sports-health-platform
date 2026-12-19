@@ -235,7 +235,7 @@
     const page = state.recordsPage;
     const rows = state.periods.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-    let html = '<div class="table-wrap"><table class="tbl record-table">' +
+    let html = '<div class="table-wrap table-actions"><table class="tbl record-table">' +
       '<colgroup><col style="width:110px"><col style="width:110px"><col style="width:90px"><col style="width:90px"><col style="width:180px"></colgroup>' +
       '<thead><tr><th>开始日期</th><th>结束日期</th><th>经期长度</th><th>周期长度</th><th>操作</th></tr></thead><tbody>';
     if (!rows.length) {
@@ -264,7 +264,7 @@
     const periodMap = {};
     state.periods.forEach(function (r) { periodMap[r.id] = r; });
 
-    let html = '<div class="table-wrap"><table class="tbl record-table">' +
+    let html = '<div class="table-wrap table-actions"><table class="tbl record-table">' +
       '<colgroup><col style="width:110px"><col style="width:90px"><col style="width:130px"><col><col style="width:110px"></colgroup>' +
       '<thead><tr><th>日期</th><th>疼痛</th><th>所属经期</th><th>note</th><th>操作</th></tr></thead><tbody>';
     if (!res.list.length) {

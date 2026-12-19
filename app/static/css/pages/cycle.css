@@ -156,3 +156,6 @@
 
 .modal { width: 520px; }
 .settings-note { font-size: 12px; color: var(--color-text-secondary); margin-top: 10px; line-height: 1.6; }
+@media (max-width: 768px) {
+  .cal-nav-btn { width: 32px; height: 32px; }
+}

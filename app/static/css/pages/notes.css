@@ -400,8 +400,11 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
    （notes.js 触屏点击进入 startStickyEdit），编辑器显式允许选中并避免 iOS 聚焦缩放。 */
 @media (hover: none), (max-width: 768px) {
   .nc-tools { opacity: 1; gap: 2px; }
-  .nc-tool { width: 30px; height: 30px; }
-  .nc-head { min-height: 32px; }
+  .nc-tool { width: 34px; height: 34px; }
+  .nc-head { min-height: 36px; }
+  .nc-more { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0 4px; }
+  .pin-btn { width: 32px; height: 32px; opacity: .75; }
+  .nm-x { width: 34px; height: 34px; }
   .nc-title-input { font-size: 16px; }
   .nc-editor {
     font-size: 16px;
@@ -409,7 +412,7 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
     user-select: text;
     -webkit-touch-callout: default;
   }
-  .md-btn { min-width: 32px; height: 30px; }
+  .md-btn { min-width: 32px; height: 32px; }
   .nc-color { width: 26px; height: 26px; }
   .nc-color.is-active::after { left: 9px; top: 5px; }
 }
@@ -434,11 +437,14 @@ table.tbl td.col-time { color: var(--color-text-secondary); font-variant-numeric
   .nm-foot { padding: 10px 20px; }
 }
 @media (max-width: 760px) {
-  .note-grid { grid-template-columns: 1fr; }
+  .note-grid { grid-template-columns: minmax(0, 1fr); }
+  .note-card { min-width: 0; max-width: 100%; }
   .card-title { flex-wrap: wrap; }
   .note-search .ns-input { width: 150px; }
   table.tbl td.col-sum { display: none; }
   .note-modal { max-width: calc(100vw - 24px); }
   #detailNoteHint { display: none; }
   .nm-foot { flex-wrap: wrap; }
+  /* 新建/编辑笔记弹窗：Markdown 工具条换行排布，不再出现横向滚动条 */
+  .nm-edit-bar .md-toolbar { flex-wrap: wrap; overflow-x: visible; }
 }

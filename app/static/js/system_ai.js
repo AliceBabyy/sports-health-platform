@@ -83,8 +83,9 @@
       r.enabled ? (r.model_alias || "未选模型") : "未启用"
     )).join("");
 
+    const work = document.querySelector(".skills-work");
     document.querySelectorAll(".system-ai-page .skill-item").forEach(btn => {
-      btn.addEventListener("click", () => selectEntity(btn.dataset.kind, btn.dataset.key));
+      btn.addEventListener("click", () => { selectEntity(btn.dataset.kind, btn.dataset.key); App.revealStacked(work); });
     });
   }
 
@@ -433,8 +434,8 @@
   }
 
   function bind() {
-    els.btnNewProvider.addEventListener("click", newProvider);
-    els.btnNewModel.addEventListener("click", newModel);
+    els.btnNewProvider.addEventListener("click", () => { newProvider(); App.revealStacked(document.querySelector(".skills-work")); });
+    els.btnNewModel.addEventListener("click", () => { newModel(); App.revealStacked(document.querySelector(".skills-work")); });
     els.btnSave.addEventListener("click", save);
     els.btnDelete.addEventListener("click", remove);
     els.btnTest.addEventListener("click", testConnection);

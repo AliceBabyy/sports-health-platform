@@ -1235,6 +1235,11 @@
   .chat-head, .message-list, .chat-composer-wrap { padding-left: 12px; padding-right: 12px; }
   .chat-composer-wrap { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   .skill-suggest { left: 12px; right: 12px; }
-  .chat-model { min-width: 104px; }
+  .chat-model { min-width: 104px; min-height: 32px; }
   .agent-chat { min-height: 0; }
+  /* 触控目标补到 32px 以上 */
+  .session-toggle { width: 32px; height: 32px; }
+  .s-more { width: 32px; height: 32px; }
+  .sessions-close { width: 34px; height: 34px; }
+  .web-toggle { height: 32px; }
 }

@@ -55,11 +55,12 @@
       ? mine.map(itemHtml).join("")
       : '<div class="si-empty"><span>还没有自定义角色</span>' +
         '<button class="si-empty-new" type="button">新建一个</button></div>';
+    const work = document.querySelector(".skills-work");
     document.querySelectorAll(".persona-item, .personas-page .skill-item").forEach(btn => {
-      btn.addEventListener("click", () => selectPersona(Number(btn.dataset.id)));
+      btn.addEventListener("click", () => { selectPersona(Number(btn.dataset.id)); App.revealStacked(work); });
     });
     document.querySelectorAll(".si-empty-new").forEach(btn => {
-      btn.addEventListener("click", newPersona);
+      btn.addEventListener("click", () => { newPersona(); App.revealStacked(work); });
     });
   }
 
@@ -257,8 +258,8 @@
   }
 
   function bind() {
-    els.btnNewPersona.addEventListener("click", newPersona);
-    els.btnEmptyNew.addEventListener("click", newPersona);
+    els.btnNewPersona.addEventListener("click", () => { newPersona(); App.revealStacked(document.querySelector(".skills-work")); });
+    els.btnEmptyNew.addEventListener("click", () => { newPersona(); App.revealStacked(document.querySelector(".skills-work")); });
     els.btnSave.addEventListener("click", savePersona);
     els.btnDisable.addEventListener("click", toggleStatus);
     els.btnDelete.addEventListener("click", deletePersona);

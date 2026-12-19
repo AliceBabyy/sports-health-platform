@@ -348,7 +348,7 @@
   .topbar-right { gap: 10px; }
   .user-chip { padding: 4px; margin-right: 0; }
   .user-chip-name { display: none; }
-  .topbar .logout { font-size: 12px; }
+  .topbar .logout { font-size: 12px; display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; margin-right: -4px; }
 
   /* 内容区 */
   .content { padding: 14px 12px calc(36px + env(safe-area-inset-bottom, 0px)); }
@@ -374,6 +374,27 @@
   .btn-sm { min-height: 32px; padding: 5px 10px; }
   .seg button { padding: 8px 12px; }
   .pagination button { min-width: 34px; min-height: 32px; }
+  .date-nav .dn-btn { width: 32px; height: 32px; }
+  .date-nav .dn-today { display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; }
+  .batch-row, .batch-all { width: 18px; height: 18px; }
+  /* 侧栏今日建议（手机抽屉内）的刷新与展开按钮补到 32px 触控高度 */
+  .advice-refresh { width: 32px; height: 32px; margin: -7px -7px -7px 0; }
+  .advice-toggle { display: inline-flex; align-items: center; min-height: 32px; padding: 0 0 0 6px; }
+
+  /* 宽表操作列：横向滚动时固定在右侧，避免必须划到表尾才能点到操作 */
+  .table-actions table.tbl th:last-child,
+  .table-actions table.tbl tbody td:last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    background: var(--bg-card);
+    box-shadow: -8px 0 10px -8px rgba(27, 36, 52, .18);
+    white-space: nowrap;
+  }
+  .table-actions table.tbl tbody td:last-child:not([colspan]) { z-index: 1; }
+  .table-actions table.tbl tbody tr:hover td:last-child:not([colspan]) { background: var(--bg-section); }
+  /* 操作格若是 flex 容器（.row-actions），改为 table-cell 才能作为粘性单元格生效 */
+  .table-actions table.tbl td.row-actions { display: table-cell; }
+  .table-actions table.tbl td.row-actions .btn + .btn { margin-left: 6px; }
 
   /* 表格横向滚动更顺滑 */
   .table-wrap, .sw-scroll, .pc-items-wrap, .plan-form-scroll {

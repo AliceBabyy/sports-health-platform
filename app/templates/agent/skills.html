@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}技能管理 · AI 助手 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261117t">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent_skills.css?v=20261219a">{% endblock %}
 {% block content %}
 <div class="skills-page">
   <aside class="skills-rail">
@@ -46,7 +46,7 @@
         <div class="empty-graphic" aria-hidden="true">
           <span>技能名</span><i></i><span>提示词</span><i></i><span>斜杠触发</span>
         </div>
-        <div class="empty-title">左侧选择一个技能，或新建一个</div>
+        <div class="empty-title">从列表中选择一个技能，或新建一个</div>
         <div class="empty-sub">用户技能只写一段提示词；平台技能由平台维护，页面只读展示。</div>
         <button class="btn btn-primary btn-sm" id="btnEmptyNew" type="button">新建技能</button>
       </div>
@@ -139,5 +139,5 @@
 <script>
 window.INIT_SKILLS = {{ skills | tojson }};
 </script>
-<script src="/static/js/agent_skills.js?v=20261117u"></script>
+<script src="/static/js/agent_skills.js?v=20261219a"></script>
 {% endblock %}

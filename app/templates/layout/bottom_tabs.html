@@ -1,35 +1,74 @@
+{% set has_cycle = 'cycle' in (nav_groups | map(attribute='key') | list) %}
 <nav class="bottom-tabs" aria-label="主导航">
-  <a class="btab{{ ' active' if active == 'overview' else '' }}" href="/overview"{{ ' aria-current="page"' if active == 'overview' else '' }}>
+  <a class="btab{{ ' active' if active == 'body' else '' }}" href="/body"{{ ' aria-current="page"' if active == 'body' else '' }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>
+      <path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/>
     </svg>
-    <span>今日</span>
+    <span>首页</span>
   </a>
-  <button type="button" class="btab{{ ' active' if active in ['training', 'swim', 'dance', 'reports'] else '' }}" data-open-modal="sheetSport" aria-haspopup="dialog" aria-controls="sheetSport">
+  <button type="button" class="btab{{ ' active' if active in ['state_record', 'cycle', 'notes'] else '' }}" data-open-modal="sheetRecord" aria-haspopup="dialog" aria-controls="sheetRecord">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM9 11h6M9 15h4"/>
+    </svg>
+    <span>记录</span>
+  </button>
+  <button type="button" class="btab{{ ' active' if active in ['overview', 'training', 'swim', 'dance', 'reports'] else '' }}" data-open-modal="sheetSport" aria-haspopup="dialog" aria-controls="sheetSport">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M6.5 7.5v9M17.5 7.5v9M3 10v4M21 10v4M6.5 12h11"/>
     </svg>
     <span>运动</span>
   </button>
-  <a class="btab{{ ' active' if active in ['state_record', 'cycle', 'body'] else '' }}" href="/state-record"{{ ' aria-current="page"' if active in ['state_record', 'cycle', 'body'] else '' }}>
+  <a class="btab{{ ' active' if active in ['agent_chat', 'agent_skills', 'agent_personas'] else '' }}" href="/agent"{{ ' aria-current="page"' if active in ['agent_chat', 'agent_skills', 'agent_personas'] else '' }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM9 11h6M9 15h4"/>
+      <path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/>
     </svg>
-    <span>记录</span>
+    <span>AI</span>
   </a>
-  <a class="btab{{ ' active' if active == 'notes' else '' }}" href="/notes"{{ ' aria-current="page"' if active == 'notes' else '' }}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4.5"/>
-    </svg>
-    <span>便签</span>
-  </a>
-  <a class="btab{{ ' active' if active in ['profile', 'profile_basic', 'health_profile', 'system', 'users_management', 'scheduler', 'system_personas', 'system_skills', 'system_ai'] else '' }}" href="/profile"{{ ' aria-current="page"' if active in ['profile', 'profile_basic', 'health_profile'] else '' }}>
+  <button type="button" class="btab{{ ' active' if active in ['profile', 'profile_basic', 'health_profile'] else '' }}" data-open-modal="sheetProfile" aria-haspopup="dialog" aria-controls="sheetProfile">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.8-3.7 3.6-5.6 7.2-5.6s6.4 1.9 7.2 5.6"/>
     </svg>
     <span>我的</span>
-  </a>
+  </button>
+  {% if is_admin %}
+  <button type="button" class="btab{{ ' active' if active in ['system', 'users_management', 'scheduler', 'system_personas', 'system_skills', 'system_ai'] else '' }}" data-open-modal="sheetSystem" aria-haspopup="dialog" aria-controls="sheetSystem">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="18" r="2"/>
+    </svg>
+    <span>设置</span>
+  </button>
+  {% endif %}
 </nav>
+
+<div class="modal-mask" id="sheetRecord" role="dialog" aria-modal="true" aria-label="选择记录">
+  <div class="modal sport-sheet-modal">
+    <div class="sheet-head">
+      <div class="sheet-menu-title">记录</div>
+      <button type="button" class="sheet-close" data-close="sheetRecord" aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-menu">
+      <a class="sheet-row{{ ' is-current' if active == 'state_record' else '' }}" href="/state-record">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM9 11h6M9 15h4"/></svg></span>
+        <span class="sr-body"><span class="sr-name">状态记录</span><div class="sr-desc">每日状态打卡、恢复与月历</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      {% if has_cycle %}
+      <a class="sheet-row{{ ' is-current' if active == 'cycle' else '' }}" href="/cycle">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.4 5.5 9.7a5.5 5.5 0 0 1-11 0c0-3.3 2.5-6.1 5.5-9.7z"/><path d="M9.5 14.2c.4 1.2 1.3 1.9 2.5 2.1"/></svg></span>
+        <span class="sr-body"><span class="sr-name">生理周期</span><div class="sr-desc">经期记录与周期预测</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      {% endif %}
+      <a class="sheet-row{{ ' is-current' if active == 'notes' else '' }}" href="/notes">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-5 5H5z"/><path d="M14 19v-5h5M8 8.5h8M8 12h5"/></svg></span>
+        <span class="sr-body"><span class="sr-name">便签</span><div class="sr-desc">随手记、便签墙与置顶</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+    </div>
+  </div>
+</div>
 
 <div class="modal-mask" id="sheetSport" role="dialog" aria-modal="true" aria-label="选择运动">
   <div class="modal sport-sheet-modal">
@@ -40,14 +79,14 @@
       </button>
     </div>
     <div class="sheet-menu">
+      <a class="sheet-row{{ ' is-current' if active == 'overview' else '' }}" href="/overview">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3.5v3M16 3.5v3M8 14h2M14 14h2M8 17h3"/></svg></span>
+        <span class="sr-body"><span class="sr-name">总览</span><div class="sr-desc">每日运动计划与周月统计</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
       <a class="sheet-row{{ ' is-current' if active == 'training' else '' }}" href="/training">
         <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 7.5v9M17.5 7.5v9M3 10v4M21 10v4M6.5 12h11"/></svg></span>
         <span class="sr-body"><span class="sr-name">健身</span><div class="sr-desc">力量训练计划与记录</div></span>
-        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </a>
-      <a class="sheet-row{{ ' is-current' if active == 'swim' else '' }}" href="/swim">
-        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c2.2 0 2.2 1.8 4.5 1.8S9.7 15 12 15s2.2 1.8 4.5 1.8S18.7 15 21 15"/><path d="M3 19c2.2 0 2.2 1.8 4.5 1.8S9.7 19 12 19s2.2 1.8 4.5 1.8S18.7 19 21 19M14 4.5l3.5 3.5M7.5 11l4-4"/></svg></span>
-        <span class="sr-body"><span class="sr-name">游泳</span><div class="sr-desc">距离、时长、泳姿与心率</div></span>
         <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </a>
       <a class="sheet-row{{ ' is-current' if active == 'dance' else '' }}" href="/dance">
@@ -55,11 +94,79 @@
         <span class="sr-body"><span class="sr-name">舞蹈</span><div class="sr-desc">舞种、课程与星级记录</div></span>
         <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </a>
+      <a class="sheet-row{{ ' is-current' if active == 'swim' else '' }}" href="/swim">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c2.2 0 2.2 1.8 4.5 1.8S9.7 15 12 15s2.2 1.8 4.5 1.8S18.7 15 21 15"/><path d="M3 19c2.2 0 2.2 1.8 4.5 1.8S9.7 19 12 19s2.2 1.8 4.5 1.8S18.7 19 21 19M14 4.5l3.5 3.5M7.5 11l4-4"/></svg></span>
+        <span class="sr-body"><span class="sr-name">游泳</span><div class="sr-desc">距离、时长、泳姿与心率</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
       <a class="sheet-row{{ ' is-current' if active == 'reports' else '' }}" href="/reports?type=weekly">
-        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 20h18"/></svg></span>
-        <span class="sr-body"><span class="sr-name">周 / 月运动报告</span><div class="sr-desc">AI 汇总你的训练趋势</div></span>
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16H6z"/><path d="M9 16v-4M12 16V8M15 16v-2"/></svg></span>
+        <span class="sr-body"><span class="sr-name">运动报告</span><div class="sr-desc">周报、月报与 AI 分析</div></span>
         <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       </a>
     </div>
   </div>
 </div>
+
+<div class="modal-mask" id="sheetProfile" role="dialog" aria-modal="true" aria-label="选择我的">
+  <div class="modal sport-sheet-modal">
+    <div class="sheet-head">
+      <div class="sheet-menu-title">我的</div>
+      <button type="button" class="sheet-close" data-close="sheetProfile" aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-menu">
+      <a class="sheet-row{{ ' is-current' if active in ['profile', 'profile_basic'] else '' }}" href="/profile">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.8-3.7 3.6-5.6 7.2-5.6s6.4 1.9 7.2 5.6"/></svg></span>
+        <span class="sr-body"><span class="sr-name">我的账号</span><div class="sr-desc">昵称、性别、密码与账号</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      <a class="sheet-row{{ ' is-current' if active == 'health_profile' else '' }}" href="/profile/health-profile">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM8 13h2.2l1.3-2.5 1.7 4 1.1-1.5H16"/></svg></span>
+        <span class="sr-body"><span class="sr-name">我的档案</span><div class="sr-desc">健康档案与运动基础信息</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if is_admin %}
+<div class="modal-mask" id="sheetSystem" role="dialog" aria-modal="true" aria-label="系统设置">
+  <div class="modal sport-sheet-modal">
+    <div class="sheet-head">
+      <div class="sheet-menu-title">系统设置</div>
+      <button type="button" class="sheet-close" data-close="sheetSystem" aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-menu">
+      <a class="sheet-row{{ ' is-current' if active == 'users_management' else '' }}" href="/system/users-management">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.9-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.5a3 3 0 0 1 0 5.5M17.5 14.6c1.8.5 3 1.9 3.4 4.4"/></svg></span>
+        <span class="sr-body"><span class="sr-name">用户管理</span><div class="sr-desc">账号、角色与状态</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      <a class="sheet-row{{ ' is-current' if active == 'scheduler' else '' }}" href="/system/scheduler">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg></span>
+        <span class="sr-body"><span class="sr-name">定时任务</span><div class="sr-desc">计划任务与执行历史</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      <a class="sheet-row{{ ' is-current' if active == 'system_personas' else '' }}" href="/system/personas">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3.3 0 5.5 2.3 5.5 5.4 0 1.7-.9 3.1-2 4.1v2H8.5v-2c-1.1-1-2-2.4-2-4.1 0-3.1 2.2-5.4 5.5-5.4z"/><path d="M9 19h6M10 21h4"/></svg></span>
+        <span class="sr-body"><span class="sr-name">内置角色</span><div class="sr-desc">平台角色与工具范围</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      <a class="sheet-row{{ ' is-current' if active == 'system_skills' else '' }}" href="/system/skills">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg></span>
+        <span class="sr-body"><span class="sr-name">内置技能</span><div class="sr-desc">平台技能定义与试运行</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+      <a class="sheet-row{{ ' is-current' if active == 'system_ai' else '' }}" href="/system/ai">
+        <span class="sr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="6.5" width="15" height="12" rx="3"/><path d="M9 12h.01M15 12h.01M9 15.5h6M12 3.5v3"/></svg></span>
+        <span class="sr-body"><span class="sr-name">AI 配置</span><div class="sr-desc">模型来源、模型与功能路由</div></span>
+        <span class="sr-chev"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+    </div>
+  </div>
+</div>
+{% endif %}

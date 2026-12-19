@@ -1,0 +1,113 @@
+{% extends "mobile/base.html" %}
+{% block title %}AI 助手 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/agent.css?v=20261219e">{% endblock %}
+{% block content %}
+<div class="agent-workbench" id="agentWorkbench">
+  <!-- 会话列表 -->
+  <aside class="agent-sessions" id="agentSessions">
+    <div class="sessions-drawer-head">
+      <span class="t">会话</span>
+      <button class="sessions-close" id="btnCloseSessions" type="button" aria-label="关闭会话列表">✕</button>
+    </div>
+    <div class="session-actions">
+      <button class="btn btn-ghost session-new" id="btnNewChat" type="button">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+        </svg>
+        新建会话
+      </button>
+      <button class="btn btn-ghost session-new session-new-persona" id="btnNewPersona" type="button">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <circle cx="8" cy="5" r="2.2" stroke="currentColor" stroke-width="1.3" fill="none"/>
+          <path d="M3.6 13c.4-2.3 2.1-3.4 4.4-3.4s4 1.1 4.4 3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/>
+        </svg>
+        新建角色会话
+      </button>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+  </aside>
+  <div class="agent-sessions-scrim" id="agentSessionsScrim"></div>
+
+  <!-- 对话区 -->
+  <section class="agent-chat">
+    <div class="chat-head">
+      <button class="session-toggle" id="btnToggleSessions" type="button" title="收起/展开会话列表" aria-label="收起或展开会话列表">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+          <rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+          <line x1="6.5" y1="3" x2="6.5" y2="13" stroke="currentColor" stroke-width="1.3"/>
+        </svg>
+      </button>
+      <div class="chat-title" id="chatTitle"></div>
+    </div>
+
+    <div class="chat-body" id="chatBody">
+      <div class="message-scroll" id="messageScroll">
+        <div class="chat-welcome" id="chatWelcome">
+          <h2 class="welcome-title" id="welcomeTitle"></h2>
+        </div>
+        <div class="message-list" id="messageList"></div>
+      </div>
+
+      <!-- 右侧问题定位条：默认只显示细标记，悬浮展开问题文本，点击定位到对应提问 -->
+      <nav class="question-rail" id="questionRail" aria-label="问题定位" hidden>
+        <div class="question-rail-marks" id="questionRailMarks"></div>
+        <div class="question-rail-panel" id="questionRailPanel"></div>
+      </nav>
+
+      <div class="chat-composer-wrap">
+        <div class="skill-suggest" id="skillSuggest" hidden>
+          <div class="suggest-list" id="suggestList" role="listbox" aria-label="可选技能"></div>
+          <div class="suggest-hint">↑↓ 选择 · Enter 插入 · Esc 关闭</div>
+        </div>
+        <div class="chat-input">
+          <textarea class="input" id="chatInput" rows="1" placeholder="输入你的问题，使用 / 可选择skill"></textarea>
+          <div class="composer-row">
+            <button class="web-toggle" id="btnWebSearch" type="button" aria-pressed="false" aria-label="联网搜索">
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.2" stroke="currentColor" stroke-width="1.2" fill="none"/>
+                <ellipse cx="8" cy="8" rx="2.9" ry="6.2" stroke="currentColor" stroke-width="1.2" fill="none"/>
+                <path d="M2.1 8h11.8" stroke="currentColor" stroke-width="1.2"/>
+              </svg>
+              <span>联网</span>
+            </button>
+            <select class="select chat-model" id="chatModel" aria-label="选择模型">
+              <option value="">默认模型</option>
+              {% for m in model_options %}
+              <option value="{{ m }}">{{ m }}</option>
+              {% endfor %}
+            </select>
+            <button class="send-btn" id="btnSend" type="button" title="发送" aria-label="发送">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M8 12V4M3.5 8.5 8 4l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 角色选择弹窗：角色在创建时固定，整个会话内不可切换 -->
+<div class="modal-mask" id="personaModal">
+  <div class="modal persona-modal">
+    <div class="modal-title">选择角色</div>
+    <div class="modal-desc">角色决定这个会话的回答视角；创建后整段会话固定使用该角色，不可切换。</div>
+    <div class="persona-pick-list" id="personaPickList"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" data-close="personaModal">取消</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_CONVERSATIONS = {{ conversations | tojson }};
+window.INIT_PERSONAS = {{ personas | tojson }};
+window.MODEL_OPTIONS = {{ model_options | tojson }};
+window.DEFAULT_MODEL = {{ default_model | tojson }};
+window.WEB_SEARCH_AVAILABLE = {{ web_search_available | tojson }};
+window.CURRENT_USER_ID = {{ (user.id if user else none) | tojson }};
+</script>
+<script src="/static/js/agent.js?v=20261219e"></script>
+{% endblock %}

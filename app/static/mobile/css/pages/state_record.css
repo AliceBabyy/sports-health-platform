@@ -1,0 +1,261 @@
+/* 状态记录页：月历（阶段三档圆点）+ 当日各记录项 + 全部记录分页列表 */
+
+/* ---------- 布局：三卡片上下纵向堆叠，内容随卡片宽度自适应铺满 ---------- */
+.state-layout > * { min-width: 0; }
+.archive-tools { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- 月历 ---------- */
+.calendar-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.calendar-title { font-size: 16px; font-weight: 400; }
+.calendar-sub { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 4px; }
+.cal-nav { display: flex; gap: 8px; align-items: center; }
+.cal-nav-btn { width: 30px; height: 28px; padding: 0; font-size: 20px; line-height: 1; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-weekday { text-align: center; font-size: 12px; color: var(--color-text-secondary); padding: 4px 0; }
+.cal-day {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 6px 6px 7px;
+  min-height: 64px;
+  cursor: pointer;
+  background: var(--bg-card);
+  transition: all .12s;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--color-text);
+  position: relative;
+}
+.cal-day:hover { border-color: var(--color-border-strong); }
+.cal-empty { visibility: hidden; }
+.cal-day.selected { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
+.cal-day.today-cell { box-shadow: inset 0 0 0 1.5px var(--color-border-strong); }
+
+.cal-day .cd-num { font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 3px; }
+/* 单元格不着底色：阶段文字统一深灰，前置圆点带阶段配色 */
+.cal-day .cd-phase {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cal-day .cd-phase::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ph-dot, transparent);
+  flex: none;
+}
+.cal-day.ph-menses { --ph-dot: var(--sr-menses-dot); }
+.cal-day.ph-foll { --ph-dot: var(--sr-foll-dot); }
+.cal-day.ph-luteal { --ph-dot: var(--sr-luteal-dot); }
+/* 当日有记录：右上角小绿点 */
+.cal-day .cd-dot { position: absolute; top: 8px; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--color-accent); }
+
+.legend { display: flex; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--color-text-secondary); }
+.legend .legend-block { display: inline-flex; align-items: center; gap: 5px; }
+.legend .swatch { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.legend .sw-menses { background: var(--sr-menses-dot); }
+.legend .sw-foll { background: var(--sr-foll-dot); }
+.legend .sw-luteal { background: var(--sr-luteal-dot); }
+
+/* ---------- 当日状态详情 ---------- */
+.day-detail .dd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.day-detail .dd-date { font-size: 15px; font-weight: 400; }
+.day-detail .dd-meta { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 3px; }
+/* 各记录项双列：桌面每行 2 项，窄屏单列；列内用上分隔线区分行 */
+.dd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; margin-top: 16px; }
+.dd-block {
+  min-width: 0;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+.dd-block:nth-child(-n+2) { margin-top: 0; padding-top: 0; border-top: 0; }
+.dd-block .dd-title {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dd-block .dd-title .left { display: inline-flex; align-items: center; gap: 8px; }
+.dd-stars { color: var(--color-star); letter-spacing: 2px; font-size: 13px; }
+.dd-stars .off { color: var(--color-border-strong); }
+.dd-text { font-size: 12.5px; line-height: 1.7; color: var(--color-text); }
+.dd-text.muted { color: var(--color-text-secondary); }
+.dd-empty { font-size: 12.5px; color: var(--color-text-tertiary); padding: 4px 0; }
+
+/* 就地填写表单 */
+.dd-inline { display: flex; flex-direction: column; gap: 8px; }
+.dd-star-row { display: flex; align-items: center; gap: 8px; }
+/* 情绪四象限多选：2×2 chip，选中用对应象限底色与描边 */
+.dd-mood-row, .mood-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mood-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: border-color .12s, background .12s;
+}
+.mood-chip .mc-label { font-size: 12.5px; line-height: 1.3; color: var(--color-text); }
+.mood-chip .mc-hint { font-size: 11px; line-height: 1.3; color: var(--color-text-tertiary); }
+.mood-chip:hover { border-color: var(--color-border-strong); }
+.mood-chip.on { border-color: var(--tag-dot, var(--color-primary)); background: var(--mood-bg, var(--tag-gray-bg)); }
+.mood-chip.on .mc-label { color: var(--mood-fg, var(--color-text)); font-weight: 500; }
+.mood-chip.mood-positive-high { --mood-bg: var(--mood-pos-high-bg); --mood-fg: var(--mood-pos-high-fg); --tag-dot: var(--mood-pos-high-dot); }
+.mood-chip.mood-positive-low  { --mood-bg: var(--mood-pos-low-bg);  --mood-fg: var(--mood-pos-low-fg);  --tag-dot: var(--mood-pos-low-dot); }
+.mood-chip.mood-negative-high { --mood-bg: var(--mood-neg-high-bg); --mood-fg: var(--mood-neg-high-fg); --tag-dot: var(--mood-neg-high-dot); }
+.mood-chip.mood-negative-low  { --mood-bg: var(--mood-neg-low-bg);  --mood-fg: var(--mood-neg-low-fg);  --tag-dot: var(--mood-neg-low-dot); }
+/* 情绪标签：列表与详情里的短标签，可换行 */
+.mood-tag-list { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.mood-tag { font-size: 11.5px; line-height: 1.5; padding: 1px 7px; }
+.mood-tag-list .mood-tag + .mood-tag { margin-left: 0; }
+/* 食欲五档单选 chip */
+.dd-appetite-row, .appetite-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.appetite-chip {
+  padding: 5px 11px;
+  min-height: 30px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color .12s, background .12s, color .12s;
+}
+.appetite-chip:hover { border-color: var(--color-border-strong); color: var(--color-text); }
+.appetite-chip.on {
+  border-color: var(--color-primary);
+  background: var(--tag-appetite-bg, var(--bg-section));
+  color: var(--color-primary);
+  font-weight: 500;
+}
+.appetite-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  background: var(--tag-appetite-bg, var(--bg-section));
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+/* 0 分按钮：与五星同行，激活态用星级色描边 */
+.star-zero {
+  width: 26px; height: 24px; padding: 0; font-size: 12px; line-height: 1;
+  border: 1px solid var(--color-border-strong); border-radius: 6px;
+  background: var(--bg-card); color: var(--color-text-secondary); cursor: pointer;
+}
+.star-zero.active { border-color: var(--color-star); color: var(--color-star); font-weight: 600; }
+.star-value { font-size: 12px; color: var(--color-text-tertiary); }
+.star-zero-tag { margin-left: 6px; font-size: 11.5px; color: var(--color-text-tertiary); }
+.dd-remark { resize: none; overflow-y: hidden; min-height: 38px; font-size: 13px; line-height: 1.6; padding: 7px 10px; }
+.dd-tools { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+/* 自动保存的极小状态提示：正常态透明占位，保存中/已保存/失败才显形，避免块高跳动 */
+.dd-status {
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  transition: opacity .18s;
+  white-space: nowrap;
+}
+.dd-status.saving, .dd-status.saved, .dd-status.error { opacity: 1; }
+.dd-status.error { color: var(--state-danger); cursor: pointer; }
+.dd-del { color: var(--color-text-tertiary); }
+/* .btn 自带 display:inline-flex，会盖掉浏览器默认的 [hidden]，这里显式隐藏 */
+.dd-del[hidden] { display: none; }
+
+/* 阶段标签：浅底 + 深阶文字 */
+.tag-phase-menses { background: var(--sr-menses-bg); color: var(--sr-menses-fg); }
+.tag-phase-foll { background: var(--sr-foll-bg); color: var(--sr-foll-fg); }
+.tag-phase-luteal { background: var(--sr-luteal-bg); color: var(--sr-luteal-fg); }
+
+/* ---------- 表格 ---------- */
+.row-actions { display: flex; gap: 6px; }
+.desc-cell { overflow: hidden; text-overflow: ellipsis; }
+.star-hint { font-size: 12px; color: var(--color-text-tertiary); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 760px) {
+  .dd-grid { grid-template-columns: 1fr; column-gap: 0; margin-top: 0; }
+  .dd-block:nth-child(n) { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-border); }
+  .dd-block:first-child { margin-top: 12px; padding-top: 0; border-top: 0; }
+}
+@media (max-width: 900px) {
+  .cal-grid { gap: 4px; }
+  .cal-day { min-height: 56px; padding: 5px 4px 6px; }
+  .cal-day .cd-phase { font-size: 9.5px; }
+}
+@media (max-width: 560px) {
+  .cal-grid { gap: 3px; }
+  .cal-day { min-height: 56px; padding: 5px 3px 6px; }
+  .cal-day .cd-phase { font-size: 9px; }
+  .cal-day .cd-num { font-size: 11px; }
+  .cal-day .cd-dot { top: 6px; right: 5px; }
+}
+/* 移动端（2026-12-19）：月历只留日号 + 阶段圆点；筛选条独占一行平分；触控目标 44px */
+@media (max-width: 640px) {
+  .calendar-head { align-items: flex-start; }
+  .calendar-title { font-size: 17px; font-weight: var(--fw-semibold); }
+  .calendar-sub { display: none; }
+  .cal-nav { gap: 6px; }
+  .cal-nav-btn { width: 44px; height: 44px; font-size: 22px; }
+  .cal-grid { gap: 4px; }
+  .cal-weekday { font-size: 11.5px; padding: 2px 0 4px; }
+  .cal-day {
+    min-height: 44px;
+    padding: 4px 2px;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 8px;
+  }
+  .cal-day .cd-num { margin-bottom: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; }
+  .cal-day .cd-phase { display: none; }
+  .cal-day.ph-menses .cd-num::before,
+  .cal-day.ph-foll .cd-num::before,
+  .cal-day.ph-luteal .cd-num::before {
+    content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ph-dot); flex: none;
+  }
+  .cal-day .cd-dot { top: 5px; right: 5px; width: 5px; height: 5px; }
+  .day-detail .dd-date { font-size: 16px; font-weight: var(--fw-semibold); }
+  .dd-block .dd-title { font-size: 14px; font-weight: var(--fw-semibold); }
+  .dd-appetite-row, .appetite-chips { gap: 8px; }
+  .appetite-chip { min-height: 44px; padding: 8px 14px; font-size: 13px; }
+  .star-widget .sw-star { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 44px; margin-right: 0; font-size: 22px; }
+  .star-zero { width: 44px; height: 44px; font-size: 13px; border-radius: 10px; }
+  .dd-remark { min-height: 48px; }
+  .dd-mood-row, .mood-chips { gap: 8px; }
+  .mood-chip { min-height: 56px; padding: 10px 12px; border-radius: 10px; }
+  .mood-chip .mc-label { font-size: 13px; }
+  .mood-chip .mc-hint { font-size: 11.5px; }
+  .tag-phase-menses, .tag-phase-foll, .tag-phase-luteal { min-height: 26px; }
+  .archive-card .card-title { flex-wrap: wrap; gap: 8px; }
+  .archive-card .archive-tools { display: flex; width: 100%; flex-wrap: wrap; gap: 8px; }
+  .archive-card .archive-tools .seg { flex: 1 1 100%; width: 100%; }
+  .archive-card .archive-tools .seg button { flex: 1 1 auto; padding: 8px 4px; font-size: 13px; }
+  .archive-card .archive-tools .btn { flex: none; margin-left: auto; }
+  .row-actions .btn + .btn { margin-left: 8px; }
+  /* 状态记录表（桌面 6 列结构不变，移动端卡片首行合并「勾选 + 日期」） */
+  .mobile-cards table.tbl td.cell-check {
+    position: absolute; left: 12px; top: 14px;
+    display: flex; align-items: center;
+    padding: 0; margin: 0;
+  }
+  .mobile-cards table.tbl td.cell-check .batch-row { margin: 0; width: 22px; height: 22px; }
+  .mobile-cards table.tbl td.cell-lead { padding-left: 28px; }
+}

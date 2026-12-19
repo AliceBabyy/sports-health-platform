@@ -1,0 +1,176 @@
+/* 系统设置 · 用户管理页（2026-12-16）：统计条 + 筛选 + 响应式用户表格 + 编辑/重置密码弹窗 */
+
+.um-page { display: flex; flex-direction: column; gap: 14px; }
+.um-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 0; }
+.um-head .page-desc { margin-top: 4px; max-width: 640px; }
+
+/* ---------- 统计条 ---------- */
+.um-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.um-stat {
+  background: var(--bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 1px 2px var(--color-shadow-soft);
+}
+.um-stat-label { font-size: 11.5px; color: var(--color-text-tertiary); }
+.um-stat-value { font-size: 22px; color: var(--color-text); line-height: 1.15; }
+
+/* ---------- 筛选 ---------- */
+.um-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.um-filters .um-search { flex: 1 1 220px; min-width: 160px; width: auto; font-size: 14px; }
+.um-filters .um-select { width: auto; min-width: 112px; font-size: 13.5px; }
+
+/* ---------- 表格 ---------- */
+.um-table-card {
+  background: var(--bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px var(--color-shadow-soft);
+}
+.um-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.um-table th {
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  background: var(--bg-section);
+}
+.um-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+.um-table tbody tr:last-child td { border-bottom: 0; }
+.um-user-cell { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
+.um-user-name { color: var(--color-text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.um-user-id { font-size: 11.5px; color: var(--color-text-tertiary); }
+.um-self-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  white-space: nowrap;
+}
+.um-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.um-badge-admin { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.um-badge-normal { background: var(--tag-gray-bg); color: var(--tag-gray-fg); }
+.um-badge-on { background: var(--tag-mint-bg); color: var(--tag-mint-fg); }
+.um-badge-off { background: var(--state-danger-bg); color: var(--state-danger); }
+.um-muted { color: var(--color-text-tertiary); }
+.um-date { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+.um-col-actions { width: 1%; white-space: nowrap; }
+.um-actions { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.um-actions .btn { padding: 3px 8px; font-size: 11.5px; }
+.um-actions .btn-danger-text { color: var(--state-danger); }
+.um-actions .btn-danger-text:hover { background: var(--state-danger-bg); }
+.um-empty { text-align: center; padding: 32px 16px !important; color: var(--color-text-tertiary); }
+
+.um-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-border);
+}
+.um-page-info { font-size: 12px; color: var(--color-text-tertiary); }
+.um-page-btns { display: flex; gap: 6px; }
+
+/* ---------- 弹窗表单 ---------- */
+.um-modal { width: 520px; }
+.um-pwd-modal { width: 420px; }
+.um-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.um-field { display: flex; flex-direction: column; }
+.um-field[hidden], .um-form-note[hidden] { display: none !important; }
+.um-field .field-label { margin-bottom: 5px; }
+.um-field-top { margin-top: 12px; }
+.um-form-note {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-section);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+.um-form-grid .input, .um-form-grid .select { font-size: 14px; }
+
+/* ---------- 手机端（≤768px）：表格转卡片 ---------- */
+@media (max-width: 768px) {
+  .um-head { flex-wrap: wrap; gap: 10px; }
+  .um-head .page-head-actions { width: 100%; }
+  .um-head .page-head-actions .btn { width: 100%; }
+  .um-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .um-stat { padding: 10px 12px; }
+  .um-stat-value { font-size: 20px; }
+  .um-filters { gap: 8px; }
+  .um-filters .um-search { flex: 1 1 100%; }
+  .um-filters .um-select { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .um-filters .btn { flex: 1 1 calc(50% - 4px); }
+
+  .um-table-card { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  .um-table-card .table-wrap { overflow: visible; }
+  .um-table, .um-table tbody, .um-table tr, .um-table td { display: block; width: 100%; }
+  .um-table thead { display: none; }
+  .um-table tbody { display: flex; flex-direction: column; gap: 10px; }
+  .um-table tr {
+    background: var(--bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 4px 2px;
+    box-shadow: 0 1px 2px var(--color-shadow-soft);
+  }
+  .um-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    border-bottom: 0;
+    text-align: right;
+  }
+  .um-table td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 11.5px;
+    color: var(--color-text-tertiary);
+    text-align: left;
+  }
+  .um-table td.um-cell-user { align-items: flex-start; }
+  .um-user-cell { align-items: flex-end; text-align: right; }
+  .um-table td.um-cell-actions { padding-top: 4px; padding-bottom: 8px; }
+  .um-table td.um-cell-actions::before { display: none; }
+  .um-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .um-actions .btn { min-height: 34px; padding: 6px 8px; font-size: 12.5px; }
+  .um-empty { display: block !important; text-align: center !important; }
+  .um-empty::before { display: none !important; }
+  .um-pages { padding: 12px 2px 0; }
+  .um-pages .btn { min-height: 36px; }
+  .um-form-grid { grid-template-columns: 1fr; gap: 10px; }
+  .um-modal { width: 100%; }
+}

@@ -1,0 +1,139 @@
+{% extends "mobile/base.html" %}
+{% block title %}运动总览 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/overview.css?v=20261219e">{% endblock %}
+{% block content %}
+<div class="page-head ov-page-head">
+  <h1>运动总览</h1>
+  <button type="button" class="advice-badge" id="adviceBadge" aria-label="查看每日建议" aria-expanded="false" aria-controls="advicePop">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/>
+    </svg>
+    <span>每日建议</span>
+  </button>
+  <div class="page-head-actions">
+    <div class="seg" id="ovModeSeg">
+      <button type="button" data-mode="day">日视图</button>
+      <button type="button" data-mode="week" class="active">周视图</button>
+      <button type="button" data-mode="month">月视图</button>
+    </div>
+    <!-- 周期切换（2026-11-08）：日=前后天、周=前后周、月=前后月；锚点日随切换变化，标签显示当前区间 -->
+    <div class="date-nav ov-period-nav" id="ovPeriodNav">
+      <button type="button" class="dn-btn" data-step="-1" title="上一周期" aria-label="上一周期">‹</button>
+      <span class="dn-label ov-date num" id="ovDateLabel"></span>
+      <button type="button" class="dn-btn" data-step="1" title="下一周期" aria-label="下一周期">›</button>
+      <button type="button" class="dn-today" id="ovTodayBtn" title="回到今天">回到今天</button>
+    </div>
+    <div class="ov-report-links" aria-label="运动报告">
+      <a class="btn btn-sm" href="/reports?type=weekly" title="查看 AI 运动周报">周报</a>
+      <a class="btn btn-sm" href="/reports?type=monthly" title="查看 AI 运动月报">月报</a>
+    </div>
+  </div>
+</div>
+
+<!-- 手机端：每日建议弹出卡（桌面端由侧栏「今天」卡展示，此节点与入口在桌面隐藏） -->
+<div class="advice-pop-mask" id="advicePopMask" hidden>
+  <div class="advice-pop" id="advicePop" role="dialog" aria-modal="true" aria-label="每日建议">
+    <div class="advice-pop-head">
+      <div class="advice-pop-title">每日建议</div>
+      <button type="button" class="sheet-close" data-advice-close aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    {% include "mobile/layout/today_card.html" %}
+  </div>
+</div>
+
+<!-- 日视图：训练计划卡（顶部）→ 三运动当日卡 → 当日运动情况（底部） -->
+<div id="ovDayView" class="ov-view" style="display:none">
+  <div class="stat-grid ov-stat-single" id="ovDayStats"></div>
+  <div class="ov-day-col" id="ovDayCards"></div>
+  <div class="card summary-card" id="ovDaySummary">
+    <div class="card-title">当日运动情况 <span class="sub">运动次数与运动时长 · 仅统计运动记录</span></div>
+    <div class="summary-grid" id="ovDaySummaryGrid"></div>
+  </div>
+</div>
+
+<!-- 周视图：每日运动（最上面）→ 运动情况（次数/时长 + 每日时长图） -->
+<div id="ovWeekView" class="ov-view">
+  <div class="card">
+    <div class="card-title">每日运动 <span class="sub">点「标签」看这一条 · 点「周几」看当日全部</span></div>
+    <div class="week-strip" id="ovWeekStrip"></div>
+  </div>
+  <div class="card summary-card" id="ovWeekSummary">
+    <div class="card-title">运动情况</div>
+    <div class="summary-grid" id="ovWeekSummaryGrid"></div>
+    <div class="chart" id="chartOvWeek" style="height:250px"></div>
+    <div class="chart-fallback" id="chartOvWeekFallback" style="display:none">图表组件加载失败，请刷新重试。</div>
+  </div>
+</div>
+
+<!-- 月视图：日历（最上面）→ 运动情况（次数/时长 + 每日时长图） -->
+<div id="ovMonthView" class="ov-view" style="display:none">
+  <div class="card">
+    <div class="card-title ov-cal-title">日历 <span class="sub">点「标签」看这一条 · 点「日号」看当日全部 · 点空白新建计划</span></div>
+    <div id="ovCalGrid"></div>
+    <div class="legend">
+      <span class="legend-block"><span class="sdot" style="background:var(--ov-fit)"></span>健身</span>
+      <span class="legend-block"><span class="sdot" style="background:var(--ov-swim)"></span>游泳</span>
+      <span class="legend-block"><span class="sdot" style="background:var(--ov-dance)"></span>舞蹈</span>
+    </div>
+  </div>
+  <div class="card summary-card" id="ovMonthSummary">
+    <div class="card-title">运动情况 <span class="sub">运动次数与运动时长 · 仅统计运动记录</span></div>
+    <div class="summary-grid" id="ovMonthSummaryGrid"></div>
+    <div class="chart" id="chartOvMonth" style="height:250px"></div>
+    <div class="chart-fallback" id="chartOvMonthFallback" style="display:none">图表组件加载失败，请刷新重试。</div>
+  </div>
+</div>
+
+<!-- 单日详情弹窗（总览不筛选，按标签显示，点击弹窗 + 跳转） -->
+<div class="modal-mask" id="modalOvDay">
+  <div class="modal ov-modal">
+    <div class="modal-title" id="ovModalTitle">当日详情</div>
+    <div class="modal-desc" id="ovModalDate"></div>
+    <div id="ovModalBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" data-close="modalOvDay">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 单条运动详情弹窗（2026-12-10）：点周/月标签或日视图条目直接看这一条，
+     弹窗内「编辑」原地切换为编辑表单（保存回写后仍停留在总览），另有「删除」 -->
+<div class="modal-mask" id="modalOvItem">
+  <div class="modal ov-item-modal">
+    <div class="modal-title" id="oveTitle">运动详情</div>
+    <div class="modal-desc" id="oveSub"></div>
+    <div id="oveView"></div>
+    <div id="oveEdit" hidden></div>
+    <div class="modal-actions" id="oveActions">
+      <button type="button" class="btn btn-danger" data-ove-del>删除</button>
+      <button type="button" class="btn" data-ove-edit>编辑</button>
+      <button type="button" class="btn" data-close="modalOvItem">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 添加计划：选运动弹窗（点某天 → 选运动 → 跳对应运动页新建该日计划） -->
+<div class="modal-mask" id="modalOvPick">
+  <div class="modal ov-modal">
+    <div class="modal-title">添加训练计划</div>
+    <div class="modal-desc" id="ovPickDate"></div>
+    <div class="ov-pick-grid">
+      <button type="button" class="ov-pick-btn" data-pick="fitness"><span class="op-label">健身</span><span class="op-sub">量身定制训练动作</span></button>
+      <button type="button" class="ov-pick-btn" data-pick="swim"><span class="op-label">游泳</span><span class="op-sub">距离 · 时长 · 主泳姿</span></button>
+      <button type="button" class="ov-pick-btn" data-pick="dance"><span class="op-label">舞蹈</span><span class="op-sub">舞种 · 星级</span></button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" data-close="modalOvPick">取消</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>window.INIT_TODAY = "{{ today }}";</script>
+<script src="/static/vendor/echarts.min.js"></script>
+<script src="/static/js/overview.js?v=20261219e"></script>
+{% endblock %}
+
+

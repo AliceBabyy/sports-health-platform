@@ -1,0 +1,189 @@
+/* 生理周期页 */
+.calendar-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.calendar-title { font-size: 16px; font-weight: 400; }
+.calendar-sub { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 4px; }
+.cal-nav { display: flex; gap: 8px; align-items: center; }
+.cycle-layout { grid-template-columns: minmax(0, 1fr) 340px; }
+.cycle-layout > * { min-width: 0; }
+.cal-nav-btn { width: 30px; height: 28px; padding: 0; font-size: 20px; line-height: 1; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-weekday { text-align: center; font-size: 12px; color: var(--color-text-secondary); padding: 4px 0; }
+.cal-day {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 6px 6px 7px;
+  min-height: 64px;
+  cursor: pointer;
+  background: var(--bg-card);
+  transition: all .12s;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--color-text);
+  position: relative;
+}
+.cal-day:hover { border-color: var(--color-border-strong); }
+.cal-day:focus-visible, .pain-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.cal-empty { visibility: hidden; }
+.cd-record { position: absolute; top: 8px; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--phase-menses); }
+.cal-day.selected { border-color: var(--color-primary); box-shadow: 0 0 0 1px var(--color-primary); }
+
+/* 日历底色只表达每日运动状态，阶段由文字说明。 */
+.cal-day.sport-high { background: var(--tag-high-bg); }
+.cal-day.sport-good { background: var(--tag-good-bg); }
+.cal-day.sport-average { background: var(--tag-average-bg); }
+.cal-day.sport-rest { background: var(--tag-rest-bg); }
+.cal-day.today-cell { box-shadow: inset 0 0 0 1.5px var(--color-border-strong); }
+
+.cal-day .cd-num { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; margin-bottom: 3px; }
+.cal-day .cd-phase { font-size: 10.5px; color: var(--phase-text); line-height: 1.4; }
+/* 经期三态：边框样式 + 文字色区分「已记录 / 过去补推 / 未来预测」 */
+.cal-day.period-recorded { border-color: var(--phase-menses); }
+.cal-day.period-inferred { border-style: dashed; }
+.cal-day.period-predicted { border-style: dotted; }
+.cal-day.period-recorded .cd-phase { color: var(--phase-menses); }
+.cal-day.period-inferred .cd-phase,
+.cal-day.period-predicted .cd-phase { color: var(--color-text-secondary); }
+.cal-day .cd-sport { font-size: 10px; color: var(--color-text-secondary); line-height: 1.4; }
+.cd-sport-short { display: none; }
+
+/* 日历格内运动状态：圆点 + 文字 */
+.cal-day .cd-sport::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; background: var(--cd-sport-dot, currentColor); }
+.cal-day.sport-high .cd-sport { color: var(--tag-high-fg); --cd-sport-dot: var(--tag-high-dot); }
+.cal-day.sport-good .cd-sport { color: var(--tag-good-fg); --cd-sport-dot: var(--tag-good-dot); }
+.cal-day.sport-average .cd-sport { color: var(--tag-average-fg); --cd-sport-dot: var(--tag-average-dot); }
+.cal-day.sport-rest .cd-sport { color: var(--tag-rest-fg); --cd-sport-dot: var(--tag-rest-dot); }
+
+/* 图例与日历格使用同一状态底色 */
+.legend { display: flex; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--color-text-secondary); }
+.legend .legend-block { display: inline-flex; align-items: center; gap: 5px; }
+.legend .swatch { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.legend .sdot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.legend .sw-high { background: var(--tag-high-bg); box-shadow: inset 0 0 0 1px var(--tag-high-dot); }
+.legend .sw-good { background: var(--tag-good-bg); box-shadow: inset 0 0 0 1px var(--tag-good-dot); }
+.legend .sw-average { background: var(--tag-average-bg); box-shadow: inset 0 0 0 1px var(--tag-average-dot); }
+.legend .sw-rest { background: var(--tag-rest-bg); box-shadow: inset 0 0 0 1px var(--tag-rest-dot); }
+.legend-period { margin-top: 6px; }
+.legend .sw-period-recorded { background: var(--bg-card); border: 1px solid var(--phase-menses); }
+.legend .sw-period-inferred { background: var(--bg-card); border: 1px dashed var(--color-border-strong); }
+.legend .sw-period-predicted { background: var(--bg-card); border: 1px dotted var(--color-border-strong); }
+
+/* 右侧详情 */
+.cycle-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.day-detail .dd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.day-detail .dd-date { font-size: 15px; font-weight: 400; }
+.day-detail .dd-meta { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 3px; }
+.dd-block { margin-top: 14px; }
+.dd-block .dd-title { font-size: 12px; color: var(--color-text-secondary); font-weight: 400; margin-bottom: 5px; }
+.dd-text { font-size: 12.5px; color: var(--color-text); line-height: 1.7; }
+.dd-text.dd-hormone { white-space: pre-line; }
+.dd-text.muted { color: var(--color-text-secondary); }
+
+/* 今日 note */
+.today-note-card .note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.today-note-card .dd-title { font-size: 12px; color: var(--color-text-secondary); font-weight: 400; }
+.today-note-card .note-date { font-size: 12.5px; color: var(--color-text-secondary); }
+.today-note-card .note-input {
+  margin-top: 10px;
+  min-height: 76px;
+  max-height: 180px;
+  resize: vertical;
+  line-height: 1.6;
+  font-family: inherit;
+}
+.today-note-card .note-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+.pain-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.pain-btn {
+  flex: 1;
+  min-width: 54px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  background: var(--bg-card);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.pain-btn.active { background: transparent; border-color: var(--color-accent); color: var(--color-accent); font-weight: 400; }
+.pain-btn[data-level="2"], .pain-btn[data-level="3"]:not(.active) { color: var(--state-danger); }
+.pain-note { font-size: 11.5px; color: var(--color-text-secondary); margin-top: 7px; }
+
+.ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 6px; }
+.ov-item .k { font-size: 12px; color: var(--color-text-secondary); }
+.ov-item .v { font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.progress-track { height: 6px; background: var(--bg-section); border-radius: 999px; margin-top: 6px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--color-primary); border-radius: 999px; }
+.progress-item { margin-top: 14px; }
+/* 全部记录：月经记录 / 周期日志 两段切换 */
+.record-title { gap: 10px; flex-wrap: wrap; }
+.record-tools { display: inline-flex; align-items: center; }
+.record-table { table-layout: fixed; }
+.record-table .desc-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-table .row-actions { white-space: nowrap; }
+.record-table .muted { color: var(--color-text-secondary); }
+.log-pain { font-size: 12.5px; }
+.log-pain.p0 { color: var(--color-text-secondary); }
+.log-pain.p1 { color: var(--tag-good-fg); }
+.log-pain.p2 { color: var(--tag-average-fg); }
+.log-pain.p3 { color: var(--state-danger); }
+
+.phase-table { font-size: 12.5px; }
+.phase-table th { font-size: 12px; }
+.phase-table td { padding: 9px 10px; vertical-align: middle; }
+.phase-table .hormone { color: var(--color-text-secondary); }
+
+/* 响应式：日历格随窗口收敛 */
+@media (max-width: 900px) {
+  .cycle-layout { grid-template-columns: 1fr; }
+  .cal-grid { gap: 4px; }
+  .cal-day { min-height: 56px; padding: 5px 4px 6px; }
+  .cal-day .cd-phase { font-size: 9.5px; }
+  .cal-day .cd-sport { font-size: 9px; }
+  .cal-day .cd-sport::before { display: none; }
+}
+@media (max-width: 560px) {
+  .cal-grid { gap: 3px; }
+  .cal-day { min-height: 56px; padding: 5px 3px 6px; }
+  .cal-day .cd-phase { font-size: 9px; }
+  .cal-day .cd-sport { font-size: 9px; }
+  .cd-sport-full { display: none; }
+  .cd-sport-short { display: inline; }
+  .cal-day .cd-num { font-size: 11px; }
+  .cd-record { top: 6px; right: 5px; }
+}
+
+.modal { width: 520px; }
+.settings-note { font-size: 12px; color: var(--color-text-secondary); margin-top: 10px; line-height: 1.6; }
+@media (max-width: 768px) {
+  .cal-nav-btn { width: 44px; height: 44px; font-size: 22px; }
+  #btnGoToday { min-height: 44px; }
+}
+/* 移动端（2026-12-19）：日历只留日号 + 阶段色点，文字说明收起；记录表卡片化 */
+@media (max-width: 640px) {
+  .calendar-sub { display: none; }
+  .calendar-title { font-size: 18px; font-weight: var(--fw-semibold); }
+  .cal-grid { gap: 4px; }
+  .cal-day {
+    min-height: 44px; padding: 4px 2px;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 8px;
+  }
+  .cal-day .cd-num { margin-bottom: 0; font-size: 13px; display: inline-flex; align-items: center; gap: 3px; }
+  .cal-day .cd-num::before {
+    content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+    background: var(--tag-dot, var(--phase-text, var(--color-text-tertiary)));
+  }
+  .cal-day .cd-phase, .cal-day .cd-sport { display: none; }
+  .cal-day .cd-record { width: 5px; height: 5px; top: 6px; right: 6px; }
+  .legend { flex-wrap: wrap; row-gap: 6px; }
+  .record-table { table-layout: auto; }
+  .record-table .desc-cell { white-space: normal; overflow: visible; text-overflow: clip; }
+  .record-table .row-actions { white-space: normal; }
+  .record-title { flex-wrap: wrap; gap: 8px; }
+  .record-tools { width: 100%; }
+  .record-tools .seg { width: 100%; }
+  .pain-btn { min-height: 44px; }
+  #btnSaveTodayNote { min-height: 44px; padding-left: 20px; padding-right: 20px; }
+}

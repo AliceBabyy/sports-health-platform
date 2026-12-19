@@ -43,10 +43,10 @@ def _deny(request: Request, status: int, message: str):
         )
     if status == 401:
         return RedirectResponse("/login", status_code=303)
-    from app.core.templating import templates  # 延迟 import，避免与应用装配顺序耦合
+    from app.core.templating import resolve_template, templates  # 延迟 import，避免与应用装配顺序耦合
 
     return templates.TemplateResponse(
-        request, "error.html", {"error_code": status, "error_message": message}, status_code=status
+        request, resolve_template(request, "error.html"), {"error_code": status, "error_message": message}, status_code=status
     )
 
 

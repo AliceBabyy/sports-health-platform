@@ -1,0 +1,117 @@
+{% extends "mobile/base.html" %}
+{% block title %}状态记录 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/state_record.css?v=20261219e">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>状态记录</h1>
+  <div class="page-desc">{% if calendar.cycle_enabled %}按天记录食欲、肌肉疼痛、炎症、情绪与恢复状况，结合生理周期阶段回看身体状态。{% else %}按天记录食欲、肌肉疼痛、炎症、情绪与恢复状况。{% endif %}</div>
+</div>
+
+<div class="three-row-stack state-layout">
+  <!-- 月历 -->
+  <div class="card cal-card">
+    <div class="calendar-head">
+      <div>
+        <div class="calendar-title" id="calTitle">—</div>
+        <div class="calendar-sub">选中日期，查看当日全部记录项</div>
+      </div>
+      <div class="cal-nav">
+        <button class="btn btn-sm cal-nav-btn" id="btnPrevMonth" aria-label="上月" title="上月">‹</button>
+        <button class="btn btn-sm" id="btnGoToday">今天</button>
+        <button class="btn btn-sm cal-nav-btn" id="btnNextMonth" aria-label="下月" title="下月">›</button>
+      </div>
+    </div>
+    <div class="cal-grid" id="calWeekday">
+      <div class="cal-weekday">一</div><div class="cal-weekday">二</div><div class="cal-weekday">三</div>
+      <div class="cal-weekday">四</div><div class="cal-weekday">五</div><div class="cal-weekday">六</div><div class="cal-weekday">日</div>
+    </div>
+    <div class="cal-grid" id="calGrid" style="margin-top:6px"></div>
+    {% if calendar.cycle_enabled %}
+    <div class="legend">
+      <span class="legend-block"><span class="swatch sw-menses"></span>经期</span>
+      <span class="legend-block"><span class="swatch sw-foll"></span>卵泡期 · 排卵期</span>
+      <span class="legend-block"><span class="swatch sw-luteal"></span>黄体期</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- 当日状态（各记录项就地填写，无弹窗） -->
+  <div class="card day-detail">
+    <div class="card-title"><span>当日状态</span></div>
+    <div id="dayDetail"></div>
+  </div>
+
+  <!-- 全部记录（置于最下方） -->
+  <div class="card archive-card">
+  <div class="card-title">
+    <span>全部记录</span>
+    <span class="archive-tools">
+      <span class="seg" id="typeSeg">
+        <button type="button" data-type="" class="active">全部</button>
+        {% for t in state_types %}
+        <button type="button" data-type="{{ t }}">{{ state_type_labels[t] }}</button>
+        {% endfor %}
+      </span>
+      <button type="button" class="btn btn-sm btn-danger" id="btnBatchDelete" disabled>删除所选</button>
+    </span>
+  </div>
+  <div class="table-wrap table-actions mobile-cards">
+    <table class="tbl">
+      <colgroup>
+        <col style="width:38px"><col style="width:110px"><col style="width:110px">
+        <col style="width:150px"><col style="width:1fr"><col style="width:220px">
+      </colgroup>
+      <thead>
+        <tr>
+          <th><input type="checkbox" class="batch-all" id="selectAll" aria-label="选择本页全部"></th>
+          <th>日期</th><th>类型</th><th>状态 / 程度</th><th>描述</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="recordBody"></tbody>
+    </table>
+  </div>
+  <div id="recordPagination"></div>
+  </div>
+</div>
+
+<!-- 新增 / 编辑记录弹窗 -->
+<div class="modal-mask" id="modalRecord">
+  <div class="modal">
+    <div class="modal-title" id="recordModalTitle">新增状态记录</div>
+    <div class="modal-desc">记录当天的状态项，保存后可在列表中继续修改。</div>
+    <form id="formRecord">
+      <input type="hidden" name="id">
+      <div class="form-grid">
+        <div class="form-item"><label class="field-label">日期</label><input class="input" type="date" name="date" required></div>
+        <div class="form-item"><label class="field-label">记录类型</label>
+          <select class="select" name="type">
+            {% for t in state_types %}
+            <option value="{{ t }}">{{ state_type_labels[t] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-item full"><label class="field-label" id="formScoreLabel">状态评级</label>
+          <div id="formScore"></div>
+        </div>
+        <div class="form-item full"><label class="field-label">描述</label><textarea class="input" name="remark" rows="3" maxlength="255" placeholder="如：胃口正常 / 大腿前侧酸胀 / 膝盖轻微发热"></textarea></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modalRecord">取消</button>
+        <button type="submit" class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_CAL = {{ calendar | tojson }};
+window.INIT_DAILY = {{ daily | tojson }};
+window.STATE_TYPES = {{ state_types | tojson }};
+window.STATE_TYPE_LABELS = {{ state_type_labels | tojson }};
+window.MOOD_STATES = {{ mood_states | tojson }};
+window.APPETITE_LEVELS = {{ appetite_levels | tojson }};
+window.TODAY_STR = '{{ today_str }}';
+</script>
+<script src="/static/js/state_record.js?v=20261219e"></script>
+{% endblock %}

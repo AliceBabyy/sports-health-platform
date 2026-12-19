@@ -377,8 +377,8 @@
   .date-nav .dn-btn { width: 32px; height: 32px; }
   .date-nav .dn-today { display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; }
   .batch-row, .batch-all { width: 18px; height: 18px; }
-  /* 侧栏今日建议（手机抽屉内）的刷新与展开按钮补到 32px 触控高度 */
-  .advice-refresh { width: 32px; height: 32px; margin: -7px -7px -7px 0; }
+  /* 今日建议卡（运动页顶部）的刷新与展开按钮补到 32px 触控高度 */
+  .advice-refresh { width: 32px; height: 32px; margin: -7px -7px -7px auto; }
   .advice-toggle { display: inline-flex; align-items: center; min-height: 32px; padding: 0 0 0 6px; }
 
   /* 宽表操作列：横向滚动时固定在右侧，避免必须划到表尾才能点到操作 */
@@ -546,35 +546,16 @@
   .mobile-cards table.tbl td.cell-lead input.batch-row { margin-right: 0; }
 }
 
-/* ==================== 移动端（≤768px）：抽屉导航 + 底部 Tab + 底部抽屉弹窗（2026-12-12，2026-12-19 升级） ==================== */
+/* 运动总览页「每日建议」入口与弹出卡：仅移动端显示，桌面留在侧栏「今天」卡 */
+.advice-badge,
+.advice-pop-mask { display: none; }
+
 @media (max-width: 768px) {
   html.modal-open, html.modal-open body { overflow: hidden; }
-  /* 侧边栏改为左侧抽屉，主区占满屏宽 */
-  .sidebar {
-    width: min(84vw, 300px);
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform: translateX(-100%);
-    transition: transform .24s cubic-bezier(.32, .72, 0, 1);
-    box-shadow: none;
-    z-index: 80;
-    overscroll-behavior: contain;
-  }
-  .app-shell.sidebar-open .sidebar {
-    transform: none;
-    box-shadow: 0 12px 48px rgba(12, 18, 28, .3);
-  }
-  .app-shell.sidebar-open .sidebar-scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(12, 18, 28, .42);
-    z-index: 75;
-  }
-  /* 抽屉内导航条目触控高度 ≥44px */
-  .sidebar-nav a { min-height: 44px; border-radius: 8px; font-size: 14px; }
-  .nav-sub a { font-size: 13.5px; }
-  .today-card .d1 .advice-refresh { width: 44px; height: 44px; margin: -12px -12px -12px 0; }
+  /* 手机端不展示侧边栏与汉堡按钮，底部导航承担全部一级入口 */
+  .sidebar,
+  .sidebar-scrim,
+  .sidebar-toggle { display: none !important; }
   /* 覆盖收起态的 52px 位移，主区始终满宽 */
   .main,
   .app-shell.sidebar-collapsed .main { margin-left: 0; width: 100%; }
@@ -582,14 +563,12 @@
   /* 顶栏：页面名 + 头像 + 退出；触控目标 44px */
   .topbar {
     height: calc(52px + env(safe-area-inset-top, 0px));
-    padding: env(safe-area-inset-top, 0px) 8px 0 4px;
+    padding: env(safe-area-inset-top, 0px) 8px 0 14px;
     background: rgba(255, 255, 255, .94);
     -webkit-backdrop-filter: saturate(180%) blur(14px);
     backdrop-filter: saturate(180%) blur(14px);
     border-bottom: 1px solid var(--color-border);
   }
-  .sidebar-toggle { width: 44px; height: 44px; margin-right: 2px; border-radius: 10px; }
-  .sidebar-toggle svg { width: 18px; height: 18px; }
   .topbar-left .breadcrumb { font-size: 15px; font-weight: var(--fw-semibold); letter-spacing: 0; }
   .crumb-root { display: none; }
   .topbar-right { gap: 4px; }
@@ -605,10 +584,11 @@
   .page-head .page-desc { font-size: 13px; line-height: 1.6; }
   .page-head-actions { gap: 8px; margin-top: 12px; }
 
-  /* 底部导航（5 项，拇指热区） */
+  /* 底部导航（5~6 项自适应等宽，拇指热区） */
   .bottom-tabs {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -635,10 +615,79 @@
     width: 24px; height: 3px; border-radius: 0 0 3px 3px; background: var(--color-accent-strong);
   }
   .btab:active { background: var(--bg-section); }
-  /* 软键盘弹起时隐藏底部导航；AI 对话页为沉浸式聊天，不显示底部导航 */
+  /* 软键盘弹起时隐藏底部导航；AI 页保留底部导航，工作台高度在 agent.css 里扣除底栏 */
   html.kb-open .bottom-tabs { transform: translateY(120%); }
-  body[data-active="agent_chat"] .bottom-tabs { display: none; }
-  body[data-active="agent_chat"] .content { padding-bottom: 0; }
+
+  /* 运动总览页右上角「每日建议」小标与弹出卡 */
+  .ov-page-head { position: relative; }
+  .ov-page-head h1 { padding-right: 96px; }
+  .advice-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    position: absolute;
+    top: -4px;
+    right: 0;
+    z-index: 2;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--bg-card);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .advice-badge::after { content: ""; position: absolute; inset: -4px -2px; }
+  .advice-badge svg { width: 14px; height: 14px; color: var(--color-accent-strong); flex: none; }
+  .advice-badge:active { transform: scale(.97); }
+
+  .advice-pop-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(12, 18, 28, .24);
+    opacity: 0;
+    transition: opacity .18s ease;
+  }
+  .advice-pop-mask[hidden] { display: none !important; }
+  .advice-pop-mask.open { opacity: 1; }
+  .advice-pop {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    right: 12px;
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(var(--app-vvh, 100dvh) - env(safe-area-inset-top, 0px) - 76px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-card);
+    border-radius: 14px;
+    padding: 10px 14px 14px;
+    box-shadow: 0 12px 36px rgba(12, 18, 28, .2), inset 0 0 0 1px var(--color-border);
+    transform: translateY(-6px) scale(.98);
+    transform-origin: top right;
+    opacity: 0;
+    transition: transform .18s ease, opacity .18s ease;
+  }
+  .advice-pop-mask.open .advice-pop { transform: none; opacity: 1; }
+  .advice-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; }
+  .advice-pop-title { font-size: 13px; font-weight: var(--fw-semibold); color: var(--color-text-secondary); }
+  .advice-pop-head .sheet-close { width: 44px; height: 44px; margin: -10px -10px -10px 0; }
+  .advice-pop .today-card { background: transparent; box-shadow: none; border-radius: 0; padding: 0; }
+  .advice-pop .today-card .d1 { font-size: 12px; }
+  .advice-pop .today-card .d2 { font-size: 18px; }
+  .advice-pop .today-card .d3 { font-size: 12.5px; margin-bottom: 8px; }
+  .advice-pop .advice-lines { font-size: 13.5px; line-height: 1.7; max-height: none; overflow: visible; }
+  .advice-pop .advice-wrap.is-clamped .advice-lines { -webkit-mask-image: none; mask-image: none; }
+  .advice-pop .advice-toggle { display: none; }
+  .advice-pop .advice-wrap { padding-bottom: 0; }
 
   /* 栅格：双栏强制单列，统计卡两列紧凑 */
   .two-col { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -663,8 +712,8 @@
   .date-nav .dn-btn { width: 44px; height: 44px; border-radius: 10px; font-size: 18px; }
   .date-nav .dn-today { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--color-accent-strong); }
   .batch-row, .batch-all { width: 20px; height: 20px; }
-  /* 侧栏今日建议（手机抽屉内）的刷新与展开按钮 */
-  .advice-refresh { width: 44px; height: 44px; margin: -12px -12px -12px 0; }
+  /* 今日建议卡（运动页顶部）的刷新与展开按钮 */
+  .advice-refresh { width: 44px; height: 44px; margin: -12px -12px -12px auto; }
   .advice-toggle { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0 0 8px; font-size: 12px; color: var(--color-accent-strong); }
   .advice-toggle:hover { color: var(--color-accent-strong); }
 

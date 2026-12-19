@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}体序 · BODY ALMANAC{% endblock %}</title>
+<link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="体序">
+<!-- 手机端独立样式：app/static/mobile/css，与桌面端 app/static/css 互不影响 -->
+<link rel="stylesheet" href="/static/mobile/css/tokens.css?v=20261219e">
+<link rel="stylesheet" href="/static/mobile/css/base.css?v=20261219e">
+<link rel="stylesheet" href="/static/mobile/css/layout.css?v=20261219e">
+{% block extra_css %}{% endblock %}
+<link rel="stylesheet" href="/static/mobile/css/ui-v3.css?v=20261219o">
+</head>
+<body class="mobile-view" data-active="{{ active|default('') }}">
+{% if user is defined and user %}
+<div class="app-shell mobile-shell">
+  <div class="main">
+    {% include "mobile/layout/topbar.html" %}
+    <main class="content">{% block content %}{% endblock %}</main>
+  </div>
+  {% include "mobile/layout/bottom_tabs.html" %}
+</div>
+{% else %}
+{% block standalone %}{% endblock %}
+{% endif %}
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- 通用查看详情弹窗（健身/游泳/舞蹈「全部记录」操作列共用） -->
+<div class="modal-mask" id="modalDetail">
+  <div class="modal" style="width:560px">
+    <div class="modal-title" id="detailTitle">查看详情</div>
+    <div class="modal-desc" id="detailSub"></div>
+    <div id="detailBody"></div>
+    <div class="modal-actions">
+      <button class="btn" data-close="modalDetail">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手机端壳层脚本：独立于桌面 common.js；业务页面脚本暂共用 /static/js -->
+<script src="/static/mobile/js/app.js?v=20261219e"></script>
+<script src="/static/mobile/js/advice.js?v=20261219e"></script>
+{% block extra_js %}{% endblock %}
+<script>
+// PWA：注册 Service Worker（仅缓存静态资源，不影响页面与接口请求）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>

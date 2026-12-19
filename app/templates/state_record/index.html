@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}状态记录 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261219c">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/state_record.css?v=20261219e">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>状态记录</h1>
@@ -113,5 +113,5 @@ window.MOOD_STATES = {{ mood_states | tojson }};
 window.APPETITE_LEVELS = {{ appetite_levels | tojson }};
 window.TODAY_STR = '{{ today_str }}';
 </script>
-<script src="/static/js/state_record.js?v=20261219c"></script>
+<script src="/static/js/state_record.js?v=20261219e"></script>
 {% endblock %}

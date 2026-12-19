@@ -1,0 +1,300 @@
+/* 运动训练/计划 总览页（2026-11）：日/周/月三视图 + 单日详情弹窗
+   2026-11-03：日=训练计划卡(顶)→三运动卡→当日运动情况(底)；周/月=每日卡(最上)→运动情况卡(次数+时长+每日时长图) */
+.ov-date { font-size: 12.5px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+/* 周期切换（复用 layout.css 的 .date-nav 造型）：日=前后天 / 周=前后周 / 月=前后月；贴右上 */
+.ov-period-nav { margin-left: auto; }
+.ov-period-nav .dn-btn { padding: 0; cursor: pointer; }
+.ov-period-nav .dn-label { min-width: 118px; text-align: center; color: var(--color-text); }
+.ov-period-nav .dn-today {
+  border: 0; background: transparent; padding: 0; margin-left: 2px;
+  font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.ov-period-nav .dn-today[hidden] { display: none; }
+.ov-view { margin-top: 4px; }
+
+/* 日视图顶部：训练计划单卡（全宽） */
+.ov-stat-single { grid-template-columns: 1fr; margin-bottom: 14px; }
+.ov-stat-single .stat-card { display: flex; align-items: baseline; gap: 10px; }
+.ov-stat-single .stat-card .label { flex: none; font-size: 13px; }
+.ov-stat-single .stat-card .sub { flex: 1; text-align: right; }
+
+/* 运动情况卡（日/周/月共用）：聚合次数 + 时长 + 图表 */
+.summary-card { margin-top: 14px; }
+.summary-card .card-title { margin-bottom: 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 14px; }
+.sum-item {
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  background: var(--bg-card);
+}
+.sum-label { font-size: 12.5px; color: var(--color-text-secondary); }
+.sum-value { font-size: 27px; font-weight: 400; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.sum-value small { font-size: 13px; color: var(--color-text-secondary); margin-left: 3px; }
+.sum-sub { font-size: 12px; color: var(--color-text-secondary); margin-top: 5px; font-variant-numeric: tabular-nums; }
+.summary-card .chart { margin-top: 2px; }
+
+/* 日视图：三运动卡片（各占一行全宽，左侧小色条标识，禁大面积背景色） */
+.ov-day-col { display: flex; flex-direction: column; gap: 14px; }
+.ov-sport-card { display: flex; flex-direction: column; }
+.ov-sport-card .osc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.osc-rail { width: 4px; height: 16px; border-radius: 2px; flex: none; }
+.osc-rail.fit { background: var(--ov-fit); }
+.osc-rail.swim { background: var(--ov-swim); }
+.osc-rail.dance { background: var(--ov-dance); }
+.osc-title { font-size: 15px; font-weight: 400; }
+.osc-count { margin-left: auto; font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.osc-newplan { flex: none; margin-left: 4px; padding: 2px 9px; font-size: 12px; }
+
+/* 添加计划：选运动弹窗 */
+.ov-pick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.ov-pick-btn {
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  padding: 16px 10px;
+  cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  transition: box-shadow .12s;
+}
+.ov-pick-btn:hover { box-shadow: inset 0 0 0 1px var(--color-accent); }
+.ov-pick-btn .op-label { font-size: 15px; color: var(--color-text); }
+.ov-pick-btn .op-sub { font-size: 11.5px; color: var(--color-text-secondary); }
+.osc-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.osc-item {
+  padding: 9px 12px;
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: box-shadow .12s;
+  background: var(--bg-card);
+}
+.osc-item:hover { box-shadow: inset 0 0 0 0.667px var(--color-border-strong); }
+.osc-item .oi-title { display: flex; align-items: center; gap: 6px; color: var(--color-text); font-weight: 500; font-size: 13px; }
+.osc-item .oi-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.osc-item .oi-dot.plan { background: var(--state-plan); }
+.osc-item .oi-dot.rec { background: var(--state-record); }
+.osc-item .oi-exs { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.osc-item .oi-ex { font-size: 12.5px; color: var(--color-text); line-height: 1.55; }
+.osc-item .oi-ex .oi-w { font-style: normal; color: var(--color-text-secondary); margin-left: 6px; font-variant-numeric: tabular-nums; }
+.osc-item .oi-ex .oi-ex-remark { display: block; margin-top: 1px; font-size: 11.5px; color: var(--color-text-secondary); line-height: 1.45; }
+.osc-item .oi-meta { margin-top: 3px; font-size: 11.5px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.osc-item .oi-remark {
+  margin-top: 4px; font-size: 12px; color: var(--color-text-secondary);
+  border-left: 2px solid var(--color-border-strong); padding-left: 8px; word-break: break-all;
+}
+.osc-item .oi-warmup {
+  margin-top: 4px; font-size: 12px; color: var(--color-text-secondary);
+  border-left: 2px solid var(--color-border-strong); padding-left: 8px; word-break: break-all;
+  white-space: pre-line;
+}
+.osc-item .oi-plan {
+  margin-top: 4px; font-size: 12px; color: var(--color-text-secondary);
+  border-left: 2px solid var(--color-border-strong); padding-left: 8px;
+  word-break: break-word; white-space: pre-line; line-height: 1.55;
+}
+.osc-empty { padding: 14px 0; font-size: 12.5px; color: var(--color-text-secondary); }
+
+/* 周视图：每日条带（卡片加高，每条含 记N·计M·时长） */
+.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.ws-day {
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius);
+  padding: 14px 10px;
+  background: var(--bg-card);
+  min-width: 0;
+  cursor: pointer;
+  transition: box-shadow .12s;
+}
+.ws-day:hover { box-shadow: inset 0 0 0 0.667px var(--color-border-strong); }
+.ws-day.is-today { box-shadow: inset 0 0 0 1.5px var(--color-border-strong); }
+.ws-day .wd-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.ws-day .wd-week {
+  display: inline-flex; align-items: baseline; gap: 5px; min-width: 0;
+  font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums;
+}
+.ws-day .wd-date { font-style: normal; font-size: 11px; font-weight: 400; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.ws-day .wd-add {
+  flex: none; border: 0; background: transparent; cursor: pointer;
+  font-size: 13px; line-height: 1; color: var(--color-text-secondary); padding: 2px 4px; border-radius: 4px;
+}
+.ws-day .wd-add:hover { color: var(--color-accent); background: var(--color-accent-soft); }
+.ws-day .wd-sports { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ws-day .wd-empty { font-size: 11px; color: var(--color-text-secondary); padding: 3px 0; }
+
+/* 运动标签 chip（周/月共用）：每条计划/记录一个独立标签；remark 显示在标签内部第二行。
+   圆点按状态取色：计划=var(--state-plan) 蓝绿、记录=var(--state-record) 深灰，
+   与 common.js 的 App.statusTag（计划 tag-mint / 记录 tag-gray）同一套口径。 */
+.ov-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+  user-select: none;
+  transition: filter .12s;
+  max-width: 100%;
+  min-width: 0;
+}
+.ov-chip:hover { filter: brightness(.92); }
+.ov-chip .oc-line { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.ov-chip .oc-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.ov-chip .oc-dot.plan { background: var(--state-plan); }
+.ov-chip .oc-dot.rec { background: var(--state-record); }
+.ov-chip .oc-main { font-style: normal; min-width: 0; word-break: break-all; }
+.ov-chip .oc-remark {
+  font-style: normal; font-size: 11px; line-height: 1.45; opacity: .78;
+  word-break: break-all; min-width: 0;
+}
+.ov-chip.fit { background: var(--ov-fit-soft); color: var(--ov-fit); }
+.ov-chip.swim { background: var(--ov-swim-soft); color: var(--ov-swim); }
+.ov-chip.dance { background: var(--ov-dance-soft); color: var(--ov-dance); }
+
+/* 月视图：日历（格子加高，与周视图一致加详细时长） */
+.ov-cal { width: 100%; }
+.ov-cal-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.ov-cal-head span { text-align: center; font-size: 12px; color: var(--color-text-secondary); padding: 4px 0; }
+.ov-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.ov-cal-cell {
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius);
+  padding: 8px 7px 9px;
+  min-height: 78px;
+  min-width: 0;
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: box-shadow .12s;
+}
+.ov-cal-cell:hover { box-shadow: inset 0 0 0 0.667px var(--color-border-strong); }
+.ov-cal-cell.blank { background: transparent; box-shadow: none; cursor: default; }
+.ov-cal-cell.is-today { box-shadow: inset 0 0 0 1.5px var(--color-border-strong); }
+.ov-cal-cell .cd-num { font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
+.ov-cal-cell .cd-marks { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ov-cal-cell .cd-marks .ov-chip { max-width: 100%; }
+.ov-cal-cell .cd-empty { font-size: 10.5px; color: var(--color-text-secondary); }
+/* 月历图例：与周期/状态页同结构，但总览页不加载它们的 CSS，图例样式需本页自带 */
+.legend { display: flex; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--color-text-secondary); }
+.legend .legend-block { display: inline-flex; align-items: center; gap: 5px; }
+.legend .sdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+/* 图表卡（弃用：图表已并入运动情况卡） */
+.chart-fallback { font-size: 12.5px; color: var(--color-text-secondary); padding: 20px 0; text-align: center; }
+
+/* 单日详情弹窗 */
+.ov-modal { width: 640px; }
+.ov-detail-block { margin-top: 14px; }
+.ov-detail-block:first-child { margin-top: 0; }
+.ov-detail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ov-detail-head .od-title { font-size: 13px; }
+.ov-detail-head .od-count { font-size: 11.5px; color: var(--color-text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
+.ov-detail-item {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 6px;
+  background: var(--bg-card);
+}
+.ov-detail-item .di-main { font-size: 12.5px; line-height: 1.6; min-width: 0; flex: 1; }
+.ov-detail-item .di-main .di-title { display: flex; align-items: center; gap: 6px; color: var(--color-text); font-weight: 500; }
+.ov-detail-item .di-main .di-title .oi-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ov-detail-item .di-main .di-title .oi-dot.plan { background: var(--state-plan); }
+.ov-detail-item .di-main .di-title .oi-dot.rec { background: var(--state-record); }
+.ov-detail-item .di-main .di-meta { font-size: 11.5px; color: var(--color-text-secondary); margin-top: 1px; font-variant-numeric: tabular-nums; }
+.ov-detail-item .di-main .di-warmup { font-size: 11.5px; color: var(--color-text-secondary); margin-top: 2px; word-break: break-all; white-space: pre-line; }
+.ov-detail-item .di-main .di-plan { font-size: 11.5px; color: var(--color-text-secondary); margin-top: 2px; word-break: break-word; white-space: pre-line; line-height: 1.5; }
+.ov-detail-item .di-rm { display: flex; flex-direction: column; gap: 4px; width: 210px; flex: none; }
+.ov-detail-item .di-rm-input {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 30px; max-height: 84px;
+  font: inherit; font-size: 12px; color: var(--color-text); line-height: 1.5;
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--bg-card);
+  padding: 4px 7px;
+}
+.ov-detail-item .di-rm-input:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 1.5px var(--color-accent-ring); }
+.ov-detail-item .di-rm-save { align-self: flex-end; padding: 2px 9px; font-size: 11.5px; }
+.ov-detail-item .di-go { flex: none; align-self: center; }
+.ov-detail-item .di-go .btn { padding: 2px 10px; font-size: 12px; }
+.ov-detail-empty { font-size: 12px; color: var(--color-text-secondary); padding: 8px 0; }
+
+/* 单条运动详情弹窗（2026-12-10）：查看 ↔ 编辑在同一弹窗内切换，表单字段与各运动页一致 */
+.ov-item-modal { width: 720px; }
+.ov-item-modal .ove-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.ov-item-modal .ove-grid .full { grid-column: 1 / -1; }
+.ov-item-modal .ove-rows-head { margin: 16px 0 6px; font-size: 12.5px; color: var(--color-text-secondary); }
+.ov-item-modal .ove-rows { overflow-x: auto; }
+.ov-item-modal .ove-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr .8fr .7fr .9fr .85fr 1.6fr 34px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  min-width: 660px;
+}
+.ov-item-modal .ove-row .input { width: 100%; box-sizing: border-box; }
+.ov-item-modal .ove-row .btn { padding: 3px 8px; }
+
+/* 响应式 */
+@media (max-width: 1100px) {
+  .week-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ov-stat-single .stat-card { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .ov-item-modal .ove-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .week-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-grid { grid-template-columns: 1fr; }
+  .ov-cal-title .sub { display: none; }
+  .ov-cal-head, .ov-cal-grid { gap: 4px; }
+  .ov-cal-cell { min-height: 52px; padding: 5px 3px 6px; }
+  .ov-cal-cell .cd-num { text-align: center; margin-bottom: 4px; }
+  .ov-cal-cell .cd-empty { display: none; }
+  /* 月历格只有 40px 宽：标签改为彩色圆点（点圆点区看当日全部），不再一字一行竖排 */
+  .ov-cal-cell .cd-marks { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px; min-height: 7px; }
+  .ov-cal-cell .cd-marks .ov-chip {
+    display: block;
+    flex: 0 0 7px;
+    width: 7px;
+    height: 7px;
+    min-width: 0;
+    max-width: 7px;
+    padding: 0;
+    border-radius: 50%;
+    background: currentColor;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .ov-cal-cell .cd-marks .ov-chip .oc-line,
+  .ov-cal-cell .cd-marks .ov-chip .oc-remark { display: none; }
+  .ws-day .wd-add { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; margin: -6px -6px -6px 0; }
+}
+/* 移动端（2026-12-19，仅 ≤640px）：汇总卡 2 列、图表降高、周卡紧凑、触控 44px */
+@media (max-width: 640px) {
+  .week-strip { gap: 8px; }
+  .ws-day { padding: 10px; }
+  .ws-day .wd-sports { margin-top: 6px; gap: 4px; }
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .sum-item { padding: 12px; }
+  .sum-label { font-size: 12px; }
+  .sum-value { font-size: 22px; font-weight: var(--fw-semibold); }
+  .sum-value small { font-size: 12px; }
+  .sum-sub { font-size: 11.5px; margin-top: 4px; }
+  .summary-card .chart { height: 210px !important; }
+  .ov-period-nav { margin-left: 0; width: 100%; }
+  .ov-period-nav .dn-label { flex: 1; min-width: 0; }
+  .ws-day .wd-add { min-width: 44px; min-height: 44px; margin: -10px -8px -10px 0; }
+}

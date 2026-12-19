@@ -1153,10 +1153,11 @@
   .question-rail-panel { width: min(240px, calc(100vw - 72px)); }
 }
 @media (max-width: 768px) {
-  /* 单列铺满：高度跟随视觉视口（--app-vvh 由 common.js 按 visualViewport 实时写入），输入框始终贴底 */
+  /* 单列铺满：高度跟随视觉视口（--app-vvh 由 common.js 按 visualViewport 实时写入），
+     扣除顶栏与底部导航（含安全区），输入框停在底栏上方 */
   .agent-workbench {
     grid-template-columns: 1fr;
-    height: calc(var(--app-vvh, 100dvh) - 48px - env(safe-area-inset-top, 0px));
+    height: calc(var(--app-vvh, 100dvh) - 52px - env(safe-area-inset-top, 0px) - var(--tabbar-h) - env(safe-area-inset-bottom, 0px));
     min-height: 0;
   }
   .agent-workbench.sessions-collapsed { grid-template-columns: 1fr; }
@@ -1233,7 +1234,7 @@
   .welcome-title { font-size: 21px; }
 
   .chat-head, .message-list, .chat-composer-wrap { padding-left: 12px; padding-right: 12px; }
-  .chat-composer-wrap { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .chat-composer-wrap { padding-bottom: 10px; }
   .skill-suggest { left: 12px; right: 12px; }
   .composer-row { gap: 8px; }
   .chat-model { flex: 1 1 0; min-width: 0; max-width: 180px; min-height: 44px; }

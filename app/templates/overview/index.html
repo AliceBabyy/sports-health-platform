@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 {% block title %}运动训练/计划 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261219c">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/overview.css?v=20261219e">{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head ov-page-head">
   <h1>运动训练/计划</h1>
+  <button type="button" class="advice-badge" id="adviceBadge" aria-label="查看每日建议" aria-expanded="false" aria-controls="advicePop">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/>
+    </svg>
+    <span>每日建议</span>
+  </button>
   <div class="page-head-actions">
     <div class="seg" id="ovModeSeg">
       <button type="button" data-mode="day">日视图</button>
@@ -19,6 +25,19 @@
     </div>
     <a class="btn btn-sm" href="/reports?type=weekly" title="查看 AI 运动周报">周报</a>
     <a class="btn btn-sm" href="/reports?type=monthly" title="查看 AI 运动月报">月报</a>
+  </div>
+</div>
+
+<!-- 手机端：每日建议弹出卡（桌面端由侧栏「今天」卡展示，此节点与入口在桌面隐藏） -->
+<div class="advice-pop-mask" id="advicePopMask" hidden>
+  <div class="advice-pop" id="advicePop" role="dialog" aria-modal="true" aria-label="每日建议">
+    <div class="advice-pop-head">
+      <div class="advice-pop-title">每日建议</div>
+      <button type="button" class="sheet-close" data-advice-close aria-label="关闭">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    {% include "layout/today_card.html" %}
   </div>
 </div>
 
@@ -112,7 +131,7 @@
 {% block extra_js %}
 <script>window.INIT_TODAY = "{{ today }}";</script>
 <script src="/static/vendor/echarts.min.js"></script>
-<script src="/static/js/overview.js?v=20261219c"></script>
+<script src="/static/js/overview.js?v=20261219e"></script>
 {% endblock %}
 
 

@@ -1,0 +1,101 @@
+{% extends "mobile/base.html" %}
+{% block title %}健康档案 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/health_profile.css?v=20261219e">{% endblock %}
+{% block content %}
+<div class="page-head hp-page-head">
+  <div class="hp-page-title">
+    <h1>健康档案</h1>
+    <div class="page-desc">每个专项分开记录；点「新增/编辑」打开弹窗，修改或删除问题与回答，也可自定义添加新问题。</div>
+  </div>
+  {% if filled %}
+  <button class="btn btn-sm hp-clear" id="hpClear" type="button">清空档案</button>
+  {% endif %}
+</div>
+
+<div class="hp-overview" aria-label="健康档案概况">
+  <div class="hp-stat">
+    <span>已建立专项</span>
+    <b>{{ filled_count }}<em>/{{ cards|length }}</em></b>
+  </div>
+  <div class="hp-stat">
+    <span>累计问题</span>
+    <b>{{ total_questions }}<em>题</em></b>
+  </div>
+  <div class="hp-stat">
+    <span>已填写回答</span>
+    <b>{{ total_answers }}<em>条</em></b>
+  </div>
+  <div class="hp-stat hp-stat-wide">
+    <span>最近更新</span>
+    <b>{{ latest_at }}</b>
+  </div>
+</div>
+
+<div class="hp-grid" id="hpGrid">
+  {% for c in cards %}
+  <section class="card hp-card{% if not c.filled %} is-empty{% endif %}"
+    data-skill-key="{{ c.skill_key }}"
+    data-set-id="{{ c.set.set_id if c.set else '' }}">
+    <div class="hp-card-head">
+      <div class="hp-card-title">
+        <span class="hp-index">{{ "%02d"|format(c.index) }}</span>
+        <div class="hp-title-main">
+          <div class="hp-name">{{ c.name }}</div>
+          <div class="hp-card-meta">
+            {% if c.filled %}
+            {{ c.set.generated_at }} · {{ c.question_count }} 题 · {{ c.answered_count }} 已答
+            {% else %}
+            {{ c.description }}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <span class="hp-status{% if c.filled %} is-filled{% endif %}">{{ "已建立" if c.filled else "待建立" }}</span>
+      <button class="btn btn-sm hp-edit" type="button" data-action="open">
+        <span class="hp-btn-plus" aria-hidden="true">+</span>新增/编辑
+      </button>
+    </div>
+
+    {% if c.filled %}
+    <div class="hp-read">
+      {% for q in c.set["items"] %}
+      <div class="hp-qa" data-local-key="{{ q.local_key }}">
+        <div class="hp-q">{{ q.label }}</div>
+        <div class="hp-a{% if not q.answer %} is-empty{% endif %}">{{ q.answer or '—' }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="hp-empty-card">
+      <p>还没有这个专项的记录。可以从空白开始提问，也可以直接写下自己的问题和回答。</p>
+      <div class="hp-empty-tip">题数不限；保存后显示在卡片里，可随时继续追加</div>
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+<div class="modal-mask hp-modal-mask" id="hpModal">
+  <div class="modal hp-modal" role="dialog" aria-modal="true" aria-labelledby="hpModalTitle">
+    <button class="hp-modal-close" type="button" data-close="hpModal" aria-label="关闭" title="关闭">×</button>
+    <div class="hp-modal-head">
+      <div class="hp-modal-title" id="hpModalTitle">新增档案</div>
+      <div class="hp-modal-sub" id="hpModalSub"></div>
+    </div>
+    <div class="hp-modal-body" id="hpModalBody"></div>
+    <div class="hp-modal-foot">
+      <span class="hp-modal-count" id="hpModalCount"></span>
+      <div class="hp-modal-actions">
+        <button class="btn" type="button" data-close="hpModal">取消</button>
+        <button class="btn btn-primary" type="button" id="hpSave">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.INIT_HP_CARDS = {{ cards | tojson }};
+</script>
+<script src="/static/js/health_profile.js?v=20261219e"></script>
+{% endblock %}

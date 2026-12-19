@@ -1,0 +1,98 @@
+{% extends "mobile/base.html" %}
+{% block title %}用户详情 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="/static/mobile/css/pages/system_users_management.css?v=20261219e">
+<link rel="stylesheet" href="/static/mobile/css/pages/system_user_detail.css?v=20261219e">
+{% endblock %}
+{% block content %}
+<div class="ud-page" data-user-id="{{ detail_user_id }}" data-current-user-id="{{ current_user_id }}">
+  <div id="udHead" class="ud-head">
+    <a class="btn btn-sm" href="/system/users-management">← 返回用户管理</a>
+  </div>
+  <div id="udBody"><div class="ud-loading">加载中…</div></div>
+</div>
+
+<div class="modal-mask" id="umUserModal">
+  <div class="modal um-modal">
+    <div class="modal-title" id="umUserTitle">编辑用户</div>
+    <div class="modal-desc" id="umUserSub">修改资料、角色与状态；用户名创建后不可修改。</div>
+    <form id="umUserForm" autocomplete="off">
+      <div class="form-grid um-form-grid">
+        <label class="um-field">
+          <span class="field-label">用户名</span>
+          <input class="input" id="umFUsername" maxlength="32" disabled>
+        </label>
+        <label class="um-field">
+          <span class="field-label">昵称</span>
+          <input class="input" id="umFDisplayName" maxlength="32" placeholder="展示名称">
+        </label>
+        <label class="um-field">
+          <span class="field-label">性别</span>
+          <select class="select" id="umFGender">
+            <option value="">未填写</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </label>
+        <label class="um-field">
+          <span class="field-label">年龄</span>
+          <input class="input" id="umFAge" type="number" min="1" max="120" step="1" placeholder="可选">
+        </label>
+        <label class="um-field">
+          <span class="field-label">角色</span>
+          <select class="select" id="umFRole">
+            <option value="普通用户">普通用户</option>
+            <option value="管理员">管理员</option>
+          </select>
+        </label>
+        <label class="um-field">
+          <span class="field-label">状态</span>
+          <select class="select" id="umFStatus">
+            <option value="启用">启用</option>
+            <option value="停用">停用</option>
+          </select>
+        </label>
+      </div>
+      <div class="um-form-note" id="umSelfNote" hidden>当前登录账号不能停用、降级或删除。</div>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="umUserModal">取消</button>
+        <button class="btn btn-primary" type="submit" id="umUserSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-mask" id="umPwdModal">
+  <div class="modal um-modal um-pwd-modal">
+    <div class="modal-title">重置密码</div>
+    <div class="modal-desc">为账号 <strong id="umPwdTarget"></strong> 设置新密码，旧密码会立即失效。</div>
+    <form id="umPwdForm" autocomplete="off">
+      <div class="um-field">
+        <span class="field-label">新密码</span>
+        <input class="input" id="umPwdNew" type="password" maxlength="64" placeholder="至少 6 位">
+      </div>
+      <div class="um-field um-field-top">
+        <span class="field-label">确认新密码</span>
+        <input class="input" id="umPwdConfirm" type="password" maxlength="64" placeholder="再次输入新密码">
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-close="umPwdModal">取消</button>
+        <button class="btn btn-primary" type="submit" id="umPwdSubmit">重置密码</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-mask" id="udSectionModal">
+  <div class="modal ud-section-modal">
+    <div class="modal-title" id="udSectionTitle">数据详情</div>
+    <div class="ud-section-body" id="udSectionBody"></div>
+    <div class="modal-actions">
+      <button class="btn" type="button" data-close="udSectionModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/system_user_detail.js?v=20261219e"></script>
+{% endblock %}

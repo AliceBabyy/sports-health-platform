@@ -545,27 +545,24 @@
     sync(document);   // 首屏已有内容（如详情弹窗预填）先量一次
   })();
 
-  /* ---------- 侧边栏：桌面收起/展开；移动端抽屉（2026-12-12） ---------- */
+  /* ---------- 侧边栏：仅桌面收起/展开（2026-12-12；2026-12-19 移动端移除侧栏） ---------- */
   (function sidebar() {
     const shell = document.querySelector('.app-shell');
     if (!shell) return;
     const KEY = 'sh.sidebar.collapsed';
     const btn = document.getElementById('sidebarToggle');
-    const scrim = document.getElementById('sidebarScrim');
     const mq = window.matchMedia('(max-width: 768px)');
 
     function isNarrow() { return mq.matches; }
-    function closeDrawer() { shell.classList.remove('sidebar-open'); }
 
     function apply() {
       if (isNarrow()) {
-        // 窄屏走抽屉：去掉折叠态，避免残留 52px 图标条；抽屉默认关闭
-        shell.classList.remove('sidebar-collapsed');
+        // 窄屏不显示侧栏：清掉折叠态与旧的抽屉态，主区始终满宽
+        shell.classList.remove('sidebar-collapsed', 'sidebar-open');
         if (btn) btn.classList.remove('collapsed');
-        closeDrawer();
         return;
       }
-      closeDrawer();
+      shell.classList.remove('sidebar-open');
       const saved = localStorage.getItem(KEY);
       const collapsed = window.innerWidth <= 1100 && saved === null ? true : saved === '1';
       shell.classList.toggle('sidebar-collapsed', collapsed);
@@ -574,29 +571,12 @@
 
     if (btn) {
       btn.addEventListener('click', () => {
-        if (isNarrow()) { shell.classList.toggle('sidebar-open'); return; }
+        if (isNarrow()) return;
         const now = shell.classList.contains('sidebar-collapsed');
         localStorage.setItem(KEY, now ? '0' : '1'); // 当前收起→展开；当前展开→收起
         apply();
       });
     }
-
-    if (scrim) scrim.addEventListener('click', closeDrawer);
-
-    // 点抽屉里的导航链接后自动收起；分组头和展开箭头不收起
-    const nav = document.getElementById('sidebarNav');
-    if (nav) {
-      nav.addEventListener('click', (e) => {
-        if (!isNarrow() || !e.target.closest('a')) return;
-        if (e.target.closest('[data-toggle-group]')) return;
-        if (e.target.closest('.nav-group-head')) return; // 窄屏点分组头只展开，留在抽屉里
-        closeDrawer();
-      });
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' || e.key === 'Esc') closeDrawer();
-    });
 
     apply();
     // 只在断点切换时重算：桌面跨 1100 仍按原逻辑自动收起，移动端地址栏伸缩不触发收起
@@ -630,26 +610,7 @@
     });
   })();
 
-  /* ---------- 窄屏：点分组头先展开子菜单，不直接跳转（2026-12-13） ----------
-     手机上分组头默认是链接（点了跳总览并关闭抽屉），用户要进子页得来回点两次。
-     改为：未展开时点击只展开并留在抽屉里；已展开时再点才跳转。桌面不受影响。 */
-  (function navGroupNarrow() {
-    const nav = document.getElementById('sidebarNav');
-    if (!nav) return;
-    const mq = window.matchMedia('(max-width: 768px)');
-    nav.addEventListener('click', function (e) {
-      if (!mq.matches) return;
-      const head = e.target.closest('.nav-group-head');
-      if (!head) return;
-      if (e.target.closest('[data-toggle-group]')) return;  // 箭头交给上面的开合逻辑
-      const g = head.closest('.nav-group');
-      if (!g || g.classList.contains('open')) return;        // 已展开：保持跳转
-      e.preventDefault();
-      g.classList.add('open');
-    }, true);
-  })();
-
-  /* ---------- 移动端底部导航：运动 Tab 打开运动切换底部抽屉（2026-12-19） ---------- */
+  /* ---------- 移动端底部导航：记录/运动/我的/设置 Tab 打开对应底部抽屉（2026-12-19） ---------- */
   (function bottomTabs() {
     const sheets = document.querySelectorAll('.modal-mask[id^="sheet"]');
     if (!sheets.length) return;

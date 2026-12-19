@@ -1,0 +1,15 @@
+<header class="topbar m-topbar">
+  <div class="m-topbar-brand">
+    <span class="m-logo" aria-hidden="true">序</span>
+    <div class="m-topbar-meta">
+      <b>体序</b>
+      <span>{{ today_str }} · {{ weekday_cn }}</span>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <a class="user-chip" href="/profile" title="个人信息" aria-label="个人信息">
+      <span class="user-avatar">{{ (user.display_name or user.username)[:1] }}</span>
+    </a>
+    <a class="logout" href="/logout">退出</a>
+  </div>
+</header>

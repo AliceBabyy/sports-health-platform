@@ -1,0 +1,206 @@
+{% extends "mobile/base.html" %}
+{% block title %}舞蹈记录 · 体序{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="/static/mobile/css/pages/dance.css?v=20261219e">
+<link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>舞蹈</h1>
+  <div class="page-desc">按课程记录舞种、风格与强度，回看身体对不同舞种的适应。计划与记录统一管理。</div>
+  <div class="page-head-actions">
+    <button class="btn" id="btnAddDancePlan">＋ 新建计划</button>
+    <button class="btn btn-primary" id="btnAddDance">＋ 新增记录</button>
+    <span class="actions-divider"></span>
+    <button class="btn" id="btnImportExcel">⇧ 导入 Excel</button>
+    <button class="btn" id="btnImportJson">⇧ 导入 JSON</button>
+    <button class="btn" id="btnImportAi">✦ AI 导入</button>
+  </div>
+</div>
+
+<div class="three-row-stack">
+<div class="card dance-page sport-week-card" id="weekCard">
+  <div class="day-head">
+    <div><div class="day-title">本周舞蹈</div><div class="day-sub"><span>周一起始 · 点击任一天查看当天详情</span></div></div>
+    <div class="sw-toolbar">
+      <div class="date-nav">
+        <a class="dn-btn" href="/dance?date={{ prev_date }}" title="上一周">‹</a>
+        <span class="dn-label num">{{ period_label }}{% if not in_period %} · <a class="dn-today" href="/dance?date={{ today }}">回到今天</a>{% endif %}</span>
+        <a class="dn-btn" href="/dance?date={{ next_date }}" title="下一周">›</a>
+      </div>
+    </div>
+  </div>
+  <div id="weekPanel"></div>
+</div>
+
+<div class="card dance-page daily-card" id="dayPanel">
+  <div class="day-head">
+    <div><div class="day-title">当日舞蹈 <span class="sw-today-badge" id="dayTodayBadge"{% if not is_today %} hidden{% endif %}>今天</span></div><div class="day-sub"><span id="dayDateLabel">{{ selected_date_str }} · {{ selected_weekday }}</span></div></div>
+  </div>
+  <div id="danceDaily"></div>
+</div>
+
+
+{# 舞蹈档案：聚合原 4 个统计卡片为一张整体卡片 #}
+{% set hours = ((stats.total_duration_s or 0) / 3600) %}
+<div class="card dance-page archive-card">
+  <div class="card-title">舞蹈档案</div>
+  <div class="archive-grid">
+    <div class="archive-item">
+      <div class="archive-label">累计课程</div>
+      <div class="archive-value num">{{ stats.count }}<small>次</small></div>
+      <div class="archive-sub">按日期倒序 · 可分页查看</div>
+    </div>
+    <div class="archive-divider"></div>
+    <div class="archive-item">
+      <div class="archive-label">总时长</div>
+      <div class="archive-value num">{{ '%.1f'|format(hours) }}<small>小时</small></div>
+      <div class="archive-sub">{{ ('平均 ' ~ ((stats.avg_duration_s or 0) // 60) ~ ' 分钟/次') if stats.count else '暂无记录' }}</div>
+    </div>
+    <div class="archive-divider"></div>
+    <div class="archive-item">
+      <div class="archive-label">本月上课</div>
+      <div class="archive-value num">{{ stats.month_count }}<small>次</small></div>
+      <div class="archive-sub">本月已完成的课程数</div>
+    </div>
+  </div>
+</div>
+
+<div class="card dance-page">
+  <div class="card-title">全部记录
+    <div class="filter-chips" id="danceFilters"></div>
+    <button type="button" class="btn btn-sm btn-danger batch-delete" id="danceBatchDelete" disabled>删除所选</button>
+  </div>
+  <div class="table-wrap table-actions mobile-cards compact-dance">
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>日期 <input type="checkbox" class="batch-all" id="danceSelectAll" aria-label="选择本页全部舞蹈"></th><th>类型</th><th>上课时间</th><th>舞种</th><th>老师</th><th>星级</th><th>风格</th><th>时长</th><th>平均心率</th><th>最大心率</th><th>卡路里</th><th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="danceBody"></tbody>
+    </table>
+  </div>
+  <div id="dancePagination"></div>
+</div>
+</div><!-- /.three-row-stack -->
+
+<!-- 新增/编辑舞蹈记录/计划弹窗 -->
+<div class="modal-mask" id="modalDance">
+  <div class="modal">
+    <div class="modal-title" id="modalDanceTitle">新增舞蹈记录</div>
+    <div class="modal-desc" id="modalDanceDesc">记下这节课的舞种、老师与强度，星级用于自评完成度。</div>
+    <form id="formDance">
+      <div class="form-grid">
+        <div class="form-item"><label class="field-label">日期</label><input class="input" type="date" name="date" required></div>
+        <div class="form-item"><label class="field-label">上课开始时间</label><input class="input" type="time" name="start_tm"></div>
+        <div class="form-item"><label class="field-label">上课结束时间</label><input class="input" type="time" name="end_tm"></div>
+        <div class="form-item"><label class="field-label">舞种</label>
+          <input class="input" name="dance_type" list="danceTypes" placeholder="如 jazz / hippop / 中国舞 / 拉丁 / 芭蕾">
+          <datalist id="danceTypes">
+            <option value="爵士"></option><option value="街舞"></option><option value="中国舞"></option><option value="拉丁"></option><option value="芭蕾"></option>
+          </datalist>
+        </div>
+        <div class="form-item"><label class="field-label">星级</label>
+          <select class="select" name="stars">
+            <option value="4">★★★★</option>
+            <option value="3">★★★</option>
+            <option value="2" selected>★★</option>
+            <option value="1">★</option>
+          </select>
+        </div>
+        <div class="form-item"><label class="field-label">舞蹈老师</label><input class="input" name="teacher" maxlength="64" placeholder="如 王老师"></div>
+        <div class="form-item full record-only"><label class="field-label">舞蹈风格</label><input class="input" name="style" placeholder="如 编舞·力量"></div>
+        <div class="form-item full"><label class="field-label">备注</label><input class="input" name="remark" maxlength="255" placeholder="如：重点练爆发力组合 / 右脚踝有点紧"></div>
+        <div class="form-item"><label class="field-label">运动时长 (分钟)</label><input class="input num" type="number" name="duration_min" min="1" step="0.1" placeholder="根据起止时间自动计算"></div>
+        <div class="form-item record-only"><label class="field-label">平均心率 (bpm)</label><input class="input num" type="number" name="avg_heart_rate" min="1"></div>
+        <div class="form-item record-only"><label class="field-label">最大心率 (bpm)</label><input class="input num" type="number" name="max_heart_rate" min="1"></div>
+        <div class="form-item record-only"><label class="field-label">总卡路里 (kcal)</label><input class="input num" type="number" step="0.1" name="calories"></div>
+      </div>
+      <div id="danceEditNoteSection" style="display:none;border-top:1px dashed var(--color-border);margin-top:14px;padding-top:12px">
+        <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:10px">练后心得（仅记录态可编辑，保存记录时一并保存）</div>
+        <div class="form-item" style="margin-bottom:10px"><label class="field-label">自我评估</label><div class="note-star-row"><span id="danceEditStars"></span></div></div>
+        <div class="form-item" style="margin-bottom:10px"><label class="field-label">视频效果</label><div class="note-star-row"><span id="danceEditVideo"></span></div></div>
+        <div class="form-item" style="margin-bottom:6px"><label class="field-label">感悟</label><textarea class="input" id="danceEditInsight" rows="2"></textarea></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modalDance">取消</button>
+        <button type="submit" class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Excel / JSON 导入弹窗 -->
+<div class="modal-mask" id="modalImport">
+  <div class="modal" style="width:640px">
+    <div class="modal-title" id="importModalTitle">导入舞蹈记录</div>
+    <div class="modal-desc">每行一条舞蹈课程记录；导入的数据将直接作为已完成记录保存，不会改动已存在的记录。</div>
+    <form id="formImport" novalidate>
+      <div id="importExcelPane">
+        <div class="form-item">
+          <label class="field-label">选择文件（.xlsx）</label>
+          <input class="input file-input" type="file" name="file" id="importFile" accept=".xlsx" required>
+        </div>
+        <div class="modal-note">表头须与模板一致。没有模板？<a href="/api/dance-records/template">下载导入模板</a>（含填写说明与示例）。</div>
+      </div>
+      <div id="importJsonPane" style="display:none">
+        <div class="form-item">
+          <label class="field-label">粘贴 JSON（{&quot;records&quot;: [...]}）</label>
+          <textarea class="input" id="importJsonText" rows="9" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12.5px" placeholder='{"records":[{"date":"2026-11-04","start_time":"2026-11-04T19:00:00","end_time":"2026-11-04T20:30:00","dance_type":"爵士","stars":5,"teacher":"王老师","style":"编舞·力量","avg_heart_rate":130,"max_heart_rate":160,"calories":350,"remark":"重点练爆发力"}]}'></textarea>
+        </div>
+        <div class="modal-note">格式：{&quot;records&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;start_time&quot;:&quot;ISO datetime 可选&quot;,&quot;end_time&quot;:&quot;ISO datetime 可选&quot;,&quot;dance_type&quot;:&quot;必填&quot;,&quot;stars&quot;:1~5 必填,&quot;teacher&quot;:&quot;可选&quot;,&quot;style&quot;:&quot;可选&quot;,&quot;duration_s&quot;:&quot;可选 秒&quot;,&quot;avg_heart_rate&quot;:&quot;可选&quot;,&quot;max_heart_rate&quot;:&quot;可选&quot;,&quot;calories&quot;:&quot;可选&quot;,&quot;remark&quot;:&quot;可选&quot;}]}，最多 500 条。</div>
+      </div>
+      <div id="importAiPane" style="display:none">
+        <div class="form-item">
+          <label class="field-label">说说这次上课（可再补几张截图）</label>
+          <textarea class="input" id="aiPromptText" rows="4" maxlength="2000" placeholder="例如：昨晚上了 90 分钟爵士课，王老师，重点练爆发力，感觉值 4 星。"></textarea>
+        </div>
+        <div class="form-item" style="margin-top:12px">
+          <label class="field-label">图片（可空，最多 3 张，单张 ≤ 2MB）</label>
+          <input class="input file-input" type="file" id="aiImages" accept="image/jpeg,image/png,image/webp" multiple>
+          <div class="ai-thumbs" id="aiThumbs"></div>
+        </div>
+        <div class="modal-note">AI 会读取文字和图片并直接生成记录，识别结果会在下方展示，可撤销本次导入。</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modalImport" id="importCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="importSubmit">开始导入</button>
+        <button type="button" class="btn btn-primary" id="importDone" style="display:none">完成</button>
+      </div>
+    </form>
+    <div id="importResult" class="import-result" style="display:none"></div>
+  </div>
+</div>
+
+<!-- 练后心得弹窗（一条舞蹈记录 1:1，仅记录态可填） -->
+<div class="modal-mask" id="modalDanceNote">
+  <div class="modal" style="width:520px">
+    <div class="modal-title">写舞蹈心得</div>
+    <div class="modal-desc">记录这次上课的感受，以后回看更有参照。</div>
+    <form id="formDanceNote">
+      <div class="form-item" style="margin-bottom:14px">
+        <label class="field-label">自我评估</label>
+        <div class="note-star-row"><span id="danceNoteStars"></span></div>
+      </div>
+      <div class="form-item" style="margin-bottom:14px">
+        <label class="field-label">视频效果</label>
+        <div class="note-star-row"><span id="danceNoteVideo"></span></div>
+      </div>
+      <div class="form-item" style="margin-bottom:6px">
+        <label class="field-label">感悟</label>
+        <textarea class="input" id="danceNoteInsight" rows="3" placeholder="如：这支舞的情绪终于到位了 / 转圈还是晕"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close="modalDanceNote">取消</button>
+        <button type="submit" class="btn btn-primary">保存心得</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>window.INIT_DATE = "{{ selected_date }}";</script>
+<script src="/static/js/sport_week.js?v=20261219e"></script>
+<script src="/static/js/dance.js?v=20261219e"></script>
+{% endblock %}

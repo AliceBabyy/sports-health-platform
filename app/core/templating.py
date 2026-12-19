@@ -1,4 +1,5 @@
 """模板渲染公共件：Jinja2 实例与页面公共上下文注入。"""
+import re
 from datetime import date
 from pathlib import Path
 
@@ -9,6 +10,39 @@ from app.core.access import ADMIN_ROLE, is_female
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # 项目根目录
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
+
+# 手机端与桌面端模板彻底分目录：桌面端 app/templates/*.html，手机端 app/templates/mobile/*.html。
+# 页面路由保持同一 URL，由 resolve_template 按「?view= 覆盖 > cookie > UA > 默认桌面」选择模板。
+VIEW_COOKIE = "sh_view"
+VIEW_OVERRIDES = ("mobile", "desktop")
+_MOBILE_UA_RE = re.compile(r"iPhone|iPod|Windows Phone|IEMobile|Opera Mini|Mobile", re.I)
+
+
+def is_mobile_request(request: Request) -> bool:
+    """判断当前页面请求是否使用手机端模板。
+
+    优先级：`?view=mobile|desktop`（预览/强制切换，随后写入 cookie）> cookie > 手机 UA > 桌面。
+    iPad 归类桌面；Android 平板 UA 不含 Mobile，自然归桌面；`Sec-CH-UA-Mobile: ?1` 作为补充信号。
+    """
+    override = request.query_params.get("view")
+    if override in VIEW_OVERRIDES:
+        return override == "mobile"
+    saved = request.cookies.get(VIEW_COOKIE)
+    if saved in VIEW_OVERRIDES:
+        return saved == "mobile"
+    ua = request.headers.get("user-agent", "")
+    if "ipad" in ua.lower():
+        return False
+    if request.headers.get("sec-ch-ua-mobile") == "?1":
+        return True
+    return bool(_MOBILE_UA_RE.search(ua))
+
+
+def resolve_template(request: Request, template_name: str) -> str:
+    """按请求设备返回模板路径：手机端统一走 `mobile/` 子目录，桌面端保持原路径。"""
+    if template_name.startswith("mobile/"):
+        return template_name
+    return f"mobile/{template_name}" if is_mobile_request(request) else template_name
 
 WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 
@@ -129,4 +163,9 @@ def render_page(request: Request, template_name: str, ctx: dict | None = None) -
         "C": C,
     }
     base.update(ctx)
-    return templates.TemplateResponse(request, template_name, base)
+    response = templates.TemplateResponse(request, resolve_template(request, template_name), base)
+    view = request.query_params.get("view")
+    if view in VIEW_OVERRIDES:
+        # 预览/强制切换后记住选择，避免后续站内跳转又跳回 UA 默认模板
+        response.set_cookie(VIEW_COOKIE, view, max_age=30 * 24 * 3600, samesite="lax", path="/")
+    return response

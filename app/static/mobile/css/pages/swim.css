@@ -1,0 +1,27 @@
+/* 游泳记录页 */
+.swim-page .tbl { font-size: 12.5px; }
+.swim-page .tbl td { padding: 8px 8px; }
+.swim-page .modal { width: 560px; }
+.form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px 16px; }
+.form-item { display: flex; flex-direction: column; gap: 5px; }
+.form-item.full { grid-column: 1 / -1; }
+.readonly-note { font-size: 12px; color: var(--color-text-secondary); margin-top: 12px; }
+
+/* 当日游泳行：备注列限宽 */
+.swim-page .cell-remark { max-width: 200px; }
+.swim-page .cell-plan { max-width: 220px; }
+.swim-page .row-plan { white-space: pre-line; word-break: break-word; line-height: 1.5; }
+
+.sp-latest-plain { margin-top: 12px; font-size: 13px; color: var(--color-text-secondary); }
+
+/* 顶部按钮分隔线 + 导入弹窗辅助样式（与 training/body 一致） */
+.actions-divider { width: 1px; height: 20px; background: var(--color-border-strong); align-self: center; margin-left: auto; }
+.modal-note { margin-top: 10px; font-size: 12px; color: var(--color-text-secondary); }
+.import-result { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--color-border); }
+.import-result .summary { font-size: 13px; margin-bottom: 10px; }
+.import-result .ok { color: var(--color-positive); }
+.import-result .fail { color: var(--state-danger); }
+.import-result .tbl-wrap { max-height: 200px; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.import-result table.tbl { font-size: 12.5px; }
+.import-result table.tbl th { white-space: nowrap; }
+.file-input { padding: 8px 10px; }

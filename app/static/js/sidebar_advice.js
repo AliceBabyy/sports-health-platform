@@ -1,97 +1,188 @@
-/* 侧栏「今日训练建议」：正文在「今天」卡内、周期标签上方；默认收起 5 行，可展开/收起 */
+/* 「今日训练建议」：桌面在侧栏「今天」卡内；移动端在运动页顶部展示同一张卡。
+   同一页面可能同时存在两个实例（桌面侧栏 / 运动页移动端），按 [data-advice-card] 统一初始化。 */
 (function () {
-  const textEl = document.getElementById('adviceCard');
-  const btn = document.getElementById('adviceRefresh');
-  const wrap = document.getElementById('adviceWrap');
-  const toggle = document.getElementById('adviceToggle');
-  if (!textEl || !btn || !wrap || !toggle) return;
+  const rootCards = document.querySelectorAll('[data-advice-card]');
+  if (!rootCards.length) return;
 
   let loading = false;
-  let expanded = false;
-  let measureTimer = 0;
+  const cards = [];
 
-  function renderToggleState() {
-    toggle.hidden = false;
-    toggle.textContent = expanded ? '收起' : '展开';
-    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  function syncButtons() {
+    cards.forEach(function (c) {
+      c.btn.disabled = loading || c.textEl.dataset.status === 'generating';
+    });
   }
 
-  function applyExpandedHeight() {
-    if (!expanded) {
-      textEl.style.maxHeight = '';
-      return;
+  rootCards.forEach(function (root) {
+    const textEl = root.querySelector('.advice-lines');
+    const btn = root.querySelector('.advice-refresh');
+    const wrap = root.querySelector('.advice-wrap');
+    const toggle = root.querySelector('.advice-toggle');
+    if (!textEl || !btn || !wrap || !toggle) return;
+
+    const card = { root, textEl, btn, wrap, toggle, expanded: false, measureTimer: 0 };
+
+    function renderToggleState() {
+      toggle.hidden = false;
+      toggle.textContent = card.expanded ? '收起' : '展开';
+      toggle.setAttribute('aria-expanded', card.expanded ? 'true' : 'false');
     }
-    const limit = Math.min(Math.round(window.innerHeight * 0.46), 420);
-    textEl.style.maxHeight = Math.min(textEl.scrollHeight, limit) + 'px';
-  }
 
-  function measure() {
-    measureTimer = 0;
-    if (expanded) {
+    function applyExpandedHeight() {
+      if (!card.expanded) {
+        textEl.style.maxHeight = '';
+        return;
+      }
+      const limit = Math.min(Math.round(window.innerHeight * 0.46), 420);
+      textEl.style.maxHeight = Math.min(textEl.scrollHeight, limit) + 'px';
+    }
+
+    function measure() {
+      card.measureTimer = 0;
+      if (card.expanded) {
+        applyExpandedHeight();
+        renderToggleState();
+        return;
+      }
+      textEl.classList.remove('is-expanded');
+      textEl.style.maxHeight = '';
+      wrap.classList.remove('is-clamped');
+      const overflow = textEl.scrollHeight > textEl.clientHeight + 2;
+      toggle.hidden = !overflow;
+      wrap.classList.toggle('is-clamped', overflow);
+      toggle.textContent = '展开';
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+
+    card.scheduleMeasure = function (delay) {
+      if (card.measureTimer) clearTimeout(card.measureTimer);
+      card.measureTimer = setTimeout(measure, delay || 40);
+    };
+
+    card.setText = function (text) {
+      textEl.textContent = text || '';
+      card.expanded = false;
+      textEl.classList.remove('is-expanded');
+      textEl.style.maxHeight = '';
+      card.scheduleMeasure(260);
+    };
+
+    card.render = function (data) {
+      textEl.dataset.status = data.status || 'none';
+      if (data.status === 'ready' && data.text) card.setText(data.text);
+      else if (data.status === 'generating') card.setText('今日建议生成中');
+      else card.setText('今日建议未生成');
+      syncButtons();
+    };
+
+    toggle.addEventListener('click', function () {
+      card.expanded = !card.expanded;
+      textEl.classList.toggle('is-expanded', card.expanded);
+      wrap.classList.remove('is-clamped');
       applyExpandedHeight();
       renderToggleState();
-      return;
-    }
-    textEl.classList.remove('is-expanded');
-    textEl.style.maxHeight = '';
-    wrap.classList.remove('is-clamped');
-    const overflow = textEl.scrollHeight > textEl.clientHeight + 2;
-    toggle.hidden = !overflow;
-    wrap.classList.toggle('is-clamped', overflow);
-    toggle.textContent = '展开';
-    toggle.setAttribute('aria-expanded', 'false');
-  }
+      if (!card.expanded) card.scheduleMeasure(260);
+    });
 
-  function scheduleMeasure(delay) {
-    if (measureTimer) clearTimeout(measureTimer);
-    measureTimer = setTimeout(measure, delay || 40);
-  }
-
-  function setText(text) {
-    textEl.textContent = text || '';
-    expanded = false;
-    textEl.classList.remove('is-expanded');
-    textEl.style.maxHeight = '';
-    scheduleMeasure(260);
-  }
-
-  function render(data) {
-    textEl.dataset.status = data.status || 'none';
-    if (data.status === 'ready' && data.text) setText(data.text);
-    else if (data.status === 'generating') setText('今日建议生成中');
-    else setText('今日建议未生成');
-    btn.disabled = data.status === 'generating';
-  }
-
-  toggle.addEventListener('click', function () {
-    expanded = !expanded;
-    textEl.classList.toggle('is-expanded', expanded);
-    wrap.classList.remove('is-clamped');
-    applyExpandedHeight();
-    renderToggleState();
-    if (!expanded) scheduleMeasure(260);
-  });
-
-  btn.addEventListener('click', function () {
-    if (loading) return;
-    loading = true;
-    btn.disabled = true;
-    setText('今日建议生成中');
-    App.api('/api/daily-advice/regenerate', { method: 'POST', body: { force: true } })
-      .then(function (data) { render(data); })
-      .catch(function (err) {
-        App.toast(err.message || '重新生成失败', true);
-        setText('今日建议未生成');
-      })
-      .then(function () {
-        loading = false;
-        btn.disabled = false;
+    btn.addEventListener('click', function () {
+      if (loading) return;
+      loading = true;
+      cards.forEach(function (c) {
+        c.textEl.dataset.status = 'generating';
+        c.setText('今日建议生成中');
       });
+      syncButtons();
+      App.api('/api/daily-advice/regenerate', { method: 'POST', body: { force: true } })
+        .then(function (data) { cards.forEach(function (c) { c.render(data); }); })
+        .catch(function (err) {
+          App.toast(err.message || '重新生成失败', true);
+          cards.forEach(function (c) {
+            c.textEl.dataset.status = 'none';
+            c.setText('今日建议未生成');
+          });
+        })
+        .then(function () {
+          loading = false;
+          syncButtons();
+        });
+    });
+
+    cards.push(card);
+    card.scheduleMeasure(40);
   });
+
+  if (!cards.length) return;
 
   window.addEventListener('resize', function () {
-    if (expanded) applyExpandedHeight();
-    else scheduleMeasure(180);
+    cards.forEach(function (c) {
+      if (c.expanded) applyExpandedHeightFor(c);
+      else c.scheduleMeasure(180);
+    });
   });
-  scheduleMeasure(40);
+
+  function applyExpandedHeightFor(c) {
+    const limit = Math.min(Math.round(window.innerHeight * 0.46), 420);
+    c.textEl.style.maxHeight = Math.min(c.textEl.scrollHeight, limit) + 'px';
+  }
+
+  /* ---------- 运动总览页（手机端）：右上角「每日建议」小标 + 弹出卡 ---------- */
+  (function advicePopover() {
+    const badge = document.getElementById('adviceBadge');
+    const mask = document.getElementById('advicePopMask');
+    if (!badge || !mask) return;
+    const closeBtn = mask.querySelector('[data-advice-close]');
+    const mq = window.matchMedia('(max-width: 768px)');
+    let hideTimer = 0;
+    let touchStart = null;
+
+    function isOpen() { return !mask.hidden; }
+
+    function open() {
+      if (!mq.matches) return;
+      clearTimeout(hideTimer);
+      mask.hidden = false;
+      mask.classList.remove('open');
+      document.documentElement.classList.add('modal-open');
+      badge.setAttribute('aria-expanded', 'true');
+      // 强制一帧布局后再加 open，保证从右上角滑入的过渡生效
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { mask.classList.add('open'); });
+      });
+    }
+
+    function close() {
+      if (mask.hidden) return;
+      mask.classList.remove('open');
+      document.documentElement.classList.remove('modal-open');
+      badge.setAttribute('aria-expanded', 'false');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () {
+        if (!mask.classList.contains('open')) mask.hidden = true;
+      }, 200);
+    }
+
+    badge.addEventListener('click', function () { if (isOpen()) close(); else open(); });
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    // 点击空白遮罩收起
+    mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Escape' || e.key === 'Esc') && isOpen()) close();
+    });
+    // 在空白遮罩上滑动（触摸）即收起
+    mask.addEventListener('touchstart', function (e) {
+      if (e.target !== mask || !e.touches.length) { touchStart = null; return; }
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    mask.addEventListener('touchmove', function (e) {
+      if (!touchStart || e.target !== mask || !e.touches.length) return;
+      const dx = e.touches[0].clientX - touchStart.x;
+      const dy = e.touches[0].clientY - touchStart.y;
+      if (Math.sqrt(dx * dx + dy * dy) > 10) { touchStart = null; close(); }
+    }, { passive: true });
+    mask.addEventListener('touchend', function () { touchStart = null; }, { passive: true });
+    mask.addEventListener('touchcancel', function () { touchStart = null; }, { passive: true });
+    if (mq.addEventListener) {
+      mq.addEventListener('change', function (e) { if (!e.matches) close(); });
+    }
+  })();
 })();

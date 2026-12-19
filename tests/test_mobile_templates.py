@@ -1,0 +1,81 @@
+"""手机端独立模板栈：设备选择规则与模板编译基线测试。"""
+from pathlib import Path
+
+from starlette.requests import Request
+
+from app.core.templating import is_mobile_request, resolve_template, templates
+
+IPHONE_UA = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+ANDROID_UA = (
+    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+)
+DESKTOP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+)
+IPAD_UA = (
+    "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+
+
+def _request(user_agent: str = DESKTOP_UA, query: str = "", cookie: str = "") -> Request:
+    headers = [(b"user-agent", user_agent.encode())]
+    if cookie:
+        headers.append((b"cookie", cookie.encode()))
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "query_string": query.encode(),
+            "headers": headers,
+        }
+    )
+
+
+def test_mobile_detection_by_ua():
+    assert is_mobile_request(_request(IPHONE_UA)) is True
+    assert is_mobile_request(_request(ANDROID_UA)) is True
+    assert is_mobile_request(_request(DESKTOP_UA)) is False
+    # iPad 仍走桌面模板
+    assert is_mobile_request(_request(IPAD_UA)) is False
+
+
+def test_view_override_beats_ua_and_cookie():
+    req = _request(DESKTOP_UA, query="view=mobile", cookie="sh_view=desktop")
+    assert is_mobile_request(req) is True
+    assert resolve_template(req, "overview/index.html") == "mobile/overview/index.html"
+
+    req = _request(IPHONE_UA, query="view=desktop", cookie="sh_view=mobile")
+    assert is_mobile_request(req) is False
+    assert resolve_template(req, "overview/index.html") == "overview/index.html"
+
+    # cookie 持久化选择优先于 UA
+    assert is_mobile_request(_request(DESKTOP_UA, cookie="sh_view=mobile")) is True
+    assert is_mobile_request(_request(IPHONE_UA, cookie="sh_view=desktop")) is False
+
+
+def test_mobile_template_tree_compiles_and_is_self_contained():
+    root = Path(templates.env.loader.searchpath[0]) / "mobile"
+    files = sorted(root.rglob("*.html"))
+    assert len(files) >= 25
+    for path in files:
+        rel = path.relative_to(Path(templates.env.loader.searchpath[0])).as_posix()
+        templates.env.get_template(rel)
+        text = path.read_text(encoding="utf-8")
+        assert "/static/css/" not in text  # 手机端页面不再引用桌面端 CSS
+    base = (root / "base.html").read_text(encoding="utf-8")
+    assert "/static/mobile/css/layout.css" in base
+    assert "/static/mobile/css/ui-v3.css" in base
+    assert "/static/mobile/js/app.js" in base
+    assert "layout/sidebar.html" not in base
+    assert "sidebar-toggle" not in base
+    topbar = (root / "layout" / "topbar.html").read_text(encoding="utf-8")
+    assert "m-topbar-brand" in topbar and "breadcrumb" not in topbar
+    desktop_base = (Path(templates.env.loader.searchpath[0]) / "base.html").read_text(encoding="utf-8")
+    assert "ui-v3.css" not in desktop_base

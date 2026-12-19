@@ -4,6 +4,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.templating import Jinja2Templates
 
+from app.core.templating import resolve_template
+
 
 class AppError(Exception):
     """业务异常：status 为 HTTP 状态码，message 为对外文案。"""
@@ -33,7 +35,7 @@ def register_exception_handlers(app, templates: Jinja2Templates) -> None:
             )
         # 页面错误：渲染轻量错误页
         return templates.TemplateResponse(
-            request, "error.html", {"error_code": exc.status, "error_message": exc.message}, status_code=exc.status
+            request, resolve_template(request, "error.html"), {"error_code": exc.status, "error_message": exc.message}, status_code=exc.status
         )
 
     @app.exception_handler(RedirectRequest)
@@ -45,5 +47,5 @@ def register_exception_handlers(app, templates: Jinja2Templates) -> None:
         if request.url.path.startswith("/api"):
             return JSONResponse(status_code=422, content={"code": "VALIDATION_ERROR", "error": "请求参数无效"})
         return templates.TemplateResponse(
-            request, "error.html", {"error_code": 422, "error_message": "请求参数无效"}, status_code=422
+            request, resolve_template(request, "error.html"), {"error_code": 422, "error_message": "请求参数无效"}, status_code=422
         )

@@ -48,7 +48,8 @@
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
 | 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 6 | 42 | 48 |
-| **合计** | — | **26** | **170** | **195** |
+| 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
+| **合计** | — | **27** | **184** | **211** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -324,7 +325,7 @@
 
 ## 16. 系统管理 system
 
-> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。
+> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -389,7 +390,31 @@
 >
 > AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写，也是运行时唯一模型配置来源；`.env` 不保存模型名、地址、密钥或模型超时。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），`api_key_env` 仅引用进程环境变量；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值；删除/停用路由后该功能直接报错，不回落 `.env`。
 
-## 17. 响应对象字典
+## 17. 内置知识库 knowledge
+
+> 内置知识库模块独立路由前缀 `/api/knowledge`，由 `app/modules/knowledge` 提供；页面 `GET /system/knowledge` 挂在系统管理区的 `/system` 前缀下（`active=system_knowledge`，受 AdminGateMiddleware 管理员门禁保护），API 前缀不在门禁内，由 router 级 `get_admin_user` 依赖统一限制管理员访问，普通用户 401/403。只接收 Markdown 文档（`.md` / `.markdown`）：保存时同步按 Markdown 标题切块，提交后后台补向量（复用 `embed.note_chunks` → `embed.notes` 路由）；检索口径为关键词优先 + 向量补位。当前仅提供管理员管理页面与检索测试，角色勾选授权与对话工具尚未接入。
+
+| 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
+| --- | --- | --- | --- | --- |
+| `GET /system/knowledge` | 无 | 无 | HTML 页面 | 内置知识库管理页：知识库/文档维护、.md 上传、切块预览、重建索引与检索测试 |
+| `GET /api/knowledge/kbs` | 无 | 无 | `{list:[knowledge_base（A.28）], categories:[{value,label}], embedding_enabled}` | 全部知识库列表（含统计）与分类选项 |
+| `POST /api/knowledge/kbs` | JSON | `kb_key`（小写字母开头，仅小写字母/数字/下划线，≤48）、`name`（1~48）、`description`（≤200）、`category`（`fitness`/`exercise`/`sex_diff`/`nutrition`/`recovery`/`custom`）、`status`（`active`/`disabled`）、`sort_order`（-9999~9999）；`extra=forbid` | `knowledge_base`（A.28，201） | 新建知识库；键重复返回 409 |
+| `GET /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `knowledge_base`（A.28） | 知识库详情与统计；不存在 404 |
+| `PUT /api/knowledge/kbs/{kb_id}` | 路径参数 + JSON | `name`、`description`、`category`、`status`、`sort_order` 均可选；`kb_key` 不可改（多余字段 422） | `knowledge_base`（A.28） | 保存知识库信息；保存后清理检索缓存 |
+| `DELETE /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `{ok:true, deleted_documents}` | 删除知识库及其全部文档、知识块 |
+| `GET /api/knowledge/kbs/{kb_id}/documents` | 路径参数 | 无 | `{list:[knowledge_document（A.29，不含 content）]}` | 知识库下文档列表（按更新时间倒序） |
+| `POST /api/knowledge/kbs/{kb_id}/documents` | 路径参数 + JSON | `title`（1~120，同一知识库内唯一）、`source`（≤160，可空）、`content`（Markdown 原文，非空，规范化后 ≤200000 字符）；`extra=forbid` | `knowledge_document`（A.29，含 `content`、`reindexed`，201） | 新建 Markdown 文档并同步切块，提交后排队补向量；同库同名 409 |
+| `POST /api/knowledge/kbs/{kb_id}/documents/upload` | 路径参数 + Multipart | `file`（仅 `.md`/`.markdown`，≤512KB，UTF-8 优先、失败尝试 GB18030）、`title`（可选，默认文件名去后缀）、`source`（可选，默认原文件名） | `knowledge_document`（A.29，含 `content`、`reindexed`，201） | 上传 Markdown 文件入库；类型不符 400、同库同名 409 |
+| `GET /api/knowledge/documents/{document_id}` | 路径参数 | 无 | `knowledge_document`（A.29，含 `content`、`content_hash`） | 文档详情与 Markdown 原文；不存在 404 |
+| `PUT /api/knowledge/documents/{document_id}` | 路径参数 + JSON | `title`、`source`、`content` 均可选；`extra=forbid` | `knowledge_document`（A.29，含 `reindexed`） | 保存文档；正文 hash 变化才重建切块（未变块沿用原 id 与向量），提交后排队补向量 |
+| `DELETE /api/knowledge/documents/{document_id}` | 路径参数 | 无 | `{ok:true}` | 删除文档及其全部知识块 |
+| `GET /api/knowledge/documents/{document_id}/chunks` | 路径参数 | 无 | `{document_id, title, count, chunks:[{chunk_id, ordinal, heading_path, chars, start_offset, end_offset, text_hash, text}]}` | 查看文档当前切块（按序号升序） |
+| `POST /api/knowledge/kbs/{kb_id}/reindex` | 路径参数 + JSON | 无 | `{ok:true, kb_id, documents, chunks, embedding_scheduled}` | 重建该库全部文档的切块（按 text_hash 复用未变块），并把向量化排队 |
+| `POST /api/knowledge/kbs/{kb_id}/search-test` | 路径参数 + JSON | `query`（1~500）、`document_id`（可空，限定文档）、`limit`（可空，1~20，服务端上限 10，默认 4）；`extra=forbid` | `knowledge_search_result`（A.30） | 管理员检索测试（含停用库）；不改数据 |
+
+> 知识库口径：`kb_key` 创建后不可修改，供后续角色授权与检索范围过滤；同一知识库下文档标题唯一，便于导入脚本按来源名/标题幂等。切块直接复用技能知识库的 `split_source`（`app/modules/skills_knowledge/chunking.py`）：按 ATX 标题、`heading_path`、偏移 `content[start:end]==text`、不重叠、表格按行带表头、围栏代码整块，纯标题块并入后一块；文档规范化（去 BOM、统一 LF、裁首尾空白）后的原文才是偏移基准。检索复用 `app/core/chunk_search.py` 的关键词分词/常见词过滤/标题加权 3、正文加权 1，以及 `knowledge_rag_*` 配置的条数、字数预算与短时缓存；向量参与文本为「文档标题 + 标题路径 + 正文」，存储与返回仍是原文。`GET /api/knowledge/documents/{document_id}/chunks` 的 `chunk_id` 在重建时对未变块保持不变。
+
+## 18. 响应对象字典
 
 ### A.1 分页包
 
@@ -723,10 +748,53 @@
 
 > `user_id` 不存在时返回 404。账号删除后访问日志随外键/清理逻辑一并移除。
 
-## 18. 维护
+### A.28 知识库对象 KnowledgeBase
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `kb_key` | 主键 / 知识库键（唯一，创建后不可修改） |
+| `name` / `description` | 名称 / 描述 |
+| `category` / `category_label` | 分类键（`fitness`/`exercise`/`sex_diff`/`nutrition`/`recovery`/`custom`）与中文标签 |
+| `status` / `status_label` | `active` 启用 / `disabled` 停用，及中文标签 |
+| `sort_order` | 排序值，小的在前 |
+| `doc_count` / `chunk_count` / `char_count` | 文档数 / 知识块数 / 文档原文字符总数 |
+| `vector_count` / `vector_ready` | 已写入向量的块数（非 PostgreSQL 恒为 0）/ 是否全部知识块已有向量 |
+| `created_at` / `updated_at` | 创建 / 更新时间（ISO datetime） |
+
+### A.29 知识库文档对象 KnowledgeDocument
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `kb_id` | 主键 / 所属知识库 id |
+| `title` / `source` | 文档标题（同库唯一）/ 来源文件名（可空） |
+| `char_count` / `chunk_count` | 规范化后原文字符数 / 知识块数 |
+| `embedding_model` | 最近一次向量化使用的模型别名，未向量化为 `null` |
+| `indexed_at` | 最近一次切块重建时间（ISO datetime） |
+| `created_at` / `updated_at` | 创建 / 更新时间 |
+| `content` / `content_hash` | 仅在详情、创建、上传、更新返回：规范化后的 Markdown 原文与 sha256 |
+| `reindexed` | 仅在创建、上传、更新返回：本次是否重建了切块 |
+
+### A.30 知识库检索结果 KnowledgeSearchResult
+
+顶层字段：`{ok, mode, query, limit, kb_keys, count, retrieval, chunks, trace, note, cached}`。
+
+| 字段 | 说明 |
+| --- | --- |
+| `ok` | 固定 `true` |
+| `mode` | `keyword` 纯关键词 / `hybrid` 含向量补位 / `empty` 无结果或无可用范围 |
+| `query` / `limit` | 查询原文与服务端收口后的条数上限 |
+| `kb_keys` | 本次生效的知识库键列表 |
+| `count` | 返回知识块数 |
+| `retrieval` | `{mode, order:"keyword_first", prefer_keyword, keyword_hits, vector_hits, fused, truncated, index:"ready"}` |
+| `chunks[]` | 命中知识块：`{chunk_id, kb_key, kb_name, document_id, document_title, source, ordinal, heading_path, start_offset, end_offset, text, text_hash, chars, score（仅关键词命中）, matched_by（keyword/vector）, truncated（可选）}`；`text` 按 `knowledge_rag_max_chars`（默认 2500）预算裁剪 |
+| `trace[]` | 检索阶段轨迹：`{stage, label, detail, status}`，含 `keyword` / `vector` / `result` |
+| `note` | 使用提示或无结果原因 |
+| `cached` | 仅在命中短时缓存时出现，固定 `true` |
+
+## 19. 维护
 
 - 本文件人工维护，不由代码自动生成；只增删改与代码一致的内容。
 - 新增、删除、改方法、改路径、改入参/出参、改权限或改返回形态时，同步修改对应模块表格与 1.3 的计数。
-- 复用度高的响应对象只在第 17 节定义一次，表格引用对象名，不重复展开。
+- 复用度高的响应对象只在第 18 节定义一次，表格引用对象名，不重复展开。
 - 本文件只写接口契约；业务规则、算法口径和实现细节见 `docs/ARCHITECTURE.md` 与各专项文档。
 - 完整维护契约见根目录 `AGENTS.md` 第六节。

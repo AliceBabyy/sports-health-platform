@@ -1,0 +1,184 @@
+/* 内置知识库（手机端）：复用移动端技能工作台布局，补文档列表、Markdown 编辑器、切块与检索结果 */
+.system-knowledge-page .grants-note {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.system-knowledge-page .rail-scroll {
+  overflow: visible;
+}
+
+.system-knowledge-page .kb-panel {
+  max-width: 100%;
+}
+
+.system-knowledge-page .kb-stats {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.system-knowledge-page .kb-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.system-knowledge-page .kb-upload-btn {
+  cursor: pointer;
+}
+
+.system-knowledge-page .kb-doc-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.system-knowledge-page .kb-doc-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.system-knowledge-page .kb-doc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.system-knowledge-page .kb-doc-title {
+  font-size: 13px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.system-knowledge-page .kb-doc-meta {
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.system-knowledge-page .kb-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.system-knowledge-page .kb-doc-empty {
+  padding: 16px 2px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.system-knowledge-page .kb-md-editor {
+  width: 100%;
+  min-height: 260px;
+  line-height: 1.65;
+}
+
+.system-knowledge-page .kb-chunk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.system-knowledge-page .kb-chunk-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-section);
+  padding: 10px 12px;
+}
+
+.system-knowledge-page .kb-chunk-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.system-knowledge-page .kb-chunk-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.system-knowledge-page .kb-search-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.system-knowledge-page .kb-search-row .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.system-knowledge-page .kb-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.system-knowledge-page .kb-search-summary {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.system-knowledge-page .kb-search-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--bg-card);
+}
+
+.system-knowledge-page .kb-search-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+.system-knowledge-page .kb-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 11px;
+}
+
+.system-knowledge-page .kb-tag.muted {
+  background: var(--bg-section);
+  color: var(--color-text-secondary);
+}
+
+.system-knowledge-page .kb-empty-note {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+}

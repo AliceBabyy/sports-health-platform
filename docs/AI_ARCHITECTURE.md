@@ -306,6 +306,18 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - outline：`get_notes` 每条附 `outline`（按 `ordinal`，最多 30 块），让模型在不取全文的情况下知道后半段有哪些小节；`outline_truncated=true` 表示还有更多块。
 - 验收口径：真实库 6 条笔记 30 块全部有向量，逐块 `content[start:end] == text` 全部一致；`scripts/backfill_note_chunks.py` 支持 `--limit / --dry-run / --sleep`，换切块规则后重跑即可对齐。
 
+## 六补五、内置知识库（管理员维护的 Markdown 知识库）
+
+管理员在 `/system/knowledge`（`active=system_knowledge`，`app/modules/knowledge/`）维护通用内置知识库，独立 API 前缀 `/api/knowledge`（router 级 `get_admin_user` 依赖，仅管理员）。当前版本只收 Markdown（`.md` / `.markdown`），角色勾选授权与 Agent 对话工具接入尚未实现，下一步在此底座上接入 `knowledge_grants` 与检索工具。
+
+- 表（迁移 `scripts/migrations/20261221_knowledge_bases.sql`，幂等 DDL + COMMENT）：`knowledge_bases`（`kb_key` 唯一、名称、描述、分类、状态、排序）、`knowledge_documents`（`kb_id` CASCADE、`title` 同库唯一、`source`、规范化 Markdown `content`、`content_hash`、字符数、块数、`embedding_model`、`indexed_at`）、`knowledge_chunks`（`kb_id` / `document_id` CASCADE、`ordinal`、`heading_path`、偏移、`text`、`text_hash`，以及仅 PostgreSQL 迁移定义的 `embedding vector(1024)` / `embedding_model` / `embedding_at`，HNSW 余弦索引）。ORM 不映射向量列，SQLite 单测可建全表。
+- 文档入库：只接受 Markdown 文本，`app/modules/knowledge/chunking.py` 负责规范化（去 BOM、统一 LF、裁首尾空白，上限 200000 字符；上传文件 ≤ 512KB，UTF-8 优先、失败尝试 GB18030）与切块。切块直接复用技能知识库的 `split_source`（`app/modules/skills_knowledge/chunking.py`，底层 `app/core/markdown_chunks.py`）：ATX 标题、`heading_path`、偏移 `content[start:end]==text`、不重叠、表格按行带表头、围栏代码整块、纯标题块并入后一块。
+- 索引与向量：保存/修改文档时在同一事务内同步重建该文档切块（`index.reindex_document`），按 `text_hash` 沿用旧块行（未变块保留原 id 与已有向量）；提交后把补齐向量排到单线程后台（`index.schedule_embed_document`，同一文档去重）。向量化复用 `embed.note_chunks` → 回落 `embed.notes`，输入文本为「文档标题 + 标题路径 + 正文」（`embedding.embed_input`，上限 1600 字符），存储与返回仍是原文；`POST /api/knowledge/kbs/{kb_id}/reindex` 重建全部文档切块并排队补向量。开关 `knowledge_rag_enabled`（默认 true）。
+- 检索（`search.search` / `search.read_chunks`，只读）：复用 `app/core/chunk_search.py` 的查询分词、常见词过滤、标题权重 3 / 正文权重 1 的关键词打分与边界裁剪；强命中（≥3）优先，命中不足 `limit` 且非「强命中 + prefer_keyword」时按余弦从 `knowledge_chunks` 补位；`mode ∈ {keyword, hybrid, empty}`，`retrieval` 记录两路命中数、预算截断与缓存状态，`trace` 记录 keyword / vector / result 三段。作用域按启用库 + 可选 `kb_keys` 白名单 + 可选 `kb_key` / `document_id` 过滤；配置项 `knowledge_rag_default_limit=4`、`knowledge_rag_max_limit=10`、`knowledge_rag_max_chars=2500`、`knowledge_rag_cache_ttl_seconds=300`、`knowledge_rag_cache_size=128`。知识库/文档增删改后清理缓存。
+- 管理页：`/system/knowledge`（模板 `app/templates/system/knowledge.html` 与 `app/templates/mobile/system/knowledge.html`，共用 `app/static/js/system_knowledge.js`，样式 `app/static/css/pages/system_knowledge.css` 与 `app/static/mobile/css/pages/system_knowledge.css`），沿用 `/system/skills` 的 `skills-page` 左栏 + 右工作区布局：知识库列表与新建、知识库信息表单、文档列表（切块 / 编辑 / 删除）、上传 `.md`、新建/编辑 Markdown 文本域、切块预览（序号 / 标题路径 / 字数 / 偏移 / hash 前 8 位 / 原文）、重建索引、检索测试（结果含命中方式、得分、来源标题、标题路径、字数与预算裁剪标记）。桌面与手机端模板物理分离，窄屏字段单列、文档操作换行、搜索框纵向堆叠。
+- 导入脚本：`scripts/import_knowledge.py --kb <kb_key> --path <md或目录> [--update]`，按「知识库 + 来源文件名」幂等；内容未变跳过，有变化默认跳过，加 `--update` 才覆盖重建，新文档与更新后的文档由入库服务自动排队补向量；文档标题优先取首个 H1，重名时追加文件名后缀。
+- 测试：`tests/test_knowledge_base.py` 覆盖知识库 CRUD/校验/级联删除、文档切块偏移与标题路径、同库同名文档 409、内容变更按 `text_hash` 复用未变块 id、关键词标题优先与作用域过滤、预算裁剪、停用库/非法参数/不存在作用域、`read_chunks` 的 `chunk_ids` / 相邻块 / 标题 / 整篇读取与跨库拒绝、Markdown 规范化与编码解码；技能知识库测试 `tests/test_skill_knowledge.py` 同步验证向 `app/core/chunk_search.py` 抽取公共函数后行为不变。
+
 ## 七、AI 运动报告（周报/月报）
 
 报告是独立于 AI 导入与 AI Agent 的第三条 AI 链路：**离线、单次、无工具、无会话**。它不读写 `agent_conversations`，不经过 LangGraph checkpointer，也不暴露给模型任何查询能力；模型只拿到一份已经算好的事实快照。
@@ -438,6 +450,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 12. 每日训练建议（`app/modules/daily_advice/`）同样只允许「事实由代码算、模型只解释」：新增建议维度先进 `facts` 与提示词规则，不得让模型查库；地板约束以 `hard_limits` 表达并在 `sanitize` 强制执行，不得只写在提示词里；生成入口统一 `service.generate` / `generate_due`，定时只能由调度器 `advice.daily` 触发；模型由 `advice.daily` 路由决定；失败保留 `facts`，前端任何异常都不得阻塞页面渲染。
 13. 多角色本身只允许影响 system prompt：角色定义固定为 `{schema_version:1, prompt}`，不得加入工具、代码、SQL、数据源或用户可写的授权字段；角色会话创建时固定 `persona_id + version_no`，不提供切换；角色模板与平台角色用 `scripts/seed_agent_personas.py` 幂等维护。角色级工具/技能授权只能由平台管理员在 `/system/personas` 维护，落到 `agent_personas.tool_grants` / `skill_grants`；普通会话的工具/技能范围由同页「通用对话」写入 `agent_chat_defaults`（单行、非角色）。默认 `NULL` 表示全部已注册工具/平台技能，显式数组才裁剪；不得再新增按角色名硬编码的工具/技能白名单。装配阶段过滤后，被排除的工具不会 `bind` 给模型。
 14. 联网搜索（`web_search`）默认关闭，只能由会话页「联网」开关按轮开启：开关状态经 `web_search` 请求字段进入 `config.configurable`，未开启时不得 bind 工具或写入 `capabilities`；密钥、接口地址、结果条数、超时与摘要长度只能来自服务端配置，不接受模型或前端传入；联网结果不得替代平台只读工具查询用户个人数据，未检索到时必须如实说明，不得编造。
+15. 内置知识库（`app/modules/knowledge/`）只接收 Markdown，切块必须复用 `split_source`，检索必须复用 `app/core/chunk_search.py` 的关键词口径与「关键词优先、向量补位」顺序；向量化只复用 `embed.note_chunks` → `embed.notes`，不新增功能键。知识库/文档接口只允许管理员访问（页面走 `/system` 门禁，`/api/knowledge` 必须保留 router 级 `get_admin_user`）；文档/知识库写入后必须清检索缓存，未变块在重建时保留原 id 与向量。后续接入角色勾选时，授权列为 `NULL` 表示全部启用库、空数组表示不授权，并与启用状态取交集。
 
 ## 十、文件索引
 
@@ -474,6 +487,10 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 技能知识库 | `app/modules/skills_knowledge/`（models / chunking / index / embedding / search）、`app/core/markdown_chunks.py`（与随记共用切块） |
 | 技能知识库工具 | `app/modules/agent/tools/skill_knowledge.py`（`search_skill_knowledge` / `get_skill_chunks`） |
 | 技能知识库迁移与索引 | `scripts/migrate_skill_knowledge.py`、`scripts/index_skill_knowledge.py`、`tests/test_skill_knowledge.py` |
+| 知识块检索公共函数 | `app/core/chunk_search.py`（技能知识库与内置知识库共用分词、常见词过滤、关键词打分与裁剪） |
+| 内置知识库后端 | `app/modules/knowledge/`（models / chunking / index / embedding / search / service / schemas / router_api / router_pages） |
+| 内置知识库页面 | `app/templates/system/knowledge.html`、`app/templates/mobile/system/knowledge.html`、`app/static/js/system_knowledge.js`、`app/static/css/pages/system_knowledge.css`、`app/static/mobile/css/pages/system_knowledge.css` |
+| 内置知识库迁移/导入/测试 | `scripts/migrations/20261221_knowledge_bases.sql`、`scripts/import_knowledge.py`、`tests/test_knowledge_base.py` |
 | 报告事实快照 / 叙事 / 服务 / 模型 | `app/modules/report/facts.py`、`ai.py`、`service.py`、`models.py` |
 | 报告提示词 | `app/ai/prompts/weekly_report_v1.txt`、`monthly_report_v1.txt` |
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |

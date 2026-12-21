@@ -575,7 +575,7 @@
       '/agent/skills': '/agent', '/agent/personas': '/agent',
       '/system/users-management': '/profile?home=1', '/system/scheduler': '/profile?home=1',
       '/system/personas': '/profile?home=1', '/system/skills': '/profile?home=1',
-      '/system/ai': '/profile?home=1',
+      '/system/ai': '/profile?home=1', '/system/knowledge': '/profile?home=1',
     };
     let fallback = rules[path];
     if (path.indexOf('/system/users-management/') === 0) fallback = '/system/users-management';

@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     # 同一技能 + 同一问法的检索结果短时缓存（秒）；0 表示关闭缓存
     skill_rag_cache_ttl_seconds: int = 300
     skill_rag_cache_size: int = 128
+    # 内置知识库（/system/knowledge）：检索默认条数、上下文预算、缓存与总开关
+    knowledge_rag_enabled: bool = True
+    knowledge_rag_default_limit: int = 4
+    knowledge_rag_max_limit: int = 10
+    knowledge_rag_max_chars: int = 2500
+    knowledge_rag_cache_ttl_seconds: int = 300
+    knowledge_rag_cache_size: int = 128
     # AI 运动报告：自动触发由应用内调度器完成（见下方 scheduler_*）
     report_auto_enabled: bool = True
     report_max_attempts: int = 3

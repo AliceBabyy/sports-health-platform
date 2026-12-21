@@ -1,0 +1,164 @@
+{% extends "mobile/base.html" %}
+{% block title %}内置知识库 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="/static/mobile/css/pages/agent_skills.css?v=20261221a">
+<link rel="stylesheet" href="/static/mobile/css/pages/system_knowledge.css?v=20261221a">
+{% endblock %}
+{% block content %}
+<div class="page-head"><h1>内置知识库</h1></div>
+<div class="skills-page system-knowledge-page">
+  <aside class="skills-rail">
+    <button class="rail-new" id="btnNewKb" type="button">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+      </svg>
+      新建知识库
+    </button>
+
+    <div class="rail-scroll">
+      <div class="skills-group">
+        <div class="skills-group-head">
+          <span class="skills-group-title">知识库</span>
+          <span class="skills-count" id="kbCount">0</span>
+        </div>
+        <div class="skills-list" id="kbList"></div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="skills-work">
+    <header class="work-head">
+      <div class="work-identity">
+        <div class="work-kicker" id="editorKicker">内置知识库</div>
+        <div class="work-name-row">
+          <h1 class="work-name" id="kbTitle">选择或新建知识库</h1>
+          <code class="work-slash" id="kbKeyBadge" hidden></code>
+        </div>
+      </div>
+      <div class="work-badges" id="kbBadges"></div>
+    </header>
+
+    <div class="work-scroll">
+      <div class="editor-empty" id="kbEmpty">
+        <div class="empty-graphic" aria-hidden="true">
+          <span>知识库</span><i></i><span>Markdown 文档</span><i></i><span>切块检索</span>
+        </div>
+        <div class="empty-title">从左侧选择一个知识库，或新建一个</div>
+        <div class="empty-sub">当前只接收 Markdown（.md / .markdown）：保存时自动切块，向量在后台补齐；可在这里维护文档并做检索测试。</div>
+        <button class="btn btn-primary btn-sm" id="btnEmptyNew" type="button">新建知识库</button>
+      </div>
+
+      <div class="kb-panel" id="kbPanel" hidden>
+        <section class="editor-section">
+          <div class="section-head">
+            <span>知识库信息</span>
+            <span class="kb-stats" id="kbStats"></span>
+          </div>
+          <div class="field-grid kb-meta-grid">
+            <label class="field">
+              <span>名称</span>
+              <input class="input" id="fKbName" maxlength="48" placeholder="健身原理" required>
+            </label>
+            <label class="field">
+              <span>知识库键（创建后不可修改）</span>
+              <input class="input mono" id="fKbKey" maxlength="48" placeholder="fitness_principles" required>
+            </label>
+            <label class="field">
+              <span>分类</span>
+              <select class="select" id="fKbCategory">
+                {% for item in init.categories %}
+                <option value="{{ item.value }}">{{ item.label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>状态</span>
+              <select class="select" id="fKbStatus">
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>排序（小的在前）</span>
+              <input class="input" id="fKbSort" type="number" min="-9999" max="9999" step="1" value="0">
+            </label>
+            <label class="field field-wide">
+              <span>描述</span>
+              <input class="input" id="fKbDescription" maxlength="200" placeholder="这个知识库放什么内容、适合回答什么问题">
+            </label>
+          </div>
+          <div class="kb-section-actions">
+            <button class="btn btn-ghost btn-sm danger" id="btnDeleteKb" type="button">删除知识库</button>
+            <span class="spacer"></span>
+            <button class="btn btn-primary btn-sm" id="btnSaveKb" type="button">保存知识库</button>
+          </div>
+        </section>
+
+        <section class="editor-section">
+          <div class="section-head">
+            <span>文档</span>
+            <div class="section-tools">
+              <label class="btn btn-ghost btn-sm kb-upload-btn" for="fileUpload">上传 .md</label>
+              <input type="file" id="fileUpload" accept=".md,.markdown,text/markdown" hidden>
+              <button class="btn btn-ghost btn-sm" id="btnNewDoc" type="button">新建文档</button>
+              <button class="btn btn-ghost btn-sm" id="btnReindex" type="button">重建索引</button>
+            </div>
+          </div>
+          <div class="kb-doc-list" id="docList"></div>
+        </section>
+
+        <section class="editor-section" id="docEditor" hidden>
+          <div class="section-head">
+            <span id="docEditorTitle">编辑文档</span>
+            <div class="section-tools">
+              <button class="btn btn-ghost btn-sm" id="btnCancelDoc" type="button">取消</button>
+              <button class="btn btn-primary btn-sm" id="btnSaveDoc" type="button">保存文档</button>
+            </div>
+          </div>
+          <div class="field-grid kb-doc-meta">
+            <label class="field">
+              <span>文档标题（同一知识库内唯一）</span>
+              <input class="input" id="fDocTitle" maxlength="120" placeholder="例如 训练原理总览">
+            </label>
+            <label class="field">
+              <span>来源文件名（可空）</span>
+              <input class="input" id="fDocSource" maxlength="160" placeholder="例如 how-to-train-better.md">
+            </label>
+          </div>
+          <textarea class="code-editor mono kb-md-editor" id="fDocContent" spellcheck="false" rows="18"
+                    placeholder="# 训练原理&#10;&#10;只接受 Markdown 原文；保存时按标题层级自动切块。"></textarea>
+          <div class="editor-hint" id="docHint"></div>
+        </section>
+
+        <section class="editor-section" id="chunkPanel" hidden>
+          <div class="section-head">
+            <span id="chunkPanelTitle">切块预览</span>
+            <div class="section-tools">
+              <button class="btn btn-ghost btn-sm" id="btnCloseChunks" type="button">收起</button>
+            </div>
+          </div>
+          <div class="kb-chunk-list" id="chunkList"></div>
+        </section>
+
+        <section class="editor-section">
+          <div class="section-head">
+            <span>检索测试</span>
+            <span class="grants-note">关键词优先 + 向量补位，只读不改数据</span>
+          </div>
+          <div class="kb-search-row">
+            <input class="input" id="fSearchQuery" maxlength="500" placeholder="输入一个问题，例如：卧推时肩胛怎么收紧">
+            <button class="btn btn-primary btn-sm" id="btnSearch" type="button">检索</button>
+          </div>
+          <div class="kb-search-result" id="searchResult"></div>
+        </section>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_KNOWLEDGE = {{ init | tojson }};
+</script>
+<script src="/static/js/system_knowledge.js?v=20261221a"></script>
+{% endblock %}

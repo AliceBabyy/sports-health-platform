@@ -86,6 +86,7 @@ NAV_GROUPS = [
             {"key": "scheduler", "url": "/system/scheduler", "label": "定时任务", "short": "定时"},
             {"key": "system_personas", "url": "/system/personas", "label": "内置角色", "short": "角色"},
             {"key": "system_skills", "url": "/system/skills", "label": "内置技能", "short": "技能"},
+            {"key": "system_knowledge", "url": "/system/knowledge", "label": "内置知识库", "short": "知识库"},
             {"key": "system_ai", "url": "/system/ai", "label": "AI 配置", "short": "AI"},
         ],
     },

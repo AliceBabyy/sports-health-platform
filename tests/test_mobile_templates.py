@@ -190,3 +190,9 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert 'type="hidden" id="planStartDate"' in training_home
     assert 'type="hidden" id="planEndDate"' in training_home
     assert "startDate.value = dateInput.value" in training_home and "MutationObserver" in training_home
+    assert 'id="planTimingRow" data-mobile-timing="1"' in training_home
+    assert training_home.index('id="planTimingRow"') > training_home.index('name="date"')
+    assert training_home.index('id="planTimingRow"') < training_home.index('name="remark"')
+    training_js = (root.parent / "static" / "js" / "training.js").read_text(encoding="utf-8")
+    assert "timingRow.style.display = (!mobileTiming || showMetrics)" in training_js
+    assert "mobileTiming && !recordEditor" in training_js

@@ -163,15 +163,7 @@
         <label class="field-label">所属日期</label>
         <input class="input" type="date" name="date" style="width:200px" required>
       </div>
-      <div style="margin-bottom:12px">
-        <label class="field-label">备注</label>
-        <textarea class="input auto-textarea" name="remark" rows="2" maxlength="255" placeholder="如：今天练腿 / 关注深蹲腰部发力（可换行）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
-      </div>
-      <div style="margin-bottom:12px">
-        <label class="field-label">热身动作</label>
-        <textarea class="input" name="warm_up" rows="2" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组（可换行填写）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
-      </div>
-      <div id="planTimingRow" style="margin-bottom:12px">
+      <div id="planTimingRow" data-mobile-timing="1" style="margin-bottom:12px">
         <label class="field-label">训练时间与时长</label>
         <div class="plan-timing-wrap">
           <div class="plan-time-row">
@@ -188,6 +180,14 @@
           <input type="hidden" id="planStartDate">
           <input type="hidden" id="planEndDate">
         </div>
+      </div>
+      <div style="margin-bottom:12px">
+        <label class="field-label">备注</label>
+        <textarea class="input auto-textarea" name="remark" rows="2" maxlength="255" placeholder="如：今天练腿 / 关注深蹲腰部发力（可换行）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
+      </div>
+      <div style="margin-bottom:12px">
+        <label class="field-label">热身动作</label>
+        <textarea class="input" name="warm_up" rows="2" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组（可换行填写）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
       </div>
       <div id="planMetricsRow" style="margin-bottom:12px">
         <label class="field-label">心率与热量（仅训练记录，可空）</label>
@@ -255,7 +255,7 @@ window.INIT_DATE = "{{ selected_date }}";
 window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
-<script src="/static/js/training.js?v=20261221b"></script>
+<script src="/static/js/training.js?v=20261221f"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
 (function () {

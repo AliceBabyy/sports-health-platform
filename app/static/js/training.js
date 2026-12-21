@@ -329,6 +329,10 @@
     }
     const showMetrics = !!recordMode || !!(plan && plan.status === 'recorded');
     document.getElementById('planMetricsRow').style.display = showMetrics ? '' : 'none';
+    // 手机端：计划（含新建/编辑/追加）隐藏训练时间与时长；新建记录/编辑记录正常展示。
+    const timingRow = document.getElementById('planTimingRow');
+    const mobileTiming = timingRow.dataset.mobileTiming === '1';
+    timingRow.style.display = (!mobileTiming || showMetrics) ? '' : 'none';
     // 心率与热量只在记录编辑中显示；计划态保留原值但不在本表单提交。
     document.getElementById('planAvgHr').value = (showMetrics && plan && plan.avg_heart_rate != null) ? plan.avg_heart_rate : '';
     document.getElementById('planMaxHr').value = (showMetrics && plan && plan.max_heart_rate != null) ? plan.max_heart_rate : '';
@@ -486,11 +490,19 @@
     };
     if (!editingId && state.recordMode) body.status = 'recorded';   // 「＋ 新建记录」直接落历史
     // 计划态/记录态均提交起止时间 + 训练时长（秒，均可空）；后端在未手填时长时自动按起止推导
-    body.start_time = timingIso('planStartDate', 'planStartTime');
-    body.end_time = timingIso('planEndDate', 'planEndTime');
-    const dmRaw = document.getElementById('planDurationMin').value;
-    body.duration_s = dmRaw !== '' ? Math.round(parseFloat(dmRaw) * 60) : null;
     const recordEditor = state.editingPlanWasRecorded || (!editingId && state.recordMode);
+    const mobileTiming = document.getElementById('planTimingRow').dataset.mobileTiming === '1';
+    if (mobileTiming && !recordEditor) {
+      // 手机端计划不再展示和填写训练时间与时长，保存计划时一并清空。
+      body.start_time = null;
+      body.end_time = null;
+      body.duration_s = null;
+    } else {
+      body.start_time = timingIso('planStartDate', 'planStartTime');
+      body.end_time = timingIso('planEndDate', 'planEndTime');
+      const dmRaw = document.getElementById('planDurationMin').value;
+      body.duration_s = dmRaw !== '' ? Math.round(parseFloat(dmRaw) * 60) : null;
+    }
     // 心率与热量仅在记录编辑器提交；计划态不再填写并清空历史计划值。
     const avgHrRaw = recordEditor ? document.getElementById('planAvgHr').value.trim() : '';
     const maxHrRaw = recordEditor ? document.getElementById('planMaxHr').value.trim() : '';

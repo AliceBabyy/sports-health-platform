@@ -1,6 +1,7 @@
 /* 生理周期页：分段推算月历、三态经期、八阶段/运动等级、疼痛记录、记录月经、周期参数 */
 (function () {
   const App = window.App;
+  const noteCard = document.querySelector('.today-note-card');
   const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const PAIN_BUTTONS = [
     { label: '无', level: 0 }, { label: '轻度', level: 1 },
@@ -104,13 +105,16 @@
       (showPain
         ? '<div class="dd-block"><div class="dd-title">疼痛程度' + (day.pain_recorded ? '' : ' · 未记录') + '</div><div class="pain-group">' + painHtml + '</div></div>'
         : '') +
+      '<div id="cycleNoteSlot"></div>' +
       '<div class="dd-block"><div class="dd-title">周期概览</div>' +
       '<div class="ov-grid">' +
       '<div class="ov-item"><div class="k">参考周期</div><div class="v num">' + ov.reference_cycle_length + ' 天</div></div>' +
       '<div class="ov-item"><div class="k">参考经期</div><div class="v num">' + ov.reference_period_length + ' 天</div></div>' +
       '<div class="ov-item"><div class="k">排卵日</div><div class="v num">' + (ov.ovulation_date || '—') + '</div></div>' +
       '<div class="ov-item"><div class="k">预计下次月经</div><div class="v num">' + (ov.next_period || '—') + '</div></div>' +
-      '</div>';
+      '</div></div>';
+    const noteSlot = document.getElementById('cycleNoteSlot');
+    if (noteSlot && noteCard) noteSlot.appendChild(noteCard);
   }
 
   /* ---------- 事件 ---------- */

@@ -2959,22 +2959,6 @@ body.mobile-view[data-active="agent_chat"] .content { padding-top: 0; }
 .mobile-view .sport-shortcuts i { display: none; }
 .mobile-view .sport-shortcuts a:active { background: #f7f7f7; }
 
-/* 状态记录页内的生理周期跳转 */
-.mobile-view .page-head-actions.mobile-page-links { display: block; margin-top: 18px; }
-.mobile-view .page-jump {
-  display: flex;
-  min-height: 54px;
-  padding: 10px 2px;
-  align-items: center;
-  gap: 9px;
-  border-bottom: 1px solid #eeeeee;
-  color: #555555;
-  text-decoration: none;
-}
-.mobile-view .page-jump span { font-size: 14px; font-weight: 400; }
-.mobile-view .page-jump small { margin-left: auto; color: #999999; font-size: 11px; }
-.mobile-view .page-jump i { color: #b0b0b0; font-size: 20px; font-style: normal; }
-
 /* 我的：身份区 + 高频工具 + 发丝分割记录列表 */
 .mobile-view .me-page-head { margin-bottom: 26px; }
 .mobile-view .me-identity {
@@ -3394,3 +3378,72 @@ body.mobile-view .record-calendar-card .cal-grid {
 }
 body.mobile-view .record-calendar-card .cal-week { gap: 0; margin: 16px 0 4px; color: #999; font-size: 11px; text-align: center; }
 body.mobile-view .record-calendar-card .cal-day { width: 100%; min-width: 0; }
+
+/* V2.63 手机端四项精修：首页按钮分区、统一新建按钮细描边、记录主页入口、周期当日笔记 */
+body.mobile-view .body-metrics-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 0 12px;
+}
+body.mobile-view .girth-grid .body-metrics-actions { padding: 14px 0 10px; }
+body.mobile-view .body-metrics-actions .btn,
+body.mobile-view .body-metrics-actions .btn.btn,
+body.mobile-view .body-metrics-actions .btn.btn-primary {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border: 1px solid currentColor !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
+body.mobile-view .body-metrics-actions .btn.btn-primary {
+  color: var(--m-accent-deep) !important;
+  border-color: var(--m-accent-deep) !important;
+}
+body.mobile-view .body-metrics-actions .btn:not(.btn-primary) {
+  color: #68736d !important;
+  border-color: #68736d !important;
+}
+body.mobile-view .body-metrics-actions .btn:active { background: #f6f6f6 !important; }
+
+/* 其余手机端新建计划 / 记录按钮统一细描边（导出、周期参数、AI 导入保持原样） */
+body.mobile-view .page-head-actions > .btn:not(#btnExportExcel):not(#btnCycleSettings):not(#btnImportAi) {
+  border: 1px solid currentColor !important;
+  border-radius: 8px !important;
+  padding: 0 10px !important;
+}
+body.mobile-view .page-head-actions > .btn:not(#btnExportExcel):not(#btnCycleSettings):not(#btnImportAi):active {
+  background: #f6f6f6 !important;
+}
+body.mobile-view .sec-actions > .btn.btn-primary {
+  border: 1px solid currentColor !important;
+  border-radius: 8px !important;
+  padding: 0 10px !important;
+}
+
+/* 记录主页：与状态记录同款月历下方的分类入口，沿用运动总览入口样式 */
+.mobile-view .record-shortcuts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 26px 0 20px;
+}
+.mobile-view .record-shortcuts.one { grid-template-columns: minmax(0, 1fr); }
+
+/* 周期页：当日笔记紧跟在疼痛程度下方 */
+body.mobile-view .cycle .day-detail .today-note-card {
+  margin: 0 !important;
+  padding: 16px 0 !important;
+  border-top: 1px solid #f0f0f0 !important;
+  background: transparent !important;
+}

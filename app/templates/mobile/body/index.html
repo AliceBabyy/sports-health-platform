@@ -8,11 +8,6 @@
   <h1>{{ '全部身材记录' if request.query_params.get('records') == '1' else '身材数据' }}</h1>
   <div class="page-desc">身高体重与身材维度的连续记录，按 30 天/月/一月半/半年/一年回溯变化趋势；四类记录分别添加。</div>
   <div class="page-head-actions add-actions">
-    <button class="btn btn-primary" id="btnAddBasic">＋ 基础记录</button>
-    <button class="btn" id="btnAddGirth">＋ 围度记录</button>
-    <button class="btn" id="btnAddGoal">＋ 期望指标</button>
-    <button class="btn" id="btnAddTarget">＋ 目标围度</button>
-    <span class="actions-divider"></span>
     <button class="btn" id="btnImportExcel">⇧ 导入 Excel</button>
     <button class="btn" id="btnExportExcel">⇩ 导出 Excel</button>
   </div>
@@ -28,6 +23,10 @@
       ('目标 ' + (tw.value|string if tw.value is not none else '—')) + ' kg · 较上次 ' + ('↓' if w.delta is not none and w.delta < 0 else '↑' if w.delta is not none and w.delta > 0 else '—') + (w.delta|abs|round(1)|string if w.delta is not none else '—'),
       delta=(('↓' if w.delta is not none and w.delta < 0 else '↑' if w.delta is not none and w.delta > 0 else '—') + (w.delta|round(1)|string if w.delta is not none else '—')),
       delta_dir=('down' if w.delta is not none and w.delta < 0 else 'up' if w.delta is not none and w.delta > 0 else 'flat')) }}
+  <div class="body-metrics-actions" role="group" aria-label="基础记录与期望指标">
+    <button class="btn btn-primary" id="btnAddBasic">＋ 基础记录</button>
+    <button class="btn" id="btnAddGoal">＋ 期望指标</button>
+  </div>
   {{ stat_card('身高', h.value, 'cm', h.record_date or '—') }}
   {{ stat_card('BMI', snapshot.bmi, '', (('健康区间 18.5~23.9 · ' + snapshot.bmi_state) if snapshot.bmi_state else '暂无体重或身高数据'), delta=None) }}
   {{ stat_card('体脂率', bf.value, '%',
@@ -38,6 +37,10 @@
 
 <!-- 身体围度快照：六项围度各一张卡，与上方基础指标卡同一套样式 -->
 <div class="stat-grid girth-grid">
+  <div class="body-metrics-actions" role="group" aria-label="围度记录与目标围度">
+    <button class="btn btn-primary" id="btnAddGirth">＋ 围度记录</button>
+    <button class="btn" id="btnAddTarget">＋ 目标围度</button>
+  </div>
   {% for key, label in [('chest','胸围'),('arm','臂围'),('waist','腰围'),('hip','臀围'),('thigh','大腿围'),('calf','小腿围')] %}
   {% set g = snapshot.get(key, {}) %}
   {% set t = snapshot.get('target_' + key, {}) %}

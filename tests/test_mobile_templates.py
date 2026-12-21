@@ -145,9 +145,13 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     root = Path(templates.env.loader.searchpath[0])
     mobile = root / "mobile"
     home = (mobile / "state_record" / "home.html").read_text(encoding="utf-8")
-    assert "本月概览" in home and "recordCalGrid" in home
+    assert "本月概览" not in home and "record-overview" not in home
+    assert 'id="calGrid"' in home and 'id="calTitle"' in home and "pages/state_record.css" in home
+    assert "sport-shortcuts record-shortcuts" in home
     assert '/state-record?panel=daily&date=' in home
     assert 'href="/cycle"' in home
+    state_daily = (mobile / "state_record" / "index.html").read_text(encoding="utf-8")
+    assert "mobile-page-links" not in state_daily and "page-jump" not in state_daily
 
     cycle = (mobile / "cycle" / "index.html").read_text(encoding="utf-8")
     assert "当日笔记" in cycle
@@ -156,6 +160,12 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     cycle_js = (root.parent / "static" / "mobile" / "js" / "pages" / "cycle.js").read_text(encoding="utf-8")
     assert "setTimeout(flushNote, 800)" in cycle_js
     assert "state.selected" in cycle_js and "'/api/cycle/note/' + day" in cycle_js
+    assert "cycleNoteSlot" in cycle_js and "noteSlot.appendChild(noteCard)" in cycle_js
+
+    body_home = (mobile / "body" / "index.html").read_text(encoding="utf-8")
+    assert body_home.index('id="btnAddBasic"') > body_home.index("stat_card('当前体重'")
+    assert body_home.index('id="btnAddBasic"') < body_home.index("stat_card('身高'")
+    assert body_home.index('id="btnAddGirth"') < body_home.index("('chest','胸围')")
 
     agent = (mobile / "agent" / "index.html").read_text(encoding="utf-8")
     assert "mobile/js/pages/agent-model.js" in agent
@@ -169,3 +179,5 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert ".ov-cal-cell .cd-marks .ov-chip.fit" in css
     assert "background: var(--ov-fit) !important" in css
     assert ".oc-fitness" not in css
+    assert ".body-metrics-actions" in css and "border: 1px solid currentColor !important" in css
+    assert ".record-shortcuts" in css

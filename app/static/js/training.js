@@ -32,9 +32,17 @@
   }
   function sumSets(items) { return items.reduce(function (a, it) { return a + (it.sets || 0); }, 0); }
   function partsSummary(items) {
-    const parts = items.map(i => i.body_part).filter(Boolean);
-    const uniq = Array.from(new Set(parts));
-    return uniq.length ? uniq.join(' + ') : '训练';
+    const names = items.map(i => i.exercise_name).filter(Boolean);
+    return names.length ? names.slice(0, 3).join(' + ') + (names.length > 3 ? ' 等' : '') : '训练';
+  }
+  function fitTextarea(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
+  function fitTextareas(scope) {
+    if (!scope) return;
+    scope.querySelectorAll('textarea').forEach(fitTextarea);
   }
   function allItems() { return state.plans.reduce(function (a, p) { return a.concat(p.items || []); }, []); }
   function planById(id) {
@@ -81,7 +89,7 @@
       '<button type="button" class="btn btn-sm btn-primary" data-act="complete" data-id="' + p.id + '">完成训练</button>';
     const rows = items.length
       ? items.map(itemRowHtml).join('')
-      : '<tr><td colspan="6" class="pc-empty">' + (recorded ? '暂无动作数据' : '暂无动作，点击下方「＋ 添加训练动作」添加。') + '</td></tr>';
+      : '<tr><td colspan="4" class="pc-empty">' + (recorded ? '暂无动作数据' : '暂无动作，点击下方「＋ 添加训练动作」添加。') + '</td></tr>';
     return '<div class="plan-card' + (recorded ? ' is-recorded' : '') + '" data-pid="' + p.id + '">' +
       '<div class="plan-card-head">' +
         '<div class="plan-card-title">' + (idx === 0 ? '当日训练' : '当日训练' + (idx + 1)) +
@@ -93,7 +101,7 @@
       (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') +
       (p.remark ? '<div class="pc-remark">' + App.escapeHtml(p.remark) + '</div>' : '') +
       '<div class="pc-items-wrap"><table class="tbl training-tbl pc-items"><thead><tr>' +
-        '<th class="num">#</th><th>动作</th><th>部位</th><th class="num">重量 kg</th><th class="num">组数 × 每组个数</th><th class="num">目标重量</th>' +
+        '<th class="num">#</th><th>动作</th><th class="num">重量 kg</th><th class="num">组数 × 每组个数</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (recorded ? '' : '<div class="pc-add"><button type="button" class="btn btn-sm" data-act="append" data-id="' + p.id + '">＋ 添加训练动作</button></div>') +
       '</div>';
@@ -106,10 +114,8 @@
     return '<tr>' +
       '<td class="num pc-c-idx" data-label="">' + (i + 1) + '</td>' +
       '<td class="pc-c-name" data-label="动作">' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
-      '<td class="pc-c-part" data-label="部位">' + App.escapeHtml(it.body_part || '—') + '</td>' +
       '<td class="num pc-c-weight" data-label="重量 kg">' + (it.weight_kg != null ? it.weight_kg : '—') + '</td>' +
-      '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td>' +
-      '<td class="num pc-c-target" data-label="目标重量">' + (it.target_weight_kg != null ? it.target_weight_kg : '—') + '</td></tr>';
+      '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td></tr>';
   }
 
   function renderOverview(plans) {
@@ -143,7 +149,7 @@
         minutes = Math.max(0, Math.round((Date.parse(p.end_time) - Date.parse(p.start_time)) / 60000));
       }
     }
-    const main = p.remark || p.warm_up || p.body_parts_summary || (recorded ? '训练记录' : '训练计划');
+    const main = p.remark || p.warm_up || (recorded ? '训练记录' : '训练计划');
     let meta = (p.item_count || 0) + ' 动作 · ' + (p.total_sets || 0) + ' 组';
     if (minutes) meta += ' · ' + minutes + ' 分';
     else if (p.start_time) meta += ' · ' + String(p.start_time).slice(11, 16);
@@ -321,10 +327,12 @@
       document.getElementById('planDurationMin').value = Math.round(plan.duration_s / 60);
       planDurationManual = true;
     }
-    // 心率与热量（计划/记录均可填、可空，2026-11-10 新增到表单）
-    document.getElementById('planAvgHr').value = (plan && plan.avg_heart_rate != null) ? plan.avg_heart_rate : '';
-    document.getElementById('planMaxHr').value = (plan && plan.max_heart_rate != null) ? plan.max_heart_rate : '';
-    document.getElementById('planCalories').value = (plan && plan.calories != null) ? plan.calories : '';
+    const showMetrics = !!recordMode || !!(plan && plan.status === 'recorded');
+    document.getElementById('planMetricsRow').style.display = showMetrics ? '' : 'none';
+    // 心率与热量只在记录编辑中显示；计划态保留原值但不在本表单提交。
+    document.getElementById('planAvgHr').value = (showMetrics && plan && plan.avg_heart_rate != null) ? plan.avg_heart_rate : '';
+    document.getElementById('planMaxHr').value = (showMetrics && plan && plan.max_heart_rate != null) ? plan.max_heart_rate : '';
+    document.getElementById('planCalories').value = (showMetrics && plan && plan.calories != null) ? plan.calories : '';
     // 默认起止日期 = 计划日期
     if (!document.getElementById('planStartDate').value) document.getElementById('planStartDate').value = dateInput.value;
     if (!document.getElementById('planEndDate').value) document.getElementById('planEndDate').value = dateInput.value;
@@ -345,7 +353,9 @@
       box.innerHTML = App.starWidgetHtml(n.rating || 0);
       editNoteStars = App.bindStars(box, n.rating || 0);
     }
+    fitTextareas(form);
     App.openModal('modalPlan');
+    requestAnimationFrame(function () { fitTextareas(form); });
   }
   function addPlanRow(it) {
     it = it || {};
@@ -361,18 +371,14 @@
         '</svg></span>' +
       '<label class="pf-cell pf-cell-full"><span class="pf-label">动作</span>' +
         '<input class="input" name="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">部位</span>' +
-        '<input class="input" name="body_part" placeholder="部位" value="' + App.escapeHtml(it.body_part || '') + '"></label>' +
       '<label class="pf-cell"><span class="pf-label">重量</span>' +
         '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量 kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '"></label>' +
       '<label class="pf-cell"><span class="pf-label">组数</span>' +
         '<input class="input num" type="number" min="1" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '"></label>' +
       '<label class="pf-cell"><span class="pf-label">次数</span>' +
         '<input class="input" name="reps" placeholder="次数 如 10+8+6" value="' + App.escapeHtml(it.reps != null ? it.reps : '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">目标</span>' +
-        '<input class="input num" type="number" step="0.01" name="target_weight_kg" placeholder="目标重量" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">备注</span>' +
-        '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + App.escapeHtml(it.remark || '') + '"></label>' +
+      '<label class="pf-cell pf-cell-full"><span class="pf-label">备注</span>' +
+        '<textarea class="input auto-textarea" name="item_remark" rows="2" maxlength="255" placeholder="动作备注（可换行）">' + App.escapeHtml(it.remark || '') + '</textarea></label>' +
       '<button type="button" class="btn btn-sm btn-danger" title="删除行">✕</button>';    div.querySelector('button').addEventListener('click', function () {
       App.confirmDialog({ title: '删除动作行', message: '删除该行动作？' })
         .then(function (ok) { if (ok) div.remove(); });
@@ -389,6 +395,7 @@
       clearRowDragOver();
     });
     wrap.appendChild(div);
+    fitTextareas(div);
   }
   const planRowsWrap = document.getElementById('planRows');
   function clearRowDragOver() {
@@ -445,6 +452,9 @@
   document.getElementById('planDurationMin').addEventListener('input', function () {
     planDurationManual = this.value !== '';
   });
+  document.getElementById('formPlan').addEventListener('input', function (e) {
+    if (e.target.tagName === 'TEXTAREA') fitTextarea(e.target);
+  });
   document.getElementById('formPlan').addEventListener('submit', function (e) {
     e.preventDefault();
     const form = e.target;
@@ -455,15 +465,12 @@
       const weightRaw = row.querySelector('[name=weight_kg]').value;
       const setsRaw = row.querySelector('[name=sets]').value;
       const repsRaw = row.querySelector('[name=reps]').value.trim();
-      const targetRaw = row.querySelector('[name=target_weight_kg]').value;
       const itemRemark = row.querySelector('[name=item_remark]').value.trim();
       items.push({
         exercise_name: name,
-        body_part: row.querySelector('[name=body_part]').value.trim() || null,
         weight_kg: weightRaw === '' ? null : parseFloat(weightRaw),
         sets: setsRaw === '' ? null : parseInt(setsRaw, 10),
         reps: repsRaw === '' ? null : repsRaw,
-        target_weight_kg: targetRaw === '' ? null : parseFloat(targetRaw),
         remark: itemRemark || null,
       });
     });
@@ -483,10 +490,11 @@
     body.end_time = timingIso('planEndDate', 'planEndTime');
     const dmRaw = document.getElementById('planDurationMin').value;
     body.duration_s = dmRaw !== '' ? Math.round(parseFloat(dmRaw) * 60) : null;
-    // 心率与热量：计划/记录均可提交，空值落 null
-    const avgHrRaw = document.getElementById('planAvgHr').value.trim();
-    const maxHrRaw = document.getElementById('planMaxHr').value.trim();
-    const calRaw = document.getElementById('planCalories').value.trim();
+    const recordEditor = state.editingPlanWasRecorded || (!editingId && state.recordMode);
+    // 心率与热量仅在记录编辑器提交；计划态不再填写并清空历史计划值。
+    const avgHrRaw = recordEditor ? document.getElementById('planAvgHr').value.trim() : '';
+    const maxHrRaw = recordEditor ? document.getElementById('planMaxHr').value.trim() : '';
+    const calRaw = recordEditor ? document.getElementById('planCalories').value.trim() : '';
     body.avg_heart_rate = avgHrRaw === '' ? null : parseInt(avgHrRaw, 10);
     body.max_heart_rate = maxHrRaw === '' ? null : parseInt(maxHrRaw, 10);
     body.calories = calRaw === '' ? null : parseFloat(calRaw);

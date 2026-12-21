@@ -376,11 +376,9 @@
         items: entry.items.map(function (it) {
           return {
             exercise_name: it.exercise_name,
-            body_part: it.body_part,
             weight_kg: it.weight_kg,
             sets: it.sets,
             reps: it.reps,
-            target_weight_kg: it.target_weight_kg,
             remark: it.remark,
           };
         }),
@@ -454,6 +452,14 @@
     return isNaN(n) ? null : n;
   }
   function intOrNull(v) { const n = numOrNull(v); return n == null ? null : Math.round(n); }
+  function fitTextarea(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
+  function fitTextareas(scope) {
+    if (scope) scope.querySelectorAll('textarea').forEach(fitTextarea);
+  }
   function minToSec(v) { const n = numOrNull(v); return n == null ? null : Math.round(n * 60); }
 
   /* 起止时间 → 可比较的 ISO：健身用 datetime-local（自带日期）；舞蹈只有 HH:MM，补占位日期 */
@@ -482,18 +488,19 @@
     it = it || {};
     return '<div class="ove-row">' +
       '<input class="input" name="exercise_name" placeholder="动作名称" value="' + esc(it.exercise_name || '') + '">' +
-      '<input class="input" name="body_part" placeholder="部位" value="' + esc(it.body_part || '') + '">' +
       '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '">' +
       '<input class="input num" type="number" min="1" max="99" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '">' +
       '<input class="input" name="reps" placeholder="每组" value="' + esc(it.reps != null ? it.reps : '') + '">' +
-      '<input class="input num" type="number" step="0.01" name="target_weight_kg" placeholder="目标kg" value="' + (it.target_weight_kg != null ? it.target_weight_kg : '') + '">' +
-      '<input class="input" name="item_remark" maxlength="255" placeholder="动作备注" value="' + esc(it.remark || '') + '">' +
+      '<textarea class="input auto-textarea" name="item_remark" rows="2" maxlength="255" placeholder="动作备注（可换行）">' + esc(it.remark || '') + '</textarea>' +
       '<button type="button" class="btn btn-sm btn-danger" data-ove-delrow title="删除该行">✕</button>' +
       '</div>';
   }
   function addFitnessRow(it) {
     const wrap = document.getElementById('oveRows');
-    if (wrap) wrap.insertAdjacentHTML('beforeend', fitnessRowHtml(it));
+    if (wrap) {
+      wrap.insertAdjacentHTML('beforeend', fitnessRowHtml(it));
+      fitTextareas(wrap.lastElementChild);
+    }
   }
   function fillFitnessRows(items) {
     const wrap = document.getElementById('oveRows');
@@ -503,7 +510,8 @@
   }
 
   function fitnessFormHtml(row) {
-    return '<div class="ove-grid">' +
+    const rec = row.status === 'recorded';
+    let html = '<div class="ove-grid">' +
       '<div class="form-item"><label class="field-label">日期</label>' +
       '<input class="input" type="date" name="date" value="' + row.date + '" required></div>' +
       '<div class="form-item"><label class="field-label">时长（分，可空）</label>' +
@@ -512,21 +520,26 @@
       '<div class="form-item"><label class="field-label">开始时间</label>' +
       '<input class="input" type="datetime-local" name="start_time" value="' + (row.start_time ? String(row.start_time).slice(0, 16) : '') + '"></div>' +
       '<div class="form-item"><label class="field-label">结束时间</label>' +
-      '<input class="input" type="datetime-local" name="end_time" value="' + (row.end_time ? String(row.end_time).slice(0, 16) : '') + '"></div>' +
-      '<div class="form-item"><label class="field-label">平均心率 (bpm)</label>' +
-      '<input class="input num" type="number" min="1" max="300" name="avg_heart_rate" value="' + (row.avg_heart_rate != null ? row.avg_heart_rate : '') + '"></div>' +
-      '<div class="form-item"><label class="field-label">最大心率 (bpm)</label>' +
-      '<input class="input num" type="number" min="1" max="300" name="max_heart_rate" value="' + (row.max_heart_rate != null ? row.max_heart_rate : '') + '"></div>' +
-      '<div class="form-item"><label class="field-label">热量 (kcal)</label>' +
-      '<input class="input num" type="number" min="0" step="0.01" name="calories" value="' + (row.calories != null ? row.calories : '') + '"></div>' +
+      '<input class="input" type="datetime-local" name="end_time" value="' + (row.end_time ? String(row.end_time).slice(0, 16) : '') + '"></div>';
+    if (rec) {
+      html +=
+        '<div class="form-item"><label class="field-label">平均心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="avg_heart_rate" value="' + (row.avg_heart_rate != null ? row.avg_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">最大心率 (bpm)</label>' +
+        '<input class="input num" type="number" min="1" max="300" name="max_heart_rate" value="' + (row.max_heart_rate != null ? row.max_heart_rate : '') + '"></div>' +
+        '<div class="form-item"><label class="field-label">热量 (kcal)</label>' +
+        '<input class="input num" type="number" min="0" step="0.01" name="calories" value="' + (row.calories != null ? row.calories : '') + '"></div>';
+    }
+    html +=
       '<div class="form-item full"><label class="field-label">备注</label>' +
-      '<input class="input" name="remark" maxlength="255" value="' + esc(row.remark || '') + '"></div>' +
+      '<textarea class="input auto-textarea" name="remark" rows="2" maxlength="255">' + esc(row.remark || '') + '</textarea></div>' +
       '<div class="form-item full"><label class="field-label">热身动作</label>' +
-      '<textarea class="input" name="warm_up" rows="2" maxlength="255">' + esc(row.warm_up || '') + '</textarea></div>' +
+      '<textarea class="input auto-textarea" name="warm_up" rows="2" maxlength="255">' + esc(row.warm_up || '') + '</textarea></div>' +
       '</div>' +
       '<div class="ove-rows-head">动作明细</div>' +
       '<div class="ove-rows" id="oveRows"></div>' +
       '<button type="button" class="btn btn-sm" data-ove-addrow>＋ 添加一行</button>';
+    return html;
   }
 
   function swimFormHtml(row) {
@@ -636,11 +649,9 @@
         if (!name) return;
         items.push({
           exercise_name: name,
-          body_part: r.querySelector('[name=body_part]').value.trim() || null,
           weight_kg: numOrNull(r.querySelector('[name=weight_kg]').value),
           sets: intOrNull(r.querySelector('[name=sets]').value),
           reps: r.querySelector('[name=reps]').value.trim() || null,
-          target_weight_kg: numOrNull(r.querySelector('[name=target_weight_kg]').value),
           remark: r.querySelector('[name=item_remark]').value.trim() || null,
         });
       });
@@ -655,9 +666,9 @@
         start_time: s ? s + ':00' : null,
         end_time: e ? e + ':00' : null,
         duration_s: minToSec(form.elements.duration_min.value),
-        avg_heart_rate: intOrNull(form.elements.avg_heart_rate.value),
-        max_heart_rate: intOrNull(form.elements.max_heart_rate.value),
-        calories: numOrNull(form.elements.calories.value),
+        avg_heart_rate: row.status === 'recorded' ? intOrNull(form.elements.avg_heart_rate.value) : null,
+        max_heart_rate: row.status === 'recorded' ? intOrNull(form.elements.max_heart_rate.value) : null,
+        calories: row.status === 'recorded' ? numOrNull(form.elements.calories.value) : null,
       };
     }
     if (sport === 'swim') {
@@ -756,6 +767,11 @@
     } else if (it.sport === 'dance') {
       bindAutoDuration(form, 'start_tm', 'end_tm', 'duration_min', true);
     }
+    fitTextareas(form);
+    form.addEventListener('input', function (e) {
+      if (e.target.tagName === 'TEXTAREA') fitTextarea(e.target);
+    });
+    requestAnimationFrame(function () { fitTextareas(form); });
     form.addEventListener('submit', submitItemEdit);
   }
 

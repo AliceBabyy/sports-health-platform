@@ -1545,7 +1545,7 @@
       summaryText += "明细" + rangeLabel(d) + "（" + (d.count || 0) + " 条）";
       const rows = (d.records || []).map(r => [
         r.date, fmtStatus(r.status), r.item_count, r.total_sets, r.total_volume,
-        fmtDuration(r.duration_s), r.remark || r.body_parts_summary || "—",
+        fmtDuration(r.duration_s), r.remark || "—",
       ]);
       inner = cappedTable(["日期", "状态", "动作数", "总组数", "容量(kg)", "时长", "备注"], rows);
     } else if (run.tool === "get_swim_records") {

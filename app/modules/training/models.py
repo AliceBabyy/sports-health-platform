@@ -29,11 +29,9 @@ class TrainingRecordItem(Base):
     training_id: Mapped[int] = mapped_column(ForeignKey("training_records.id", ondelete="CASCADE"), nullable=False, index=True)
     sort: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     exercise_name: Mapped[str] = mapped_column(String(128), nullable=False)
-    body_part: Mapped[str | None] = mapped_column(String(32), nullable=True)
     weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     sets: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reps: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    target_weight_kg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     remark: Mapped[str | None] = mapped_column(String(255), nullable=True)  # 动作级备注（可空）
 
     record: Mapped[TrainingRecord] = relationship(back_populates="items")

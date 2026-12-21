@@ -89,7 +89,7 @@ triggers:
 
 【写库规则】
 - 用户明确确认才调用一次；未确认、被拒绝、要求修改都不写。
-- `items` 只放主训练与矫正动作：`exercise_name` 必填，`body_part`、`sets`、`reps`、`weight_kg`、`target_weight_kg`、`remark` 按正文填；热身只进 `warm_up`（一句话）；放松、时长说明进 `remark`（≤255 字）。
+- `items` 只放主训练与矫正动作：`exercise_name` 必填，`sets`、`reps`、`weight_kg`、`remark` 按正文填；热身只进 `warm_up`（可多行）；放松、时长说明进 `remark`（≤255 字，可多行）。
 - `date` 用户指定才传，不指定按今天；多天每个日期一个 plan 元素，最多 10 个；计划态没有起止时间字段，不要把“预计 60 分钟”塞进 `items`。
 - 返回 `already_exists` 说明该日期已有相同动作，不重复建，转问是否修改；定位失败不重试第二次，直接说明。
 - 不传 `status`、`user_id`；不把建议性动作或历史动作当新计划写库；保存成功后一两句话确认日期，不重复罗列动作。

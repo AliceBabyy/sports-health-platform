@@ -357,7 +357,7 @@ def test_training_coach_prompt_routes_plan_writes_to_skill():
     assert "最近 2–4 周" in prompt
     assert "最临近的 2 次同部位" in prompt
     assert "相邻 2–3 次同部位" in prompt
-    for leaked in ("exercise_name", "warm_up", "target_weight_kg"):
+    for leaked in ("exercise_name", "warm_up"):
         assert leaked not in prompt
 
 

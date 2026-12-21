@@ -76,14 +76,15 @@
 .import-result table.tbl { font-size: 12.5px; }
 .import-result table.tbl th { white-space: nowrap; }
 
-.plan-form-item { display: grid; grid-template-columns: 28px 1.4fr 1.25fr 0.8fr 0.7fr 0.9fr 0.85fr 1.6fr 36px; gap: 8px; margin-bottom: 8px; align-items: center; }
+.plan-form-item { display: grid; grid-template-columns: 28px 1.5fr 0.8fr 0.65fr 0.9fr 1.8fr 36px; gap: 8px; margin-bottom: 8px; align-items: start; }
 .plan-form-scroll { max-width: 100%; overflow-x: auto; }
-.plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 880px; }
-.plan-form-item input { width: 100%; }
+.plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 680px; }
+.plan-form-item input, .plan-form-item textarea { width: 100%; }
+.plan-form-item textarea.auto-textarea { min-height: 42px; overflow: hidden; resize: vertical; line-height: 1.5; }
 /* 单元格包装：桌面靠表头识别字段，包装层不参与布局 */
 .pf-cell { display: contents; }
 .pf-label { display: none; }
-.plan-form-head { display: grid; grid-template-columns: 28px 1.4fr 1.25fr 0.8fr 0.7fr 0.9fr 0.85fr 1.6fr 36px; gap: 8px; margin-bottom: 8px; }
+.plan-form-head { display: grid; grid-template-columns: 28px 1.5fr 0.8fr 0.65fr 0.9fr 1.8fr 36px; gap: 8px; margin-bottom: 8px; }
 .plan-form-item .drag-handle {
   cursor: grab; color: var(--color-text-secondary); display: inline-flex; align-items: center;
   justify-content: center; height: 100%; padding: 6px 0; user-select: none; -webkit-user-select: none;

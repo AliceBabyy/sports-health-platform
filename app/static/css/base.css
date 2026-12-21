@@ -20,6 +20,11 @@ html, body {
 
 a { color: var(--color-primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
+::selection { background: var(--color-accent-soft-active); color: var(--color-primary); }
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--color-accent-strong);
+  outline-offset: 2px;
+}
 
 h1, h2, h3, h4, h5, h6 { margin: 0; font-weight: 400; }
 
@@ -45,19 +50,19 @@ button, input, select, textarea { font-family: inherit; }
   font-size: 13px;
   font-weight: 400;
   cursor: pointer;
-  transition: background .15s, border-color .15s, box-shadow .15s;
+  transition: background .18s, border-color .18s, box-shadow .18s, color .18s;
   line-height: 1.2;
   white-space: nowrap;
 }
-.btn:hover { background: var(--bg-section); box-shadow: inset 0 0 0 0.5px var(--color-border-strong); }
+.btn:hover { background: var(--bg-section); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 .btn-primary {
-  background: transparent;
+  background: var(--color-accent-soft);
   box-shadow: inset 0 0 0 1px var(--color-accent);
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
 }
-.btn-primary:hover { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent-strong); color: var(--color-accent-strong); }
+.btn-primary:hover { background: var(--color-accent-soft-hover); box-shadow: inset 0 0 0 1px var(--color-accent-strong); color: var(--color-accent-strong); }
 
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-ghost:hover { background: var(--bg-section); }
@@ -84,10 +89,19 @@ label.field-label {
   color: var(--color-text);
   font-size: 15px;
   font-family: inherit;
+  transition: box-shadow .18s ease, background .18s ease;
+}
+.input:hover, .select:hover, textarea.input:hover {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 .input:focus, .select:focus, textarea.input:focus {
   outline: none;
-  box-shadow: inset 0 0 0 0.5px var(--color-primary), 0 0 0 3px var(--color-focus-ring);
+  box-shadow: inset 0 0 0 1px var(--color-accent-strong), 0 0 0 3px var(--color-accent-ring);
+}
+.input:disabled, .select:disabled, textarea.input:disabled {
+  background: var(--bg-section);
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
 }
 
 /* 弹窗内多行文本框：高度随内容行数增长（base 高度由 rows 决定），超过上限后在框内滚动；
@@ -153,7 +167,7 @@ label.field-label {
 .card {
   background: var(--bg-card);
   border: 0;
-  box-shadow: inset 0 0 0 0.667px var(--color-border);
+  box-shadow: inset 0 0 0 0.667px var(--color-border), var(--shadow-card);
   border-radius: var(--radius);
   padding: 18px 20px;
 }
@@ -163,7 +177,8 @@ label.field-label {
   justify-content: space-between;
   margin-bottom: 14px;
   font-size: 15px;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: .01em;
 }
 .card-title .sub { font-size: 12px; color: var(--color-text-secondary); font-weight: 400; }
 
@@ -188,12 +203,13 @@ label.field-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
 }
 .seg button.active {
   background: var(--bg-card);
   color: var(--color-primary);
-  font-weight: 400;
-  box-shadow: 0 1px 2px var(--color-shadow-soft);
+  font-weight: 500;
+  box-shadow: 0 1px 3px var(--color-shadow-soft);
 }
 
 /* ---------- 表格 ---------- */
@@ -201,14 +217,17 @@ label.field-label {
 table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.tbl th {
   text-align: left;
-  padding: 8px 10px;
+  padding: 9px 10px;
   color: var(--color-text-secondary);
   font-weight: 400;
-  border-bottom: 1.333px solid var(--color-border);
+  letter-spacing: .02em;
+  border-bottom: 1px solid var(--color-border-strong);
   white-space: nowrap;
 }
-table.tbl td { padding: 9px 10px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+table.tbl td { padding: 10px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+table.tbl tbody tr { transition: background .16s ease; }
 table.tbl tbody tr:hover { background: var(--bg-section); }
+table.tbl tbody tr:last-child td { border-bottom: 0; }
 
 /* ---------- 弹窗 ---------- */
 .modal-mask {
@@ -226,6 +245,7 @@ table.tbl tbody tr:hover { background: var(--bg-section); }
 .modal-mask.open { opacity: 1; pointer-events: auto; }
 .modal {
   background: var(--bg-card);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
   width: 520px;
@@ -237,7 +257,7 @@ table.tbl tbody tr:hover { background: var(--bg-section); }
   transition: transform .18s;
 }
 .modal-mask.open .modal { transform: translateY(0); }
-.modal-title { font-size: 16px; font-weight: 400; margin-bottom: 6px; }
+.modal-title { font-size: 17px; font-weight: 500; margin-bottom: 6px; }
 .modal-desc { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 16px; }
 .modal-actions {
   display: flex;
@@ -294,7 +314,7 @@ table.tbl tbody tr:hover { background: var(--bg-section); }
 /* ---------- 分页 ---------- */
 .pagination { display: flex; align-items: center; gap: 10px; margin-top: 12px; justify-content: flex-end; font-size: 13px; color: var(--color-text-secondary); }
 .pagination button { min-width: 30px; padding: 4px 8px; }
-.pagination button.active { background: transparent; color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.pagination button.active { background: var(--color-accent-soft); color: var(--color-accent-strong); font-weight: 500; box-shadow: inset 0 0 0 1px var(--color-accent); }
 
 /* ---------- toast ---------- */
 .toast-wrap { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; }

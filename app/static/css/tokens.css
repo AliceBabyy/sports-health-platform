@@ -108,8 +108,8 @@
   --chart-series-7: #6e8ca0;  /* 大腿围 */
   --chart-series-8: #b08a2e;  /* 小腿围 */
 
-  /* 阴影 */
-  --shadow-card: none; /* 面板卡片完全无阴影（扁平，仅发丝描边定型） */
+  /* 阴影：保留扁平基调，仅用极轻外阴影分离白色面板与浅灰页面 */
+  --shadow-card: 0 3px 14px -6px var(--color-shadow-soft);
   --shadow-pop: 0 8px 28px rgba(27, 36, 52, 0.12);
 
   /* 圆角（收窄，参考 GitHub 6px 体系，避免笨重） */

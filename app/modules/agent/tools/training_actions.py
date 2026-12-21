@@ -46,14 +46,11 @@ class TrainingPlanItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercise_name: str = Field(min_length=1, max_length=128, description="动作名称")
-    body_part: str | None = Field(default=None, max_length=32, description="训练部位，可空")
     weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
                                     description="负重 kg，可空")
     sets: int | None = Field(default=None, ge=1, le=99, description="组数，可空")
     reps: str | None = Field(default=None, max_length=32,
                              description="每组次数，可空（如 8 或 8-10）")
-    target_weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
-                                           description="目标重量 kg，可空")
     remark: str | None = Field(default=None, max_length=255,
                                description="该动作的一句话备注，可空")
 
@@ -145,16 +142,16 @@ def _remark(value: str | None) -> str | None:
 
 def _item_signature(items) -> tuple:
     return tuple(
-        (item.exercise_name, item.body_part, _num(item.weight_kg), item.sets,
-         item.reps or None, _num(item.target_weight_kg), _remark(item.remark))
+        (item.exercise_name, _num(item.weight_kg), item.sets,
+         item.reps or None, _remark(item.remark))
         for item in items
     )
 
 
 def _record_signature(plan: TrainingRecord) -> tuple:
     return tuple(
-        (item.exercise_name, item.body_part, _num(item.weight_kg), item.sets,
-         item.reps or None, _num(item.target_weight_kg), item.remark or None)
+        (item.exercise_name, _num(item.weight_kg), item.sets,
+         item.reps or None, item.remark or None)
         for item in plan.items
     )
 
@@ -164,11 +161,9 @@ def _current_items(plan: TrainingRecord) -> list[TrainingPlanItemIn]:
     return [
         TrainingPlanItemIn(
             exercise_name=item.exercise_name,
-            body_part=item.body_part,
             weight_kg=_num(item.weight_kg),
             sets=item.sets,
             reps=item.reps,
-            target_weight_kg=_num(item.target_weight_kg),
             remark=item.remark,
         )
         for item in plan.items

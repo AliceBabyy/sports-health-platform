@@ -45,8 +45,8 @@ def test_training_normalize_cleans_noise_and_persists(db):
         "avg_heart_rate": "132", "max_heart_rate": 168,
         "calories": "320 kcal",
         "items": [
-            {"exercise_name": " 杠铃卧推 ", "body_part": "胸", "weight_kg": "40kg",
-             "sets": "3组", "reps": 10, "target_weight_kg": None,
+            {"exercise_name": " 杠铃卧推 ", "weight_kg": "40kg",
+             "sets": "3组", "reps": 10,
              "remark": " 最后一组需保护 "},
             {"exercise_name": "", "sets": 2},
         ],

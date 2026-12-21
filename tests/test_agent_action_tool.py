@@ -31,8 +31,8 @@ U1, U2 = 1, 2
 
 
 def _item(**kw):
-    base = {"exercise_name": "杠铃深蹲", "body_part": "腿", "weight_kg": 70,
-            "sets": 5, "reps": "8", "target_weight_kg": 80, "remark": "注意膝盖"}
+    base = {"exercise_name": "杠铃深蹲", "weight_kg": 70,
+            "sets": 5, "reps": "8", "remark": "注意膝盖"}
     base.update(kw)
     return TrainingPlanItemIn(**base)
 

@@ -238,11 +238,11 @@
 .ov-item-modal .ove-rows { overflow-x: auto; }
 .ov-item-modal .ove-row {
   display: grid;
-  grid-template-columns: 1.5fr 1fr .8fr .7fr .9fr .85fr 1.6fr 34px;
+  grid-template-columns: 1.5fr .8fr .7fr .9fr 1.6fr 34px;
   gap: 8px;
-  align-items: center;
+  align-items: start;
   margin-bottom: 8px;
-  min-width: 660px;
+  min-width: 560px;
 }
 .ov-item-modal .ove-row .input { width: 100%; box-sizing: border-box; }
 .ov-item-modal .ove-row .btn { padding: 3px 8px; }

@@ -61,14 +61,11 @@ class SportImportItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercise_name: str = Field(min_length=1, max_length=128, description="动作名称，如 杠铃卧推")
-    body_part: str | None = Field(default=None, max_length=32, description="训练部位，可空")
     weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
                                     description="负重 kg，可空")
     sets: int | None = Field(default=None, ge=1, le=99, description="组数，可空")
     reps: str | None = Field(default=None, max_length=32,
                              description="每组次数，可空，如 8 或 10+8+6")
-    target_weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
-                                           description="目标重量 kg，可空")
     remark: str | None = Field(default=None, max_length=255,
                                description="该动作的一句话备注，可空")
 
@@ -263,7 +260,7 @@ import_sport_records = StructuredTool.from_function(
         "把用户在对话中明确要求导入的、已经完成的健身/游泳/舞蹈记录写入平台（recorded）。"
         "只在用户说“记一下 / 导入 / 保存到运动记录”时调用；只是分享、询问或假设计划时不要调用。"
         "一次只选一种运动，可批量传多条记录；不要传 user_id、status、表名或 SQL。"
-        "健身填 warm_up（热身动作，可空）与 items[]（exercise_name 必填，可带 body_part/weight_kg/sets/reps/target_weight_kg/remark，remark 是该动作的一句话备注）；"
+        "健身填 warm_up（热身动作，可空）与 items[]（exercise_name 必填，可带 weight_kg/sets/reps/remark，remark 是该动作的一句话备注，可多行）；"
         "游泳填 distance_m（必填），可带 duration_min/main_stroke/total_strokes/laps/avg_stroke_rate/practice_plan；"
         "舞蹈填 dance_type/stars/teacher/style/duration_s；只知道分钟时用 duration_min。"
         "日期可空（默认今天），支持今天/昨天/前天或 YYYY-MM-DD；起止时间用 HH:MM 或完整 ISO。"

@@ -106,7 +106,6 @@ def clean_body_parts(parts: list[str] | None) -> list[str]:
 def sanitize(
     advice: DailyAdvice,
     hard_limits: list[dict] | None,
-    avoid_parts: list[str] | None = None,
 ) -> tuple[DailyAdvice, list[str]]:
     """按硬约束降档并清洗文本；返回 (清洗后的建议, warnings)。"""
     warnings: list[str] = []
@@ -123,7 +122,6 @@ def sanitize(
     verdict = _cap_text(advice.verdict, cap_verdict, VERDICT_MARKERS) or advice.verdict
     focus = advice.focus.strip()
     parts = clean_body_parts(advice.body_parts)
-    avoid = {str(part).strip() for part in (avoid_parts or []) if str(part).strip()}
 
     if intensity != advice.intensity:
         warnings.append(f"强度按硬约束由 {advice.intensity} 收敛为 {intensity}")
@@ -141,11 +139,6 @@ def sanitize(
             focus = "低强度有氧或恢复：今日不安排力量"
         parts = []
 
-    # 最近 2 天练过的部位今天不再重复安排；提示词负责解释，代码负责兜底清空
-    kept_parts = [part for part in parts if part not in avoid]
-    if kept_parts != parts:
-        warnings.append("建议部位包含最近 2 天已练部位，已移除")
-    parts = kept_parts
 
     text = clean_text(advice.text)
     if not text:
@@ -178,11 +171,7 @@ def generate_advice(facts: dict, model_name: str | None = None) -> tuple[DailyAd
             "cycle_scope": cycle_scope,
         },
     )
-    advice, warnings = sanitize(
-        raw,
-        facts.get("hard_limits") or [],
-        avoid_parts=(facts.get("recent_load") or {}).get("recent_parts_2d") or [],
-    )
+    advice, warnings = sanitize(raw, facts.get("hard_limits") or [])
     meta = {
         "model": current_alias("advice.daily", model_name),
         "prompt_version": PROMPT_ID,

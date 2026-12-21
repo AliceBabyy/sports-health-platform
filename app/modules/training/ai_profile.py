@@ -23,11 +23,9 @@ class AiTrainingItemOut(BaseModel):
     model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
 
     exercise_name: str = Field(description="动作名称，如 杠铃卧推")
-    body_part: str | None = Field(default=None, description="训练部位，只在用户明确提到时填写")
     weight_kg: float | None = Field(default=None, description="重量，单位 kg")
     sets: int | None = Field(default=None, description="组数")
     reps: str | None = Field(default=None, description="每组次数，保留原始写法，如 10+8+6")
-    target_weight_kg: float | None = Field(default=None, description="目标重量，单位 kg，只在用户提到时填写")
     remark: str | None = Field(default=None, description="该动作的一句话备注，只在用户明确提到时填写")
 
     @field_validator("exercise_name", mode="before")
@@ -35,12 +33,12 @@ class AiTrainingItemOut(BaseModel):
     def _name(cls, value):
         return clean_str(value) or ""
 
-    @field_validator("body_part", "reps", "remark", mode="before")
+    @field_validator("reps", "remark", mode="before")
     @classmethod
     def _text(cls, value):
         return clean_str(value)
 
-    @field_validator("weight_kg", "target_weight_kg", mode="before")
+    @field_validator("weight_kg", mode="before")
     @classmethod
     def _weight(cls, value):
         return to_weight_kg(value)
@@ -139,11 +137,9 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
                 continue
             items.append({
                 "exercise_name": name,
-                "body_part": clean_str(item.get("body_part"), max_length=32),
                 "weight_kg": to_weight_kg(item.get("weight_kg")),
                 "sets": to_int(item.get("sets")),
                 "reps": _clean_reps(item.get("reps")),
-                "target_weight_kg": to_weight_kg(item.get("target_weight_kg")),
                 "remark": clean_str(item.get("remark"), max_length=255),
             })
         if not items:

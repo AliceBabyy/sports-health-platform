@@ -131,11 +131,9 @@ async def import_plans(
         items = [
             PlanItemIn(
                 exercise_name=r["exercise_name"],
-                body_part=r["body_part"],
                 weight_kg=r["weight_kg"],
                 sets=r["sets"],
                 reps=r["reps"],
-                target_weight_kg=r["target_weight_kg"],
                 remark=r.get("item_remark"),
             )
             for r in rows

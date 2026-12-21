@@ -21,7 +21,7 @@ from main import app
 USER = 1
 ANCHOR = date(2026, 12, 2)          # 周三，所在周为 11-30（周一）~ 12-06（周日）
 MONDAY = monday_of(ANCHOR)
-ITEM = PlanItemIn(exercise_name="杠铃深蹲", body_part="腿", weight_kg=70, sets=5, reps="8")
+ITEM = PlanItemIn(exercise_name="杠铃深蹲", weight_kg=70, sets=5, reps="8")
 
 
 @pytest.fixture()

@@ -185,7 +185,7 @@
           dur = this.fmtDuration(Math.max(0, Math.round((Date.parse(row.end_time) - Date.parse(row.start_time)) / 1000)));
         }
         const kv = [
-          ['训练内容', row.body_parts_summary || '—'],
+          ['训练内容', (row.items || []).map(it => it.exercise_name).filter(Boolean).slice(0, 4).join(' + ') || '—'],
           ['起止时间', (row.start_time || row.end_time)
             ? ((row.start_time ? row.start_time.replace('T', ' ').slice(0, 16) : '—') + ' ~ ' + (row.end_time ? row.end_time.replace('T', ' ').slice(0, 16) : '—'))
             : '—'],
@@ -206,15 +206,14 @@
           const w = it.weight_kg != null ? it.weight_kg : '—';
           const s = it.sets != null ? it.sets : '—';
           const r = it.reps != null ? it.reps : '—';
-          const t = it.target_weight_kg != null ? it.target_weight_kg : '—';
           const rm = it.remark ? '<div class="dl-item-remark">' + esc(it.remark) + '</div>' : '';
-          return '<tr><td>' + esc(it.exercise_name) + rm + '</td><td>' + esc(it.body_part || '—') + '</td>' +
-            '<td class="num">' + esc(w) + '</td><td class="num">' + esc(s) + '</td><td class="num">' + esc(r) + '</td><td class="num">' + esc(t) + '</td></tr>';
+          return '<tr><td>' + esc(it.exercise_name) + rm + '</td>' +
+            '<td class="num">' + esc(w) + '</td><td class="num">' + esc(s) + '</td><td class="num">' + esc(r) + '</td></tr>';
         }).join('');
         let html = kvRows(kv);
         if (row.remark) html += '<div class="dl-remark">' + esc(row.remark) + '</div>';
         html += '<div class="dl-block"><div class="dl-block-title">动作明细（' + row.item_count + '）</div>' +
-          '<div class="table-wrap"><table class="tbl dl-tbl"><thead><tr><th>动作</th><th>部位</th><th>重量 kg</th><th>组数</th><th>每组个数</th><th>目标重量</th></tr></thead><tbody>' + items + '</tbody></table></div></div>';
+          '<div class="table-wrap"><table class="tbl dl-tbl"><thead><tr><th>动作</th><th>重量 kg</th><th>组数</th><th>每组个数</th></tr></thead><tbody>' + items + '</tbody></table></div></div>';
         if (rec && hasNote(row.note, ['rating', 'best_movement', 'notes', 'next_steps'])) {
           const n = row.note;
           html += '<div class="dl-block"><div class="dl-block-title">练后心得</div>' + kvRows([

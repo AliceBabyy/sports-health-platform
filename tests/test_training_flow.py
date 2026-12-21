@@ -10,9 +10,9 @@ from app.modules.training.schemas import PlanItemIn
 
 USER = 1
 
-ITEM = PlanItemIn(exercise_name="杠铃深蹲", body_part="腿", weight_kg=70, sets=5, reps="8")
-ITEM_MIX = PlanItemIn(exercise_name="杠铃卧推", body_part="胸", weight_kg=40, sets=3, reps="10+8+6")
-ITEM_EMPTY = PlanItemIn(exercise_name="拉伸放松", body_part=None, weight_kg=None, sets=None, reps=None)
+ITEM = PlanItemIn(exercise_name="杠铃深蹲", weight_kg=70, sets=5, reps="8")
+ITEM_MIX = PlanItemIn(exercise_name="杠铃卧推", weight_kg=40, sets=3, reps="10+8+6")
+ITEM_EMPTY = PlanItemIn(exercise_name="拉伸放松", weight_kg=None, sets=None, reps=None)
 
 
 def _today():
@@ -25,20 +25,26 @@ def test_create_and_get_plan(db):
     assert service.get_plan(db, USER, plan.id) is plan
     data = service.plan_to_dict(plan)
     assert data["item_count"] == 1
-    assert data["body_parts_summary"] == "腿"
+    assert "body_parts_summary" not in data
+    assert data["items"][0]["exercise_name"] == "杠铃深蹲"
     assert data["total_volume"] == 70 * 5 * 8
     assert data["items"][0]["sets"] == 5 and data["items"][0]["reps"] == "8"
 
 
-def test_weight_fields_accept_any_number_two_decimals(db):
-    """重量/目标重量：任意数值、保留两位小数（不再有 0~999 限值）。"""
-    item = PlanItemIn(exercise_name="哑铃飞鸟", body_part="胸", weight_kg=12.34, sets=3, reps="12",
-                      target_weight_kg=1000.55)
+def test_weight_accepts_any_number_two_decimals(db):
+    """重量：任意数值、保留两位小数；已删除的部位与目标重量禁止传入。"""
+    from pydantic import ValidationError
+
+    item = PlanItemIn(exercise_name="哑铃飞鸟", weight_kg=1000.55, sets=3, reps="12")
     plan = service.create_plan(db, USER, _today(), [item], status=TR_STATUS_RECORDED)
     db.refresh(plan)
     data = service.plan_to_dict(plan)
-    assert data["items"][0]["weight_kg"] == 12.34
-    assert data["items"][0]["target_weight_kg"] == 1000.55
+    assert data["items"][0]["weight_kg"] == 1000.55
+    assert set(data["items"][0]) == {"id", "exercise_name", "weight_kg", "sets", "reps", "remark", "sort"}
+    with pytest.raises(ValidationError):
+        PlanItemIn(exercise_name="卧推", body_part="胸")
+    with pytest.raises(ValidationError):
+        PlanItemIn(exercise_name="卧推", target_weight_kg=50)
 
 
 def test_heart_rate_and_calories_persist_in_plan_state(db):
@@ -101,7 +107,7 @@ def test_update_plan_edits_items(db):
     assert plan2.id == plan.id
     data = service.plan_to_dict(plan2)
     assert data["item_count"] == 2
-    assert data["body_parts_summary"] == "胸"
+    assert [item["exercise_name"] for item in data["items"]] == ["杠铃卧推", "拉伸放松"]
     # 编辑后仍可查询
     data2 = service.plan_to_dict(service.get_plan(db, USER, plan.id))
     assert data2["items"][0]["reps"] == "10+8+6"
@@ -214,7 +220,7 @@ def test_warm_up_roundtrip_update_and_copy(db):
 
 def test_item_remark_roundtrip_and_copy(db):
     """动作级备注：新建/编辑返回、复制到新日期都保留；与训练主表备注互不影响。"""
-    item = PlanItemIn(exercise_name="杠铃卧推", body_part="胸", weight_kg=40,
+    item = PlanItemIn(exercise_name="杠铃卧推", weight_kg=40,
                       sets=3, reps="10", remark="最后一组需保护")
     plan = service.create_plan(db, USER, date(2026, 11, 4), [item], remark="练胸")
     data = service.plan_to_dict(plan)
@@ -286,10 +292,9 @@ def test_reps_string_mixed_and_volume(db):
 
 
 def test_nullable_fields_and_zero_volume(db):
-    """部位/重量/组数/个数全部可空：透传 None，容量按 0 计。"""
+    """重量/组数/个数可空：透传 None，容量按 0 计。"""
     plan = service.create_plan(db, USER, _today(), [ITEM_EMPTY])
     data = service.plan_to_dict(plan)
-    assert data["items"][0]["body_part"] is None
     assert data["items"][0]["weight_kg"] is None
     assert data["items"][0]["sets"] is None
     assert data["items"][0]["reps"] is None

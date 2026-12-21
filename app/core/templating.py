@@ -46,31 +46,33 @@ def resolve_template(request: Request, template_name: str) -> str:
 
 WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 
-# 侧边栏分组结构（2026-11 改版）：运动训练/计划为分组头，健身/游泳/舞蹈为二级子菜单。
-# short：折叠态（仅图标/两字）显示文本。
+# 侧边栏结构（2026-12-21 改版）：动作分组为一级菜单「运动」，随记独立为一级菜单；
+# 分组头可跳转对应页面，chevron 仅负责展开/收起二级子菜单。
+# short：折叠态（仅两字/缩写）显示文本；page_title：侧栏名称与页面标题不一致时保留原面包屑标题。
 NAV_GROUPS = [
     {"key": "body", "url": "/body", "label": "身材数据", "short": "身材", "children": []},
-    {"key": "state_record", "url": "/state-record", "label": "状态记录", "short": "状态", "children": []},
     {
         "key": "overview",
         "url": "/overview",
-        "label": "运动训练/计划",
-        "short": "训练",
+        "label": "运动",
+        "short": "运动",
+        "page_title": "运动训练/计划",
         "children": [
             {"key": "reports", "url": "/reports", "label": "周/月运动报告", "short": "周/月运动报告"},
-            {"key": "notes", "url": "/notes", "label": "随记", "short": "随记"},
             {"key": "training", "url": "/training", "label": "💪健身", "short": "健身"},
             {"key": "swim", "url": "/swim", "label": "🏊‍♀️游泳", "short": "游泳"},
             {"key": "dance", "url": "/dance", "label": "💃舞蹈", "short": "舞蹈"},
         ],
     },
+    {"key": "state_record", "url": "/state-record", "label": "状态记录", "short": "状态", "children": []},
     {"key": "cycle", "url": "/cycle", "label": "生理周期", "short": "周期", "children": []},
+    {"key": "notes", "url": "/notes", "label": "随记", "short": "随记", "children": []},
     {"key": "agent", "url": "/agent", "label": "AI助手", "short": "AI", "children": [
         {"key": "agent_chat", "url": "/agent", "label": "对话", "short": "对话"},
         {"key": "agent_skills", "url": "/agent/skills", "label": "技能管理", "short": "技能管理"},
         {"key": "agent_personas", "url": "/agent/personas", "label": "角色管理", "short": "角色管理"},
     ]},
-    {"key": "profile", "url": "/profile", "label": "个人信息", "short": "我的", "children": [
+    {"key": "profile", "url": "/profile", "label": "个人信息与档案", "short": "档案", "children": [
         {"key": "profile_basic", "url": "/profile", "label": "账号资料", "short": "资料"},
         {"key": "health_profile", "url": "/profile/health-profile", "label": "健康/运动档案", "short": "档案"},
     ]},
@@ -89,7 +91,7 @@ NAV_GROUPS = [
     },
 ]
 
-PAGE_TITLE = {g["key"]: g["label"] for g in NAV_GROUPS}
+PAGE_TITLE = {g["key"]: g.get("page_title", g["label"]) for g in NAV_GROUPS}
 # 二级子菜单模块（健身/游泳/舞蹈）也应有面包屑标题
 for g in NAV_GROUPS:
     for c in g.get("children", []):

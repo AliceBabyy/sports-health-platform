@@ -29,7 +29,7 @@ from app.modules.training.schemas import PlanItemIn
 
 TODAY = date(2026, 11, 17)
 YESTERDAY = date(2026, 11, 16)
-ITEM = PlanItemIn(exercise_name="杠铃深蹲", body_part="腿", weight_kg=70, sets=5, reps="8")
+ITEM = PlanItemIn(exercise_name="杠铃深蹲", weight_kg=70, sets=5, reps="8")
 
 
 def _user(gender="女", uid=1, age=28):
@@ -169,7 +169,7 @@ def test_facts_counts_only_recorded_and_lists_plans(db):
     assert data["recent_load"]["window_30d"] == {
         "records": 1, "fitness": 1, "swim": 0, "dance": 0, "days": 30,
     }
-    assert data["recent_load"]["recent_parts_2d"] == ["腿"]  # 昨天练过，今天不再安排
+    assert data["recent_load"]["recent_exercises_2d"] == ["杠铃深蹲"]
 
 
 def test_facts_exposes_last_fitness_for_broadcast(db):
@@ -178,7 +178,7 @@ def test_facts_exposes_last_fitness_for_broadcast(db):
     last = data["recent_load"]["last_fitness"]
     assert last["date"] == YESTERDAY.isoformat()
     assert last["days_ago"] == 1
-    assert last["body_parts"] == ["腿"]
+    assert last["exercises"] == ["杠铃深蹲"]
     assert last["minutes"] == 30
 
 
@@ -407,14 +407,13 @@ def test_sanitize_keeps_condition_text_when_capping():
     assert cleaned.intensity == "低：RPE 9"
 
 
-def test_sanitize_drops_recently_trained_part():
+def test_sanitize_keeps_allowed_parts():
     cleaned, warnings = ai.sanitize(
         _advice(focus="有氧", body_parts=["腿", "背"]),
         [],
-        avoid_parts=["腿"],
     )
-    assert cleaned.body_parts == ["背"]
-    assert warnings
+    assert cleaned.body_parts == ["腿", "背"]
+    assert not warnings
 
 
 def test_sanitize_rest_clears_parts():

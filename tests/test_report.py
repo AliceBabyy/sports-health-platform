@@ -17,7 +17,7 @@ from app.modules.training.schemas import PlanItemIn
 
 TODAY = date(2026, 11, 17)
 LAST_WEEK = date(2026, 11, 9)  # 2026-11-09 周一 ~ 11-15 周日，已结束
-ITEM = PlanItemIn(exercise_name="杠铃深蹲", body_part="腿", weight_kg=70, sets=5, reps="8")
+ITEM = PlanItemIn(exercise_name="杠铃深蹲", weight_kg=70, sets=5, reps="8")
 
 
 def _user(gender="女", uid=1):

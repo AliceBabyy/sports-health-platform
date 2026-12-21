@@ -94,11 +94,9 @@ def _fitness_entry(row: TrainingRecord) -> dict:
         "avg_heart_rate": row.avg_heart_rate,
         "calories": _num(row.calories),
         "volume": data.get("total_volume", 0.0),
-        "body_parts": data.get("body_parts_summary", ""),
         "items": [
             {
                 "name": item.get("exercise_name"),
-                "part": item.get("body_part"),
                 "sets": item.get("sets"),
                 "reps": item.get("reps"),
                 "weight_kg": item.get("weight_kg"),
@@ -259,22 +257,16 @@ def _last_session_block(
     candidates: list[tuple[date, dict]] = []
     if fitness_row is not None:
         entry = _fitness_entry(fitness_row)
-        parts = [
-            part.strip()
-            for part in (entry.get("body_parts") or "").split("+")
-            if part.strip()
-        ]
-        if not parts:
-            parts = list(dict.fromkeys(
-                item.get("part") for item in entry.get("items") or [] if item.get("part")
-            ))
+        names = list(dict.fromkeys(
+            item.get("name") for item in entry.get("items") or [] if item.get("name")
+        ))
         candidates.append(
             (
                 fitness_row.date,
                 {
                     "type": "fitness",
                     "minutes": entry.get("minutes") or None,
-                    "summary": " + ".join(parts) if parts else "力量训练",
+                    "summary": " + ".join(names[:4]) if names else "力量训练",
                 },
             )
         )
@@ -411,8 +403,7 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
     window7 = {"records": 0, "minutes": 0, "volume": 0.0}
     window3 = {"records": 0, "minutes": 0, "volume": 0.0}
     window30 = {"records": 0, "fitness": 0, "swim": 0, "dance": 0}
-    body_parts: dict[str, int] = {}
-    parts_2d: dict[str, int] = {}
+    exercises_2d: dict[str, int] = {}
 
     for row in rows["fitness"]:
         if row.status != TR_STATUS_RECORDED:
@@ -430,12 +421,11 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
             window3["records"] += 1
             window3["minutes"] += minutes
             window3["volume"] += volume
-        for item in row.items or []:
-            if not item.body_part:
-                continue
-            body_parts[item.body_part] = body_parts.get(item.body_part, 0) + 1
-            if row.date >= start2:  # 昨天与今天练过的部位，今天不再练
-                parts_2d[item.body_part] = parts_2d.get(item.body_part, 0) + 1
+        if row.date >= start2:
+            for item in row.items or []:
+                name = (item.exercise_name or "").strip()
+                if name:
+                    exercises_2d[name] = exercises_2d.get(name, 0) + 1
 
     for key in ("swim", "dance"):
         for row in rows[key]:
@@ -480,24 +470,16 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
     last_fitness = None
     if last is not None:
         entry = _fitness_entry(last)
-        parts = [
-            part.strip()
-            for part in (entry.get("body_parts") or "").split("+")
-            if part.strip()
-        ]
-        if not parts:
-            parts = list(dict.fromkeys(
-                item.get("part")
-                for item in entry.get("items") or []
-                if item.get("part")
-            ))
+        exercises = list(dict.fromkeys(
+            item.get("name") for item in entry.get("items") or [] if item.get("name")
+        ))
         last_fitness = {
             "date": last.date.isoformat(),
             "days_ago": since["days"],
             "hours_ago": since["hours"],
             "minutes": entry.get("minutes"),
             "volume": entry.get("volume"),
-            "body_parts": parts,
+            "exercises": exercises,
             "item_count": entry.get("item_count"),
         }
 
@@ -508,8 +490,7 @@ def _recent_block(db: Session, user_id: int, day: date) -> dict:
         "window_7d": window7,
         "window_30d": window30,
         "habit": _habit_block(rows, day, last_session),
-        "body_part_counts": dict(sorted(body_parts.items(), key=lambda kv: -kv[1])),
-        "recent_parts_2d": sorted(parts_2d, key=lambda part: -parts_2d[part]),
+        "recent_exercises_2d": sorted(exercises_2d, key=lambda name: -exercises_2d[name]),
         "since_last_fitness": since,
         "last_fitness": last_fitness,
         "last_session": last_session,
@@ -618,7 +599,7 @@ def _hard_limits(body: dict, yesterday: dict, recent: dict, state: dict, today: 
     """代码判定的硬约束：cap_verdict / cap_intensity 是上限，不是取值。
 
     权重口径：周期四档与恢复是主信号；炎症按明显程度降档；单纯肌肉酸痛不触发硬约束
-    （只通过 recent_parts_2d 做部位避让，由提示词解释为正常训练反应）。
+    （单纯酸痛只由提示词结合备注与近期动作解释，不触发部位硬约束）。
     """
     limits: list[dict] = []
 

@@ -1,0 +1,55 @@
+{% extends "mobile/base.html" %}
+{% block title %}记录 · 体序{% endblock %}
+{% block content %}
+<div class="page-head record-home-head">
+  <h1>记录</h1>
+</div>
+
+<section class="record-overview" aria-labelledby="recordOverviewTitle">
+  <div class="record-section-head">
+    <h2 id="recordOverviewTitle">本月概览</h2>
+    <span id="recordOverviewMonth">{{ calendar.year }} 年 {{ calendar.month }} 月</span>
+  </div>
+  <div class="record-overview-grid">
+    <div><strong class="num" id="recordDayCount">{{ calendar.summary.record_days }}</strong><span>记录天数</span></div>
+    <div><strong class="num" id="recordItemCount">{{ calendar.summary.record_count }}</strong><span>状态条目</span></div>
+    <div><strong class="num" id="recordPeriodCount">{{ calendar.summary.period_days }}</strong><span>经期天数</span></div>
+  </div>
+  <div class="record-type-summary" id="recordTypeSummary"></div>
+</section>
+
+<section class="card record-calendar-card" aria-labelledby="recordCalendarTitle">
+  <div class="card-title">
+    <h2 id="recordCalendarTitle">月历</h2>
+    <div class="date-nav">
+      <button type="button" class="dn-btn" id="recordPrevMonth" aria-label="上一月">‹</button>
+      <button type="button" class="dn-today" id="recordCurrentMonth">今天</button>
+      <button type="button" class="dn-btn" id="recordNextMonth" aria-label="下一月">›</button>
+    </div>
+  </div>
+  <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+  <div class="cal-grid" id="recordCalGrid"></div>
+  <div class="record-calendar-legend"><span><i class="state-dot"></i>状态记录</span>{% if show_cycle %}<span><i class="period-dot"></i>经期</span>{% endif %}</div>
+</section>
+
+<nav class="record-entry-list" aria-label="记录分类">
+  <a href="/state-record?panel=daily&date={{ today_str }}">
+    <span class="record-entry-mark mood-mark"></span>
+    <span><strong>状态记录</strong><small>食欲、心情与身体感受</small></span><i>›</i>
+  </a>
+  {% if show_cycle %}
+  <a href="/cycle">
+    <span class="record-entry-mark cycle-mark"></span>
+    <span><strong>生理周期</strong><small>经期、疼痛与当日笔记</small></span><i>›</i>
+  </a>
+  {% endif %}
+</nav>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_RECORD_CAL = {{ calendar | tojson }};
+window.RECORD_TODAY = '{{ today_str }}';
+window.RECORD_TYPE_LABELS = {{ state_type_labels | tojson }};
+</script>
+<script src="/static/mobile/js/pages/record-home.js?v=20261221a"></script>
+{% endblock %}

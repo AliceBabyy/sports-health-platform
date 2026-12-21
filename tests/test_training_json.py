@@ -18,14 +18,14 @@ def _raw_plans() -> list:
             "remark": "练胸",
             "warm_up": "快走5分钟 + 肩袖激活2组",
             "items": [
-                {"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40, "sets": 3, "reps": "10+8+6", "target_weight_kg": 50, "remark": "最后一组需保护"},
-                {"exercise_name": "哑铃飞鸟", "body_part": "胸", "weight_kg": 15, "sets": 3, "reps": "12"},
+                {"exercise_name": "杠铃卧推", "weight_kg": 40, "sets": 3, "reps": "10+8+6", "remark": "最后一组需保护"},
+                {"exercise_name": "哑铃飞鸟", "weight_kg": 15, "sets": 3, "reps": "12"},
             ],
         },
         {
             "date": "2026-11-08",
             "remark": None,
-            "items": [{"exercise_name": "杠铃深蹲", "body_part": "腿", "weight_kg": 70, "sets": 4, "reps": "8", "target_weight_kg": 80}],
+            "items": [{"exercise_name": "杠铃深蹲", "weight_kg": 70, "sets": 4, "reps": "8"}],
         },
     ]
 
@@ -43,7 +43,7 @@ def test_json_import_valid_plans(db):
     assert p1.warm_up == "快走5分钟 + 肩袖激活2组"
     assert p1.status == TR_STATUS_RECORDED and p1.end_time is None
     assert [i.exercise_name for i in p1.items] == ["杠铃卧推", "哑铃飞鸟"]
-    assert p1.items[0].reps == "10+8+6" and p1.items[0].target_weight_kg == 50
+    assert p1.items[0].reps == "10+8+6" and p1.items[0].weight_kg == 40
     assert p1.items[0].remark == "最后一组需保护"
     assert p1.items[1].remark is None
     assert p2.date == date(2026, 11, 8) and p2.remark is None
@@ -136,7 +136,7 @@ def test_json_import_rejects_non_object_and_oversize_fields():
             "remark": "x" * 300,
             "warm_up": "y" * 300,
             "items": [
-                {"exercise_name": "长动作名" * 40, "body_part": "部位" * 20, "weight_kg": 1500, "sets": 0,
+                {"exercise_name": "长动作名" * 40, "weight_kg": 1500, "sets": 0,
                  "remark": "x" * 300},
             ],
         },

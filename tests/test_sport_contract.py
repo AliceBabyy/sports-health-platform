@@ -57,7 +57,7 @@ def test_training_item_remark_roundtrip(client):
         "remark": "练胸",
         "warm_up": "快走5分钟 + 肩袖激活2组",
         "items": [{
-            "exercise_name": "杠铃卧推", "body_part": "胸",
+            "exercise_name": "杠铃卧推",
             "weight_kg": 40, "sets": 3, "reps": "10", "remark": "最后一组需保护",
         }],
     }

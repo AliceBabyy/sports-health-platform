@@ -4,8 +4,8 @@
     {"plans": [
         {"date": "2026-11-04", "remark": "练胸", "warm_up": "快走5分钟 + 肩袖激活2组",
          "avg_heart_rate": 132, "max_heart_rate": 168, "calories": 320,
-         "items": [{"exercise_name": "杠铃卧推", "body_part": "胸", "weight_kg": 40,
-                    "sets": 3, "reps": "10+8+6", "target_weight_kg": 50,
+         "items": [{"exercise_name": "杠铃卧推", "weight_kg": 40,
+                    "sets": 3, "reps": "10+8+6",
                     "remark": "最后一组需保护"}]},
         ...
     ]}
@@ -25,11 +25,9 @@ FIELD_CN = {
     "max_heart_rate": "最大心率",
     "calories": "热量",
     "exercise_name": "动作名称",
-    "body_part": "部位",
     "weight_kg": "重量 kg",
     "sets": "组数",
     "reps": "每组个数",
-    "target_weight_kg": "目标重量 kg",
     "items": "动作列表",
 }
 

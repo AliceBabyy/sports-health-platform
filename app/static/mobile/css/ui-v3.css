@@ -1646,12 +1646,12 @@ body.mobile-view {
 .mobile-view .btn-sm { min-height: 32px; border-radius: 8px; }
 
 /* 身材页六个高频操作：三列紧凑入口，减少两行大按钮的压迫感 */
-body.mobile-view[data-active="body"] .page-head-actions.add-actions {
+body.mobile-view[data-active="body"] .page-head-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions .btn {
+body.mobile-view[data-active="body"] .page-head-actions .btn {
   width: 100%;
   padding-left: 6px;
   padding-right: 6px;
@@ -2033,7 +2033,7 @@ body.mobile-view[data-active="body"] .stat-grid:first-of-type .stat-card:first-c
   .mobile-view .sum-value,
   .mobile-view .um-stat-value { font-size: 19px !important; }
   .mobile-view .girth-grid .stat-card .value { font-size: 17px !important; }
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions .btn { font-size: 11.5px; }
+  body.mobile-view[data-active="body"] .page-head-actions .btn { font-size: 11.5px; }
 }
 
 /* V2.56.1 细节修正：统一标题字重，并清除工作台自定义主按钮/浮卡残留 */
@@ -2294,28 +2294,28 @@ body.mobile-view {
 .mobile-view .actions-divider { display: none !important; }
 
 /* 首页：两类记录是主任务，目标与导入导出降为轻量工具 */
-body.mobile-view[data-active="body"] .page-head-actions.add-actions {
+body.mobile-view[data-active="body"] .page-head-actions {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px 8px;
   margin-top: 14px;
   padding-bottom: 16px;
   border-bottom: 1px solid #eeeeee;
 }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddBasic,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGirth {
+body.mobile-view[data-active="body"] .page-head-actions #btnAddBasic,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth {
   grid-column: span 2;
   min-height: 42px;
   margin-bottom: 5px;
   font-size: 13px;
 }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGirth {
+body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth {
   background: var(--m-accent-soft) !important;
   color: var(--m-accent-deep) !important;
 }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGoal,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddTarget,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnImportExcel,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnExportExcel {
+body.mobile-view[data-active="body"] .page-head-actions #btnAddGoal,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddTarget,
+body.mobile-view[data-active="body"] .page-head-actions #btnImportExcel,
+body.mobile-view[data-active="body"] .page-head-actions #btnExportExcel {
   min-height: 34px;
   padding: 7px 2px;
   background: transparent !important;
@@ -2753,13 +2753,13 @@ body.mobile-view .sr-cal-cell.selected {
 
 @media (max-width: 360px) {
   .mobile-view .content { padding-left: 16px; padding-right: 16px; }
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions {
+  body.mobile-view[data-active="body"] .page-head-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGoal,
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddTarget,
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnImportExcel,
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnExportExcel { grid-column: span 1; }
+  body.mobile-view[data-active="body"] .page-head-actions #btnAddGoal,
+  body.mobile-view[data-active="body"] .page-head-actions #btnAddTarget,
+  body.mobile-view[data-active="body"] .page-head-actions #btnImportExcel,
+  body.mobile-view[data-active="body"] .page-head-actions #btnExportExcel { grid-column: span 1; }
   body.mobile-view[data-active="body"] .page-head + .stat-grid { gap: 0 10px !important; }
   body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:first-child .value { font-size: 32px !important; }
   body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:not(:first-child) .value { font-size: 18px !important; }
@@ -2778,8 +2778,8 @@ body.mobile-view .sr-cal-cell.selected {
   justify-content: flex-start;
 }
 .mobile-view .ov-page-head .ov-report-links { order: 0; }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddBasic,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGirth,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddBasic,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth,
 body.mobile-view[data-active="training"] .page-head-actions #btnNewPlan,
 body.mobile-view[data-active="training"] .page-head-actions #btnNewRecord,
 body.mobile-view[data-active="swim"] .page-head-actions #btnNewPlan,
@@ -2788,10 +2788,10 @@ body.mobile-view[data-active="dance"] .page-head-actions #btnNewPlan,
 body.mobile-view[data-active="dance"] .page-head-actions #btnNewRecord {
   font-weight: 500 !important;
 }
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGoal,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddTarget,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnImportExcel,
-body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnExportExcel,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddGoal,
+body.mobile-view[data-active="body"] .page-head-actions #btnAddTarget,
+body.mobile-view[data-active="body"] .page-head-actions #btnImportExcel,
+body.mobile-view[data-active="body"] .page-head-actions #btnExportExcel,
 body.mobile-view[data-active="training"] .page-head-actions #btnImportExcel,
 body.mobile-view[data-active="training"] .page-head-actions #btnImportJson,
 body.mobile-view[data-active="training"] .page-head-actions #btnImportAi,
@@ -2870,8 +2870,8 @@ body.mobile-view[data-active="dance"] .page-head-actions #btnImportAi {
 
 /* V2.57.2 窄屏密度与健康档案细节 */
 @media (max-width: 360px) {
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddBasic,
-  body.mobile-view[data-active="body"] .page-head-actions.add-actions #btnAddGirth { grid-column: span 1; }
+  body.mobile-view[data-active="body"] .page-head-actions #btnAddBasic,
+  body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth { grid-column: span 1; }
 }
 .mobile-view .hp-stat b {
   color: #454545 !important;
@@ -2996,7 +2996,7 @@ body.mobile-view .page-head h1 {
   letter-spacing: -0.02em;
 }
 body.mobile-view .page-head .page-head-actions { margin-top: 18px; }
-body.mobile-view[data-active="body"] .page-head .page-head-actions.add-actions { margin-top: 18px; }
+body.mobile-view[data-active="body"] .page-head .page-head-actions { margin-top: 18px; }
 .mobile-view .ov-page-head { margin-bottom: 22px; }
 .mobile-view .skills-work {
   scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 18px);
@@ -3028,7 +3028,7 @@ body.mobile-view .page-head {
 }
 body.mobile-view .page-head h1 { line-height: 1.5; }
 body.mobile-view .page-head .page-head-actions,
-body.mobile-view[data-active="body"] .page-head .page-head-actions.add-actions { margin-top: 22px; }
+body.mobile-view[data-active="body"] .page-head .page-head-actions { margin-top: 22px; }
 body.mobile-view .ov-page-head { margin-bottom: 26px; }
 body.mobile-view[data-active="agent_chat"] .content { padding-top: 0; }
 .mobile-view .skills-work { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 26px); }
@@ -3325,3 +3325,164 @@ body.mobile-view.records-focus #stateRecordsCard .mobile-cards table.tbl td.cell
   .mobile-view .chat-head .chat-model { min-width: 100px; max-width: 132px; padding-left: 8px; font-size: 10.5px; }
   .mobile-view .chat-head .chat-title { font-size: 11px; }
 }
+
+/* V2.61 手机端细节：低强调新建入口、记录主页、周期笔记与紧凑模型选择 */
+.mobile-view .page-head-actions { justify-content: flex-end; gap: 2px; margin-top: 8px; }
+.mobile-view .page-head-actions .btn,
+.mobile-view .page-head-actions .btn-primary {
+  flex: 0 0 auto; width: auto; min-height: 34px; height: 34px; padding: 0 8px;
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none;
+  color: #68736d; font-size: 12px; font-weight: 400;
+}
+.mobile-view .page-head-actions .btn:active { background: #f5f5f5; }
+.mobile-view #btnImportExcel,
+.mobile-view #btnImportJson { display: none !important; }
+.mobile-view textarea.auto-textarea { overflow: hidden; resize: none; line-height: 1.55; }
+.mobile-view .plan-form-scroll .plan-form-head,
+.mobile-view .plan-form-scroll .plan-form-item { min-width: 0; }
+.mobile-view .plan-form-item {
+  grid-template-columns: 28px repeat(3, minmax(0, 1fr)) 32px;
+  gap: 10px 8px; padding: 12px 0; border-bottom: 1px solid #eeeeee;
+}
+.mobile-view .plan-form-item .pf-handle { grid-column: 1; grid-row: 1; }
+.mobile-view .plan-form-item .pf-cell:nth-child(2) { grid-column: 2 / 5; grid-row: 1; }
+.mobile-view .plan-form-item .pf-cell:nth-child(3) { grid-column: 2; grid-row: 2; }
+.mobile-view .plan-form-item .pf-cell:nth-child(4) { grid-column: 3; grid-row: 2; }
+.mobile-view .plan-form-item .pf-cell:nth-child(5) { grid-column: 4; grid-row: 2; }
+.mobile-view .plan-form-item .pf-cell-full { grid-column: 1 / -1; grid-row: 3; }
+.mobile-view .plan-form-item .pf-del { grid-column: 5; grid-row: 1; }
+.mobile-view .ov-item-modal .ove-rows { overflow: visible; }
+.mobile-view .ov-item-modal .ove-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 34px; min-width: 0;
+  gap: 10px 8px; padding: 12px 0; border-bottom: 1px solid #eeeeee;
+}
+.mobile-view .ov-item-modal .ove-row input[name="exercise_name"],
+.mobile-view .ov-item-modal .ove-row textarea { grid-column: 1 / -1; }
+
+/* 月视图只显示低占用运动圆点，覆盖此前无卡片样式对 chip 的透明背景。 */
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip {
+  width: 5px; height: 5px; min-width: 5px; padding: 0; border: 0; border-radius: 50%;
+  background: currentColor !important; font-size: 0;
+}
+body.mobile-view .ov-cal-cell .cd-marks .oc-fitness { color: #4b876b; }
+body.mobile-view .ov-cal-cell .cd-marks .oc-swim { color: #4b8296; }
+body.mobile-view .ov-cal-cell .cd-marks .oc-dance { color: #9a8198; }
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip.is-planned { opacity: .38; }
+
+/* 记录主页 */
+.mobile-view .record-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mobile-view .record-section-head h2,
+.mobile-view .record-calendar-card h2 { margin: 0; font-size: 15px; font-weight: 400; color: #555e59; }
+.mobile-view .record-section-head > span { color: #999; font-size: 12px; }
+.mobile-view .record-overview { padding: 0 0 24px; border-bottom: 1px solid #ececec; }
+.mobile-view .record-overview-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 20px; }
+.mobile-view .record-overview-grid > div { text-align: center; border-right: 1px solid #eeeeee; }
+.mobile-view .record-overview-grid > div:last-child { border-right: 0; }
+.mobile-view .record-overview-grid strong { display: block; font-size: 25px; line-height: 1.3; font-weight: 300; color: #4e5b54; }
+.mobile-view .record-overview-grid span { display: block; margin-top: 5px; color: #929792; font-size: 11px; }
+.mobile-view .record-type-summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin-top: 18px; color: #929792; font-size: 11px; }
+.mobile-view .record-type-summary b { margin-left: 2px; font-weight: 400; color: #666; }
+.mobile-view .record-calendar-card { margin-top: 24px; padding: 0; border: 0; box-shadow: none; }
+.mobile-view .record-calendar-card .cal-grid { gap: 4px 0; }
+.mobile-view .record-calendar-card .cal-day {
+  position: relative; min-height: 56px; padding: 7px 2px; border: 0; border-radius: 8px;
+  background: transparent; color: #59635d;
+}
+.mobile-view .record-calendar-card .cal-day.today-cell .cd-num { color: #4b876b; }
+.mobile-view .record-calendar-card .cal-day:active { background: #f5f5f5; }
+.mobile-view .record-calendar-card .cd-phase { margin-top: 3px; font-size: 9px; color: #9a9a9a; }
+.mobile-view .record-day-dots { display: flex; justify-content: center; gap: 4px; min-height: 5px; margin-top: 4px; }
+.mobile-view .state-dot, .mobile-view .period-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; }
+.mobile-view .state-dot { background: #5c8b72; }
+.mobile-view .period-dot { background: #c693a0; }
+.mobile-view .record-calendar-legend { display: flex; gap: 16px; margin-top: 12px; color: #999; font-size: 10px; }
+.mobile-view .record-calendar-legend span { display: flex; align-items: center; gap: 5px; }
+.mobile-view .record-entry-list { margin-top: 28px; border-top: 1px solid #ececec; }
+.mobile-view .record-entry-list a { display: flex; align-items: center; gap: 13px; min-height: 76px; border-bottom: 1px solid #ececec; color: #59635d; text-decoration: none; }
+.mobile-view .record-entry-list a > span:nth-child(2) { flex: 1; }
+.mobile-view .record-entry-list strong { display: block; font-size: 15px; font-weight: 400; }
+.mobile-view .record-entry-list small { display: block; margin-top: 5px; color: #999; font-size: 11px; }
+.mobile-view .record-entry-list i { color: #aaa; font-style: normal; font-size: 20px; }
+.mobile-view .record-entry-mark { width: 8px; height: 8px; border-radius: 50%; }
+.mobile-view .mood-mark { background: #7c9b88; }
+.mobile-view .cycle-mark { background: #c693a0; }
+
+/* 状态填写：两个有名称的内容分区，不增加浮卡。 */
+.mobile-view .state-group { padding: 20px 0 4px; border-bottom: 1px solid #ececec; }
+.mobile-view .state-group:first-child { padding-top: 4px; }
+.mobile-view .state-group h2 { margin: 0 0 12px; font-size: 15px; font-weight: 400; color: #59635d; }
+.mobile-view .state-group .dd-block { padding: 14px 0; border-top: 1px solid #f0f0f0; }
+
+/* 周期页：白底、细分隔、低强调选中态。 */
+.mobile-view .cycle .card { border: 0; box-shadow: none; }
+.mobile-view .cycle-layout { gap: 24px; }
+.mobile-view .cycle .cal-card { padding: 0; }
+.mobile-view .cycle .cal-day { min-height: 62px; border-radius: 8px; }
+.mobile-view .cycle .cal-day.selected { background: #f5f5f5; box-shadow: inset 0 0 0 1px #e7e7e7; }
+.mobile-view .cycle .cal-day.period-recorded { background: #fcf7f8; }
+.mobile-view .cycle .cal-day .cd-sport { font-size: 9px; }
+.mobile-view .cycle-side { gap: 0; }
+.mobile-view .cycle .day-detail { padding: 22px 0; border-top: 1px solid #ececec; border-bottom: 1px solid #ececec; }
+.mobile-view .cycle .day-detail .dd-head { align-items: center; }
+.mobile-view .cycle .day-detail .dd-date { font-size: 19px; font-weight: 300; color: #535c57; }
+.mobile-view .cycle .day-detail .tag { border: 0; background: #f5f5f5; box-shadow: none; font-weight: 400; }
+.mobile-view .cycle .day-detail .dd-block { padding: 16px 0; border-top: 1px solid #f0f0f0; }
+.mobile-view .cycle .today-note-card { padding: 22px 0; }
+.mobile-view .cycle .note-head { min-height: 24px; }
+.mobile-view .cycle .note-date { margin: 6px 0 12px; color: #999; font-size: 11px; }
+.mobile-view .cycle .note-input { min-height: 104px; padding: 12px; border: 0; border-radius: 8px; background: #f6f6f6; box-shadow: none; }
+.mobile-view .note-save-status { color: #999; font-size: 11px; font-weight: 400; }
+.mobile-view .note-save-status.failed { color: #a06f73; }
+.mobile-view .cycle .pain-group { gap: 6px; }
+.mobile-view .cycle .pain-btn { min-height: 36px; border: 0; background: #f5f5f5; box-shadow: none; }
+
+/* AI 模型：页头小按钮，点击展开页内列表；原 select 只作为共享逻辑的数据源。 */
+.mobile-view .model-picker { position: relative; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.mobile-view .model-picker-trigger {
+  display: flex; align-items: center; gap: 5px; max-width: 138px; min-height: 34px;
+  padding: 3px 6px; border: 0; border-radius: 6px; background: transparent;
+  color: #737d77; font-size: 11px; font-weight: 400;
+}
+.mobile-view .model-picker-trigger:active { background: #f5f5f5; }
+.mobile-view .model-picker-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-view .model-picker-trigger i { flex: 0 0 auto; color: #999; font-style: normal; }
+.mobile-view .model-native-select { display: none !important; }
+.mobile-view .model-picker-menu {
+  position: absolute; z-index: 140; top: 39px; right: 0; width: 224px; max-height: 320px; overflow-y: auto;
+  padding: 6px; border: 1px solid #e8e8e8; border-radius: 10px; background: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
+}
+.mobile-view .model-picker-menu[hidden] { display: none; }
+.mobile-view .model-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  min-height: 42px; padding: 8px 10px; border: 0; border-radius: 6px; background: #fff;
+  color: #646c67; text-align: left; font-size: 12px; font-weight: 400;
+}
+.mobile-view .model-option.active { background: #f4f7f5; color: #4b6d5a; }
+.mobile-view .model-option i { color: #5d8870; font-style: normal; }
+@media (max-width: 360px) {
+  .mobile-view .model-picker-trigger { max-width: 112px; }
+  .mobile-view .model-picker-menu { width: 208px; }
+}
+
+/* 覆盖早期按页面 ID 设置的大色块按钮与网格动作区。 */
+body.mobile-view .page-head-actions {
+  display: flex !important; flex-direction: row !important; flex-wrap: wrap !important;
+  justify-content: flex-end !important; gap: 2px !important; margin-top: 8px !important;
+}
+body.mobile-view .page-head-actions .actions-divider { display: none !important; }
+body.mobile-view .page-head-actions .btn,
+body.mobile-view .page-head-actions .btn-primary {
+  flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
+  min-height: 34px !important; height: 34px !important; padding: 0 8px !important;
+  border: 0 !important; border-radius: 6px !important; background: transparent !important;
+  box-shadow: none !important; color: #68736d !important; font-size: 12px !important; font-weight: 400 !important;
+}
+body.mobile-view .page-head-actions .btn:active { background: #f5f5f5 !important; }
+body.mobile-view .record-calendar-card .cal-week,
+body.mobile-view .record-calendar-card .cal-grid {
+  display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  width: 100%; min-width: 0;
+}
+body.mobile-view .record-calendar-card .cal-week { gap: 0; margin: 16px 0 4px; color: #999; font-size: 11px; text-align: center; }
+body.mobile-view .record-calendar-card .cal-day { width: 100%; min-width: 0; }

@@ -13,7 +13,7 @@ from app.modules.training.schemas import PlanItemIn
 
 USER = 1
 
-ITEM = PlanItemIn(exercise_name="杠铃深蹲", body_part="腿", weight_kg=70, sets=5, reps="8")
+ITEM = PlanItemIn(exercise_name="杠铃深蹲", weight_kg=70, sets=5, reps="8")
 
 
 def _seed(db):

@@ -202,33 +202,42 @@ def batch_delete(db: Session, user_id: int, items: list[dict]) -> dict:
 
 
 def calendar_with_records(db: Session, user, year: int, month: int) -> dict:
-    """月历：复用周期推算阶段，附当日是否有状态记录；非女性 / 无周期记录时阶段置空。"""
+    """月历：周期阶段、当日状态类型及本月概览；非女性账号不暴露周期阶段。"""
     cal = cycle_service.calendar_month(db, user.id, year, month)
     has_cycle = bool(cal["overview"]["has_records"]) and is_female(user.gender)
 
-    record_dates: set[str] = set()
     last_day = _calendar.monthrange(year, month)[1]
     month_start = date(year, month, 1)
     month_end = date(year, month, last_day)
-    for t in STATE_TYPES:
-        model = STATE_MODELS[t]
+    type_counts = {key: 0 for key in STATE_TYPES}
+    types_by_date: dict[str, list[str]] = {}
+    for type_key in STATE_TYPES:
+        model = STATE_MODELS[type_key]
         rows = (
             db.query(model.date)
             .filter(model.user_id == user.id, model.date >= month_start, model.date <= month_end)
             .all()
         )
-        record_dates.update(r[0].isoformat() for r in rows)
+        type_counts[type_key] = len(rows)
+        for row in rows:
+            day_key = row[0].isoformat()
+            types_by_date.setdefault(day_key, []).append(type_key)
 
     days = []
+    period_days = 0
     for d in cal["days"]:
         phase_key = d["phase_key"] if has_cycle else None
+        record_types = types_by_date.get(d["date"], [])
+        if has_cycle and d.get("period_state") == "recorded":
+            period_days += 1
         days.append(
             {
                 "date": d["date"],
                 "phase_key": phase_key,
                 "phase_group": PHASE_GROUP_MAP.get(phase_key) if phase_key else None,
                 "phase_label": d["phase_label"] if phase_key else None,
-                "has_record": d["date"] in record_dates,
+                "has_record": bool(record_types),
+                "record_types": record_types,
             }
         )
     return {
@@ -237,4 +246,10 @@ def calendar_with_records(db: Session, user, year: int, month: int) -> dict:
         "cycle_enabled": is_female(user.gender),
         "has_cycle": has_cycle,
         "days": days,
+        "summary": {
+            "record_days": sum(1 for day in days if day["has_record"]),
+            "record_count": sum(type_counts.values()),
+            "type_counts": type_counts,
+            "period_days": period_days,
+        },
     }

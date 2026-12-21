@@ -39,11 +39,9 @@ def test_parse_fenced_json_converts_units_and_blank_fields():
         "calories": "",
         "items": [{
           "exercise_name": "坐式腹部训练机",
-          "body_part": "",
           "weight_kg": "22.5磅",
           "sets": "3",
           "reps": 12,
-          "target_weight_kg": "",
           "remark": "最后一组需保护"
         }]
       }],
@@ -58,7 +56,6 @@ def test_parse_fenced_json_converts_units_and_blank_fields():
     assert item.weight_kg == 10.21
     assert item.sets == 3
     assert item.reps == "12"
-    assert item.target_weight_kg is None
     assert item.remark == "最后一组需保护"
 
 

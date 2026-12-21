@@ -139,3 +139,31 @@ def test_mobile_keyboard_back_navigation_rulers_and_agent_model_header():
     assert "gender === '男' ? 75" in ruler_js
     assert "gender === '女' ? 160" in ruler_js
     assert "gender === '女' ? 60" in ruler_js
+
+
+def test_mobile_record_home_cycle_autosave_and_compact_controls():
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    home = (mobile / "state_record" / "home.html").read_text(encoding="utf-8")
+    assert "本月概览" in home and "recordCalGrid" in home
+    assert '/state-record?panel=daily&date=' in home
+    assert 'href="/cycle"' in home
+
+    cycle = (mobile / "cycle" / "index.html").read_text(encoding="utf-8")
+    assert "当日笔记" in cycle
+    assert "btnSaveTodayNote" not in cycle
+    assert "mobile/js/pages/cycle.js" in cycle
+    cycle_js = (root.parent / "static" / "mobile" / "js" / "pages" / "cycle.js").read_text(encoding="utf-8")
+    assert "setTimeout(flushNote, 800)" in cycle_js
+    assert "state.selected" in cycle_js and "'/api/cycle/note/' + day" in cycle_js
+
+    agent = (mobile / "agent" / "index.html").read_text(encoding="utf-8")
+    assert "mobile/js/pages/agent-model.js" in agent
+    desktop_agent = (root / "agent" / "index.html").read_text(encoding="utf-8")
+    assert "agent-model.js" not in desktop_agent
+
+    app_js = (root.parent / "static" / "mobile" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "isProfileHome" in app_js and "isRecordHome" in app_js
+    css = (root.parent / "static" / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    assert "#btnImportExcel" in css and "#btnImportJson" in css
+    assert "background: currentColor !important" in css

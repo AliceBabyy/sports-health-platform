@@ -30,11 +30,9 @@ def _item_dict(item: TrainingRecordItem) -> dict:
         "id": item.id,
         "sort": item.sort,
         "exercise_name": item.exercise_name,
-        "body_part": item.body_part,
         "weight_kg": float(item.weight_kg) if item.weight_kg is not None else None,
         "sets": item.sets,
         "reps": item.reps,
-        "target_weight_kg": float(item.target_weight_kg) if item.target_weight_kg is not None else None,
         "remark": item.remark,
     }
 
@@ -67,7 +65,6 @@ def plan_to_dict(plan: TrainingRecord | None) -> dict | None:
         return None
     items = plan.items if plan.items is not None else []
     total_volume = sum(_item_volume(i) for i in items)
-    body_parts = list(dict.fromkeys(i.body_part for i in items if i.body_part))
     return {
         "id": plan.id,
         "date": plan.date.isoformat(),
@@ -83,7 +80,6 @@ def plan_to_dict(plan: TrainingRecord | None) -> dict | None:
         "item_count": len(items),
         "total_sets": sum((i.sets or 0) for i in items),
         "total_volume": round(total_volume, 1),
-        "body_parts_summary": " + ".join(body_parts) if body_parts else "",
         "items": [_item_dict(i) for i in items],
         "note": (
             {
@@ -157,18 +153,16 @@ def get_plans_by_date(db: Session, user_id: int, date: date) -> list[TrainingRec
 # ---------- 写（id 维度 CRUD） ----------
 
 def replace_items(plan: TrainingRecord, items_payload) -> None:
-    """整体替换计划明细（期望重量等字段按提交值；部位/重量/组数/个数可空）。"""
+    """整体替换计划明细；动作名称、重量、组数、次数与备注可空字段按统一契约落库。"""
     plan.items.clear()
     for idx, payload in enumerate(items_payload):
         plan.items.append(
             TrainingRecordItem(
                 sort=idx + 1,
                 exercise_name=payload.exercise_name,
-                body_part=payload.body_part or None,
                 weight_kg=payload.weight_kg,
                 sets=payload.sets,
                 reps=payload.reps or None,
-                target_weight_kg=payload.target_weight_kg,
                 remark=payload.remark or None,
             )
         )
@@ -298,11 +292,9 @@ def copy_plan_to_date(db: Session, user_id: int, training_id: int, target_date: 
             TrainingRecordItem(
                 sort=i.sort,
                 exercise_name=i.exercise_name,
-                body_part=i.body_part,
                 weight_kg=i.weight_kg,
                 sets=i.sets,
                 reps=i.reps,
-                target_weight_kg=i.target_weight_kg,
                 remark=i.remark,
             )
         )

@@ -35,8 +35,8 @@
   const state = {
     cal: window.INIT_CAL,
     daily: window.INIT_DAILY || {},
-    selected: window.TODAY_STR,
-    renderedDay: window.TODAY_STR, // 当前 DOM 中「当日状态」对应的日期，防止换日瞬间把旧输入写到新日期
+    selected: window.INIT_DATE || window.TODAY_STR,
+    renderedDay: window.INIT_DATE || window.TODAY_STR, // 当前 DOM 中「当日状态」对应的日期，防止换日瞬间把旧输入写到新日期
     page: 1,
     filterType: '',
     checked: {},   // key = id:type → {id, type}
@@ -152,7 +152,10 @@
   }
 
   /* ---------- 右栏当日详情（各记录项就地填写） ---------- */
-  function blockTitle(type) { return '今日' + (TYPE_LABELS[type] || '') + '状况'; }
+  function blockTitle(type) {
+    const label = TYPE_LABELS[type] || '';
+    return document.body.classList.contains('mobile-view') ? label + '状况' : '今日' + label + '状况';
+  }
 
   function renderDetail(dayStr) {
     dayStr = dayStr || state.selected;
@@ -189,6 +192,31 @@
     html += '<div class="dd-grid">' + blocks + '</div>';
 
     document.getElementById('dayDetail').innerHTML = html;
+    if (document.body.classList.contains('mobile-view')) {
+      const grid = document.querySelector('#dayDetail .dd-grid');
+      const groups = [
+        { title: '饮食与情绪', types: ['appetite', 'mood'] },
+        { title: '身体感受', types: ['inflammation', 'myalgia', 'recovery'] },
+      ];
+      const grouped = document.createElement('div');
+      grouped.className = 'state-groups';
+      groups.forEach(function (group) {
+        const section = document.createElement('section');
+        section.className = 'state-group';
+        const title = document.createElement('h2');
+        title.textContent = group.title;
+        section.appendChild(title);
+        const content = document.createElement('div');
+        content.className = 'state-group-list';
+        group.types.forEach(function (type) {
+          const block = grid.querySelector('.dd-block[data-type="' + type + '"]');
+          if (block) content.appendChild(block);
+        });
+        section.appendChild(content);
+        grouped.appendChild(section);
+      });
+      grid.replaceWith(grouped);
+    }
     state.renderedDay = dayStr;
 
     // 回填当日已有记录；星级三态：null=未评，0=最低分，1~5；情绪为多选键数组；食欲为五档单选键

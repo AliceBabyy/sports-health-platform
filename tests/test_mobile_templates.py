@@ -166,4 +166,6 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert "isProfileHome" in app_js and "isRecordHome" in app_js
     css = (root.parent / "static" / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
     assert "#btnImportExcel" in css and "#btnImportJson" in css
-    assert "background: currentColor !important" in css
+    assert ".ov-cal-cell .cd-marks .ov-chip.fit" in css
+    assert "background: var(--ov-fit) !important" in css
+    assert ".oc-fitness" not in css

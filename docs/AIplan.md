@@ -61,6 +61,7 @@ AI 能力分为两种运行方式：
 | V2.51 计划技能分层与动作轮换 | `custom_fitness_plan` 正文重写：年限定档、目标参数表、动作难度阶梯、同部位 10 天内强制轮换动作、输出改为表格、工具路由表与保存前自检；角色提示词升 v6，写计划只做路由不排版不直接写库；两个技能词表按意图分工（知识库不收泛词，计划技能收“排计划/改计划/今天练什么”） | 已实现 |
 | V2.52 分化连续性与动作覆盖 | 健身教练提示词升 v7，计划技能补“按最近 2–4 周识别习惯分化、回看最近 2 次同部位动作/肌群/模式补缺口、相邻 2–3 次同部位不得整套重复”；计划与记录同时纳入取数 | 已实现 |
 | V2.53 食欲五档单选 | 状态记录食欲由 `star` 改为 `level` 五档单选（无食欲 / 食欲冷淡 / 食欲正常 / 食欲略高 / 食欲亢奋），页面、详情、报告事实、每日建议事实与 `get_state_records` 同步；`daily_advice` 提示词升级 `v7`（删除 v6），新增迁移 `20261216_state_appetite_level.sql` | 已实现 |
+| V2.54 健身动作字段清理（AI 同步） | 健身动作删除 `body_part`、`target_weight_kg` 后，训练 AI 导入 schema/提示词（`sport_import_training.v4`）、Agent 写工具与每日建议事实同步改为动作名（`recent_exercises_2d` / `last_fitness.exercises`），不再按最近部位自动避让；`daily_advice.v7` 保留，仅更新事实说明 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -281,7 +282,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 | `profile` | 性别、年龄；健康档案 10 个专项最近一套的已答问答（`skill_key` / `name` / `generated_at` / `qa[]{label,group,answer}`） | `users.gender` / `users.age` + `profile.service` |
 | `body` | 体重、体脂、BMI + 档位、腰围、臀围、最近测量日、近 30 天体重差值 | `body.service.latest_snapshot` + `normalize_day_values` |
 | `yesterday` | 前一天三运动条目（健身动作/部位/容量/时长/心率、游泳、舞蹈），合计条数与时长 | `overview.service.day_detail` |
-| `recent_load` | 近 3 天 / 近 7 天条数、总时长、健身容量、近 7 天部位分布、近 30 天各运动类型次数（`window_30d`）、近 30 天习惯（`habit`：每周天数/条数、各类型天数与次数、常做类型、单次时长、一天一种/两种、力量与有氧同日、本周已练）、距上次 recorded 健身小时数、`last_fitness`（最近一次健身日期/距今天数/时长/容量/部位/动作数）、`last_session`（最近一次任意类型运动的类型/日期/间隔/时长/摘要） | 三运动主表按日聚合 + `training_records_items.body_part`；健身时长口径复用 `overview.service._fitness_minutes`（实现时在 overview.service 提公开别名，只转发不改逻辑） |
+| `recent_load` | 近 3 天 / 近 7 天条数、总时长、健身容量、近 30 天各运动类型次数（`window_30d`）、近 30 天习惯（`habit`：每周天数/条数、各类型天数与次数、常做类型、单次时长、一天一种/两种、力量与有氧同日、本周已练）、距上次 recorded 健身小时数、`last_fitness`（最近一次健身日期/距今天数/时长/容量/动作名称/动作数）、`recent_exercises_2d`（昨天与今天练过的动作名称）、`last_session`（最近一次任意类型运动的类型/日期/间隔/时长/摘要） | 三运动主表按日聚合 + `training_records` 动作明细名称（2026-12-21 起动作无部位字段）；健身时长口径复用 `overview.service._fitness_minutes`（实现时在 overview.service 提公开别名，只转发不改逻辑） |
 | `recent_advice` | 最近 3 天已生成建议的 date / verdict / focus / intensity / body_parts / text | `daily_advice` 只读查询，按 `advice_date desc` 取 ready；用于提示词换角度、避免重复 |
 | `state` | 今天 / 昨天 / 近 3 天的食欲（五档 `level` + `level_label`）、肌肉疼痛 / 炎症 / 恢复（星级 + 备注）与情绪（四象限多选 + 备注） | `state_record.service.get_by_date` |
 | `plans_today` | 当天 `planned` 的健身（含部位汇总）/游泳/舞蹈 | `overview.service.day_detail` 过滤 `status == planned` |
@@ -308,7 +309,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 | `trained_today` | 今日已有 recorded 力量训练 | 结论 ≤ 克制，强度 ≤ 低，`body_parts` 置空 |
 | `mood_low` | 今日情绪含 `negative_high` 或 `negative_low` | 强度 ≤ 中 |
 
-单纯肌肉酸痛不触发硬约束，只通过 `recent_parts_2d` 做部位避让，由提示词解释为正常训练反应；炎症 0~2 不因炎症降档。阈值作为模块内常量并写注释。模型返回后由 `sanitize()` 二次校验：按 cap 降档（强度 很低<低<中<高<很高、结论 休息<克制<适合但收敛<适合），保留前缀后的条件说明；休息时 `focus=恢复` 且清空部位，力量被禁时训练安排含力量字样改为「低强度有氧或恢复：今日不安排力量」并清空部位；最近 2 天练过的部位从 `body_parts` 移除；部位去重、单项 ≤8 字、最多 2 个；正文去 HTML，按换行拆行（整段则以句末标点拆），每行去已有前缀标点后统一加 `- `、去句尾句号，并按五句上限收口（30 / 36 / 32 / 40 / 16 字，最多 5 行）；清洗后仍越界按降级处理，空正文记 `failed`。
+单纯肌肉酸痛不触发硬约束，由提示词结合 `recent_exercises_2d` 与 `last_fitness.exercises` 避免同动作重复，并解释为正常训练反应；炎症 0~2 不因炎症降档。阈值作为模块内常量并写注释。模型返回后由 `sanitize()` 二次校验：按 cap 降档（强度 很低<低<中<高<很高、结论 休息<克制<适合但收敛<适合），保留前缀后的条件说明；休息时 `focus=恢复` 且清空部位，力量被禁时训练安排含力量字样改为「低强度有氧或恢复：今日不安排力量」并清空部位（2026-12-21 起不再按最近训练部位移除建议部位）；部位去重、单项 ≤8 字、最多 2 个；正文去 HTML，按换行拆行（整段则以句末标点拆），每行去已有前缀标点后统一加 `- `、去句尾句号，并按五句上限收口（30 / 36 / 32 / 40 / 16 字，最多 5 行）；清洗后仍越界按降级处理，空正文记 `failed`。
 
 ### 4. 提示词与输出
 

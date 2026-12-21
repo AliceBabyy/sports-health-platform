@@ -101,7 +101,7 @@
 | `GET /training` | Query | `date`（可选，默认今天，作为选中日）、`records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案）；桌面端忽略 `records` |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
 | `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
-| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、body_part、weight_kg、sets(1~99)、reps、target_weight_kg、remark(≤255，动作备注)}`（至少 1 条）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条 |
+| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、weight_kg、sets(1~99)、reps、remark(≤255，动作备注)}`（至少 1 条；禁止额外字段）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条；旧动作字段 `body_part` / `target_weight_kg` 已删除，传入返回 422 |
 | `POST /api/training/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除计划/记录 |
 | `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」「热身动作」列 + 填写说明） |
 | `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；备注与热身动作取组内首个非空值，每行动作备注随动作落库；失败行不阻断 |
@@ -167,7 +167,7 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /cycle` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 / 303 | 周期页；非女性账号（男性或未填性别）303 → `/body`；桌面端忽略 `records` |
+| `GET /cycle` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 / 303 | 周期页；非女性账号（男性或未填性别）303 → `/body`；桌面端忽略 `records`；手机端当日笔记随选中日期切换并自动保存，桌面端保留今日 note 手动保存 |
 | `GET /api/cycle/settings` | 无 | 无 | `{cycle_length, period_length}` | 读取参考周期与参考经期（默认 28 / 5） |
 | `PUT /api/cycle/settings` | JSON | `cycle_length`（22~45）、`period_length`（2~8） | `{cycle_length, period_length}` | 修改参考值；须满足 `period_length + 15 ≤ cycle_length` |
 | `GET /api/cycle/periods` | 无 | 无 | `{list:[{id, start_date, end_date, period_length, cycle_length}]}` | 月经记录列表，长度按记录实时派生，算不出为 `null` |
@@ -185,10 +185,10 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /state-record` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 状态记录页：月历 + 当日五类记录；桌面端仍含全部记录并忽略 `records` |
+| `GET /state-record` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档）；`panel`（可选；手机端 `daily` 显示当日状态填写页）；`date`（可选；仅手机端填写页使用的选中日期 `YYYY-MM-DD`） | HTML 页面 | 状态记录页：桌面为月历 + 当日五类记录；手机端默认显示记录主页（概览 + 月历 + 入口），`panel=daily&date=` 进入填写页 |
 | `GET /api/state-record` | Query | `page`、`page_size`、`type`（可选，`appetite`/`myalgia`/`inflammation`/`mood`/`recovery`） | 分页包（A.1），`list` 为状态记录对象（A.7） | 跨五表合并分页，日期与 id 倒序；`type` 非法 400 |
 | `GET /api/state-record/daily` | Query | `date`（必填） | `{date, records{appetite, myalgia, inflammation, mood, recovery：记录对象或 null}}` | 某日五类记录，未记录的类型为 `null` |
-| `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record}]}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录 |
+| `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record, record_types[]}], summary{record_days, record_count, type_counts{appetite, myalgia, inflammation, mood, recovery}, period_days}}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录及五类记录类型；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录；`summary` 供手机记录主页概览 |
 | `POST /api/state-record` | JSON | `date`、`type`、评分字段（`type=appetite` 传 `level` 五档单选键；`type=mood` 传 `state` 键数组；其余类型传 `star`）、`remark`（≤255，可空） | 状态记录对象（A.7） | 新建；同用户同类型同一天唯一，重复 409；食欲传 `star`、非食欲传 `level`、情绪传 `star` 或非情绪传 `state` 返回 422 |
 | `POST /api/state-record/batch-delete` | JSON | `items[]{id, type}`（1~200 条） | `{deleted:[{id,type}], skipped:[{id,type}]}` | 跨表批量删除，每条自带类型定位表 |
 | `PUT /api/state-record/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`type`、评分字段（同新建）、`remark` | 状态记录对象（A.7） | 按 id 编辑；日期冲突 409，不存在 404 |
@@ -424,8 +424,8 @@
 | `id`、`date`、`status`、`remark`、`warm_up` | 主键、日期、两态、备注、热身动作（≤255，可空） |
 | `start_time`、`end_time`、`duration_s` | 起止时间、时长（秒） |
 | `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最大心率、热量 |
-| `item_count`、`total_sets`、`total_volume`、`body_parts_summary` | 动作数、总组数、总容量、部位摘要 |
-| `items[]` | `{id, sort, exercise_name, body_part, weight_kg, sets, reps, target_weight_kg, remark}`；`remark` 为动作级一句话备注，可空 |
+| `item_count`、`total_sets`、`total_volume` | 动作数、总组数、总容量 |
+| `items[]` | `{id, sort, exercise_name, weight_kg, sets, reps, remark}`；`remark` 为动作级一句话备注，可空；不含已删除的部位/目标重量 |
 | `note` | `{id, rating, best_movement, notes, next_steps, status_text}` 或 `null`；`status_text` 为旧版自由文本，仅历史数据 |
 
 ### A.5 游泳对象 SwimRecord
@@ -597,7 +597,7 @@
 | `date` | 建议所属日 |
 | `status` / `mode` | `none`（未生成）/ `generating` / `ready` / `failed`；`ai`（模型生成）/ `rule`（无数据规则文案） |
 | `verdict` / `focus` / `intensity` | 自由文本（未生成为 `null`）：结论以 `适合` / `适合但收敛` / `克制` / `休息` 开头；训练安排可写动作方向、部位与避让；强度以 `很低` / `低` / `中` / `高` / `很高` 开头，后接 RPE/时长说明 |
-| `body_parts` | 建议的健身部位数组，最多 2 个；最近 2 天练过的部位会被移除，休息、纯有氧或今日已练力量时为空数组 |
+| `body_parts` | 建议的健身部位数组，最多 2 个；休息、纯有氧或今日已练力量时为空数组（2026-12-21 起不再按最近训练动作的部位自动移除） |
 | `text` | 侧栏五句自然表达：今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 健康档案与状态提示 / 鼓励；每行以 `- ` 开头、行间用 `\n` 分隔、句末不带句号 |
 | `tag` | 标签色语义 `good` / `average` / `rest`：`适合` 为 `good`，`适合但收敛` 与 `克制` 为 `average`，`休息` 为 `rest` |
 | `generated_at` | 生成完成时间；未生成为 `null` |

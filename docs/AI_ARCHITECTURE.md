@@ -70,6 +70,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 缺少关键字段的记录跳过，并在 `ai.warnings` 中说明。
 - 训练导入的重量统一为 kg：`斤 × 0.5`、`磅 / lb / lbs × 0.45359237`、`克 / g ÷ 1000`；`to_weight_kg` 同时兼容 `17.5kg`、`22.5磅` 等字符串，schema 的前置校验会先换算再校验。紧凑写法 `窄距高位下拉17.5kg3_12` / `侧平举辅助仪10磅3*12` 按「动作名 + 重量 + 组数 + 次数」解析（`_`、`*`、`×` 为组次分隔符）；提示词 `sport_import_training.v4` 明确要求纯 JSON、可选字段用 `null`，给出磅/斤/克换算与紧凑写法示例，并要求把针对单个动作的说明写进该动作的 `remark`（动作备注），不要混进整条训练备注。
 - 训练动作对象新增 `remark`（≤255，可空）：AI 导入 schema `AiTrainingItemOut` 承接并在 `normalize` 清洗，随 JSON 导入统一落 `training_records_items.remark`；Excel 模板对应「动作备注」列。
+- 健身动作输入已删除 `body_part`、`target_weight_kg`（2026-12-21）：`AiTrainingItemOut`、训练导入 JSON/Excel（14 列）/Agent 写工具同步删除，`sport_import_training.v4` 提示词不再要求部位与目标重量，动作说明写入 `remark`；旧字段传入按 Pydantic 额外字段校验拒绝。
 - 训练主表新增 `warm_up`（≤255，可空）：`AiTrainingPlanOut` 承接并在 `normalize` 清洗，提示词 `sport_import_training.v4` 要求热身单独写 `warm_up`、不放进 items、不混进 `remark`；Excel 模板对应「热身动作」列。
 - 前端就地展示结果，可批量撤销本次新建记录；校验失败时可回填 JSON 面板手动修正。
 
@@ -360,7 +361,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 8.1 三层结构
 
-1. **事实层**（`app/modules/daily_advice/facts.py`）：确定性计算，复用 body / overview / 三运动 / state_record / cycle 既有口径，输出 `date`、`profile`（性别、年龄、10 个健康档案专项最近一套的已答问答）、`body`（体重/体脂/BMI/腰臀/近 30 天体重差）、`yesterday`、`today_records`、`plans_today`、`recent_load`（近 3/7 天负荷、近 7 天部位分布、近 30 天运动类型次数 `window_30d`、近 30 天习惯 `habit`、距上次健身、`last_fitness` 最近一次健身的日期/间隔/时长/容量/部位/动作数、`last_session` 最近一次任意类型运动的类型/日期/间隔/时长/摘要）、`recent_advice`（最近 3 天已生成建议的 text 与字段，供提示词换角度）、`state`（今天/昨天/近 3 天各记录项）、`cycle`（女性且有月经记录）、`hard_limits`、`completeness`。其中 `health_profile` 是用户自填的开放式文本，只作模型参考，**不做结构化解析、不参与 `hard_limits` 判定**。
+1. **事实层**（`app/modules/daily_advice/facts.py`）：确定性计算，复用 body / overview / 三运动 / state_record / cycle 既有口径，输出 `date`、`profile`（性别、年龄、10 个健康档案专项最近一套的已答问答）、`body`（体重/体脂/BMI/腰臀/近 30 天体重差）、`yesterday`、`today_records`、`plans_today`、`recent_load`（近 3/7 天负荷、近 30 天运动类型次数 `window_30d`、近 30 天习惯 `habit`、距上次健身、`last_fitness` 最近一次健身的日期/间隔/时长/容量/动作名称/动作数、`recent_exercises_2d` 最近两天练过的动作名称、`last_session` 最近一次任意类型运动的类型/日期/间隔/时长/摘要）、`recent_advice`（最近 3 天已生成建议的 text 与字段，供提示词换角度）、`state`（今天/昨天/近 3 天各记录项）、`cycle`（女性且有月经记录）、`hard_limits`、`completeness`。其中 `health_profile` 是用户自填的开放式文本，只作模型参考，**不做结构化解析、不参与 `hard_limits` 判定**。
 2. **约束层**（`facts._hard_limits`）：代码判定的上限，不依赖提示词；`sanitize` 在模型返回后二次降档，见 8.3。
 3. **表达层**（`app/modules/daily_advice/ai.py`）：一次 `invoke_structured`，schema `DailyAdvice`（`verdict` / `focus` / `intensity` / `body_parts` / `text`，`extra=forbid`），模型只解释事实。提示词末尾显式要求只输出 JSON 对象：部分 OpenAI 兼容来源即使在模型配置里声明 `json_schema`，仍可能返回自然语言，此时按结构化校验失败处理。
 
@@ -368,7 +369,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 - 只计 `recorded` 为已发生；`planned` 只作为当天计划提供给模型，不做完成率、不说「已经练过」。
 - 健身时长复用 `overview.service.fitness_minutes(plan)`（`_fitness_minutes` 的公开别名，只转发不改逻辑）；游泳/舞蹈按 `duration_s`。
-- `recent_load.recent_parts_2d` 汇总昨天与今天已 `recorded` 的健身部位，作为「最近 2 天练过就今天不再安排」的事实依据；只作提示模型与约束依据，不改写用户当天计划。
+- `recent_load.recent_exercises_2d` 汇总昨天与今天已 `recorded` 的健身动作名称（2026-12-21 起健身动作已无部位字段），与 `last_fitness.exercises` 一起供提示词避免同动作机械重复；不按训练历史自动删减建议部位，也不改写用户当天计划。
 - `recent_load.habit` 是近 30 天运动习惯的确定性统计：`active_days` / `sessions` / `active_days_per_week` / `sessions_per_week`、各类型出现天数与次数、`favorite_types`、`avg_session_minutes` / `avg_minutes_by_type`、`single_type_days` / `multi_type_days`、`strength_only_days` / `aerobic_only_days` / `strength_aerobic_same_day`、`typical_sessions_per_day`、`avg_gap_days`、本周（周一起）已练天数与类型条数。时长只对带时长的记录求平均，没记时长为 `null`（不按 0 分钟计入）。
 - `habit.day_hint` 是按频率给出的当天默认提示，取 `rest` / `train` / `unknown`：近 30 天没有记录为 `unknown`；本周已练天数达到每周频率（四舍五入、至少 1 天）、今天已练过（除非 `typical_sessions_per_day` 明显大于 1）、或昨天刚练且每周不到 4 天时为 `rest`；其余为 `train`。它不是硬约束：只在没有当天计划时生效，计划优先，状态与硬约束只能让它更轻，不能把 `rest` 改成正式训练。它只给数字与提示，不下最终结论。
 - `recent_load.last_session` 取三运动最近一条 `recorded`（同日按健身、游泳、舞蹈顺序稳定取一条），给 `type` / `date` / `days_ago` / `minutes` / `summary`（`minutes` 没记时长为 `null`），供正文播报「最近一次运动」；没有记录为 `null`。`last_fitness` 保留，用于部位避让与健身专项信息。
@@ -392,9 +393,9 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `trained_today` | 今日已有 recorded 力量训练 | 结论 ≤ 克制、强度 ≤ 低、不留力量部位 |
 | `mood_low` | 今日情绪含 `negative_high` 或 `negative_low`（消极高/低唤醒） | 强度 ≤ 中 |
 
-单纯肌肉酸痛**不触发**硬约束：休息只通过 `recent_parts_2d` 做部位避让，由提示词解释为正常训练反应；炎症 0~2（没有或很轻）不因炎症降档；只有炎症偏重、恢复不足、周期四档或多项信号叠加才明显降档。
+单纯肌肉酸痛**不触发**硬约束：由提示词结合 `recent_exercises_2d` 与 `last_fitness.exercises` 避免同一动作机械重复，并解释为正常训练反应；炎症 0~2（没有或很轻）不因炎症降档；只有炎症偏重、恢复不足、周期四档或多项信号叠加才明显降档。
 
-`sanitize`：结论按 休息<克制<适合但收敛<适合、强度按 很低<低<中<高<很高 取更保守值；结论为「休息」时 `focus=恢复` 并清空部位；`focus=恢复` 时清空部位；力量被禁（`block_parts`）时，训练安排含力量字样则改为「低强度有氧或恢复：今日不安排力量」并清空部位；最近 2 天练过的部位从建议部位移除。正文去 HTML，按换行拆行（整段时按句末标点拆），每行去前缀标点后统一加 `- `、去句末句号，并按五句上限收口（30 / 36 / 32 / 40 / 16 字；最多 5 行），空正文按失败处理；部位去重、单项 ≤8 字、最多 2 个。结论/强度保留前缀后的条件说明，只替换越界级别。
+`sanitize`：结论按 休息<克制<适合但收敛<适合、强度按 很低<低<中<高<很高 取更保守值；结论为「休息」时 `focus=恢复` 并清空部位；`focus=恢复` 时清空部位；力量被禁（`block_parts`）时，训练安排含力量字样则改为「低强度有氧或恢复：今日不安排力量」并清空部位。正文去 HTML，按换行拆行（整段时按句末标点拆），每行去前缀标点后统一加 `- `、去句末句号，并按五句上限收口（30 / 36 / 32 / 40 / 16 字；最多 5 行），空正文按失败处理；部位去重、单项 ≤8 字、最多 2 个。结论/强度保留前缀后的条件说明，只替换越界级别；2026-12-21 起不再按最近训练部位自动移除建议部位。
 
 ### 8.4 生成流程与幂等
 
@@ -419,7 +420,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 8.7 测试与降级
 
-`tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`habit` 频率/类型/单次时长/一天几种与 `day_hint`、`last_session` 跨类型取最近、`last_fitness`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁、最近部位移除）与要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
+`tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`habit` 频率/类型/单次时长/一天几种与 `day_hint`、`last_session` 跨类型取最近、`last_fitness`、`recent_exercises_2d`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁）、要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
 
 ## 九、AI 开发契约
 
@@ -478,7 +479,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 报告页面 | `app/templates/report/`、`app/static/js/report.js`、`app/static/css/pages/report.css` |
 | 报告迁移与定时任务 | `scripts/migrate_reports.py`、`scripts/generate_reports.py`、`scripts/migrate_scheduler.py`、`app/modules/system/scheduler/`（定时任务定义/执行/管理页） |
 | 每日建议事实 / 清洗 / 服务 / 模型 | `app/modules/daily_advice/facts.py`、`ai.py`、`service.py`、`models.py`、`schemas.py` |
-| 每日建议提示词 | `app/ai/prompts/daily_advice_v7.txt`（2026-12-16 起，替换并删除 v6；状态块食欲改为 `level` 五档） |
+| 每日建议提示词 | `app/ai/prompts/daily_advice_v7.txt`（2026-12-16 起，替换并删除 v6；状态块食欲改为 `level` 五档；2026-12-21 改用 `recent_exercises_2d` / `last_fitness.exercises` 避免同动作重复，不再按动作部位避让） |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py` |
 | 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |

@@ -2293,38 +2293,6 @@ body.mobile-view {
 .mobile-view .btn-sm { min-height: 34px; font-size: 12px; }
 .mobile-view .actions-divider { display: none !important; }
 
-/* 首页：两类记录是主任务，目标与导入导出降为轻量工具 */
-body.mobile-view[data-active="body"] .page-head-actions {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px 8px;
-  margin-top: 14px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #eeeeee;
-}
-body.mobile-view[data-active="body"] .page-head-actions #btnAddBasic,
-body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth {
-  grid-column: span 2;
-  min-height: 42px;
-  margin-bottom: 5px;
-  font-size: 13px;
-}
-body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth {
-  background: var(--m-accent-soft) !important;
-  color: var(--m-accent-deep) !important;
-}
-body.mobile-view[data-active="body"] .page-head-actions #btnAddGoal,
-body.mobile-view[data-active="body"] .page-head-actions #btnAddTarget,
-body.mobile-view[data-active="body"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="body"] .page-head-actions #btnExportExcel {
-  min-height: 34px;
-  padding: 7px 2px;
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 5px;
-  color: #818181 !important;
-  font-size: 11px;
-  white-space: nowrap;
-}
 
 /* 首页数据：当前体重成为唯一主焦点，其余指标使用紧凑三列 */
 body.mobile-view[data-active="body"] .page-head + .stat-grid {
@@ -2470,53 +2438,6 @@ body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:not(:fir
 .mobile-view .ov-chip { padding-top: 4px !important; font-size: 12px; line-height: 1.55; }
 
 /* 三运动：新建是主任务，导入是低强调工具 */
-body.mobile-view[data-active="training"] .page-head-actions,
-body.mobile-view[data-active="swim"] .page-head-actions,
-body.mobile-view[data-active="dance"] .page-head-actions {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 5px 8px;
-  margin-top: 14px;
-}
-body.mobile-view[data-active="training"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="training"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewRecord {
-  grid-column: span 3;
-  min-height: 42px;
-}
-body.mobile-view[data-active="training"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewPlan {
-  background: var(--m-accent) !important;
-  color: #ffffff !important;
-  font-weight: 500;
-}
-body.mobile-view[data-active="training"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewRecord {
-  background: var(--m-accent-soft) !important;
-  color: var(--m-accent-deep) !important;
-}
-body.mobile-view[data-active="training"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="training"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="training"] .page-head-actions #btnImportAi,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportAi,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportAi {
-  grid-column: span 2;
-  min-height: 34px;
-  padding: 7px 2px;
-  background: transparent !important;
-  border: 0 !important;
-  color: #818181 !important;
-  font-size: 11.5px;
-}
 .mobile-view .sport-week-card { padding-top: 14px !important; }
 .mobile-view .sport-week-card .day-title,
 .mobile-view .daily-card .day-title { font-size: 15px; }
@@ -2778,31 +2699,6 @@ body.mobile-view .sr-cal-cell.selected {
   justify-content: flex-start;
 }
 .mobile-view .ov-page-head .ov-report-links { order: 0; }
-body.mobile-view[data-active="body"] .page-head-actions #btnAddBasic,
-body.mobile-view[data-active="body"] .page-head-actions #btnAddGirth,
-body.mobile-view[data-active="training"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="training"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="swim"] .page-head-actions #btnNewRecord,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewPlan,
-body.mobile-view[data-active="dance"] .page-head-actions #btnNewRecord {
-  font-weight: 500 !important;
-}
-body.mobile-view[data-active="body"] .page-head-actions #btnAddGoal,
-body.mobile-view[data-active="body"] .page-head-actions #btnAddTarget,
-body.mobile-view[data-active="body"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="body"] .page-head-actions #btnExportExcel,
-body.mobile-view[data-active="training"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="training"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="training"] .page-head-actions #btnImportAi,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="swim"] .page-head-actions #btnImportAi,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportExcel,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportJson,
-body.mobile-view[data-active="dance"] .page-head-actions #btnImportAi {
-  font-weight: 400 !important;
-}
 .mobile-view .skills-group-title {
   color: #8b8b8b !important;
   font-size: 12px !important;
@@ -3359,15 +3255,17 @@ body.mobile-view.records-focus #stateRecordsCard .mobile-cards table.tbl td.cell
 .mobile-view .ov-item-modal .ove-row input[name="exercise_name"],
 .mobile-view .ov-item-modal .ove-row textarea { grid-column: 1 / -1; }
 
-/* 月视图只显示低占用运动圆点，覆盖此前无卡片样式对 chip 的透明背景。 */
+/* 月视图只显示低占用运动圆点；颜色与图例令牌一致，格内不残留标签。 */
+body.mobile-view .ov-cal-cell .cd-marks { flex-direction: row !important; flex-wrap: wrap !important; justify-content: center !important; align-items: center !important; gap: 4px !important; min-height: 7px; }
 body.mobile-view .ov-cal-cell .cd-marks .ov-chip {
-  width: 5px; height: 5px; min-width: 5px; padding: 0; border: 0; border-radius: 50%;
-  background: currentColor !important; font-size: 0;
+  display: block !important; flex: 0 0 5px; width: 5px; height: 5px; min-width: 5px; max-width: 5px; padding: 0 !important;
+  border: 0 !important; border-radius: 50% !important; overflow: hidden; font-size: 0; line-height: 0;
+  background: var(--ov-fit) !important; color: var(--ov-fit) !important;
 }
-body.mobile-view .ov-cal-cell .cd-marks .oc-fitness { color: #4b876b; }
-body.mobile-view .ov-cal-cell .cd-marks .oc-swim { color: #4b8296; }
-body.mobile-view .ov-cal-cell .cd-marks .oc-dance { color: #9a8198; }
-body.mobile-view .ov-cal-cell .cd-marks .ov-chip.is-planned { opacity: .38; }
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip > * { display: none !important; }
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip.fit { background: var(--ov-fit) !important; color: var(--ov-fit) !important; }
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip.swim { background: var(--ov-swim) !important; color: var(--ov-swim) !important; }
+body.mobile-view .ov-cal-cell .cd-marks .ov-chip.dance { background: var(--ov-dance) !important; color: var(--ov-dance) !important; }
 
 /* 记录主页 */
 .mobile-view .record-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -3385,13 +3283,14 @@ body.mobile-view .ov-cal-cell .cd-marks .ov-chip.is-planned { opacity: .38; }
 .mobile-view .record-calendar-card { margin-top: 24px; padding: 0; border: 0; box-shadow: none; }
 .mobile-view .record-calendar-card .cal-grid { gap: 4px 0; }
 .mobile-view .record-calendar-card .cal-day {
-  position: relative; min-height: 56px; padding: 7px 2px; border: 0; border-radius: 8px;
+  position: relative; min-height: 46px; padding: 7px 2px 5px; border: 0; border-radius: 8px;
   background: transparent; color: #59635d;
 }
 .mobile-view .record-calendar-card .cal-day.today-cell .cd-num { color: #4b876b; }
 .mobile-view .record-calendar-card .cal-day:active { background: #f5f5f5; }
-.mobile-view .record-calendar-card .cd-phase { margin-top: 3px; font-size: 9px; color: #9a9a9a; }
-.mobile-view .record-day-dots { display: flex; justify-content: center; gap: 4px; min-height: 5px; margin-top: 4px; }
+.mobile-view .record-calendar-card .cd-phase { display: none; }
+.mobile-view .record-calendar-card .cd-num { font-size: 13px; font-weight: 400; }
+.mobile-view .record-day-dots { display: flex; justify-content: center; gap: 4px; min-height: 5px; margin-top: 7px; }
 .mobile-view .state-dot, .mobile-view .period-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; }
 .mobile-view .state-dot { background: #5c8b72; }
 .mobile-view .period-dot { background: #c693a0; }
@@ -3459,26 +3358,35 @@ body.mobile-view .ov-cal-cell .cd-marks .ov-chip.is-planned { opacity: .38; }
   color: #646c67; text-align: left; font-size: 12px; font-weight: 400;
 }
 .mobile-view .model-option.active { background: #f4f7f5; color: #4b6d5a; }
+.mobile-view .model-option:focus,
+.mobile-view .model-option:focus-visible { outline: none; background: #f4f5f4; }
 .mobile-view .model-option i { color: #5d8870; font-style: normal; }
 @media (max-width: 360px) {
   .mobile-view .model-picker-trigger { max-width: 112px; }
   .mobile-view .model-picker-menu { width: 208px; }
 }
 
-/* 覆盖早期按页面 ID 设置的大色块按钮与网格动作区。 */
+/* 页头次要动作统一右对齐：低强调文字按钮，不使用色块抢占标题。 */
 body.mobile-view .page-head-actions {
   display: flex !important; flex-direction: row !important; flex-wrap: wrap !important;
   justify-content: flex-end !important; gap: 2px !important; margin-top: 8px !important;
 }
 body.mobile-view .page-head-actions .actions-divider { display: none !important; }
-body.mobile-view .page-head-actions .btn,
-body.mobile-view .page-head-actions .btn-primary {
+body.mobile-view .page-head-actions > .btn,
+body.mobile-view .page-head-actions > .btn.btn,
+body.mobile-view .page-head-actions > .btn.btn-primary {
   flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
   min-height: 34px !important; height: 34px !important; padding: 0 8px !important;
   border: 0 !important; border-radius: 6px !important; background: transparent !important;
   box-shadow: none !important; color: #68736d !important; font-size: 12px !important; font-weight: 400 !important;
+  white-space: nowrap;
 }
-body.mobile-view .page-head-actions .btn:active { background: #f5f5f5 !important; }
+body.mobile-view .page-head-actions > .btn:active { background: #f5f5f5 !important; }
+body.mobile-view .sec-actions > .btn.btn-primary {
+  min-height: 34px !important; height: 34px !important; padding: 0 8px !important; border: 0 !important; border-radius: 6px !important;
+  background: transparent !important; box-shadow: none !important; color: #68736d !important; font-size: 12px !important; font-weight: 400 !important;
+}
+body.mobile-view .sec-actions > .btn.btn-primary:active { background: #f5f5f5 !important; }
 body.mobile-view .record-calendar-card .cal-week,
 body.mobile-view .record-calendar-card .cal-grid {
   display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)) !important;

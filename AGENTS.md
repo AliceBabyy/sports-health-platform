@@ -84,3 +84,4 @@
 5. 部署主通道为 GitHub Actions：`.github/workflows/deploy.yml` 在 push `master` 或手动触发后经 SSH 登录服务器执行「`git reset --hard origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → 轮询验证 `/login` 200」，失败则中断并输出 app 日志，最后发飞书通知（未配置 webhook 跳过）。仓库 Secrets 只用 `SSH_HOST`、`SSH_USER`、`SSH_KEY` 与可选的 `FEISHU_WEBHOOK`，不得写入仓库或文档。`scripts/deploy_update.ps1` 保留为本地手动/离线通道（打包 → 上传 → 解压 → 迁移 → 重建 → 验证 → 刷新 `schema.sql`），两条通道都不得跳过迁移直接重启容器。
 6. 备份：生产库每日 03:30 由 `scripts/backup_db.sh` 导出到 `/root/backups` 并保留 7 天；本机用 `scripts/pull_backup.ps1` 拉取最新副本，保留 8 份。服务器备份与本地同步的结果均推飞书通知，分别读取服务器本地 `/opt/sh/.feishu_backup_webhook` 与 `/opt/sh/.feishu_sync_webhook`（600 权限、不入库，缺失时静默跳过）。执行破坏性结构变更（改类型、删列）前先手动跑一次备份。
 7. 服务器地址、SSH 私钥、数据库口令与 `.env.docker` 不得写入仓库或文档。
+8. 若使用Agent开发，每次开发并测试无误后，直接自动推送至github

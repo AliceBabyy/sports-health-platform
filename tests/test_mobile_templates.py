@@ -183,3 +183,10 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert ".record-shortcuts" in css
     assert "body.mobile-view .pc-items tbody td.pc-c-sets { grid-column: 2; }" in css
     assert "body.mobile-view .plan-form-item .pf-cell-full" in css and "grid-column: 2 / 5;" in css
+    assert ".plan-time-row" in css
+    training_home = (mobile / "training" / "index.html").read_text(encoding="utf-8")
+    assert 'type="date" id="planStartDate"' not in training_home
+    assert 'type="date" id="planEndDate"' not in training_home
+    assert 'type="hidden" id="planStartDate"' in training_home
+    assert 'type="hidden" id="planEndDate"' in training_home
+    assert "startDate.value = dateInput.value" in training_home and "MutationObserver" in training_home

@@ -172,15 +172,21 @@
         <textarea class="input" name="warm_up" rows="2" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组（可换行填写）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
       </div>
       <div id="planTimingRow" style="margin-bottom:12px">
-        <label class="field-label">训练时间与时长（计划/记录均可填，可空）</label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <input class="input" type="date" id="planStartDate" style="width:150px">
-          <input class="input" type="time" id="planStartTime" style="width:110px">
-          <span style="color:var(--color-text-secondary)">~</span>
-          <input class="input" type="date" id="planEndDate" style="width:150px">
-          <input class="input" type="time" id="planEndTime" style="width:110px">
-          <input class="input num" type="number" min="0" step="1" id="planDurationMin" style="width:110px" placeholder="时长(分)">
-          <span style="font-size:12px;color:var(--color-text-secondary)">填了起止时间自动算时长，也可手填</span>
+        <label class="field-label">训练时间与时长</label>
+        <div class="plan-timing-wrap">
+          <div class="plan-time-row">
+            <label class="plan-time-cell"><span>开始时间</span>
+              <input class="input" type="time" id="planStartTime"></label>
+            <span class="plan-time-sep">~</span>
+            <label class="plan-time-cell"><span>结束时间</span>
+              <input class="input" type="time" id="planEndTime"></label>
+          </div>
+          <div class="plan-duration-row">
+            <input class="input num" type="number" min="0" step="1" id="planDurationMin" placeholder="时长(分)">
+            <span class="plan-duration-hint">填了起止时间自动算时长，也可手填</span>
+          </div>
+          <input type="hidden" id="planStartDate">
+          <input type="hidden" id="planEndDate">
         </div>
       </div>
       <div id="planMetricsRow" style="margin-bottom:12px">
@@ -250,6 +256,28 @@ window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
 <script src="/static/js/training.js?v=20261221b"></script>
+<script>
+/* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
+(function () {
+  var modal = document.getElementById('modalPlan');
+  var form = document.getElementById('formPlan');
+  if (!modal || !form) return;
+  var dateInput = form.elements.date;
+  var startDate = document.getElementById('planStartDate');
+  var endDate = document.getElementById('planEndDate');
+  function syncDate() {
+    if (!dateInput.value) return;
+    if (startDate) startDate.value = dateInput.value;
+    if (endDate) endDate.value = dateInput.value;
+  }
+  dateInput.addEventListener('input', syncDate);
+  dateInput.addEventListener('change', syncDate);
+  new MutationObserver(function () {
+    if (modal.classList.contains('open')) syncDate();
+  }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+  syncDate();
+})();
+</script>
 {% endblock %}
 
 

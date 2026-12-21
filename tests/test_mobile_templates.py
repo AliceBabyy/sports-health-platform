@@ -181,3 +181,5 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert ".oc-fitness" not in css
     assert ".body-metrics-actions" in css and "border: 1px solid currentColor !important" in css
     assert ".record-shortcuts" in css
+    assert "body.mobile-view .pc-items tbody td.pc-c-sets { grid-column: 2; }" in css
+    assert "body.mobile-view .plan-form-item .pf-cell-full" in css and "grid-column: 2 / 5;" in css

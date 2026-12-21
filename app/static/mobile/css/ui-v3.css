@@ -3447,3 +3447,85 @@ body.mobile-view .cycle .day-detail .today-note-card {
   border-top: 1px solid #f0f0f0 !important;
   background: transparent !important;
 }
+
+/* V2.64 手机端健身：动作卡内「重量」与「组数 × 每组个数」并排一行 */
+body.mobile-view .pc-items tbody tr {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  padding: 12px 12px 12px 34px !important;
+  border: 1px solid #eeeeee !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+}
+body.mobile-view .pc-items tbody td {
+  display: block;
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #454b4e;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.mobile-view .pc-items tbody td::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  color: #9aa1a4;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+body.mobile-view .pc-items tbody td.pc-c-idx {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f4f4f4 !important;
+  color: #8e9699;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+body.mobile-view .pc-items tbody td.pc-c-idx::before,
+body.mobile-view .pc-items tbody td.pc-c-name::before,
+body.mobile-view .pc-items tbody td[colspan]::before { display: none; }
+body.mobile-view .pc-items tbody td.pc-c-name {
+  grid-column: 1 / -1;
+  color: #404040;
+  font-size: 14px;
+  font-weight: 500;
+}
+body.mobile-view .pc-items tbody td.pc-c-weight { grid-column: 1; }
+body.mobile-view .pc-items tbody td.pc-c-sets { grid-column: 2; }
+body.mobile-view .pc-items tbody td[colspan] {
+  grid-column: 1 / -1;
+  padding: 10px 0 10px 8px !important;
+  text-align: center;
+}
+body.mobile-view .pc-item-remark {
+  margin-top: 4px;
+  color: #8f9699;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* 编辑计划弹窗：动作备注框与动作名/重量/组数/次数共用同一组列，收进卡片内不再贴边超宽 */
+body.mobile-view .plan-form-item .pf-cell-full {
+  grid-column: 2 / 5;
+  grid-row: 3;
+  min-width: 0;
+}
+body.mobile-view .plan-form-item .pf-cell-full textarea,
+body.mobile-view .plan-form-item .pf-cell-full input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}

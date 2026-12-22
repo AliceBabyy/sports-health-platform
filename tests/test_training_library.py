@@ -26,6 +26,8 @@ from app.modules.training_library.seed_data import INITIAL_EXERCISES
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261222_training_library.sql"
+FULL_MIGRATION = ROOT / "scripts" / "migrations" / "20261222_training_library_full_seed.sql"
+SEED_COUNT = 1324
 
 
 class _SessionCtx:
@@ -55,16 +57,20 @@ def _ctx(db, monkeypatch):
 
 
 def test_seed_data_complete_and_exercise_kb_removed():
-    assert len(INITIAL_EXERCISES) == 45
+    assert len(INITIAL_EXERCISES) == SEED_COUNT
     names = [item["name"] for item in INITIAL_EXERCISES]
-    assert len(set(names)) == 45
+    assert len(set(names)) == SEED_COUNT
     assert {"杠铃卧推", "引体向上", "杠铃深蹲", "臀推与臀桥", "平板支撑", "泡沫轴放松"} <= set(names)
     for item in INITIAL_EXERCISES:
         assert item["category"] in CATEGORIES, item
         assert item["body_part"] in BODY_PARTS, item
-        assert item["movement_pattern"] in MOVEMENT_PATTERNS, item
-        assert item["steps"] and item["cues"], item["name"]
-        assert item["equipment"], item["name"]
+        assert item["movement_pattern"] in ("", *MOVEMENT_PATTERNS), item
+        assert item["steps"] and item["equipment"], item["name"]
+        assert len(item["name"]) <= 100 and len(item["alias"]) <= 160, item["name"]
+        assert len(item["target_muscles"]) <= 255 and len(item["equipment"]) <= 160, item["name"]
+        assert len(item["steps"]) <= 5000, item["name"]
+    # 前 45 条精编动作保留关键要点等内容
+    assert all(item["cues"] for item in INITIAL_EXERCISES[:45])
     assert {item["category"] for item in INITIAL_EXERCISES} == set(CATEGORIES)
     assert {item["body_part"] for item in INITIAL_EXERCISES} == set(BODY_PARTS)
     # 初始动作库已从内置知识库源目录移除
@@ -74,10 +80,10 @@ def test_seed_data_complete_and_exercise_kb_removed():
 
 def test_seed_for_user_is_idempotent_and_enabled(db):
     user = _user(db, "seed_user")
-    assert library_service.seed_for_user(db, user.id) == 45
+    assert library_service.seed_for_user(db, user.id) == SEED_COUNT
     assert library_service.seed_for_user(db, user.id) == 0
     rows = db.query(TrainingLibraryItem).filter_by(user_id=user.id).all()
-    assert len(rows) == 45
+    assert len(rows) == SEED_COUNT
     assert all(row.enabled is True for row in rows)
     assert all(row.source == "initial" for row in rows)
 
@@ -156,7 +162,18 @@ def test_crud_ownership_filters_and_defaults(db):
     assert chest["total"] >= 6
     assert all(item["body_part"] == "胸" for item in chest["list"])
     stretch = library_service.list_items(db, seed_other.id, category="拉伸与灵活性")
-    assert stretch["total"] == 8
+    assert stretch["total"] == 76
+    cardio = library_service.list_items(db, seed_other.id, category="有氧")
+    assert cardio["total"] == 31 and all(item["category"] == "有氧" for item in cardio["list"])
+    neck = library_service.list_items(db, seed_other.id, body_part="颈部")
+    assert neck["total"] == 2 and all(item["body_part"] == "颈部" for item in neck["list"])
+    # 分页：每页 50 条时共 27 页，第二页与第一页不重复，total 始终为全量
+    first_page = library_service.list_items(db, seed_other.id, page=1, page_size=50)
+    second_page = library_service.list_items(db, seed_other.id, page=2, page_size=50)
+    assert first_page["total"] == SEED_COUNT and first_page["pages"] == 27
+    assert len(first_page["list"]) == 50 and len(second_page["list"]) == 50
+    assert not ({i["id"] for i in first_page["list"]} & {i["id"] for i in second_page["list"]})
+    assert first_page["counts"] == {"total": SEED_COUNT, "enabled": SEED_COUNT, "disabled": 0}
     keyword = library_service.list_items(db, seed_other.id, q="卧推")
     assert keyword["total"] >= 2
     assert all("卧推" in item["name"] for item in keyword["list"])
@@ -177,7 +194,11 @@ def test_crud_ownership_filters_and_defaults(db):
         library_service.list_items(db, a.id, body_part="不存在")
     assert exc.value.status == 400
     with pytest.raises(ValidationError):
-        TrainingLibraryCreate(name="坏分类", category="有氧", body_part="胸")
+        TrainingLibraryCreate(name="坏分类", category="不存在", body_part="胸")
+    with pytest.raises(ValidationError):
+        TrainingLibraryCreate(name="坏部位", category="力量", body_part="不存在")
+    accepted = TrainingLibraryCreate(name="颈部测试动作", category="有氧", body_part="颈部")
+    assert accepted.category == "有氧" and accepted.body_part == "颈部"
     with pytest.raises(ValidationError):
         TrainingLibraryUpdate()
     with pytest.raises(ValidationError):
@@ -312,6 +333,19 @@ def test_migration_sql_contents():
     assert "'杠铃卧推'" in sql and "'泡沫轴放松'" in sql
 
 
+def test_full_seed_migration_sql_contents():
+    sql = FULL_MIGRATION.read_text(encoding="utf-8")
+    assert "DROP CONSTRAINT IF EXISTS ck_training_library_category" in sql
+    assert "CHECK (category IN ('力量', '有氧', '拉伸与灵活性'))" in sql
+    assert "CHECK (body_part IN ('胸', '背', '肩', '手臂', '下肢', '臀部', '核心', '全身', '颈部'))" in sql
+    assert "COMMENT ON COLUMN training_library.category" in sql
+    assert "ON CONFLICT (user_id, name) DO NOTHING" in sql
+    # 只为既有用户补齐新增的 1279 条，前 45 条精编动作保持不动
+    assert sql.count("        ('") == SEED_COUNT - 45
+    assert "'杠铃卧推'" not in sql
+    assert "'3/4仰卧起坐'" in sql and "'手腕滚轴'" in sql
+
+
 def test_templates_navigation_and_static_assets():
     for rel in (
         "training_library/index.html",
@@ -330,13 +364,17 @@ def test_templates_navigation_and_static_assets():
     desktop = (ROOT / "app" / "templates" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/css/pages/training_library.css" in desktop
     assert "/static/js/training_library.js" in desktop
+    assert 'id="tlPager"' in desktop and 'id="tlLoadMore"' in desktop
     mobile = (ROOT / "app" / "templates" / "mobile" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/training_library.css" in mobile
     assert "/static/css/" not in mobile
+    assert 'id="tlPager"' in mobile and 'id="tlLoadMore"' in mobile
+    js = (ROOT / "app" / "static" / "js" / "training_library.js").read_text(encoding="utf-8")
+    assert "page_size" in js and "state.pageSize" in js and "refreshLoaded" in js and "tlLoadMore" in js
     for rel in (
         "app/static/js/training_library.js",
         "app/static/css/pages/training_library.css",
         "app/static/mobile/css/pages/training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v14" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v15" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

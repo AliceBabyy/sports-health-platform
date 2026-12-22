@@ -63,6 +63,7 @@ AI 能力分为两种运行方式：
 | V2.53 食欲五档单选 | 状态记录食欲由 `star` 改为 `level` 五档单选（无食欲 / 食欲冷淡 / 食欲正常 / 食欲略高 / 食欲亢奋），页面、详情、报告事实、每日建议事实与 `get_state_records` 同步；`daily_advice` 提示词升级 `v7`（删除 v6），新增迁移 `20261216_state_appetite_level.sql` | 已实现 |
 | V2.54 健身动作字段清理（AI 同步） | 健身动作删除 `body_part`、`target_weight_kg` 后，训练 AI 导入 schema/提示词（`sport_import_training.v4`）、Agent 写工具与每日建议事实同步改为动作名（`recent_exercises_2d` / `last_fitness.exercises`），不再按最近部位自动避让；`daily_advice.v7` 保留，仅更新事实说明 | 已实现 |
 | V2.66 健身动作库 | 新增用户隔离的 `training_library` 表与 45 条初始动作（原 `exercise_library` 知识库迁出并删除）；页面 `/training-library` 与 `/api/training-library` CRUD/启停；AI 新增只读 `get_training_library` 与受控写工具，提示词升 `agent_chat.v19`，排健身计划前先查启用动作 | 已实现 |
+| V2.68 健身动作库全量扩充 | 初始动作库扩充为 1324 条（45 条精编 + 1279 条清洗数据），分类新增「有氧」、部位新增「颈部」；新增全量迁移只为既有用户补齐新增 1279 条；页面列表改分页 +「加载更多」 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1052,6 +1053,17 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 角色授权与 AI 工具：`app/modules/agent/tools/training_library.py` 提供只读 `get_training_library`（keyword/body_part/category/movement_pattern/equipment/include_disabled/limit，默认 20 上限 50，默认只查启用项）；`training_library_actions.py` 提供受控写 `create_training_library_item` / `update_training_library_item`（含启停）/ `delete_training_library_item`（`user_id` 从 `RunnableConfig` 注入、Pydantic `extra=forbid`、复用 `training_library/service.py`、新建 source=ai、返回 `ok/status/summary`）；注册进 `ALL_TOOLS` / `ACTION_TOOLS` / `catalog` / SSE 标签；`seed_agent_personas.py` 与迁移同步授权。
 4. 提示词与技能：`agent_chat.v19`（删除 v18）新增「健身动作库：排计划前先查，管理动作先确认」一节；`app/ai/skills/custom_fitness_plan/SKILL.md` 补充排动作前先调用 `get_training_library`（平台技能线上已入库时需重跑 `scripts/seed_agent_skills.py` 才同步文本）。
 5. 测试与验证：`tests/test_training_library.py` 12 项覆盖种子/建号/清理、CRUD/隔离/筛选/重名、AI 读写工具作用域与边界、工具注册、v19 提示词、迁移 SQL、模板入口；`tests/test_knowledge_source.py` 断言 `exercise_library` 源库已移除；已完成手机端 400px 视口交互与样式检查（列表、详情、新建/编辑、启停、删除确认）。
+
+## V2.68 健身动作库全量扩充（已实现，2026-12-22）
+
+**目标**：用户反馈动作库种子过少，且本地库中同一动作跨用户重复出现；保留原 45 条精编动作与按用户隔离设计，同时把动作种子扩充到 1324 条并做好重复说明与页面分页适配。
+
+### 实现要点
+
+1. 数据清洗与种子：采用 `wangmuerxiao/exercises-dataset-zh`（GitHub，MIT，1324 条，含中文步骤与 `name_zh.json`）作为主数据源，与现有 45 条精编动作按英文名一对一合并（45 条精编占用数据集对应记录，合计仍为 1324 条）；清洗中文名（去空格、统一全角括号、修正机翻残留与常见错译、版本号/变式名称去重）、中文步骤（删除「所需的重复次数」套话并编号多行）、肌群与器械中文化、分类/部位/动作模式规则推断；数据集内重名以「（变式）」区分，保证同一用户内 `name` 唯一。
+2. 枚举与迁移：`CATEGORIES` 扩展为 `力量/有氧/拉伸与灵活性`，`BODY_PARTS` 扩展为 9 类（新增 `颈部`）；模型 CHECK、schema、AI 工具枚举与文档同步。新增幂等迁移 `scripts/migrations/20261222_training_library_full_seed.sql`：重建分类/部位 CHECK 约束，仅为既有用户补齐新增的 1279 条（前 45 条精编动作不动，`ON CONFLICT (user_id, name) DO NOTHING`）；新注册用户由应用直接复制完整 1324 条种子。
+3. 前端分页：`training_library.js` 由一次性 `page_size=200` 改为真实分页（桌面每页 100、手机每页 50），页面底部新增「加载更多」与「已显示 X / 总计」提示；筛选变化回到第一页，启停/编辑/删除后重取已加载页数，`tlPager` 双端模板与样式同步，静态缓存升 `sh-static-v15`。
+4. 测试与验证：`tests/test_training_library.py` 更新为 1324 条种子/字段长度/唯一性校验，补充有氧 31、颈部 2、拉伸 76 统计断言、分页断言与全量迁移 SQL 内容断言；执行全量 pytest，部署后刷新 `scripts/schema.sql` 并再次同步本地数据库。
 
 ## 拓展功能设想
 

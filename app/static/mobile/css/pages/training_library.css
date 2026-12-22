@@ -228,6 +228,21 @@
   text-align: center;
 }
 
+.tl-mobile-page .tl-pager {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px 0 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-mobile-page .tl-pager[hidden] { display: none; }
+.tl-mobile-page .tl-pager .btn { min-height: 40px; width: 100%; }
+
 /* 弹窗：窄屏近全屏，内部可滚动 */
 .modal.tl-modal {
   width: calc(100vw - 16px);

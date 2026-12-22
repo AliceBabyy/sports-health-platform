@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261222a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261222b">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page" data-view="desktop">
   <div class="page-head tl-head">
@@ -42,6 +42,10 @@
       </table>
     </div>
     <div class="tl-empty" id="tlEmpty" hidden></div>
+    <div class="tl-pager" id="tlPager" hidden>
+      <span id="tlPagerInfo"></span>
+      <button type="button" class="btn btn-sm" id="tlLoadMore">加载更多</button>
+    </div>
   </div>
 </div>
 
@@ -132,5 +136,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261222a"></script>
+<script src="/static/js/training_library.js?v=20261222b"></script>
 {% endblock %}

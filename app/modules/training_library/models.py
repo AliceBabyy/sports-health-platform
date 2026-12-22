@@ -23,8 +23,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
-CATEGORIES = ("力量", "拉伸与灵活性")
-BODY_PARTS = ("胸", "背", "肩", "手臂", "下肢", "臀部", "核心", "全身")
+CATEGORIES = ("力量", "有氧", "拉伸与灵活性")
+BODY_PARTS = ("胸", "背", "肩", "手臂", "下肢", "臀部", "核心", "全身", "颈部")
 MOVEMENT_PATTERNS = (
     "水平推",
     "垂直推",
@@ -55,11 +55,11 @@ class TrainingLibraryItem(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="uq_training_library_user_name"),
         CheckConstraint(
-            "category IN ('力量', '拉伸与灵活性')",
+            "category IN ('力量', '有氧', '拉伸与灵活性')",
             name="ck_training_library_category",
         ),
         CheckConstraint(
-            "body_part IN ('胸', '背', '肩', '手臂', '下肢', '臀部', '核心', '全身')",
+            "body_part IN ('胸', '背', '肩', '手臂', '下肢', '臀部', '核心', '全身', '颈部')",
             name="ck_training_library_body_part",
         ),
         CheckConstraint(
@@ -85,9 +85,11 @@ class TrainingLibraryItem(Base):
     )
     category: Mapped[str] = mapped_column(
         String(16), nullable=False, default="力量", server_default="力量",
-        comment="分类：力量 / 拉伸与灵活性",
+        comment="分类：力量 / 有氧 / 拉伸与灵活性",
     )
-    body_part: Mapped[str] = mapped_column(String(16), nullable=False, comment="主要部位：胸/背/肩/手臂/下肢/臀部/核心/全身")
+    body_part: Mapped[str] = mapped_column(
+        String(16), nullable=False, comment="主要部位：胸/背/肩/手臂/下肢/臀部/核心/全身/颈部"
+    )
     movement_pattern: Mapped[str] = mapped_column(
         String(16), nullable=False, default="", server_default="",
         comment="动作模式：水平推/垂直推/水平拉/垂直拉/膝主导/髋主导/单关节/核心/全身/拉伸/活动度/放松，可空",

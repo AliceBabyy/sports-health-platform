@@ -418,18 +418,18 @@
 
 ## 18. 健身动作库 training_library
 
-> 健身动作库是每个用户独立的动作主数据（`app/modules/training_library`），页面 `GET /training-library` 登录即可访问，桌面与手机端各一套模板（手机端入口在「我的」主页「健身工具」，桌面端入口在侧栏「个人信息与档案 → 健身动作库管理」）。所有读写按当前登录用户隔离，访问他人动作返回 404；同一用户内动作名称唯一，重名返回 409；删除为物理删除；`enabled` 只控制 AI 默认查询与页面筛选，不影响动作保留。普通用户注册、管理员新建用户以及生产迁移时会从初始动作库（45 个动作）复制一份，`source` 标记为 `initial`；页面新建为 `user`，AI 工具新建为 `ai`。AI 对话通过只读工具 `get_training_library` 查询启用动作，通过受控写工具 `create_training_library_item` / `update_training_library_item` / `delete_training_library_item` 维护当前用户动作库。
+> 健身动作库是每个用户独立的动作主数据（`app/modules/training_library`），页面 `GET /training-library` 登录即可访问，桌面与手机端各一套模板（手机端入口在「我的」主页「健身工具」，桌面端入口在侧栏「个人信息与档案 → 健身动作库管理」）。所有读写按当前登录用户隔离，访问他人动作返回 404；同一用户内动作名称唯一，重名返回 409；删除为物理删除；`enabled` 只控制 AI 默认查询与页面筛选，不影响动作保留。普通用户注册、管理员新建用户会从初始动作库（1324 条：45 条精编 + 1279 条清洗数据）复制一份，`source` 标记为 `initial`；生产存量用户由建表迁移写入前 45 条、再由全量迁移补齐新增的 1279 条（`ON CONFLICT (user_id, name) DO NOTHING`，不覆盖已有修改/启停）。页面新建为 `user`，AI 工具新建为 `ai`。页面列表每页 100 条（手机 50 条），底部「加载更多」按页追加。AI 对话通过只读工具 `get_training_library` 查询启用动作，通过受控写工具 `create_training_library_item` / `update_training_library_item` / `delete_training_library_item` 维护当前用户动作库。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /training-library` | 无 | 无 | HTML 页面 | 健身动作库管理页（桌面模板 `training_library/index.html`，手机模板 `mobile/training_library/index.html`） |
-| `GET /api/training-library` | 查询参数 | `q`（关键词，≤80，可空）、`body_part`（部位枚举，可空）、`category`（`力量`/`拉伸与灵活性`，可空）、`movement_pattern`（动作模式枚举，可空）、`equipment`（器械关键词，≤80，可空）、`enabled`（bool，可空）、`page`（≥1，默认 1）、`page_size`（1~200，默认 100） | `{list:[training_library_item（A.31）], total, page, page_size, pages, keyword, counts:{total,enabled,disabled}, options:{body_parts[],categories[],movement_patterns[]}}` | 当前用户动作库分页列表；启用项排在前面，其余按 id 升序；筛选值非法返回 400 |
+| `GET /api/training-library` | 查询参数 | `q`（关键词，≤80，可空）、`body_part`（部位枚举，可空）、`category`（`力量`/`有氧`/`拉伸与灵活性`，可空）、`movement_pattern`（动作模式枚举，可空）、`equipment`（器械关键词，≤80，可空）、`enabled`（bool，可空）、`page`（≥1，默认 1）、`page_size`（1~200，默认 100） | `{list:[training_library_item（A.31）], total, page, page_size, pages, keyword, counts:{total,enabled,disabled}, options:{body_parts[],categories[],movement_patterns[]}}` | 当前用户动作库分页列表；启用项排在前面，其余按 id 升序；筛选值非法返回 400 |
 | `POST /api/training-library` | JSON | `name`（1~100，必填）、`body_part`（必填，枚举）、`alias`（≤160，可空）、`category`（默认 `力量`）、`movement_pattern`（默认空串）、`target_muscles`（≤255）、`equipment`（≤160）、`steps`、`cues`、`common_mistakes`、`alternatives`、`notes`（均 ≤5000，可空）、`enabled`（默认 `true`）；`extra=forbid` | `training_library_item`（A.31，201） | 新建动作；同用户重名返回 409 |
 | `GET /api/training-library/{item_id}` | 路径参数 | 无 | `training_library_item`（A.31） | 动作详情；不存在或属于他人返回 404 |
 | `PUT /api/training-library/{item_id}` | 路径参数 + JSON | 同新建的可选字段（均不可为 `null`，至少传一个；`extra=forbid`） | `training_library_item`（A.31） | 局部更新动作；启停统一传 `enabled`；同用户重名 409，越权 404 |
 | `DELETE /api/training-library/{item_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除动作，删除后不可恢复；不存在或属于他人返回 404 |
 
-> 动作库口径：动作字段取值由后端枚举校验——`category ∈ {力量, 拉伸与灵活性}`，`body_part ∈ {胸, 背, 肩, 手臂, 下肢, 臀部, 核心, 全身}`，`movement_pattern` 可为空或 `{水平推, 垂直推, 水平拉, 垂直拉, 膝主导, 髋主导, 单关节, 核心, 全身, 拉伸, 活动度, 放松}`。`source` 仅后端写入，接口不接受 `user_id` / `source` / 时间字段。列表 `counts` 为当前用户全库统计，不随筛选变化；`options` 为固定枚举清单。删除不影响已有健身计划或记录。
+> 动作库口径：动作字段取值由后端枚举校验——`category ∈ {力量, 有氧, 拉伸与灵活性}`，`body_part ∈ {胸, 背, 肩, 手臂, 下肢, 臀部, 核心, 全身, 颈部}`，`movement_pattern` 可为空或 `{水平推, 垂直推, 水平拉, 垂直拉, 膝主导, 髋主导, 单关节, 核心, 全身, 拉伸, 活动度, 放松}`。`source` 仅后端写入，接口不接受 `user_id` / `source` / 时间字段。列表 `counts` 为当前用户全库统计，不随筛选变化；`options` 为固定枚举清单。删除不影响已有健身计划或记录。
 
 ## 19. 饮食管理 diet
 
@@ -835,7 +835,7 @@
 | --- | --- |
 | `id` / `name` | 主键 / 动作名称（同一用户内唯一，≤100） |
 | `alias` | 别名 / 英文名（≤160，可空串） |
-| `category` / `body_part` | 分类（`力量`/`拉伸与灵活性`）/ 主要部位（胸/背/肩/手臂/下肢/臀部/核心/全身） |
+| `category` / `body_part` | 分类（`力量`/`有氧`/`拉伸与灵活性`）/ 主要部位（胸/背/肩/手臂/下肢/臀部/核心/全身/颈部） |
 | `movement_pattern` | 动作模式，可为空串 |
 | `target_muscles` / `equipment` | 目标肌群（≤255）/ 所需器械（≤160） |
 | `steps` / `cues` / `common_mistakes` / `alternatives` / `notes` | 动作步骤 / 关键要点 / 常见错误 / 替代方案 / 备注（均 ≤5000，可空串） |

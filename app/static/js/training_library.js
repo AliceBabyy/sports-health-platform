@@ -18,7 +18,12 @@
     detailItem: null,
     optionsBuilt: false,
     loadSeq: 0,
-    searchTimer: null
+    searchTimer: null,
+    page: 1,
+    pageSize: isMobile ? 50 : 100,
+    total: 0,
+    pages: 0,
+    loading: false
   };
 
   var FILTER_KEYS = ['q', 'body_part', 'category', 'enabled'];
@@ -74,10 +79,27 @@
   function renderCounts() {
     var c = state.counts || { total: 0, enabled: 0, disabled: 0 };
     var text = '共 ' + c.total + ' 个动作 · 启用 ' + c.enabled + ' · 停用 ' + c.disabled;
-    if (hasFilters()) text += ' · 当前 ' + state.items.length + ' 个';
+    if (hasFilters()) text += ' · 筛选结果 ' + state.total + ' 个';
+    if (state.total > state.items.length) text += ' · 已加载 ' + state.items.length;
     $('tlCounts').textContent = text;
     var tip = $('tlFilterTip');
-    if (tip) tip.textContent = hasFilters() ? '筛选后显示 ' + state.items.length + ' 个' : '';
+    if (tip) tip.textContent = hasFilters() ? '筛选出 ' + state.total + ' 个 · 已加载 ' + state.items.length : '';
+  }
+
+  function renderPager() {
+    var pager = $('tlPager');
+    var info = $('tlPagerInfo');
+    var btn = $('tlLoadMore');
+    if (!pager || !info || !btn) return;
+    var remain = Math.max(0, state.total - state.items.length);
+    if (!remain) {
+      pager.hidden = true;
+      return;
+    }
+    pager.hidden = false;
+    info.textContent = '已显示 ' + state.items.length + ' / ' + state.total + ' 个动作';
+    btn.disabled = !!state.loading;
+    btn.textContent = state.loading ? '加载中…' : '加载更多（剩余 ' + remain + '）';
   }
 
   function emptyText() {
@@ -168,11 +190,16 @@
     renderCounts();
     if (isMobile) renderMobile();
     else renderDesktop();
+    renderPager();
   }
 
-  function applyData(data) {
-    state.items = Array.isArray(data.list) ? data.list : [];
-    state.counts = data.counts || { total: state.items.length, enabled: 0, disabled: 0 };
+  function applyData(data, append) {
+    var list = Array.isArray(data.list) ? data.list : [];
+    state.items = append ? state.items.concat(list) : list;
+    state.total = Number(data.total) || 0;
+    state.page = Number(data.page) || 1;
+    state.pages = Number(data.pages) || 0;
+    state.counts = data.counts || { total: state.total, enabled: 0, disabled: 0 };
     state.options = data.options || state.options;
     if (!state.optionsBuilt) {
       buildFilterOptions();
@@ -180,21 +207,33 @@
     }
   }
 
-  async function load() {
-    var seq = ++state.loadSeq;
+  function buildParams(page) {
     var params = new URLSearchParams();
-    params.set('page_size', '200');
+    params.set('page', String(page));
+    params.set('page_size', String(state.pageSize));
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
     if (state.filters.category) params.set('category', state.filters.category);
     if (state.filters.enabled !== '') params.set('enabled', state.filters.enabled);
+    return params;
+  }
+
+  async function load(append) {
+    if (append && state.loading) return;
+    var seq = ++state.loadSeq;
+    state.loading = true;
+    var nextPage = append ? state.page + 1 : 1;
     try {
-      var data = await App.api('/api/training-library?' + params.toString());
+      var data = await App.api('/api/training-library?' + buildParams(nextPage).toString());
       if (seq !== state.loadSeq) return;
-      applyData(data);
+      applyData(data, !!append);
       render();
     } catch (err) {
       if (seq !== state.loadSeq) return;
+      if (append) {
+        App.toast(err.message || '加载更多失败', true);
+        return;
+      }
       $('tlCounts').textContent = '加载失败';
       var empty = $('tlEmpty');
       if (empty) {
@@ -211,6 +250,43 @@
         if (list) { list.innerHTML = ''; list.hidden = true; }
       }
       App.toast(err.message || '动作库加载失败', true);
+    } finally {
+      if (seq === state.loadSeq) {
+        state.loading = false;
+        renderPager();
+      }
+    }
+  }
+
+  async function refreshLoaded() {
+    var seq = ++state.loadSeq;
+    var targetPage = Math.max(1, state.page || 1);
+    state.loading = true;
+    var items = [];
+    var last = null;
+    try {
+      for (var p = 1; p <= targetPage; p++) {
+        var data = await App.api('/api/training-library?' + buildParams(p).toString());
+        if (seq !== state.loadSeq) return;
+        last = data;
+        items = items.concat(Array.isArray(data.list) ? data.list : []);
+        if (p >= (Number(data.pages) || 0)) break;
+      }
+      if (seq !== state.loadSeq || !last) return;
+      state.items = items;
+      state.total = Number(last.total) || 0;
+      state.pages = Number(last.pages) || 0;
+      state.page = Math.min(targetPage, state.pages || 1);
+      state.counts = last.counts || { total: state.total, enabled: 0, disabled: 0 };
+      state.options = last.options || state.options;
+      render();
+    } catch (err) {
+      if (seq === state.loadSeq) App.toast(err.message || '刷新失败', true);
+    } finally {
+      if (seq === state.loadSeq) {
+        state.loading = false;
+        renderPager();
+      }
     }
   }
 
@@ -307,7 +383,7 @@
       }
       App.closeModal('tlFormModal');
       state.editingId = null;
-      await load();
+      await refreshLoaded();
     } catch (err) {
       App.toast(err.message || '保存失败', true);
     } finally {
@@ -323,7 +399,7 @@
     try {
       await App.api('/api/training-library/' + id, { method: 'PUT', body: { enabled: checked } });
       App.toast((checked ? '已启用《' : '已停用《') + item.name + '》');
-      await load();
+      await refreshLoaded();
     } catch (err) {
       inputEl.checked = !checked;
       inputEl.disabled = false;
@@ -343,7 +419,7 @@
       await App.api('/api/training-library/' + item.id, { method: 'DELETE' });
       App.toast('已删除动作《' + item.name + '》');
       if (state.detailItem && state.detailItem.id === item.id) App.closeModal('tlDetailModal');
-      await load();
+      await refreshLoaded();
     } catch (err) {
       App.toast(err.message || '删除失败', true);
     }
@@ -371,8 +447,10 @@
       state.filters = { q: '', body_part: '', category: '', enabled: '' };
       clearTimeout(state.searchTimer);
       syncFilterControls();
-      load();
+      load(false);
     });
+    var loadMoreBtn = $('tlLoadMore');
+    if (loadMoreBtn) loadMoreBtn.addEventListener('click', function () { load(true); });
 
     root.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-action]');
@@ -406,5 +484,5 @@
   }
 
   bindEvents();
-  load();
+  load(false);
 })();

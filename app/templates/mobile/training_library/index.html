@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261222b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261222c">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page tl-mobile-page" data-view="mobile">
   <div class="page-head tl-head">
@@ -30,6 +30,10 @@
 
   <div class="tl-list" id="tlList"></div>
   <div class="tl-empty" id="tlEmpty" hidden></div>
+  <div class="tl-pager" id="tlPager" hidden>
+    <span id="tlPagerInfo"></span>
+    <button type="button" class="btn btn-sm" id="tlLoadMore">加载更多</button>
+  </div>
 </div>
 
 <div class="modal-mask" id="tlDetailModal">
@@ -119,5 +123,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261222a"></script>
+<script src="/static/js/training_library.js?v=20261222b"></script>
 {% endblock %}

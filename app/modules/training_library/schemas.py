@@ -43,7 +43,7 @@ class TrainingLibraryCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=NAME_MAX_LEN, description="动作名称")
     alias: str = Field(default="", max_length=ALIAS_MAX_LEN, description="别名 / 英文名，可空")
-    category: CATEGORY_LITERAL = Field(default="力量", description="分类：力量 / 拉伸与灵活性")
+    category: CATEGORY_LITERAL = Field(default="力量", description="分类：力量 / 有氧 / 拉伸与灵活性")
     body_part: BODY_PART_LITERAL = Field(description="主要部位")
     movement_pattern: MOVEMENT_PATTERN_LITERAL = Field(default="", description="动作模式，可空")
     target_muscles: str = Field(default="", max_length=TARGET_MUSCLES_MAX_LEN, description="目标肌群")

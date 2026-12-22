@@ -1,6 +1,8 @@
 """饮食管理模块（P0/P1）：导入规范化、检索（名称/拼音/首字母/别名）、自定义食物、
 记录 CRUD、当日汇总、每日目标、迁移 SQL 与页面导航。"""
 from pathlib import Path
+import subprocess
+import sys
 from decimal import Decimal
 
 import pytest
@@ -517,3 +519,15 @@ def test_templates_navigation_and_static_assets():
         assert (ROOT / rel).stat().st_size > 2000
     script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")
     assert "import_foods" in script and "--ensure" in script and "from-remote" in script
+
+
+def test_import_script_registers_user_model_before_mapper_config():
+    """独立运行导入脚本时，必须先注册 users 表所在模型，否则 FK 映射失败导致整个食物库为空。"""
+    code = (
+        "import sys; sys.path.insert(0, 'scripts'); "
+        "import import_diet_foods; "
+        "from sqlalchemy.orm import configure_mappers; configure_mappers(); print('ok')"
+    )
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout

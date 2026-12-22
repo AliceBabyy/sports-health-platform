@@ -22,6 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# 先注册 auth 模型：diet_foods_library.owner_user_id / diet_records.user_id 等 FK 指向 users.id，
+# 脚本独立运行时若只导入 diet 模型，SQLAlchemy 会因找不到 users 表而在首次查询时映射失败。
+from app.modules.auth import models as _auth_models  # noqa: E402,F401
 from app.modules.diet import importer  # noqa: E402
 from database import SessionLocal  # noqa: E402
 

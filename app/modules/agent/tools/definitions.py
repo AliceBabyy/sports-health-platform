@@ -19,6 +19,7 @@ from app.modules.auth.models import User
 from app.modules.state_record.models import STATE_TYPES
 from database import SessionLocal
 from . import queries
+from .knowledge import get_knowledge_chunks, search_knowledge
 from .skill_knowledge import get_skill_chunks, search_skill_knowledge
 
 BODY_METRIC = Literal[
@@ -301,6 +302,8 @@ ALL_TOOLS = [
     get_notes,
     get_note_chunks,
     get_profile_info,
+    search_knowledge,
+    get_knowledge_chunks,
     search_skill_knowledge,
     get_skill_chunks,
 ]

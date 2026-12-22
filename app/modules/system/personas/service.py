@@ -24,6 +24,7 @@ from app.modules.agent.personas.management import (
 from app.modules.agent.skills.registry import available_skills
 from app.modules.agent.tools.catalog import tool_names
 from app.modules.agent.tools.catalog import tool_options as catalog_tool_options
+from app.modules.knowledge import service as knowledge_service
 
 SYSTEM_SCOPE = "system"
 MAX_SORT_ORDER = 9999
@@ -101,7 +102,7 @@ def _validate_payload(
     payload: dict,
     *,
     exclude_id: int,
-) -> tuple[list[str] | None, list[str] | None]:
+) -> tuple[list[str] | None, list[str] | None, list[str] | None]:
     name = (payload.get("name") or "").strip()
     description = (payload.get("description") or "").strip()
     sort_order = payload.get("sort_order")
@@ -121,6 +122,9 @@ def _validate_payload(
         skill.key for skill in available_skills(db, 0, include_restricted=True)
     }
     skills = _normalise_grants(payload, "skill_grants", available_skill_keys, errors)
+    knowledge = _normalise_grants(
+        payload, "knowledge_grants", _available_knowledge_keys(db), errors,
+    )
     if tools is not None:
         for name_ in tools:
             if name_.startswith("skill_"):
@@ -130,7 +134,28 @@ def _validate_payload(
                 })
     if errors:
         raise PersonaValidationError(errors)
-    return tools, skills
+    return tools, skills, knowledge
+
+
+def _available_knowledge_keys(db: Session) -> set[str]:
+    return {item["kb_key"] for item in knowledge_service.list_kbs(db)}
+
+
+def knowledge_options(db: Session) -> list[dict]:
+    """内置知识库选项：所有已创建的知识库（含停用项，勾选后在检索时过滤）。"""
+    return [
+        {
+            "key": item["kb_key"],
+            "label": item["name"],
+            "description": item["description"],
+            "category": item["category"],
+            "category_label": item["category_label"],
+            "status": item["status"],
+            "doc_count": item["doc_count"],
+            "chunk_count": item["chunk_count"],
+        }
+        for item in knowledge_service.list_kbs(db)
+    ]
 
 
 def _default_tools(persona_key: str) -> list[str]:
@@ -155,10 +180,13 @@ def persona_dict(db: Session, persona: AgentPersona) -> dict:
     version = current_version(db, persona) or latest_version(db, persona)
     default_tools = _default_tools(persona.persona_key)
     default_skills = _default_skills(db, persona.persona_key)
+    default_knowledge = sorted(_available_knowledge_keys(db))
     known_tools = tool_names()
     known_skills = _available_skill_keys(db)
+    known_knowledge = set(default_knowledge)
     explicit_tools = persona.tool_grants
     explicit_skills = persona.skill_grants
+    explicit_knowledge = persona.knowledge_grants
     effective_tools = (
         sorted(set(explicit_tools) & known_tools)
         if explicit_tools is not None else default_tools
@@ -166,6 +194,10 @@ def persona_dict(db: Session, persona: AgentPersona) -> dict:
     effective_skills = (
         sorted(set(explicit_skills) & known_skills)
         if explicit_skills is not None else default_skills
+    )
+    effective_knowledge = (
+        sorted(set(explicit_knowledge) & known_knowledge)
+        if explicit_knowledge is not None else default_knowledge
     )
     conversation_count = db.query(AgentConversation).filter(
         AgentConversation.persona_id == persona.id
@@ -184,12 +216,16 @@ def persona_dict(db: Session, persona: AgentPersona) -> dict:
         "definition": version.definition if version else None,
         "tool_grants": explicit_tools,
         "skill_grants": explicit_skills,
+        "knowledge_grants": explicit_knowledge,
         "default_tools": default_tools,
         "default_skills": default_skills,
+        "default_knowledge": default_knowledge,
         "effective_tools": effective_tools,
         "effective_skills": effective_skills,
+        "effective_knowledge": effective_knowledge,
         "tool_count": len(effective_tools),
         "skill_count": len(effective_skills),
+        "knowledge_count": len(effective_knowledge),
         "conversation_count": conversation_count,
         "can_edit": True,
         "can_delete": conversation_count == 0,
@@ -213,7 +249,7 @@ def get_system_persona(db: Session, persona_id: int) -> dict:
 
 def create_system_persona(db: Session, payload: dict, actor_id: int | None) -> dict:
     key = (payload.get("key") or "").strip().lower()
-    tools, skills = _validate_payload(db, payload, exclude_id=None)
+    tools, skills, knowledge = _validate_payload(db, payload, exclude_id=None)
     sort_order = payload.get("sort_order")
     if sort_order is None:
         sort_order = 0
@@ -228,6 +264,7 @@ def create_system_persona(db: Session, payload: dict, actor_id: int | None) -> d
         current_version_no=1,
         tool_grants=tools,
         skill_grants=skills,
+        knowledge_grants=knowledge,
     )
     db.add(persona)
     db.flush()
@@ -252,7 +289,7 @@ def save_system_persona(db: Session, persona_id: int, payload: dict, actor_id: i
         raise PersonaValidationError([{
             "field": "key", "reason": "内置角色键创建后不可修改；需要新键请新建角色",
         }])
-    tools, skills = _validate_payload(
+    tools, skills, knowledge = _validate_payload(
         db, payload, exclude_id=persona.id,
     )
     persona.name = payload["name"].strip()
@@ -262,6 +299,7 @@ def save_system_persona(db: Session, persona_id: int, payload: dict, actor_id: i
     persona.sort_order = persona.sort_order if sort_order is None else sort_order
     persona.tool_grants = tools
     persona.skill_grants = skills
+    persona.knowledge_grants = knowledge
 
     definition = payload["definition"]
     latest = latest_version(db, persona)
@@ -334,6 +372,9 @@ def save_default_chat_config(db: Session, payload: dict, actor_id: int | None) -
         if skill.scope == SYSTEM_SCOPE
     }
     skills = _normalise_grants(payload, "skill_grants", available_skill_keys, errors)
+    knowledge = _normalise_grants(
+        payload, "knowledge_grants", _available_knowledge_keys(db), errors,
+    )
     if tools is not None:
         for name_ in tools:
             if name_.startswith("skill_"):
@@ -344,7 +385,8 @@ def save_default_chat_config(db: Session, payload: dict, actor_id: int | None) -
     if errors:
         raise PersonaValidationError(errors)
     return save_chat_default(
-        db, tool_grants=tools, skill_grants=skills, actor_id=actor_id,
+        db, tool_grants=tools, skill_grants=skills,
+        knowledge_grants=knowledge, actor_id=actor_id,
     )
 
 
@@ -354,4 +396,5 @@ def page_context(db: Session) -> dict:
         "default_chat": get_default_chat(db),
         "tool_options": tool_options(),
         "skill_options": skill_options(db),
+        "knowledge_options": knowledge_options(db),
     }

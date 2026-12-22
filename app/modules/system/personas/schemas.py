@@ -13,6 +13,7 @@ class SystemPersonaIn(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=9999)
     tool_grants: list[str] | None = None
     skill_grants: list[str] | None = None
+    knowledge_grants: list[str] | None = None
 
 
 class SystemPersonaUpdateIn(BaseModel):
@@ -24,12 +25,14 @@ class SystemPersonaUpdateIn(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=9999)
     tool_grants: list[str] | None = None
     skill_grants: list[str] | None = None
+    knowledge_grants: list[str] | None = None
 
 
 class DefaultChatUpdateIn(BaseModel):
-    """通用对话配置：只允许工具/技能白名单，不承载角色名、提示词或状态。"""
+    """通用对话配置：只允许工具/技能/知识库白名单，不承载角色名、提示词或状态。"""
 
     model_config = ConfigDict(extra="forbid")
 
     tool_grants: list[str] | None = None
     skill_grants: list[str] | None = None
+    knowledge_grants: list[str] | None = None

@@ -56,6 +56,7 @@ def system_persona_options(db: Session = Depends(get_db), user: User = Depends(g
     return {
         "tools": service.tool_options(),
         "skills": service.skill_options(db),
+        "knowledge": service.knowledge_options(db),
     }
 
 

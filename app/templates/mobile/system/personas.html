@@ -49,7 +49,7 @@
     <div class="work-scroll">
       <div class="editor-empty" id="editorEmpty">
         <div class="empty-graphic" aria-hidden="true">
-          <span>角色名</span><i></i><span>人设提示词</span><i></i><span>工具 / 技能白名单</span>
+          <span>角色名</span><i></i><span>人设提示词</span><i></i><span>工具 / 技能 / 知识库白名单</span>
         </div>
         <div class="empty-title">从列表中选择通用对话或内置角色</div>
         <div class="empty-sub">通用对话管理所有未绑定角色的普通会话；内置角色仅影响绑定该角色的会话。</div>
@@ -109,6 +109,14 @@
           <div class="check-groups" id="skillChecks"></div>
         </section>
 
+        <section class="editor-section">
+          <div class="section-head">
+            <span>可用知识库</span>
+            <span class="grants-note" id="knowledgeModeNote"></span>
+          </div>
+          <div class="check-groups" id="knowledgeChecks"></div>
+        </section>
+
         <div class="editor-result" id="editorResult"></div>
       </form>
     </div>
@@ -129,7 +137,8 @@ window.INIT_SYSTEM_PERSONAS = {{ personas | tojson }};
 window.INIT_DEFAULT_CHAT = {{ default_chat | tojson }};
 window.INIT_TOOL_OPTIONS = {{ tool_options | tojson }};
 window.INIT_SKILL_OPTIONS = {{ skill_options | tojson }};
+window.INIT_KNOWLEDGE_OPTIONS = {{ knowledge_options | tojson }};
 window.PERSONA_MAX_CHARS = {{ persona_max_chars }};
 </script>
-<script src="/static/js/system_personas.js?v=20261219e"></script>
+<script src="/static/js/system_personas.js?v=20261222a"></script>
 {% endblock %}

@@ -40,6 +40,8 @@ from app.modules.agent.personas.runtime import (
 from app.modules.agent.runtime import graph_for_user
 from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.interaction import ASK_TOOL_NAME
+from app.modules.agent.tools.policy import tool_allowed_for_scope
+from app.modules.knowledge import service as knowledge_service
 from app.modules.agent.skills.management import resolved_from_version
 from app.modules.agent.skills.parser import build_question, parse_skill_args
 from app.modules.agent.skills.pending import PendingSkill, pending_store
@@ -829,6 +831,8 @@ BASE_TOOL_LABELS = {
     "get_notes": "随记",
     "get_note_chunks": "随记块",
     "get_profile_info": "个人资料",
+    "search_knowledge": "检索内置知识库",
+    "get_knowledge_chunks": "读取知识库块",
     "search_skill_knowledge": "检索技能知识",
     "get_skill_chunks": "读取技能知识块",
     "create_training_plans": "新建健身计划",
@@ -1062,6 +1066,12 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
     # 本轮用户原话：技能调用时用它自动检索知识库，并按触发词给系统提示点名技能
     base_config["configurable"]["last_user_text"] = content
     base_config["configurable"]["skill_hint"] = trigger_hint(skills, content)
+    # 内置知识库范围按角色/通用对话的 knowledge_grants 每轮注入；模型不能自行扩大
+    base_config["configurable"]["knowledge_kb_keys"] = knowledge_service.kb_keys_for_scope(scope)
+    if tool_allowed_for_scope("search_knowledge", scope) or tool_allowed_for_scope("get_knowledge_chunks", scope):
+        knowledge_hint = knowledge_service.runtime_hint(db, scope)
+        if knowledge_hint:
+            base_config["configurable"]["knowledge_hint"] = knowledge_hint
     run = _runs.get(thread_id)
     if run is not None and content:
         run["user"] = content

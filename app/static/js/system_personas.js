@@ -1,4 +1,4 @@
-/* 系统内置角色管理：管理员增删改查 + 工具/技能白名单勾选 */
+/* 系统内置角色管理：管理员增删改查 + 工具/技能/知识库白名单勾选 */
 (function () {
   "use strict";
 
@@ -7,12 +7,15 @@
     defaultChat: window.INIT_DEFAULT_CHAT || null,
     tools: Array.isArray(window.INIT_TOOL_OPTIONS) ? window.INIT_TOOL_OPTIONS.slice() : [],
     skills: Array.isArray(window.INIT_SKILL_OPTIONS) ? window.INIT_SKILL_OPTIONS.slice() : [],
+    knowledge: Array.isArray(window.INIT_KNOWLEDGE_OPTIONS) ? window.INIT_KNOWLEDGE_OPTIONS.slice() : [],
     current: null,
     editingDefault: false,
     selectedTools: new Set(),
     selectedSkills: new Set(),
+    selectedKnowledge: new Set(),
     toolMode: "default",
     skillMode: "default",
+    knowledgeMode: "default",
   };
 
   const TOOL_GROUP_LABELS = { read: "只读工具", interaction: "交互工具", write: "写入工具" };
@@ -26,7 +29,7 @@
   function initEls() {
     ["personaList", "defaultChatList", "personaCount", "editorEmpty", "personaForm", "editorKicker", "editorName",
       "editorBadges", "personaMetaSection", "personaPromptSection", "fName", "fKey", "fSort", "fStatus", "fDescription", "fPrompt",
-      "toolChecks", "skillChecks", "toolModeNote", "skillModeNote", "editorResult",
+      "toolChecks", "skillChecks", "knowledgeChecks", "toolModeNote", "skillModeNote", "knowledgeModeNote", "editorResult",
       "btnNewPersona", "btnEmptyNew", "workActions", "btnSave", "btnDelete",
       "btnResetGrants", "versionHint"].forEach(id => { els[id] = $(id); });
   }
@@ -50,7 +53,7 @@
         '<span class="si-name"><span class="si-name-text">' + App.escapeHtml(p.name) + "</span>" +
           '<span class="si-state ' + stateClass + '">' + state + "</span></span>" +
         '<span class="si-meta"><span class="si-slash">' + p.tool_count + " 工具 · " +
-          p.skill_count + " 技能</span>" +
+          p.skill_count + " 技能 · " + (p.knowledge_count || 0) + " 知识库</span>" +
           '<span class="si-version">v' + (p.version_no || "—") + "</span></span>" +
       "</span>" +
       '<span class="si-arrow" aria-hidden="true">&rsaquo;</span></button>';
@@ -65,7 +68,7 @@
         '<span class="si-name"><span class="si-name-text">通用对话</span>' +
           '<span class="si-state published">默认</span></span>' +
         '<span class="si-meta"><span class="si-slash">' + (p.tool_count || 0) + " 工具 · " +
-          (p.skill_count || 0) + ' 技能</span>' +
+          (p.skill_count || 0) + " 技能 · " + (p.knowledge_count || 0) + ' 知识库</span>' +
           '<span class="si-version">普通会话</span></span>' +
       "</span>" +
       '<span class="si-arrow" aria-hidden="true">&rsaquo;</span></button>';
@@ -116,6 +119,25 @@
       "</span></label>";
   }
 
+  function knowledgeOptionHtml(option) {
+    const key = option.key;
+    const checked = S.selectedKnowledge.has(key);
+    const meta = [
+      key,
+      option.category_label || option.category || "自定义",
+      (option.doc_count || 0) + " 篇 / " + (option.chunk_count || 0) + " 块",
+      option.status === "disabled" ? "已停用（不会被检索）" : "启用",
+    ].join(" · ");
+    return '<label class="check-item">' +
+      '<input type="checkbox" data-type="knowledge" data-key="' + App.escapeHtml(key) + '"' +
+        (checked ? " checked" : "") + ">" +
+      '<span class="check-copy">' +
+        '<span class="check-title">' + App.escapeHtml(option.label || key) + "</span>" +
+        '<span class="check-meta">' + App.escapeHtml(meta) + "</span>" +
+        '<span class="check-desc">' + App.escapeHtml(option.description || "") + "</span>" +
+      "</span></label>";
+  }
+
   function renderChecks() {
     els.toolChecks.innerHTML = groupOptions(S.tools, TOOL_GROUP_ORDER, TOOL_GROUP_LABELS).map(group =>
       '<div class="check-group"><div class="check-group-title">' +
@@ -130,6 +152,11 @@
         group.options.map(option => optionHtml(option, "skill")).join("") +
       "</div></div>"
     ).join("") || '<div class="check-empty">当前没有已发布的平台技能</div>';
+
+    els.knowledgeChecks.innerHTML = S.knowledge.length
+      ? '<div class="check-group"><div class="check-group-title">内置知识库（可多选）</div>' +
+        '<div class="check-grid">' + S.knowledge.map(knowledgeOptionHtml).join("") + "</div></div>"
+      : '<div class="check-empty">当前还没有知识库，请先到「系统设置 → 内置知识库」创建</div>';
 
     els.toolChecks.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       cb.addEventListener("change", () => {
@@ -147,6 +174,14 @@
         updateModeNotes();
       });
     });
+    els.knowledgeChecks.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener("change", () => {
+        if (cb.checked) S.selectedKnowledge.add(cb.dataset.key);
+        else S.selectedKnowledge.delete(cb.dataset.key);
+        if (S.knowledgeMode === "default") S.knowledgeMode = "explicit";
+        updateModeNotes();
+      });
+    });
     updateModeNotes();
   }
 
@@ -157,6 +192,9 @@
     els.skillModeNote.textContent = S.skillMode === "default"
       ? "默认范围：全部平台技能可用"
       : "已锁定：" + S.selectedSkills.size + " 个技能";
+    els.knowledgeModeNote.textContent = S.knowledgeMode === "default"
+      ? "默认范围：全部启用知识库可用"
+      : "已锁定：" + S.selectedKnowledge.size + " 个知识库（停用项不会被检索）";
   }
 
   function showPersonaFields(show) {
@@ -170,8 +208,10 @@
     S.editingDefault = true;
     S.toolMode = p.tool_grants === null || p.tool_grants === undefined ? "default" : "explicit";
     S.skillMode = p.skill_grants === null || p.skill_grants === undefined ? "default" : "explicit";
+    S.knowledgeMode = p.knowledge_grants === null || p.knowledge_grants === undefined ? "default" : "explicit";
     S.selectedTools = new Set(p.effective_tools || []);
     S.selectedSkills = new Set(p.effective_skills || []);
+    S.selectedKnowledge = new Set(p.effective_knowledge || S.knowledge.map(item => item.key));
     renderList();
     els.editorEmpty.hidden = true;
     els.personaForm.hidden = false;
@@ -183,8 +223,9 @@
       badge("未绑定角色的新建会话"),
       badge((p.tool_count || 0) + " 工具"),
       badge((p.skill_count || 0) + " 技能"),
+      badge((p.knowledge_count || 0) + " 知识库"),
     ].join("");
-    els.versionHint.textContent = "不是角色，不参与新建角色会话选择；只控制普通会话的工具/技能范围，保存后即时生效";
+    els.versionHint.textContent = "不是角色，不参与新建角色会话选择；只控制普通会话的工具/技能/知识库范围，保存后即时生效";
     els.btnDelete.hidden = true;
     els.btnResetGrants.hidden = false;
     renderChecks();
@@ -198,8 +239,10 @@
     S.editingDefault = false;
     S.toolMode = p.tool_grants === null ? "default" : "explicit";
     S.skillMode = p.skill_grants === null ? "default" : "explicit";
+    S.knowledgeMode = p.knowledge_grants === null || p.knowledge_grants === undefined ? "default" : "explicit";
     S.selectedTools = new Set(p.effective_tools || []);
     S.selectedSkills = new Set(p.effective_skills || []);
+    S.selectedKnowledge = new Set(p.effective_knowledge || S.knowledge.map(item => item.key));
     renderList();
     els.editorEmpty.hidden = true;
     els.personaForm.hidden = false;
@@ -212,6 +255,7 @@
       badge("v" + (p.version_no || 1)),
       badge(p.tool_count + " 工具"),
       badge(p.skill_count + " 技能"),
+      badge((p.knowledge_count || 0) + " 知识库"),
     ].join("");
     els.fName.value = p.name || "";
     els.fKey.value = p.key || "";
@@ -221,7 +265,7 @@
     els.fDescription.value = p.description || "";
     els.fPrompt.value = ((p.definition || {}).prompt) || "";
     els.versionHint.textContent = "当前 v" + (p.version_no || 1) +
-      "；提示词变更生成新版本，工具/技能范围保存后即时生效";
+      "；提示词变更生成新版本，工具/技能/知识库范围保存后即时生效";
     els.btnDelete.hidden = !p.can_delete;
     els.btnResetGrants.hidden = false;
     renderChecks();
@@ -236,8 +280,10 @@
     pendingKey = "builtin_" + Date.now().toString(36);
     S.toolMode = "default";
     S.skillMode = "default";
+    S.knowledgeMode = "default";
     S.selectedTools = new Set(S.tools.map(item => item.name));
     S.selectedSkills = new Set(S.skills.map(item => item.key));
+    S.selectedKnowledge = new Set(S.knowledge.map(item => item.key));
     els.editorEmpty.hidden = true;
     els.personaForm.hidden = false;
     els.workActions.hidden = false;
@@ -265,17 +311,21 @@
     if (S.editingDefault) {
       S.selectedTools = new Set((S.defaultChat && S.defaultChat.default_tools) || S.tools.map(item => item.name));
       S.selectedSkills = new Set((S.defaultChat && S.defaultChat.default_skills) || S.skills.map(item => item.key));
+      S.selectedKnowledge = new Set((S.defaultChat && S.defaultChat.default_knowledge) || S.knowledge.map(item => item.key));
     } else if (S.current) {
       S.selectedTools = new Set(S.current.default_tools || []);
       S.selectedSkills = new Set(S.current.default_skills || []);
+      S.selectedKnowledge = new Set(S.current.default_knowledge || S.knowledge.map(item => item.key));
     } else {
       S.selectedTools = new Set(S.tools.map(item => item.name));
       S.selectedSkills = new Set(S.skills.map(item => item.key));
+      S.selectedKnowledge = new Set(S.knowledge.map(item => item.key));
     }
     S.toolMode = "default";
     S.skillMode = "default";
+    S.knowledgeMode = "default";
     renderChecks();
-    showErrors({ ok: true, summary: "已恢复默认范围；保存后按平台默认规则生效" }, false);
+    showErrors({ ok: true, summary: "已恢复默认范围（工具 / 技能 / 知识库）；保存后按平台默认规则生效" }, false);
   }
 
   function payload() {
@@ -284,6 +334,7 @@
         body: {
           tool_grants: S.toolMode === "default" ? null : Array.from(S.selectedTools).sort(),
           skill_grants: S.skillMode === "default" ? null : Array.from(S.selectedSkills).sort(),
+          knowledge_grants: S.knowledgeMode === "default" ? null : Array.from(S.selectedKnowledge).sort(),
         },
       };
     }
@@ -308,6 +359,7 @@
         sort_order: sortOrder,
         tool_grants: S.toolMode === "default" ? null : Array.from(S.selectedTools).sort(),
         skill_grants: S.skillMode === "default" ? null : Array.from(S.selectedSkills).sort(),
+        knowledge_grants: S.knowledgeMode === "default" ? null : Array.from(S.selectedKnowledge).sort(),
       },
     };
   }
@@ -348,7 +400,7 @@
         S.defaultChat = saved;
         selectDefaultChat();
         showErrors({ ok: true, summary: "通用对话已保存：工具 " + saved.tool_count +
-          " 个、技能 " + saved.skill_count + " 个" }, false);
+          " 个、技能 " + saved.skill_count + " 个、知识库 " + (saved.knowledge_count || 0) + " 个" }, false);
         return;
       }
       if (S.current) {
@@ -357,7 +409,8 @@
         });
         await refresh(saved.id);
         showErrors({ ok: true, summary: "已保存：v" + (saved.version_no || "") +
-          "，工具 " + saved.tool_count + " 个、技能 " + saved.skill_count + " 个" }, false);
+          "，工具 " + saved.tool_count + " 个、技能 " + saved.skill_count +
+          " 个、知识库 " + (saved.knowledge_count || 0) + " 个" }, false);
       } else {
         const created = await App.api("/api/system/system-personas", {
           method: "POST", body: collected.body,

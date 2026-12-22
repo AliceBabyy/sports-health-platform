@@ -348,11 +348,11 @@
 | `DELETE /api/system/scheduler/jobs/{job_id}` | 路径参数 | 无 | `{ok: true}` | 删除任务定义与其执行记录 |
 | `POST /api/system/scheduler/jobs/{job_id}/run` | 路径参数 | 无 | `{status, message, duration_ms, detail}` | 立即执行一次（线程池内同步跑，写入 `job_runs`） |
 | `GET /api/system/scheduler/runs` | Query | `job_id`（可选）、`page`、`page_size`（默认 20） | 分页包，`list[]` 为 `job_run`（A.18） | 执行历史，按开始时间倒序 |
-| `GET /api/system/system-personas` | 无 | 无 | `{list[]}`，元素为 `system_persona`（A.21） | 内置角色列表：版本、状态、工具/技能白名单与生效数量 |
-| `GET /api/system/system-personas/options` | 无 | 无 | `{tools:[{name,label,kind,description,restricted}], skills:[{key,label,kind,scope,description,version,restricted}]}` | 管理员勾选用的工具与平台技能稳定清单；所有项 `restricted=false` |
-| `GET /api/system/system-personas/default-chat` | 无 | 无 | `default_chat`（A.23） | 普通会话（未绑定角色）的默认工具/技能配置 |
-| `PUT /api/system/system-personas/default-chat` | JSON | `tool_grants`（数组或 null）、`skill_grants`（数组或 null）；`extra=forbid` | `default_chat`（A.23） | 保存通用对话配置；只校验项是否存在与 `skill_*` 不混入 `tool_grants`，保存后重建常驻图 |
-| `POST /api/system/system-personas` | JSON | `key`、`name`、`description`、`definition{schema_version,prompt}`、`status`、`sort_order`、`tool_grants`（数组或 null）、`skill_grants`（数组或 null） | `system_persona`（201） | 新建内置角色；立即发布 v1，校验键/名称唯一、提示词与白名单 |
+| `GET /api/system/system-personas` | 无 | 无 | `{list[]}`，元素为 `system_persona`（A.21） | 内置角色列表：版本、状态、工具/技能/知识库白名单与生效数量 |
+| `GET /api/system/system-personas/options` | 无 | 无 | `{tools:[{name,label,kind,description,restricted}], skills:[{key,label,kind,scope,description,version,restricted}], knowledge:[{key,label,description,category,category_label,status,doc_count,chunk_count}]}` | 管理员勾选用的工具、平台技能与内置知识库稳定清单（知识库含停用项）；所有项 `restricted=false` |
+| `GET /api/system/system-personas/default-chat` | 无 | 无 | `default_chat`（A.23） | 普通会话（未绑定角色）的默认工具/技能/知识库配置 |
+| `PUT /api/system/system-personas/default-chat` | JSON | `tool_grants`（数组或 null）、`skill_grants`（数组或 null）、`knowledge_grants`（数组或 null，元素为已存在的 `kb_key`）；`extra=forbid` | `default_chat`（A.23） | 保存通用对话配置；校验工具/技能/知识库项是否存在与 `skill_*` 不混入 `tool_grants`，保存后重建常驻图 |
+| `POST /api/system/system-personas` | JSON | `key`、`name`、`description`、`definition{schema_version,prompt}`、`status`、`sort_order`、`tool_grants`（数组或 null）、`skill_grants`（数组或 null）、`knowledge_grants`（数组或 null，元素为已存在的 `kb_key`） | `system_persona`（201） | 新建内置角色；立即发布 v1，校验键/名称唯一、提示词与工具/技能/知识库白名单 |
 | `GET /api/system/system-personas/{persona_id}` | 路径参数 | 无 | `system_persona`（A.21） | 内置角色详情 |
 | `PUT /api/system/system-personas/{persona_id}` | JSON | 同创建字段；`key` 可传但必须与原键一致 | `system_persona` | 保存名称/定位/状态/排序/提示词/白名单；提示词变化才新增版本；键不可改 |
 | `DELETE /api/system/system-personas/{persona_id}` | 路径参数 | 无 | `{ok:true}` | 删除内置角色及其版本；被角色会话引用时 409 |
@@ -384,7 +384,7 @@
 >
 > 表达式口径：cron 为标准五段式（分 时 日 月 星期），**星期字段只接受 mon~sun 英文缩写**，数字写法返回 400；interval 形如 `10m`/`2h`/`1d`（最小 60 秒）；date 形如 `2026-11-20 15:40` 且必须晚于当前时间。任务参数结构由代码注册表约束，多余字段返回 422。任务为实例级配置，不按用户隔离。本模块全部页面与接口仅 `管理员` 可访问（401/403 口径见 1.2）。「立即执行」为同步执行，耗时较长时请求会等待。
 >
-> 内置角色口径：`scope=system`，普通用户只读，管理员可增删改查。`tool_grants` / `skill_grants` 为 `null` 时使用全部已注册工具与全部平台技能；非空数组（含空数组）为显式白名单，空数组表示不使用任何工具/技能。所有工具与平台技能都可授权给任意角色，不再有“专项技能只允许某角色”的校验。`key` 创建后不可修改；删除被 `agent_conversations.persona_id` 引用的角色返回 409。通用对话配置 `agent_chat_defaults` 是单行、非角色配置，只作用于未绑定角色的普通会话，不参与角色列表与选择。
+> 内置角色口径：`scope=system`，普通用户只读，管理员可增删改查。`tool_grants` / `skill_grants` / `knowledge_grants` 为 `null` 时分别使用全部已注册工具、全部平台技能、全部启用知识库；非空数组（含空数组）为显式白名单，空数组表示不使用任何工具/技能/知识库。`knowledge_grants` 元素必须是已存在的 `kb_key`；知识库范围不参与工具装配指纹，由运行时按轮注入 `search_knowledge` / `get_knowledge_chunks`，无需重建常驻图；被角色或通用对话显式引用的知识库不可删除（409）。所有工具与平台技能都可授权给任意角色，不再有“专项技能只允许某角色”的校验。`key` 创建后不可修改；删除被 `agent_conversations.persona_id` 引用的角色返回 409。通用对话配置 `agent_chat_defaults` 是单行、非角色配置，只作用于未绑定角色的普通会话，不参与角色列表与选择。
 >
 > 内置技能口径：平台技能固定 `scope=system`，普通用户在 `/agent/skills` 只读，管理员在 `/system/skills` 维护。代码技能定义由 `app/modules/agent/skills/platform.py` 注册，定义只读、删除 400；名称/描述/分类/斜杠别名/状态可在管理接口调整，不新增版本，保存后重建系统图。提示词技能可新建、编辑并被版本化，定义只承载 `{schema_version:1, prompt}`（1~4000 字）；声明式技能可新建、编辑并被版本化，定义仍走既有 DSL 白名单。保存/启停/删除后服务端重建常驻系统图并清空按用户图缓存，立即生效。删除被内置角色 `skill_grants` 显式引用的技能返回 409；`key` 创建后不可修改。
 >
@@ -392,7 +392,7 @@
 
 ## 17. 内置知识库 knowledge
 
-> 内置知识库模块独立路由前缀 `/api/knowledge`，由 `app/modules/knowledge` 提供；页面 `GET /system/knowledge` 挂在系统管理区的 `/system` 前缀下（`active=system_knowledge`，受 AdminGateMiddleware 管理员门禁保护），API 前缀不在门禁内，由 router 级 `get_admin_user` 依赖统一限制管理员访问，普通用户 401/403。只接收 Markdown 文档（`.md` / `.markdown`）：保存时同步按 Markdown 标题切块，提交后后台补向量（复用 `embed.note_chunks` → `embed.notes` 路由）；检索口径为关键词优先 + 向量补位。当前仅提供管理员管理页面与检索测试，角色勾选授权与对话工具尚未接入。
+> 内置知识库模块独立路由前缀 `/api/knowledge`，由 `app/modules/knowledge` 提供；页面 `GET /system/knowledge` 挂在系统管理区的 `/system` 前缀下（`active=system_knowledge`，受 AdminGateMiddleware 管理员门禁保护），API 前缀不在门禁内，由 router 级 `get_admin_user` 依赖统一限制管理员访问，普通用户 401/403。只接收 Markdown 文档（`.md` / `.markdown`）：保存时同步按 Markdown 标题切块，提交后后台补向量（复用 `embed.note_chunks` → `embed.notes` 路由）；检索口径为关键词优先 + 向量补位。管理员管理页面与检索测试之外，角色/通用对话可按 `knowledge_grants` 勾选可用知识库，AI 对话通过 `search_knowledge` / `get_knowledge_chunks` 在授权范围内检索。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -401,7 +401,7 @@
 | `POST /api/knowledge/kbs` | JSON | `kb_key`（小写字母开头，仅小写字母/数字/下划线，≤48）、`name`（1~48）、`description`（≤200）、`category`（`fitness`/`exercise`/`sex_diff`/`nutrition`/`recovery`/`custom`）、`status`（`active`/`disabled`）、`sort_order`（-9999~9999）；`extra=forbid` | `knowledge_base`（A.28，201） | 新建知识库；键重复返回 409 |
 | `GET /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `knowledge_base`（A.28） | 知识库详情与统计；不存在 404 |
 | `PUT /api/knowledge/kbs/{kb_id}` | 路径参数 + JSON | `name`、`description`、`category`、`status`、`sort_order` 均可选；`kb_key` 不可改（多余字段 422） | `knowledge_base`（A.28） | 保存知识库信息；保存后清理检索缓存 |
-| `DELETE /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `{ok:true, deleted_documents}` | 删除知识库及其全部文档、知识块 |
+| `DELETE /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `{ok:true, deleted_documents}` | 删除知识库及其全部文档、知识块；被角色或通用对话 `knowledge_grants` 显式引用时 409 |
 | `GET /api/knowledge/kbs/{kb_id}/documents` | 路径参数 | 无 | `{list:[knowledge_document（A.29，不含 content）]}` | 知识库下文档列表（按更新时间倒序） |
 | `POST /api/knowledge/kbs/{kb_id}/documents` | 路径参数 + JSON | `title`（1~120，同一知识库内唯一）、`source`（≤160，可空）、`content`（Markdown 原文，非空，规范化后 ≤200000 字符）；`extra=forbid` | `knowledge_document`（A.29，含 `content`、`reindexed`，201） | 新建 Markdown 文档并同步切块，提交后排队补向量；同库同名 409 |
 | `POST /api/knowledge/kbs/{kb_id}/documents/upload` | 路径参数 + Multipart | `file`（仅 `.md`/`.markdown`，≤512KB，UTF-8 优先、失败尝试 GB18030）、`title`（可选，默认文件名去后缀）、`source`（可选，默认原文件名） | `knowledge_document`（A.29，含 `content`、`reindexed`，201） | 上传 Markdown 文件入库；类型不符 400、同库同名 409 |
@@ -412,7 +412,7 @@
 | `POST /api/knowledge/kbs/{kb_id}/reindex` | 路径参数 + JSON | 无 | `{ok:true, kb_id, documents, chunks, embedding_scheduled}` | 重建该库全部文档的切块（按 text_hash 复用未变块），并把向量化排队 |
 | `POST /api/knowledge/kbs/{kb_id}/search-test` | 路径参数 + JSON | `query`（1~500）、`document_id`（可空，限定文档）、`limit`（可空，1~20，服务端上限 10，默认 4）；`extra=forbid` | `knowledge_search_result`（A.30） | 管理员检索测试（含停用库）；不改数据 |
 
-> 知识库口径：`kb_key` 创建后不可修改，供后续角色授权与检索范围过滤；同一知识库下文档标题唯一，便于导入脚本按来源名/标题幂等。切块直接复用技能知识库的 `split_source`（`app/modules/skills_knowledge/chunking.py`）：按 ATX 标题、`heading_path`、偏移 `content[start:end]==text`、不重叠、表格按行带表头、围栏代码整块，纯标题块并入后一块；文档规范化（去 BOM、统一 LF、裁首尾空白）后的原文才是偏移基准。检索复用 `app/core/chunk_search.py` 的关键词分词/常见词过滤/标题加权 3、正文加权 1，以及 `knowledge_rag_*` 配置的条数、字数预算与短时缓存；向量参与文本为「文档标题 + 标题路径 + 正文」，存储与返回仍是原文。`GET /api/knowledge/documents/{document_id}/chunks` 的 `chunk_id` 在重建时对未变块保持不变。
+> 知识库口径：`kb_key` 创建后不可修改，供角色授权与检索范围过滤；同一知识库下文档标题唯一，便于导入脚本按来源名/标题幂等。切块直接复用技能知识库的 `split_source`（`app/modules/skills_knowledge/chunking.py`）：按 ATX 标题、`heading_path`、偏移 `content[start:end]==text`、不重叠、表格按行带表头、围栏代码整块，纯标题块并入后一块；文档规范化（去 BOM、统一 LF、裁首尾空白）后的原文才是偏移基准。检索复用 `app/core/chunk_search.py` 的关键词分词/常见词过滤/标题加权 3、正文加权 1，以及 `knowledge_rag_*` 配置的条数、字数预算与短时缓存；向量参与文本为「文档标题 + 标题路径 + 正文」，存储与返回仍是原文。`GET /api/knowledge/documents/{document_id}/chunks` 的 `chunk_id` 在重建时对未变块保持不变。角色与通用对话的 `knowledge_grants` 为 `null` 时可用全部启用知识库，空数组为不使用，非空数组为 `kb_key` 白名单；范围每轮经 `RunnableConfig` 传给 `search_knowledge` / `get_knowledge_chunks`，模型只能收窄、不能扩大。
 
 ## 18. 响应对象字典
 
@@ -651,10 +651,10 @@
 | `status` / `sort_order` | `active` / `disabled`；内置角色排序 |
 | `current_version_no` / `version_no` / `published` | 当前生效版本、本次返回版本、是否已发布 |
 | `definition` | `{schema_version:1, prompt}` |
-| `tool_grants` / `skill_grants` | 管理员配置的原始白名单；`null` 表示全部已注册工具/平台技能，空数组表示不使用 |
-| `default_tools` / `default_skills` | 该角色默认可用（全量）的工具名与技能键 |
-| `effective_tools` / `effective_skills` | 当前实际生效的工具名与技能键（显式白名单与现存清单取交集） |
-| `tool_count` / `skill_count` | 实际生效数量 |
+| `tool_grants` / `skill_grants` / `knowledge_grants` | 管理员配置的原始白名单；`null` 表示全部已注册工具/平台技能/启用知识库，空数组表示不使用 |
+| `default_tools` / `default_skills` / `default_knowledge` | 该角色默认可用（全量）的工具名、技能键与知识库键 |
+| `effective_tools` / `effective_skills` / `effective_knowledge` | 当前实际生效的工具名、技能键与知识库键（显式白名单与现存清单取交集） |
+| `tool_count` / `skill_count` / `knowledge_count` | 实际生效数量 |
 | `conversation_count` | 已绑定该角色的会话数；大于 0 时不可删除 |
 | `can_edit` / `can_delete` | 管理员接口固定 `can_edit=true`；`can_delete=conversation_count==0` |
 | `updated_at` | 更新时间 |
@@ -679,10 +679,10 @@
 | `id` / `key` / `name` | 固定 `default`、`default_chat`、`通用对话`；不是角色 id/键 |
 | `description` | 配置说明；固定“所有未绑定角色的普通会话统一使用本配置” |
 | `is_default_chat` | 固定 `true`，页面据此渲染伪条目并隐藏角色字段 |
-| `tool_grants` / `skill_grants` | 原始白名单；`null` 表示全部工具/平台技能，空数组表示不使用 |
-| `default_tools` / `default_skills` | 平台当前全部已注册工具名与平台技能键 |
-| `effective_tools` / `effective_skills` | 当前实际生效范围（显式白名单与现存清单取交集） |
-| `tool_count` / `skill_count` | 实际生效数量 |
+| `tool_grants` / `skill_grants` / `knowledge_grants` | 原始白名单；`null` 表示全部工具/平台技能/启用知识库，空数组表示不使用 |
+| `default_tools` / `default_skills` / `default_knowledge` | 平台当前全部已注册工具名、平台技能键与知识库键 |
+| `effective_tools` / `effective_skills` / `effective_knowledge` | 当前实际生效范围（显式白名单与现存清单取交集） |
+| `tool_count` / `skill_count` / `knowledge_count` | 实际生效数量 |
 | `can_edit` / `can_delete` | 固定 `true` / `false`；通用对话不是角色，不可删除 |
 | `updated_at` | 最后保存时间；从未保存时为 `null` |
 

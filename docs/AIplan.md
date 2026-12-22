@@ -158,7 +158,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v17`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建，V2.43 增加训练热身动作，V2.46 增加游泳练习计划与计划修改），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v16`/`v15`/`v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v18`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建，V2.43 增加训练热身动作，V2.46 增加游泳练习计划与计划修改，V2.65 增加内置知识库先检索再作答规则），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v17`/`v16`/`v15`/`v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -1027,6 +1027,18 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 保存前自检增加“最近 2–3 次同部位没有整套重复、最近两次未覆盖肌群已补”，防止模型只换动作名或漏掉推/拉/蹲/铰链模式。
 4. 提示词注册、种子、路由迁移脚本切到 v7，删除 v6 文件；`scripts/seed_agent_skills.py` 重新入库计划技能版本，`scripts/seed_agent_personas.py` 写入健身教练新版本。
 5. 测试：`tests/test_agent_personas.py` 断言 v7 含分化、最近两次、相邻 2–3 次规则；`tests/test_agent_skills.py` / `tests/test_ai_skills.py` 断言计划技能含最近 2–4 周、最近两次、整套照搬与肌群缺口约束。
+
+## V2.65 内置知识库管理、角色授权与检索工具（已实现，2026-12-22）
+
+**目标**：在技能知识库 RAG 底座上建设平台级内置知识库，管理员统一维护通用健身知识（先只收 Markdown），再按角色/通用对话自由勾选可用知识库，AI 对话在授权范围内检索并引用。
+
+### 实现要点
+
+1. 管理模块：独立模块 `app/modules/knowledge/`，页面 `GET /system/knowledge`（`active=system_knowledge`，管理员门禁），API 前缀 `/api/knowledge`（router 级 `get_admin_user`，14 个接口）；三张表 `knowledge_bases` / `knowledge_documents` / `knowledge_chunks`（迁移 `scripts/migrations/20261221_knowledge_bases.sql`，含 `embedding vector(1024)` 与 HNSW 索引）。只收 Markdown（`.md` / `.markdown`，≤512KB、≤200000 字符），切块复用技能知识库 `split_source`；保存时同步重建切块并沿用未变块 id 与向量，后台补向量复用 `embed.note_chunks` → `embed.notes`；检索复用公共 `app/core/chunk_search.py`（关键词优先 + 向量补位，`knowledge_rag_*` 配置）。提供知识库/文档 CRUD、上传、新建/编辑 Markdown、切块预览、重建索引与检索测试；导入脚本 `scripts/import_knowledge.py`。
+2. 角色授权：迁移 `scripts/migrations/20261222_knowledge_grants.sql` 给 `agent_personas` 与 `agent_chat_defaults` 增加 `knowledge_grants jsonb NULL`（`NULL`=全部启用库、空数组=不使用、非空数组=`kb_key` 白名单）；`/system/personas` 桌面与手机模板新增「可用知识库」勾选区（含停用项并标明状态），`/options` 返回 `knowledge[]`；被角色/通用对话显式引用的知识库删除返回 409；范围不参与工具装配与图指纹，由 `stream_reply` 每轮写入 `configurable.knowledge_kb_keys` 与 `knowledge_hint`（当前可用知识库清单）。
+3. 检索工具：`app/modules/agent/tools/knowledge.py` 新增只读工具 `search_knowledge`（query/limit/kb_key）与 `get_knowledge_chunks`（chunk_ids / document_id + ordinal / heading / 整篇），注册进 `ALL_TOOLS`、catalog 与 SSE 展示标签；从 `RunnableConfig` 读取白名单（缺省按无权限失败关闭），`kb_key` 只能收窄；`knowledge_rag_enabled=false` 时返回 `disabled`。已有显式工具白名单由 `scripts/migrate_agent_knowledge_tools.py` 幂等补充（含健身教练角色），`seed_agent_personas.py` 同步。
+4. 提示词：`agent_chat.v18` 新增「内置知识库：先检索，再作答」一节（删除 v17），要求先检索再回答通用健身知识、按来源引用、必要时续读、空结果/forbidden 如实说明、不替代就医提醒。
+5. 测试：`tests/test_knowledge_base.py` 与 `tests/test_knowledge_tools.py`（共 13 项）覆盖管理 CRUD、切块、检索、授权校验、运行时 scope、删除引用 409、工具白名单/失败关闭/参数校验/续读/总开关、工具注册与能力段。
 
 ## 拓展功能设想
 

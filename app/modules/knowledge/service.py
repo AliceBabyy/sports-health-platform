@@ -14,6 +14,7 @@ from sqlalchemy import func, text as sql_text
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
+from config import settings
 from . import embedding, index, search
 from .chunking import (
     MAX_DOC_CHARS,
@@ -197,8 +198,36 @@ def update_kb(db: Session, kb_id: int, data: dict) -> dict:
     return _kb_with_stats(db, base)
 
 
+def _kb_grant_references(db: Session, kb_key: str) -> tuple[int, int]:
+    """统计显式授权了该知识库的角色数与通用对话配置数（NULL 表示全部，不算显式引用）。"""
+    from app.modules.agent.models import AgentChatDefault, AgentPersona
+
+    personas = [
+        row for row in db.query(AgentPersona)
+        .filter(AgentPersona.knowledge_grants.isnot(None)).all()
+        if kb_key in (row.knowledge_grants or [])
+    ]
+    defaults = [
+        row for row in db.query(AgentChatDefault)
+        .filter(AgentChatDefault.knowledge_grants.isnot(None)).all()
+        if kb_key in (row.knowledge_grants or [])
+    ]
+    return len(personas), len(defaults)
+
+
 def delete_kb(db: Session, kb_id: int) -> dict:
     base = _get_kb(db, kb_id)
+    persona_refs, default_refs = _kb_grant_references(db, base.kb_key)
+    if persona_refs or default_refs:
+        refs = []
+        if persona_refs:
+            refs.append(f"{persona_refs} 个角色")
+        if default_refs:
+            refs.append("通用对话配置")
+        raise AppError(
+            409,
+            f"知识库已被{'、'.join(refs)}授权，请先在「系统设置 → 内置角色」取消勾选后再删除",
+        )
     doc_count = db.query(KnowledgeDocument).filter(KnowledgeDocument.kb_id == base.id).count()
     db.query(KnowledgeChunk).filter(KnowledgeChunk.kb_id == base.id).delete(synchronize_session="fetch")
     db.query(KnowledgeDocument).filter(KnowledgeDocument.kb_id == base.id).delete(synchronize_session="fetch")
@@ -387,6 +416,58 @@ def search_test(
         limit=limit,
         include_disabled=True,
     )
+
+
+def kb_keys_for_scope(scope) -> list[str] | None:
+    """把角色/通用对话 scope 的 ``knowledge_grants`` 转成工具可用的 kb_keys。
+
+    None 表示不限制（全部启用库）；列表表示显式白名单，空列表表示不使用知识库。
+    """
+    grants = getattr(scope, "knowledge_grants", None)
+    if grants is None:
+        return None
+    return sorted(str(item) for item in grants)
+
+
+def capability_block(
+    db: Session,
+    kb_keys: list[str] | frozenset[str] | set[str] | None,
+) -> str:
+    """角色授权范围内可用知识库的动态提示段（列出 kb_key、名称与描述）。"""
+    bases = (
+        db.query(KnowledgeBase)
+        .filter(KnowledgeBase.status == "active")
+        .order_by(KnowledgeBase.sort_order, KnowledgeBase.id)
+        .all()
+    )
+    if kb_keys is not None:
+        allowed = set(kb_keys)
+        bases = [base for base in bases if base.kb_key in allowed]
+    if not bases:
+        return (
+            "## 可用内置知识库\n"
+            "当前角色没有已授权的启用知识库；知识类问题如实说明未检索平台知识库，"
+            "按通用知识回答即可，不要假装检索过。"
+        )
+    lines = ["## 可用内置知识库（当前角色仅能检索以下知识库）"]
+    for base in bases:
+        desc = (base.description or "").strip()
+        if len(desc) > 60:
+            desc = desc[:60] + "…"
+        tail = f"：{desc}" if desc else ""
+        lines.append(f"- {base.kb_key}（{base.name}）{tail}")
+    lines.append(
+        "通用知识问题先调用 search_knowledge；可用 kb_key 参数限定上述单个知识库，"
+        "不传则在上述全部知识库中检索。"
+    )
+    return "\n".join(lines)
+
+
+def runtime_hint(db: Session, scope) -> str:
+    """Agent 每轮追加的可用知识库提示；总开关关闭时返回空串。"""
+    if not bool(getattr(settings, "knowledge_rag_enabled", True)):
+        return ""
+    return capability_block(db, kb_keys_for_scope(scope))
 
 
 def page_context(db: Session) -> dict:

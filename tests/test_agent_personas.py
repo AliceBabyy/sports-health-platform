@@ -361,7 +361,7 @@ def test_training_coach_prompt_routes_plan_writes_to_skill():
         assert leaked not in prompt
 
 
-def test_prompt_v16_persona_block_and_older_removed():
+def test_prompt_v18_persona_block_and_older_removed():
     assert "agent_chat.v7" not in PROMPTS
     assert "agent_chat.v8" not in PROMPTS
     assert "agent_chat.v9" not in PROMPTS
@@ -372,10 +372,13 @@ def test_prompt_v16_persona_block_and_older_removed():
     assert "agent_chat.v14" not in PROMPTS
     assert "agent_chat.v15" not in PROMPTS
     assert "agent_chat.v16" not in PROMPTS
+    assert "agent_chat.v17" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v17", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v18", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
+    assert "search_knowledge" in text and "get_knowledge_chunks" in text
+    assert "内置知识库：先检索，再作答" in text
     assert "角色设定" in text and "当前角色：营养师（v1）" in text
     assert text.index("规则优先级") > text.index("角色设定")
     assert "本轮模式：常规" in text

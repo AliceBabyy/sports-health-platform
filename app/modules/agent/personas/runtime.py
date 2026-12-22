@@ -1,7 +1,7 @@
 """角色运行时：把会话绑定的角色版本解析为人设段，交给 Agent 节点渲染。
 
-角色提示词影响 system prompt；角色级 tool_grants / skill_grants 参与工具与技能装配；
-每轮从会话行读取快照，不写入 checkpointer。
+角色提示词影响 system prompt；角色级 tool_grants / skill_grants / knowledge_grants 参与工具、
+技能与内置知识库范围装配；每轮从会话行读取快照，不写入 checkpointer。
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ class ResolvedPersona:
     prompt: str
     tool_grants: frozenset[str] | None = None
     skill_grants: frozenset[str] | None = None
+    knowledge_grants: frozenset[str] | None = None
 
 
 def _version(db: Session, persona_id: int, version_no: int) -> AgentPersonaVersion | None:
@@ -72,6 +73,10 @@ def resolve_for_conversation(
         skill_grants=(
             frozenset(str(item) for item in row.skill_grants)
             if row.skill_grants is not None else None
+        ),
+        knowledge_grants=(
+            frozenset(str(item) for item in row.knowledge_grants)
+            if row.knowledge_grants is not None else None
         ),
     )
 

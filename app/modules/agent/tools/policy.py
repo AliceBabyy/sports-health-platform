@@ -8,6 +8,8 @@
 - 非空数组：严格按管理员勾选结果装配；空数组：该角色不使用任何工具/技能；
 - 未登记在数据库中的工具/技能仍不可用，这属于数据完整性，不是角色限制。
 
+内置知识库范围 ``knowledge_grants`` 不参与工具装配，由运行时经 ``RunnableConfig``
+传给知识库检索工具，在每次查询时按 kb_key 白名单过滤（NULL=全部启用知识库）。
 性别、管理员门禁、用户归属等非角色边界不在这里处理，仍由各自执行层校验。
 """
 from __future__ import annotations
@@ -66,6 +68,16 @@ def _tool_allowed(tool_name: str, persona_key: str | None,
     if tool_grants is not None:
         return tool_name in tool_grants
     return True
+
+
+def tool_allowed_for_scope(tool_name: str, persona) -> bool:
+    """某个基础工具在当前角色/通用对话 scope 下是否可见（不依赖已装配的工具列表）。"""
+    return _tool_allowed(
+        tool_name,
+        _persona_key(persona),
+        _grants(persona, "tool_grants"),
+        _grants(persona, "skill_grants"),
+    )
 
 
 def tools_for_persona(tools: Iterable, persona) -> list:

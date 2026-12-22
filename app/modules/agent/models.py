@@ -135,6 +135,10 @@ class AgentPersona(Base):
         JSON, nullable=True,
         comment="角色可用平台技能白名单 JSON 数组；NULL=全部平台技能，空数组=不使用技能",
     )
+    knowledge_grants: Mapped[list[str] | None] = mapped_column(
+        JSON, nullable=True,
+        comment="角色可用内置知识库白名单 JSON 数组（kb_key）；NULL=全部启用知识库，空数组=不使用知识库",
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 
@@ -171,8 +175,8 @@ class AgentChatDefault(Base):
     """普通会话默认配置：未绑定角色的新建会话使用的工具/技能范围。
 
     单行配置（id=1），不是角色，不参与新建角色会话选择，也不保存提示词。
-    ``tool_grants`` / ``skill_grants`` 为 NULL 表示全部工具/平台技能可用；
-    空数组表示该普通会话不使用对应能力。
+    ``tool_grants`` / ``skill_grants`` / ``knowledge_grants`` 为 NULL 表示全部工具/平台技能/
+    启用知识库可用；空数组表示该普通会话不使用对应能力。
     """
     __tablename__ = "agent_chat_defaults"
     __table_args__ = (
@@ -188,6 +192,10 @@ class AgentChatDefault(Base):
     skill_grants: Mapped[list[str] | None] = mapped_column(
         JSON, nullable=True,
         comment="普通会话可用平台技能白名单 JSON；NULL=全部平台技能，空数组=不使用技能",
+    )
+    knowledge_grants: Mapped[list[str] | None] = mapped_column(
+        JSON, nullable=True,
+        comment="普通会话可用内置知识库白名单 JSON（kb_key）；NULL=全部启用知识库，空数组=不使用知识库",
     )
     updated_by: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True,

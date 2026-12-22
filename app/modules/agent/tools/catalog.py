@@ -20,6 +20,8 @@ TOOL_LABELS = {
     "get_notes": "随记",
     "get_note_chunks": "随记块",
     "get_profile_info": "个人资料",
+    "search_knowledge": "检索内置知识库",
+    "get_knowledge_chunks": "读取知识库块",
     "search_skill_knowledge": "检索技能知识",
     "get_skill_chunks": "读取技能知识块",
     "create_training_plans": "新建健身计划",

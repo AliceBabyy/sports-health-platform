@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.modules.agent.models import AgentChatDefault
 from app.modules.agent.skills.registry import available_skills
 from app.modules.agent.tools.catalog import tool_names
+from app.modules.knowledge.models import KnowledgeBase
 
 DEFAULT_CHAT_KEY = "default_chat"
 DEFAULT_CHAT_NAME = "通用对话"
@@ -24,6 +25,7 @@ class ChatDefaultScope:
     key: str
     tool_grants: frozenset[str] | None = None
     skill_grants: frozenset[str] | None = None
+    knowledge_grants: frozenset[str] | None = None
 
 
 def _grants(raw) -> frozenset[str] | None:
@@ -38,12 +40,13 @@ def get_row(db: Session) -> AgentChatDefault | None:
 
 def default_chat_scope(db: Session | None) -> ChatDefaultScope:
     if db is None:
-        return ChatDefaultScope(DEFAULT_CHAT_KEY, None, None)
+        return ChatDefaultScope(DEFAULT_CHAT_KEY, None, None, None)
     row = get_row(db)
     return ChatDefaultScope(
         key=DEFAULT_CHAT_KEY,
         tool_grants=_grants(row.tool_grants) if row else None,
         skill_grants=_grants(row.skill_grants) if row else None,
+        knowledge_grants=_grants(row.knowledge_grants) if row else None,
     )
 
 
@@ -55,12 +58,18 @@ def _known_skills(db: Session) -> list[str]:
     )
 
 
+def _known_knowledge(db: Session) -> list[str]:
+    return sorted(row.kb_key for row in db.query(KnowledgeBase).all())
+
+
 def default_chat_dict(db: Session) -> dict:
     row = get_row(db)
     known_tools = sorted(tool_names())
     known_skills = _known_skills(db)
+    known_knowledge = _known_knowledge(db)
     explicit_tools = row.tool_grants if row else None
     explicit_skills = row.skill_grants if row else None
+    explicit_knowledge = row.knowledge_grants if row else None
     effective_tools = (
         sorted(set(explicit_tools) & set(known_tools))
         if explicit_tools is not None else known_tools
@@ -68,6 +77,10 @@ def default_chat_dict(db: Session) -> dict:
     effective_skills = (
         sorted(set(explicit_skills) & set(known_skills))
         if explicit_skills is not None else known_skills
+    )
+    effective_knowledge = (
+        sorted(set(explicit_knowledge) & set(known_knowledge))
+        if explicit_knowledge is not None else known_knowledge
     )
     return {
         "id": "default",
@@ -77,12 +90,16 @@ def default_chat_dict(db: Session) -> dict:
         "is_default_chat": True,
         "tool_grants": explicit_tools,
         "skill_grants": explicit_skills,
+        "knowledge_grants": explicit_knowledge,
         "default_tools": known_tools,
         "default_skills": known_skills,
+        "default_knowledge": known_knowledge,
         "effective_tools": effective_tools,
         "effective_skills": effective_skills,
+        "effective_knowledge": effective_knowledge,
         "tool_count": len(effective_tools),
         "skill_count": len(effective_skills),
+        "knowledge_count": len(effective_knowledge),
         "can_edit": True,
         "can_delete": False,
         "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
@@ -94,6 +111,7 @@ def save_default_chat(
     *,
     tool_grants: list[str] | None,
     skill_grants: list[str] | None,
+    knowledge_grants: list[str] | None = None,
     actor_id: int | None,
 ) -> dict:
     row = get_row(db)
@@ -102,6 +120,7 @@ def save_default_chat(
         db.add(row)
     row.tool_grants = tool_grants
     row.skill_grants = skill_grants
+    row.knowledge_grants = knowledge_grants
     row.updated_by = actor_id
     db.commit()
     db.refresh(row)

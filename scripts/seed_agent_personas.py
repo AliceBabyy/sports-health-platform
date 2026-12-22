@@ -43,6 +43,8 @@ TRAINING_COACH_TOOLS = [
     "get_cycle_records",
     "get_notes",
     "get_note_chunks",
+    "search_knowledge",
+    "get_knowledge_chunks",
     "create_training_plans",
     "update_training_plans",
     "delete_training_plans",
@@ -130,6 +132,8 @@ def main() -> None:
                 persona.tool_grants = item["tool_grants"]
             if "skill_grants" in item:
                 persona.skill_grants = item["skill_grants"]
+            if "knowledge_grants" in item:
+                persona.knowledge_grants = item["knowledge_grants"]
 
             latest = db.query(AgentPersonaVersion).filter(
                 AgentPersonaVersion.persona_id == persona.id

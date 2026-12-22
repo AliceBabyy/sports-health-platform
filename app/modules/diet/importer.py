@@ -1,7 +1,8 @@
 """食物库导入逻辑（数据来源：Sanotsu/china-food-composition-data 增强版 CSV + GI JSON）。
 
 - 解析：CSV「食物成分表标准版（第 6 版）」汇总；Tr 记 0、— 记空、带 * 脚注的数值去星号解析、un 记空。
-- 落库：按 food_code 幂等 upsert 系统食物（owner_user_id IS NULL），并重建英文名/全拼/首字母别名。
+- 落库：按 food_code 幂等 upsert 系统食物（owner_user_id IS NULL），并重建英文名/全拼/首字母/俗称别名
+  （食物名方括号内为俗称，如「番茄［西红柿］」「马铃薯［土豆、洋芋］」）。
 - GI：按食物名精确匹配或主名称（去掉括号说明）匹配，匹配不到留空。
 - 常用份量：按食物名精确匹配写入 diet_food_portions（幂等）。
 """
@@ -109,6 +110,26 @@ PORTION_SEEDS: tuple[tuple[str, str, float, int], ...] = (
 _MISSING_MARKS = {"", "—", "–", "-", "--", "/", "…", "...", "un", "UN"}
 _TRACE_MARKS = {"tr", "trace", "微量"}
 _BRACKET_SPLIT_RE = re.compile(r"[（［(\[]")
+_ALIAS_BRACKET_RE = re.compile(r"［([^］]+)］|\[([^\]]+)\]")
+_ALIAS_SEP_RE = re.compile(r"[，、,;；]")
+
+
+def extract_common_aliases(name: str) -> list[str]:
+    """从食物名的方括号中拆出俗称别名（如「番茄［西红柿］」→ ['西红柿']）。"""
+    base_norm = normalize_text(_ALIAS_BRACKET_RE.sub("", name or ""))
+    full_norm = normalize_text(name or "")
+    seen: set[str] = {base_norm, full_norm}
+    aliases: list[str] = []
+    for match in _ALIAS_BRACKET_RE.finditer(name or ""):
+        inside = (match.group(1) or match.group(2) or "").strip()
+        for part in _ALIAS_SEP_RE.split(inside):
+            alias = part.strip()[:160]
+            norm = normalize_text(alias)
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            aliases.append(alias)
+    return aliases
 
 
 def parse_number(raw: Any) -> float | None:
@@ -209,6 +230,8 @@ def _replace_system_aliases(db: Session, food: DietFoodsLibrary) -> None:
     full, initials = build_pinyin_aliases(food.name)
     add(full, "pinyin")
     add(initials, "initials")
+    for common in extract_common_aliases(food.name):
+        add(common, "common")
     for alias, alias_norm, alias_type in entries:
         db.add(DietFoodAlias(food_id=food.id, alias=alias, alias_norm=alias_norm, alias_type=alias_type))
 

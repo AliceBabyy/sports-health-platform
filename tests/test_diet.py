@@ -23,6 +23,7 @@ from app.modules.diet.schemas import (
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
+COMMON_ALIAS_MIGRATION = ROOT / "scripts" / "migrations" / "20261224_diet_food_common_aliases.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -184,6 +185,12 @@ def test_import_normalization_idempotent_and_aliases(db, seeded):
     assert aliases["pinyin"] == "mifanzhengdaibiaozhi"
     assert aliases["initials"] == "mfzdbz"
 
+    # 俗称别名：从方括号中拆出（番茄［西红柿］→ 西红柿）
+    tomato_aliases = {(a.alias_type, a.alias_norm) for a in db.query(DietFoodAlias).filter_by(food_id=tomato.id)}
+    assert ("common", "西红柿") in tomato_aliases
+    assert importer.extract_common_aliases("马铃薯（鲜）［土豆、洋芋］") == ["土豆", "洋芋"]
+    assert importer.extract_common_aliases("米饭（蒸，代表值）") == []
+
     portions = db.query(DietFoodPortion).filter_by(food_id=rice.id).all()
     assert [(p.unit_name, float(p.grams)) for p in portions] == [("1 碗", 150.0)]
 
@@ -201,9 +208,9 @@ def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
     # 同 rank 下「代表值」优先于「苹果梨」
     apple = search.search_foods(db, a.id, "苹果", limit=5)["list"]
     assert [x["name"] for x in apple[:2]] == ["苹果（代表值）", "苹果梨"]
-    # 名称包含
+    # 名称包含 / 俗称精确命中
     tomato = search.search_foods(db, a.id, "西红柿")["list"]
-    assert tomato[0]["name"] == "番茄［西红柿］"
+    assert tomato[0]["name"] == "番茄［西红柿］" and tomato[0]["matched_by"] == "别名"
 
     # 全拼 / 首字母 / 英文名
     assert search.search_foods(db, a.id, "mifan")["list"][0]["name"] == "米饭（蒸，代表值）"
@@ -465,6 +472,16 @@ def test_migration_sql_contents():
     assert "OWNER" not in sql or True
     assert "gin_trgm_ops" in sql
     assert "ALTER TABLE foods" not in sql and "CREATE TABLE IF NOT EXISTS foods " not in sql
+
+
+def test_common_alias_backfill_migration_sql():
+    sql = COMMON_ALIAS_MIGRATION.read_text(encoding="utf-8")
+    assert "INSERT INTO diet_food_aliases (food_id, alias, alias_norm, alias_type)" in sql
+    assert "SELECT f.id, v.alias, v.alias_norm, 'common'" in sql
+    assert "f.owner_user_id IS NULL" in sql
+    assert "ON CONFLICT (food_id, alias_norm) DO NOTHING" in sql
+    assert "('043107', '西红柿', '西红柿')" in sql  # 番茄［西红柿］
+    assert sql.count("    ('") == 579
 
 
 def test_templates_navigation_and_static_assets():

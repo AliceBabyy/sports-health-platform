@@ -22,7 +22,7 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 `app/ai/models/` 管数据库配置快照、密钥解析与模型选型，`app/ai/prompts/` 管版本化文件提示词，
 `app/ai/skills/` 管技能包（`<包>/SKILL.md` + `references/`，一个技能一个目录），
 `app/modules/skills_knowledge/` 负责技能参考文档的切块索引与块级检索（与随记共用 `app/core/markdown_chunks.py`），
-`app/modules/knowledge/` 负责管理员维护的内置知识库（`/system/knowledge` 页面、`/api/knowledge` 接口，只收 Markdown，复用同一套切块与关键词口径），
+`app/modules/knowledge/` 负责管理员维护的内置知识库（`/system/knowledge` 页面、`/api/knowledge` 接口，只收 Markdown，复用同一套切块与关键词口径；源文件统一放 `app/ai/knowledge/<kb_key>/`，由 `scripts/sync_knowledge.py` 同步），
 `app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
 （`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 与 `note_chunks.embedding` 列），
 Agent 的只读业务工具在 `app/modules/agent/tools/`。
@@ -213,6 +213,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 **V2.49 手机端布局系统整治（2026-12-19）**：按 390×844 / 360×780 触屏实测修复整站窄屏问题——① 撑宽整页：运动周条带改 `minmax(0, 1fr)` + `.sw-day min-width:0`，游泳/舞蹈当日计划表与记录表包进 `.table-wrap`，健身计划动作卡片 `.pc-items td` 显式 `white-space: normal` 覆盖 `table.tbl td` 的 nowrap，便签网格改 `minmax(0, 1fr)` + 卡片 `min-width:0`，全部页面 390/360 均无页面级横向溢出；② 总览月视图窄屏把 `.ov-chip` 收成 7px 彩色圆点（`.cd-marks[data-open-day]` 点圆点区看当日全部），隐藏日历卡头提示，并给总览页补上自带的月历图例样式；③ `/agent/skills`、`/agent/personas`、`/system/skills`、`/system/personas`、`/system/ai` 上下堆叠后点击条目/新建会 `App.revealStacked` 把编辑区滚入视口（`.skills-work scroll-margin-top:56px`），空态文案去掉「左侧」；④ 宽表操作列：身材/健身/游泳/舞蹈/状态记录/报告/随记/周期表格容器加 `table-actions`，≤768px 末列 sticky 固定在右侧（`td.row-actions` 恢复 table-cell）；⑤ 表单控件 ≤768px 统一 16px（`!important`）、勾选框 18px，`.seg` 窄屏横滑不换行（状态记录筛选条独占一行），`.input` 等不再被页面样式压小；⑥ `body.css` 去掉顶层 `.stat-grid` 覆盖、`.form-grid` 三列仅限桌面；⑦ 一批小控件补到 ≥32px 触控目标（顶栏退出、日期翻页、`+` 号、月历/周期翻页、侧栏建议刷新/展开、便签工具条与置顶、弹窗关闭、表格勾选、训练步进/对比 chip、AI 会话按钮、模型下拉等）；⑧ 便签新建/编辑弹窗 Markdown 工具条 ≤760px 换行排布，消除横向滚动条。静态资源版本统一 `20261219a`，`sw.js` 缓存版本升 `sh-static-v2`，文档同步 `FRONTEND_GUIDELINES.md`。
 
 **V2.65 内置知识库管理（2026-12-21）**：系统设置新增「内置知识库」页 `/system/knowledge`（`active=system_knowledge`，仅管理员可见；独立模块 `app/modules/knowledge/`，API 前缀 `/api/knowledge` 由 router 级 `get_admin_user` 限制管理员）。当前只接受 Markdown（`.md` / `.markdown`），支持知识库与文档的新建/编辑/删除、上传 `.md`、新建/编辑 Markdown 文本域、切块预览、重建索引与检索测试。新增三张表 `knowledge_bases` / `knowledge_documents` / `knowledge_chunks`（迁移 `scripts/migrations/20261221_knowledge_bases.sql`，含 `embedding vector(1024)` 与 HNSW 索引）：保存时同步切块，直接复用技能知识库的 `split_source`（标题路径、偏移 `content[start:end]==text`、表格按行带表头、围栏代码整块、纯标题块并入后一块），按 `text_hash` 复用未变块 id 与已有向量；提交后后台补向量，复用 `embed.note_chunks` → `embed.notes` 路由，输入文本为「文档标题 + 标题路径 + 正文」。检索复用抽出的公共 `app/core/chunk_search.py`（查询分词、常见词过滤、标题权重 3 / 正文权重 1、裁剪），口径为关键词优先 + 向量补位，配置项 `knowledge_rag_*`（默认 4 条、上限 10 条、字数预算 2500、缓存 300 秒），管理页「检索测试」返回命中方式、得分、来源定位与预算裁剪标记。导入脚本 `python scripts/import_knowledge.py --kb <kb_key> --path <md或目录> [--update]` 按「知识库 + 来源文件名」幂等（未变跳过、变化需 `--update` 才覆盖）。模板 `app/templates/system/knowledge.html` 与 `app/templates/mobile/system/knowledge.html`，脚本 `app/static/js/system_knowledge.js`，样式 `css/pages/system_knowledge.css` 与 `app/static/mobile/css/pages/system_knowledge.css`；测试 `tests/test_knowledge_base.py`。**角色授权与检索工具（2026-12-22）**：`agent_personas` 与 `agent_chat_defaults` 新增 `knowledge_grants jsonb NULL`（迁移 `scripts/migrations/20261222_knowledge_grants.sql`；`NULL`=全部启用库、空数组=不使用、非空数组=`kb_key` 白名单），`/system/personas` 桌面与手机模板新增「可用知识库」勾选框（含停用项并标明状态），`/api/system/system-personas/options` 返回 `knowledge[]`，知识库被角色或通用对话显式引用时删除返回 409。Agent 新增只读工具 `search_knowledge`（检索内置知识库，`query` / `limit` / `kb_key`）与 `get_knowledge_chunks`（按 `chunk_ids`、`document_id + ordinal/heading` 或整篇续读）；范围由 `stream_reply` 每轮从 scope 写入 `configurable.knowledge_kb_keys` 并在 `knowledge_hint` 注入当前可用知识库清单，工具缺省该配置时按无权限失败关闭、模型传未授权 `kb_key` 返回 `forbidden`、越界读块返回 `not_found`；`knowledge_rag_enabled=false` 时工具返回 `disabled`。提示词升级 `agent_chat.v18`（删除 v17），新增「内置知识库：先检索，再作答」规则。已有显式工具白名单由 `python scripts/migrate_agent_knowledge_tools.py` 幂等补充（含 `training_coach`），`scripts/seed_agent_personas.py` 同步；测试 `tests/test_knowledge_tools.py` 与既有知识库测试共 13 项；`system_personas.js` 版本升至 `?v=20261222a`，SW 缓存升至 `sh-static-v13`。
+
+**V2.66 内置知识库源库与首批健身知识库（2026-12-22）**：约定所有内置知识库源文件统一放在 `app/ai/knowledge/<kb_key>/`（目录名即 `kb_key`，内含 `kb.json` 元数据与 Markdown 文档，文档按相对路径作为 `source` 幂等导入）；新增 `app/modules/knowledge/importer.py`（从导入脚本抽出的公共导入逻辑）与 `app/modules/knowledge/source.py`（源库发现、元数据校验、同步），`scripts/sync_knowledge.py [--only kb_key] [--update]` 自动创建缺失知识库并同步名称/描述/分类/排序（不改已有启停状态），`--update` 才覆盖内容变化文档，删除源文件不自动删库内文档。部署流水线（GitHub Actions 与 `deploy_update.ps1`）在容器重建后自动执行 `docker compose exec -T app python scripts/sync_knowledge.py --update`。首批清洗落盘 4 个知识库共 23 篇文档（192 个切块，经临时 SQLite 全量导入与关键词检索验证）：`fitness_principles` 健身原理（5 篇：渐进超负荷、肌肥大与力量适应、有氧与心肺、恢复睡眠、安全边界与误区）、`exercise_library` 动作库（7 篇：使用说明、胸/背/肩臂/下肢臀/核心全身/拉伸，共 50 余个动作卡）、`sex_differences` 男女力量训练差异（6 篇：总览、生理与力量表现、增肌与计划适配、月经周期证据、孕产期更年期与骨健康、争议与误区，保留证据局限）、`nutrition_basics` 营养基础（5 篇：能量与宏量、蛋白质、碳水脂肪与水、增肌减脂策略、补剂与误区）；资料清洗自 GitHub 开源仓库 How-to-Train-Better、healthy-fitness-coach、knowledge-fitness、KnowledgeBase_NutritionAndFitness、exercises-dataset（中文名参考 exercises-dataset-zh）及项目内 tanchengyi-fitness 技能，非商用。测试 `tests/test_knowledge_source.py` 覆盖源库同步幂等、更新开关、元数据校验与内置源库完整性。
 
 **V2.64 回退桌面端美化（2026-12-21）**：按使用反馈将 V2.60 的桌面公共样式调整全部回退至美化前基线：`tokens.css` 恢复 `--shadow-card: none`，`base.css` 与 `layout.css` 恢复原按钮、输入框、卡片、表格、弹窗、侧栏高亮与页头字号（21px/400）。V2.61 的侧栏菜单顺序、命名与随记一级入口保持不变；路由、业务逻辑、手机端模板与 `/static/mobile/` 资源不变。桌面公共样式版本升至 `?v=20261221d`，SW 缓存升至 `sh-static-v12`，避免浏览器继续命中旧样式缓存。
 
@@ -493,7 +495,7 @@ docker compose up -d --build
 
 日常更新（主通道，GitHub Actions）：
 
-push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.yml`。工作流经 SSH 登录服务器执行：拉取 `origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → 轮询验证 `http://127.0.0.1:8010/login` 返回 200（失败输出 `docker compose logs app` 并中止），最后向飞书推送成功/失败通知（未配置则跳过）。仓库 Secrets 需配置 `SSH_HOST`、`SSH_USER`、`SSH_KEY`，可选 `FEISHU_WEBHOOK`。
+push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.yml`。工作流经 SSH 登录服务器执行：拉取 `origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → `docker compose exec -T app python scripts/sync_knowledge.py --update` 同步内置知识库源库 → 轮询验证 `http://127.0.0.1:8010/login` 返回 200（失败输出 `docker compose logs app` 并中止），最后向飞书推送成功/失败通知（未配置则跳过）。仓库 Secrets 需配置 `SSH_HOST`、`SSH_USER`、`SSH_KEY`，可选 `FEISHU_WEBHOOK`。
 
 本地手动更新（备用/离线通道）：
 
@@ -595,7 +597,9 @@ sports-health-platform/
 │  ├─ migrations/               # 结构变更增量 SQL（幂等 DDL，文件名日期序，部署时自动执行）
 │  ├─ apply_migrations.sh       # 服务器端按序执行未应用迁移，成功记入 .applied_migrations
 │  ├─ dump_schema.ps1           # 从线上 pg_dump 导出 public schema，覆盖 schema.sql
-│  ├─ deploy_update.ps1         # 一键更新：打包 → 上传 → 迁移 → 重建 → 验证 → 刷新快照
+│  ├─ import_knowledge.py       # 导入 Markdown 到指定知识库（--kb / --path / --update，幂等）
+│  ├─ sync_knowledge.py         # 同步 app/ai/knowledge 源库到内置知识库（幂等，部署自动执行）
+│  ├─ deploy_update.ps1         # 一键更新：打包 → 上传 → 迁移 → 重建 → 同步知识库 → 验证 → 刷新快照
 │  ├─ backup_db.sh              # 服务器端每日 03:30 备份（gzip + 完整性校验，保留 7 天）
 │  ├─ pull_backup.ps1           # 拉取线上最新备份到本机，保留 8 份
 │  ├─ sync_local_db.ps1         # 用最新备份重建本机只读副本（临时库校验后改名替换）

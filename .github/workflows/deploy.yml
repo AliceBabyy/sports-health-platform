@@ -34,6 +34,8 @@ jobs:
             bash scripts/apply_migrations.sh
             docker compose up -d --build
             docker compose ps
+            # 同步 app/ai/knowledge 源库（幂等：未变化文档跳过，变化文档重建切块）
+            docker compose exec -T app python scripts/sync_knowledge.py --update
 
             # 等待应用就绪并验证 /login 返回 200
             ok=0

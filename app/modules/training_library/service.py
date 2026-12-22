@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 _ESCAPE = "\\"
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 200
+MAX_EQUIPMENT_FILTER_ITEMS = 50
 
 # 器械类型筛选白名单：前端下拉与 AI 工具共用；非白名单值仍按器械关键词模糊匹配。
 EQUIPMENT_TYPES = (
@@ -99,6 +100,36 @@ def _like_pattern(keyword: str) -> str:
         .replace("_", _ESCAPE + "_")
     )
     return f"%{escaped.lower()}%"
+
+
+def _normalize_equipment_filters(equipment: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    """把器械筛选统一成去重后的字符串列表；单字符串与多选列表都兼容。"""
+    if equipment is None:
+        raw_values: list = []
+    elif isinstance(equipment, str):
+        raw_values = [equipment]
+    elif isinstance(equipment, (list, tuple)):
+        raw_values = list(equipment)
+    else:
+        raise AppError(400, "器械筛选格式不合法")
+
+    values: list[str] = []
+    seen: set[str] = set()
+    non_empty_count = 0
+    for raw in raw_values:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        non_empty_count += 1
+        if non_empty_count > MAX_EQUIPMENT_FILTER_ITEMS:
+            raise AppError(400, f"器械筛选最多 {MAX_EQUIPMENT_FILTER_ITEMS} 项")
+        if len(text) > 80:
+            raise AppError(400, "单个器械筛选最多 80 字")
+        if text in seen:
+            continue
+        seen.add(text)
+        values.append(text)
+    return values
 
 
 def _clean_text(value: str | None, *, max_len: int, label: str) -> str:
@@ -192,7 +223,7 @@ def list_items(
     body_part: str = "",
     category: str = "",
     movement_pattern: str = "",
-    equipment: str = "",
+    equipment: str | list[str] | tuple[str, ...] | None = "",
     enabled: bool | None = None,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
@@ -229,11 +260,16 @@ def list_items(
         if movement_pattern not in MOVEMENT_PATTERNS:
             raise AppError(400, "动作模式筛选不合法")
         query = query.filter(TrainingLibraryItem.movement_pattern == movement_pattern)
-    equipment = (equipment or "").strip()
-    if equipment:
-        if len(equipment) > 80:
-            raise AppError(400, "器械筛选最多 80 字")
-        aliases = EQUIPMENT_TYPE_ALIASES.get(equipment, (equipment,))
+    equipment_values = _normalize_equipment_filters(equipment)
+    if equipment_values:
+        aliases: list[str] = []
+        seen_aliases: set[str] = set()
+        for value in equipment_values:
+            for alias in EQUIPMENT_TYPE_ALIASES.get(value, (value,)):
+                if alias not in seen_aliases:
+                    seen_aliases.add(alias)
+                    aliases.append(alias)
+        # 多选器械之间取并集：命中任意一个所选器械类型/关键词即返回。
         query = query.filter(
             or_(
                 *[

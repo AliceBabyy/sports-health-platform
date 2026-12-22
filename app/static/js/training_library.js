@@ -13,7 +13,7 @@
     items: [],
     counts: { total: 0, enabled: 0, disabled: 0 },
     options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
-    filters: { q: '', body_part: '', category: '', equipment: '', enabled: '' },
+    filters: { q: '', body_part: '', category: '', equipment: [], enabled: '' },
     editingId: null,
     detailItem: null,
     optionsBuilt: false,
@@ -34,13 +34,16 @@
   ];
 
   function hasFilters() {
-    return FILTER_KEYS.some(function (k) { return state.filters[k] !== ''; });
+    return FILTER_KEYS.some(function (k) {
+      var value = state.filters[k];
+      if (Array.isArray(value)) return value.length > 0;
+      return value !== '';
+    });
   }
 
   function buildFilterOptions() {
     var part = $('tlPart');
     var cat = $('tlCategory');
-    var equipment = $('tlEquipment');
     if (!part || !cat) return;
     var partHtml = '<option value="">全部部位</option>';
     state.options.body_parts.forEach(function (v) {
@@ -52,13 +55,47 @@
     });
     part.innerHTML = partHtml;
     cat.innerHTML = catHtml;
-    if (equipment) {
-      var equipmentHtml = '<option value="">全部器械</option>';
-      (state.options.equipment_types || []).forEach(function (v) {
-        equipmentHtml += '<option value="' + esc(v) + '">' + esc(v) + '</option>';
-      });
-      equipment.innerHTML = equipmentHtml;
+    var menu = $('tlEquipmentMenu');
+    if (menu) {
+      menu.innerHTML = '<div class="tl-multi-grid">' + (state.options.equipment_types || []).map(function (v) {
+        return '<label class="tl-multi-opt"><input type="checkbox" value="' + esc(v) + '">' +
+          '<span>' + esc(v) + '</span></label>';
+      }).join('') + '</div>' +
+        '<div class="tl-multi-foot">' +
+          '<button type="button" class="btn btn-sm" id="tlEquipmentClear">清空</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" id="tlEquipmentDone">完成</button>' +
+        '</div>';
     }
+    updateEquipmentLabel();
+  }
+
+  function selectedEquipments() {
+    var menu = $('tlEquipmentMenu');
+    if (!menu) return [];
+    return Array.prototype.slice.call(menu.querySelectorAll('input[type="checkbox"]:checked')).map(function (input) {
+      return input.value;
+    });
+  }
+
+  function updateEquipmentLabel() {
+    var btn = $('tlEquipmentBtn');
+    if (!btn) return;
+    var values = state.filters.equipment || [];
+    var text = '全部器械';
+    if (values.length === 1) text = values[0];
+    else if (values.length > 1) text = values[0] + ' 等 ' + values.length + ' 项';
+    btn.textContent = text;
+    btn.title = values.length ? values.join('、') : '全部器械';
+  }
+
+  function setEquipmentMenuOpen(open) {
+    var wrap = $('tlEquipment');
+    var btn = $('tlEquipmentBtn');
+    var menu = $('tlEquipmentMenu');
+    if (!wrap || !btn || !menu) return;
+    wrap.classList.toggle('open', !!open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.hidden = !open;
   }
 
   function buildFormOptions() {
@@ -81,7 +118,13 @@
     $('tlSearch').value = state.filters.q;
     $('tlPart').value = state.filters.body_part;
     $('tlCategory').value = state.filters.category;
-    if ($('tlEquipment')) $('tlEquipment').value = state.filters.equipment;
+    var menu = $('tlEquipmentMenu');
+    if (menu) {
+      Array.prototype.slice.call(menu.querySelectorAll('input[type="checkbox"]')).forEach(function (input) {
+        input.checked = (state.filters.equipment || []).indexOf(input.value) !== -1;
+      });
+    }
+    updateEquipmentLabel();
     $('tlStatus').value = state.filters.enabled;
   }
 
@@ -223,7 +266,7 @@
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
     if (state.filters.category) params.set('category', state.filters.category);
-    if (state.filters.equipment) params.set('equipment', state.filters.equipment);
+    (state.filters.equipment || []).forEach(function (v) { params.append('equipment', v); });
     if (state.filters.enabled !== '') params.set('enabled', state.filters.enabled);
     return params;
   }
@@ -445,20 +488,54 @@
         load();
       }, 260);
     });
-    ['tlPart', 'tlCategory', 'tlEquipment', 'tlStatus'].forEach(function (id) {
+    ['tlPart', 'tlCategory', 'tlStatus'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
         state.filters.body_part = $('tlPart').value;
         state.filters.category = $('tlCategory').value;
-        state.filters.equipment = $('tlEquipment') ? $('tlEquipment').value : '';
         state.filters.enabled = $('tlStatus').value;
         load();
       });
     });
+    var equipmentBtn = $('tlEquipmentBtn');
+    var equipmentMenu = $('tlEquipmentMenu');
+    if (equipmentBtn && equipmentMenu) {
+      equipmentBtn.addEventListener('click', function () {
+        setEquipmentMenuOpen(equipmentMenu.hidden);
+      });
+      equipmentMenu.addEventListener('change', function (e) {
+        if (!e.target.matches('input[type="checkbox"]')) return;
+        state.filters.equipment = selectedEquipments();
+        updateEquipmentLabel();
+        load();
+      });
+      equipmentMenu.addEventListener('click', function (e) {
+        if (e.target.closest('#tlEquipmentClear')) {
+          Array.prototype.slice.call(equipmentMenu.querySelectorAll('input[type="checkbox"]')).forEach(function (input) {
+            input.checked = false;
+          });
+          state.filters.equipment = [];
+          updateEquipmentLabel();
+          load();
+        } else if (e.target.closest('#tlEquipmentDone')) {
+          setEquipmentMenuOpen(false);
+        }
+      });
+      document.addEventListener('click', function (e) {
+        if (!e.target.closest('#tlEquipment')) setEquipmentMenuOpen(false);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !equipmentMenu.hidden) {
+          setEquipmentMenuOpen(false);
+          equipmentBtn.focus();
+        }
+      });
+    }
     $('tlReset').addEventListener('click', function () {
-      state.filters = { q: '', body_part: '', category: '', equipment: '', enabled: '' };
+      state.filters = { q: '', body_part: '', category: '', equipment: [], enabled: '' };
       clearTimeout(state.searchTimer);
+      setEquipmentMenuOpen(false);
       syncFilterControls();
       load(false);
     });

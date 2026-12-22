@@ -203,6 +203,26 @@ def test_crud_ownership_filters_and_defaults(db):
     assert band["total"] == 63
     assert library_service.list_items(db, seed_other.id, equipment="不存在的器械")["total"] == 0
     assert library_service.list_items(db, seed_other.id, equipment="%")["total"] == 0
+    # 器械类型多选：多个值取并集（OR），重复值去重，单字符串保持兼容
+    dumbbell = library_service.list_items(db, seed_other.id, equipment="哑铃")
+    barbell = library_service.list_items(db, seed_other.id, equipment="杠铃")
+    assert dumbbell["total"] == 301 and barbell["total"] == 157
+    both = library_service.list_items(db, seed_other.id, equipment=["哑铃", "杠铃"])
+    assert both["total"] == 453
+    assert both["total"] > max(dumbbell["total"], barbell["total"])
+    mixed = library_service.list_items(db, seed_other.id, equipment=["固定器械", "绳索"])
+    assert mixed["total"] == 256
+    assert library_service.list_items(
+        db, seed_other.id, equipment=["哑铃", "哑铃", " ", ""]
+    )["total"] == 301
+    # 多选允许关键词与标准类型混用；超过 50 项或单项超过 80 字返回 400
+    assert library_service.list_items(db, seed_other.id, equipment=["门框", "战绳"])["total"] == 2
+    with pytest.raises(AppError) as exc:
+        library_service.list_items(db, seed_other.id, equipment=["哑铃"] * 51)
+    assert exc.value.status == 400
+    with pytest.raises(AppError) as exc:
+        library_service.list_items(db, seed_other.id, equipment=["器" * 81])
+    assert exc.value.status == 400
 
     # 重名修改（改成自己已有另一个动作的名字）409
     second = library_service.create_item(
@@ -269,6 +289,10 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     fixed = run(library_tools.get_training_library, {"equipment": "固定器械", "limit": 5})
     assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 90
     assert fixed["options"]["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
+    multi = run(library_tools.get_training_library, {"equipment": ["哑铃", "杠铃"], "include_disabled": True, "limit": 5})
+    assert multi["ok"] is True and multi["count"] == 5 and multi["total"] == 453
+    too_many = run(library_tools.get_training_library, {"equipment": ["哑铃"] * 51})
+    assert too_many["ok"] is False and too_many["status"] == "invalid"
 
     # 写：新建（默认启用、source=ai），重名冲突
     created = run(
@@ -391,14 +415,15 @@ def test_templates_navigation_and_static_assets():
     assert "/static/css/pages/training_library.css" in desktop
     assert "/static/js/training_library.js" in desktop
     assert 'id="tlPager"' in desktop and 'id="tlLoadMore"' in desktop
-    assert 'id="tlEquipment"' in desktop
+    assert 'id="tlEquipment"' in desktop and 'id="tlEquipmentBtn"' in desktop and 'id="tlEquipmentMenu"' in desktop
     mobile = (ROOT / "app" / "templates" / "mobile" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/training_library.css" in mobile
     assert "/static/css/" not in mobile
     assert 'id="tlPager"' in mobile and 'id="tlLoadMore"' in mobile and 'id="tlEquipment"' in mobile
+    assert 'id="tlEquipmentBtn"' in mobile and 'id="tlEquipmentMenu"' in mobile
     js = (ROOT / "app" / "static" / "js" / "training_library.js").read_text(encoding="utf-8")
     assert "page_size" in js and "state.pageSize" in js and "refreshLoaded" in js and "tlLoadMore" in js
-    assert "equipment_types" in js and "tlEquipment" in js
+    assert "equipment_types" in js and "tlEquipmentBtn" in js and "params.append('equipment'" in js
     mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "training_library.css").read_text(encoding="utf-8")
     assert "repeat(2, minmax(0, 1fr))" in mobile_css
     for rel in (
@@ -407,4 +432,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v16" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v17" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

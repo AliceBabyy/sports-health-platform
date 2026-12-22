@@ -33,6 +33,102 @@
 .tl-toolbar .select { width: auto; min-width: 112px; }
 .tl-toolbar .tl-reset { flex: none; }
 
+/* 器械类型多选下拉 */
+.tl-multi {
+  position: relative;
+  flex: none;
+  min-width: 136px;
+}
+
+.tl-multi-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  min-height: 38px;
+  padding: 8px 28px 8px 10px;
+  border: 0;
+  box-shadow: inset 0 0 0 0.667px var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tl-multi-btn::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.55;
+}
+
+.tl-multi.open .tl-multi-btn::after { transform: rotate(-135deg); margin-top: 1px; }
+.tl-multi-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 0.5px var(--color-primary), 0 0 0 3px var(--color-focus-ring); }
+
+.tl-multi-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 40;
+  width: min(320px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: 0 12px 30px rgba(27, 36, 52, 0.16), inset 0 0 0 1px var(--color-border);
+}
+
+.tl-multi-menu[hidden] { display: none; }
+
+.tl-multi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  max-height: 228px;
+  overflow-y: auto;
+}
+
+.tl-multi-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.tl-multi-opt:hover { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.tl-multi-opt input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--color-accent-strong); }
+.tl-multi-opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tl-multi-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tl-multi-foot .btn { flex: 1; min-height: 30px; }
+
 .tl-card { padding: 4px 16px 8px; }
 
 .tl-table { width: 100%; }

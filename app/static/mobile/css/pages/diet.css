@@ -1,0 +1,162 @@
+/* 饮食记录页（手机端，白底无框薄荷体系；只在 mobile/diet/index.html 中加载） */
+.mobile-view .diet-page { padding-bottom: 12px; }
+.mobile-view .diet-head { align-items: flex-start; }
+.mobile-view .diet-head h1 { margin: 0; }
+.mobile-view .diet-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.mobile-view .diet-head-actions .btn { min-height: 34px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+.mobile-view .diet-head-actions .btn-primary { border: 1px solid var(--m-accent-strong); background: var(--m-accent-strong); color: #fff; box-shadow: none; }
+
+/* 日期条 */
+.mobile-view .diet-date-bar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 2px 0 8px; }
+.mobile-view .diet-date-arrow {
+  width: 40px; height: 40px; border: 0; border-radius: 50%; background: #f5f6f7;
+  color: #41474a; font-size: 22px; line-height: 1; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.mobile-view .diet-date-arrow:last-child { justify-self: end; }
+.mobile-view .diet-date-center { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
+.mobile-view .diet-date-label { margin: 0; font-size: 14px; font-weight: 500; color: var(--m-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mobile-view .diet-today-link { border: 0; background: none; padding: 4px 7px; font-size: 12px; color: var(--m-accent-deep); cursor: pointer; }
+
+/* 当日汇总 */
+.mobile-view .diet-summary { padding: 6px 2px 16px; margin-bottom: 4px; border-bottom: 1px solid var(--m-line); }
+.mobile-view .diet-summary-main { display: flex; flex-direction: column; gap: 14px; }
+.mobile-view .diet-kcal-label { font-size: 12px; color: #9aa1a4; }
+.mobile-view .diet-kcal-num { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+.mobile-view .diet-kcal-num strong { font-size: 38px; line-height: 1.05; font-weight: 500; letter-spacing: -0.02em; color: #2f3639; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-kcal-num span { font-size: 13px; color: #9aa1a4; }
+.mobile-view .diet-kcal-rem { margin-top: 4px; font-size: 12.5px; color: var(--m-accent-deep); }
+.mobile-view .diet-kcal-rem.is-over { color: #c9553f; }
+
+.mobile-view .diet-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mobile-view .diet-macro-top { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.mobile-view .diet-macro-label { font-size: 11.5px; color: #9aa1a4; }
+.mobile-view .diet-macro-value { font-size: 12px; color: #41474a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mobile-view .diet-bar { height: 4px; border-radius: 99px; background: #eef2f2; overflow: hidden; margin-top: 6px; }
+.mobile-view .diet-bar i { display: block; height: 100%; border-radius: 99px; background: var(--m-accent-strong); }
+.mobile-view .diet-macro-fat .diet-bar i { background: #e3b867; }
+.mobile-view .diet-macro-carb .diet-bar i { background: #7fa7d9; }
+
+.mobile-view .diet-goal-hint { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: #f5f6f7; font-size: 12px; line-height: 1.6; color: #7e878c; }
+
+/* 餐次与记录 */
+.mobile-view .diet-meals { display: flex; flex-direction: column; }
+.mobile-view .diet-meal {
+  padding: 14px 0 6px; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.mobile-view .diet-meal + .diet-meal { border-top: 1px solid var(--m-line); }
+.mobile-view .diet-meal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 4px; }
+.mobile-view .diet-meal-title { font-size: 15px; font-weight: 600; color: #2f3639; }
+.mobile-view .diet-meal-kcal { margin-left: 8px; font-size: 12px; font-weight: 400; color: #9aa1a4; }
+.mobile-view .diet-meal-add {
+  min-height: 34px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid #cfe9df; background: #fff; color: var(--m-accent-deep); font-size: 12px;
+}
+.mobile-view .diet-meal-empty { padding: 14px 0 10px; text-align: left; font-size: 12.5px; color: #b0b6b9; }
+
+.mobile-view .diet-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main kcal" "actions actions";
+  align-items: center; column-gap: 10px; padding: 10px 0 4px; border-top: 0; border-bottom: 1px solid #f2f4f5;
+}
+.mobile-view .diet-item-main { grid-area: main; min-width: 0; }
+.mobile-view .diet-item-name { font-size: 14.5px; color: #2f3639; overflow-wrap: anywhere; }
+.mobile-view .diet-item-sub { margin-top: 3px; font-size: 12px; color: #9aa1a4; overflow-wrap: anywhere; }
+.mobile-view .diet-item-kcal { grid-area: kcal; font-size: 14px; color: #2f3639; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-item-actions { grid-area: actions; display: flex; justify-content: flex-end; gap: 6px; margin-top: -2px; }
+.mobile-view .diet-link { min-height: 34px; padding: 4px 8px; font-size: 12px; color: var(--m-accent-deep); }
+.mobile-view .diet-link-danger { color: #c9553f; }
+
+/* 底部抽屉弹窗 */
+.mobile-view .diet-modal { width: 100%; max-width: 100%; max-height: 90dvh; padding: 0; border-radius: 22px 22px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+.mobile-view .diet-goal-modal { width: 100%; }
+.mobile-view .diet-modal-head { padding: 8px 16px 6px; }
+.mobile-view .diet-modal-head .modal-title { font-size: 17px; font-weight: 600; color: var(--m-ink); }
+.mobile-view .diet-x { width: 40px; height: 40px; margin-right: -8px; font-size: 26px; }
+.mobile-view .diet-step, .mobile-view .diet-goal-form { padding: 4px 16px calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+.mobile-view .diet-step[hidden], .mobile-view .diet-goal-form [hidden], .mobile-view .diet-edit-meal[hidden] { display: none !important; }
+.mobile-view .diet-step-back { min-height: 36px; padding: 4px 4px 6px 0; font-size: 13px; color: var(--m-accent-deep); }
+
+.mobile-view .diet-meal-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.mobile-view .diet-chip {
+  min-height: 38px; padding: 6px 12px; border: 1px solid var(--m-line); border-radius: 999px;
+  background: #fff; color: #41474a; font-size: 13px; line-height: 1.4; cursor: pointer; white-space: nowrap;
+}
+.mobile-view .diet-meal-chips .diet-chip { padding: 6px 4px; text-align: center; }
+.mobile-view .diet-chip.is-active { background: var(--m-accent-soft); border-color: #bfe9d7; color: var(--m-accent-deep); font-weight: 600; }
+.mobile-view .diet-chip span { margin-left: 4px; font-size: 11.5px; opacity: .75; }
+
+.mobile-view .diet-modal .input, .mobile-view .diet-modal .select { font-size: 16px; min-height: 44px; border-radius: 12px; }
+.mobile-view .diet-search-input { width: 100%; }
+
+.mobile-view .diet-category-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin: 10px 0 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+.mobile-view .diet-category-chips::-webkit-scrollbar { display: none; }
+.mobile-view .diet-chip-custom { border-style: dashed; flex: none; }
+
+.mobile-view .diet-search-results { border: 0; border-radius: 12px; background: #fafbfb; max-height: 44dvh; overflow-y: auto; min-height: 160px; }
+.mobile-view .diet-result { gap: 8px; padding: 12px 10px; border-bottom: 1px solid #eef1f2; }
+.mobile-view .diet-result:last-child { border-bottom: 0; }
+.mobile-view .diet-result:hover { background: transparent; }
+.mobile-view .diet-result:active { background: #f1f5f4; }
+.mobile-view .diet-result-name { font-size: 15px; color: #2f3639; }
+.mobile-view .diet-result-sub { font-size: 12px; color: #9aa1a4; }
+.mobile-view .diet-result-kcal { font-size: 13px; color: #41474a; }
+.mobile-view .diet-result-add { width: 34px; height: 34px; background: var(--m-accent-soft); color: var(--m-accent-deep); font-size: 20px; }
+.mobile-view .diet-results-empty { padding: 28px 14px; font-size: 13px; }
+.mobile-view .diet-add-foot { margin-top: 12px; }
+.mobile-view .diet-add-foot .btn { min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13px; }
+.mobile-view .diet-foot-tip { font-size: 12px; color: #9aa1a4; }
+
+.mobile-view .diet-food-head { margin-bottom: 10px; }
+.mobile-view .diet-food-name { font-size: 18px; font-weight: 600; color: #2f3639; }
+.mobile-view .diet-food-sub { font-size: 12.5px; line-height: 1.6; color: #9aa1a4; }
+.mobile-view .diet-field-label { font-size: 12px; color: #9aa1a4; margin-bottom: 6px; }
+.mobile-view .diet-portion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.mobile-view .diet-gram-row, .mobile-view .diet-edit-meal, .mobile-view .diet-note-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin-top: 6px; font-size: 13px; color: #7e878c; }
+.mobile-view .diet-gram-input { display: inline-flex; align-items: center; gap: 6px; }
+.mobile-view .diet-gram-input .input { width: 108px; text-align: right; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-gram-input em { font-style: normal; font-size: 13px; color: #9aa1a4; }
+.mobile-view .diet-edit-meal .select, .mobile-view .diet-note-row .input { flex: 1; max-width: 240px; }
+.mobile-view .diet-portion-preview {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px;
+  margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #f5f7f7; min-height: 60px;
+}
+.mobile-view .diet-preview-kcal strong { font-size: 26px; font-weight: 500; color: #2f3639; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-preview-kcal span { font-size: 12.5px; color: #9aa1a4; }
+.mobile-view .diet-preview-macros { font-size: 12.5px; color: #41474a; }
+.mobile-view .diet-preview-empty { font-size: 12.5px; color: #9aa1a4; }
+
+.mobile-view .diet-modal .modal-actions, .mobile-view .diet-goal-form .modal-actions {
+  position: sticky; bottom: 0; z-index: 1; margin: 14px 0 0; padding: 10px 0 4px;
+  display: flex; gap: 10px; border-top: 0; background: #fff;
+}
+.mobile-view .diet-modal .modal-actions .btn { flex: 1; min-height: 46px; border-radius: 12px; font-size: 15px; }
+.mobile-view .diet-modal .modal-actions .btn-primary { background: var(--m-accent-strong); border-color: var(--m-accent-strong); color: #fff; box-shadow: none; }
+
+.mobile-view .diet-custom-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 10px; margin-top: 8px; }
+.mobile-view .diet-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mobile-view .diet-field > span { font-size: 12px; color: #9aa1a4; }
+.mobile-view .diet-full { grid-column: 1 / -1; }
+.mobile-view .diet-form-hint { grid-column: 1 / -1; font-size: 12px; line-height: 1.6; color: #9aa1a4; }
+.mobile-view .diet-custom-form .modal-actions { grid-column: 1 / -1; }
+
+.mobile-view .diet-mode-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 12px; }
+.mobile-view .diet-mode-chip { position: relative; display: block; cursor: pointer; }
+.mobile-view .diet-mode-chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.mobile-view .diet-mode-chip span { display: block; text-align: center; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--m-line); background: #f7f8f8; font-size: 14px; color: #41474a; }
+.mobile-view .diet-mode-chip input:checked + span { background: var(--m-accent-soft); border-color: #bfe9d7; color: var(--m-accent-deep); font-weight: 600; }
+.mobile-view .diet-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mobile-view .diet-auto-preview { margin-top: 12px; padding: 12px; border-radius: 12px; background: #f5f7f7; }
+.mobile-view .diet-auto-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mobile-view .diet-auto-grid > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mobile-view .diet-auto-grid span { font-size: 11px; color: #9aa1a4; white-space: nowrap; }
+.mobile-view .diet-auto-grid strong { font-size: 18px; font-weight: 500; color: #2f3639; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-auto-grid em { font-style: normal; font-size: 10.5px; color: #9aa1a4; }
+.mobile-view .diet-auto-meta { margin-top: 8px; font-size: 11.5px; line-height: 1.5; color: #9aa1a4; }
+.mobile-view .diet-auto-empty { font-size: 12.5px; line-height: 1.7; color: #b0673f; }
+
+@media (max-width: 350px) {
+  .mobile-view .diet-head-actions .btn { padding: 0 10px; font-size: 12px; }
+  .mobile-view .diet-kcal-num strong { font-size: 34px; }
+  .mobile-view .diet-auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
+  .mobile-view .diet-custom-form { grid-template-columns: 1fr; }
+}

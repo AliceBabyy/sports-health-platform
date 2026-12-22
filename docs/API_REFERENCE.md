@@ -50,7 +50,8 @@
 | 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 6 | 42 | 48 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library` | 1 | 5 | 6 |
-| **合计** | — | **28** | **189** | **217** |
+| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
+| **合计** | — | **29** | **202** | **231** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -430,7 +431,28 @@
 
 > 动作库口径：动作字段取值由后端枚举校验——`category ∈ {力量, 拉伸与灵活性}`，`body_part ∈ {胸, 背, 肩, 手臂, 下肢, 臀部, 核心, 全身}`，`movement_pattern` 可为空或 `{水平推, 垂直推, 水平拉, 垂直拉, 膝主导, 髋主导, 单关节, 核心, 全身, 拉伸, 活动度, 放松}`。`source` 仅后端写入，接口不接受 `user_id` / `source` / 时间字段。列表 `counts` 为当前用户全库统计，不随筛选变化；`options` 为固定枚举清单。删除不影响已有健身计划或记录。
 
-## 19. 响应对象字典
+## 19. 饮食管理 diet
+
+> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据 `cn_food_composition_v6`）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（幂等，已有系统食物直接跳过）。
+
+| 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
+| --- | --- | --- | --- | --- |
+| `GET /diet` | 无 | 无 | HTML 页面 | 饮食管理页（桌面模板 `diet/index.html`，手机模板 `mobile/diet/index.html`，`active=diet`） |
+| `GET /api/diet/foods/search` | 查询参数 | `q`（关键词，≤60，可空；空串返回空列表）、`limit`（1~50，默认 20） | `{keyword, list:[diet_food_brief（A.32）]}`，`list[].matched_by` 为命中来源中文标签 | 搜索可见食物（名称/英文名/全拼/首字母/别名）；`%` `_` 按字面量转义 |
+| `GET /api/diet/foods` | 查询参数 | `category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`scope`（`all`/`system`/`custom`，默认 `all`）、`page`（≥1，默认 1）、`page_size`（1~100，默认 30） | `diet_food_browse`（A.32） | 按分类/范围分页浏览食物库，并返回一级分类计数与系统/自定义总数 |
+| `POST /api/diet/foods` | JSON | `name`（1~120，必填）、`alias`（≤160，可空）、`energy_kcal`（0~1000，必填）、`protein_g`/`fat_g`/`carb_g`（0~100，默认 0）、`fiber_g`（0~100，可空）、`sodium_mg`（0~100000，可空）、`serving_name`（≤32）+ `serving_grams`（>0~5000，需成对）；`extra=forbid` | `diet_food_detail`（A.32，201） | 新建自定义食物（每 100g 营养素 + 别名 + 常用份量；未传份量时默认「100 克」）；同用户重名 409 |
+| `GET /api/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 食物详情（含全部营养素、GI、其余营养素、常用份量）；不存在或属于他人 404 |
+| `PUT /api/diet/foods/{food_id}` | 路径参数 + JSON | 同新建的可选字段（至少传一个；`name`/`alias`/营养/份量均可选），`serving_name` 与 `serving_grams` 仍需成对；`extra=forbid` | `diet_food_detail`（A.32） | 修改本人自定义食物（改名或改别名时重建拼音/首字母/别名）；系统食物 403，越权 404，重名 409 |
+| `DELETE /api/diet/foods/{food_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人自定义食物（物理删除，历史记录保留快照并解除关联）；系统食物 403，越权 404 |
+| `GET /api/diet/daily` | 查询参数 | `date`（YYYY-MM-DD，可空，默认服务端当天） | `diet_daily_summary`（A.32） | 某日饮食汇总：目标、已摄入、剩余、按餐次（早餐/午餐/晚餐/加餐）分组的明细与条数 |
+| `GET /api/diet/records` | 查询参数 | `date`（YYYY-MM-DD，可空，不传为全部记录归档）、`page`（≥1，默认 1）、`page_size`（1~100，默认 20） | `{list:[diet_record（A.32）], total, page, page_size, pages}` | 本人饮食记录分页列表（按日期过滤时校验日期格式，按 `record_date DESC, id DESC` 排序） |
+| `POST /api/diet/records` | JSON | `record_date`（可空，默认服务端当天）、`meal_type`（`breakfast`/`lunch`/`dinner`/`snack`，必填）、`food_id`（>0，必填）、`amount_g`（>0 且 ≤5000，必填，服务端下限 0.1g）、`unit_name`（≤32，可空）、`unit_count`（>0~999，可空）、`note`（≤200，可空）；`extra=forbid` | `diet_record`（A.32，201） | 新增一条饮食记录；按食物库每 100g 值 × 克数写入营养快照；食物不存在或属于他人 404 |
+| `PUT /api/diet/records/{record_id}` | 路径参数 + JSON | 上述字段均可选（至少传一个，非空校验同新建）；`extra=forbid` | `diet_record`（A.32） | 修改本人记录（日期/餐次/食物/克数/份量/备注）；改食物或克数时重算营养快照（食物已被删除时按新克数等比缩放旧快照）；越权 404 |
+| `DELETE /api/diet/records/{record_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人饮食记录；不存在或属于他人 404 |
+| `GET /api/diet/goal` | 查询参数 | `activity_level`（`sedentary`/`light`/`moderate`/`active`/`very_active`，可空）、`goal_type`（`lose`/`maintain`/`gain`，可空）；传入时仅用于预览自动推荐，不落库 | `diet_goal_info`（A.32） | 读取每日目标：保存设置、自动推荐值（含 BMR/TDEE 与缺失资料原因）与当前生效目标 |
+| `PUT /api/diet/goal` | JSON | `mode`（`auto`/`manual`，必填）、`activity_level`（同枚举，默认 `light`）、`goal_type`（同枚举，默认 `maintain`）、`target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），仅 `manual` 时四项必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标；`manual` 缺项返回 400 且不改库；切回 `auto` 时清空手动值 |
+
+## 20. 响应对象字典
 
 ### A.1 分页包
 
@@ -821,10 +843,62 @@
 | `source` | 来源：`initial` 初始动作库 / `user` 页面新建 / `ai` 助手新建 |
 | `created_at` / `updated_at` | 创建 / 更新时间（ISO datetime） |
 
-## 20. 维护
+### A.32 饮食对象 DietFoodBrief / DietFoodDetail / DietRecord / DietDailySummary / DietGoalInfo
+
+**`diet_food_brief`**（搜索结果、浏览列表、餐次明细内食物项）
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `name` | 主键 / 食物名称 |
+| `english_name` | 英文名，可空串 |
+| `category_l1` / `category_l2` | 一 / 二级分类，自定义食物为空串 |
+| `energy_kcal` / `protein_g` / `fat_g` / `carb_g` / `gi` | 每 100g 营养素与 GI，可空（`null` 表示源数据缺失） |
+| `is_custom` | 是否当前用户自定义食物 |
+| `matched_by` | 仅搜索返回：命中来源中文标签（`名称`/`英文名`/`拼音`/`首字母`/`别名`），浏览为空串 |
+
+**`diet_food_detail`**（食物详情、新建/修改返回）：在 brief 基础上增加 `food_code`（系统编码，自定义为空串）、`alias`（常用别名，可空串）、`source`（`cn_food_composition_v6` / `custom`）、`editable`（仅本人自定义为 `true`）、`edible_pct`（可食部 %，可空）、`energy_kj`（可空）、`fiber_g` / `sodium_mg`（可空）、`extra_nutrients`（其余营养素对象，键见 `constants.EXTRA_NUTRIENT_FIELDS`）、`portions[]`（`{id, unit_name, grams}`）。
+
+**`diet_food_browse`**：`{list:[diet_food_brief], total, page, page_size, pages, scope, category_l1, category_l2, categories:[{name,count}], system_count, custom_count}`；列表系统食物在前、自定义在后，同类按分类与 id 升序。
+
+**`diet_record`**（记录列表与新建/修改返回）
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `record_date` | 主键 / 所属日期（YYYY-MM-DD） |
+| `meal_type` / `meal_label` | 餐次键 / 中文标签（早餐/午餐/晚餐/加餐） |
+| `food_id` / `food_name` | 关联食物 id（食物被删除后为 `null`）/ 记录时的食物名称快照 |
+| `amount_g` / `unit_name` / `unit_count` | 食用克数（1 位小数）/ 份量名（可空串）/ 份数（可空） |
+| `energy_kcal` / `protein_g` / `fat_g` / `carb_g` | 本条记录营养快照（1 位小数） |
+| `fiber_g` / `sodium_mg` | 膳食纤维 / 钠快照（可空） |
+| `note` / `created_at` / `updated_at` | 备注（可空串）/ 创建、更新时间（ISO datetime） |
+
+**`diet_daily_summary`**
+
+| 字段 | 说明 |
+| --- | --- |
+| `date` | 汇总日期（YYYY-MM-DD） |
+| `goal` | `diet_goal_info`（A.32） |
+| `intake` | `{energy_kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg}`：当日已摄入合计（1 位小数） |
+| `remaining` | `{energy_kcal, protein_g, fat_g, carb_g}` = 生效目标 − 已摄入；无生效目标时为 `null` |
+| `meals[]` | 固定四项（早餐/午餐/晚餐/加餐）：`{meal_type, meal_label, energy_kcal, protein_g, fat_g, carb_g, items:[diet_record]}`，空餐 `items=[]` |
+| `record_count` | 当日记录条数 |
+
+**`diet_goal_info`**
+
+| 字段 | 说明 |
+| --- | --- |
+| `mode` | `auto` 自动推荐 / `manual` 手动填写 |
+| `activity_level` / `activity_label` | 已保存的活动水平键与中文标签 |
+| `goal_type` / `goal_type_label` | 已保存的目标类型键与中文标签（减脂/保持/增重） |
+| `saved` | 仅 `manual` 时为 `{target_kcal, protein_g, fat_g, carb_g}`，否则 `null` |
+| `auto` | `{bmr_kcal, tdee_kcal, activity_factor, target_kcal, protein_g, fat_g, carb_g}`；资料不全时为 `null` |
+| `auto_reason` | `auto` 为 `null` 时的缺失原因文案（如「需先完善性别、年龄…」） |
+| `effective` | 当前生效目标 `{target_kcal, protein_g, fat_g, carb_g}`，`auto` 且资料不全时为 `null` |
+
+## 21. 维护
 
 - 本文件人工维护，不由代码自动生成；只增删改与代码一致的内容。
 - 新增、删除、改方法、改路径、改入参/出参、改权限或改返回形态时，同步修改对应模块表格与 1.3 的计数。
-- 复用度高的响应对象只在第 18 节定义一次，表格引用对象名，不重复展开。
+- 复用度高的响应对象只在响应对象字典（第 20 节）定义一次，模块表格引用对象名，不重复展开。
 - 本文件只写接口契约；业务规则、算法口径和实现细节见 `docs/ARCHITECTURE.md` 与各专项文档。
 - 完整维护契约见根目录 `AGENTS.md` 第六节。

@@ -1,0 +1,182 @@
+"""饮食食物检索：精确 / 前缀 / 子串 / 别名（英文、拼音、首字母）分层排序。
+
+检索口径：
+- 候选：系统食物（owner_user_id IS NULL）+ 当前用户自定义食物；SQL 以 LIKE 预筛（PG 走 pg_trgm GIN 索引）。
+- 排序在应用层按「名称完全一致 > 名称前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含」，
+  同分按名称长度、ID 升序；1677 条系统食物量级下开销可忽略。
+"""
+from __future__ import annotations
+
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.modules.diet.constants import ALIAS_LABELS, MEAL_ORDER
+from app.modules.diet.models import DietFoodAlias, DietFoodsLibrary
+from app.modules.diet.pinyin_utils import escape_like, normalize_text
+
+_ALIAS_PRIORITY = {"common": 0, "english": 1, "pinyin": 2, "initials": 3}
+_CANDIDATE_LIMIT = 400
+
+
+def _f(value) -> float | None:
+    return None if value is None else round(float(value), 2)
+
+
+def visible_scope(user_id: int):
+    """可见范围：系统食物 + 本人自定义食物。"""
+    return or_(DietFoodsLibrary.owner_user_id.is_(None), DietFoodsLibrary.owner_user_id == user_id)
+
+
+def food_brief(food: DietFoodsLibrary, matched_by: str = "") -> dict:
+    return {
+        "id": food.id,
+        "name": food.name,
+        "english_name": food.english_name or "",
+        "category_l1": food.category_l1 or "",
+        "category_l2": food.category_l2 or "",
+        "energy_kcal": _f(food.energy_kcal),
+        "protein_g": _f(food.protein_g),
+        "fat_g": _f(food.fat_g),
+        "carb_g": _f(food.carb_g),
+        "gi": _f(food.gi),
+        "is_custom": food.owner_user_id is not None,
+        "matched_by": ALIAS_LABELS.get(matched_by, matched_by) if matched_by else "",
+    }
+
+
+def _match_rank(food: DietFoodsLibrary, aliases: list[DietFoodAlias], kw: str) -> tuple[int, int, str] | None:
+    name = food.name_norm
+    best: tuple[int, int, str] | None = None
+    if name == kw:
+        best = (0, 0, "name")
+    elif name.startswith(kw):
+        best = (1, 0, "name")
+    elif kw in name:
+        best = (3, 0, "name")
+    for alias in aliases:
+        alias_norm = alias.alias_norm
+        if alias_norm == kw:
+            cand = (2, _ALIAS_PRIORITY.get(alias.alias_type, 9), alias.alias_type)
+        elif alias_norm.startswith(kw):
+            cand = (4, _ALIAS_PRIORITY.get(alias.alias_type, 9), alias.alias_type)
+        elif kw in alias_norm:
+            cand = (5, _ALIAS_PRIORITY.get(alias.alias_type, 9), alias.alias_type)
+        else:
+            continue
+        if best is None or cand < best:
+            best = cand
+    return best
+
+
+def search_foods(db: Session, user_id: int, keyword: str, limit: int = 20) -> dict:
+    """按名称 / 英文名 / 全拼 / 首字母 / 俗称搜索可见食物。"""
+    raw_keyword = (keyword or "").strip()
+    kw = normalize_text(raw_keyword)
+    if not kw:
+        return {"keyword": raw_keyword, "list": []}
+    like = f"%{escape_like(kw)}%"
+    alias_food_ids = select(DietFoodAlias.food_id).where(DietFoodAlias.alias_norm.like(like, escape="\\"))
+    candidates = (
+        db.query(DietFoodsLibrary)
+        .filter(
+            visible_scope(user_id),
+            or_(
+                DietFoodsLibrary.name_norm.like(like, escape="\\"),
+                DietFoodsLibrary.id.in_(alias_food_ids),
+            ),
+        )
+        .limit(_CANDIDATE_LIMIT)
+        .all()
+    )
+    if not candidates:
+        return {"keyword": raw_keyword, "list": []}
+
+    ids = [food.id for food in candidates]
+    aliases_by_food: dict[int, list[DietFoodAlias]] = {fid: [] for fid in ids}
+    alias_rows = (
+        db.query(DietFoodAlias)
+        .filter(DietFoodAlias.food_id.in_(ids), DietFoodAlias.alias_norm.like(like, escape="\\"))
+        .all()
+    )
+    for alias in alias_rows:
+        aliases_by_food.setdefault(alias.food_id, []).append(alias)
+
+    ranked: list[tuple[tuple[int, int, int, int], DietFoodsLibrary, str]] = []
+    for food in candidates:
+        match = _match_rank(food, aliases_by_food.get(food.id, []), kw)
+        if match is None:
+            continue
+        rank, _prio, matched_by = match
+        representative = 0 if "代表值" in food.name else 1
+        ranked.append(((rank, representative, len(food.name), food.id), food, matched_by))
+    ranked.sort(key=lambda item: item[0])
+    items = [food_brief(food, matched_by) for _key, food, matched_by in ranked[:limit]]
+    return {"keyword": raw_keyword, "list": items}
+
+
+def browse_foods(
+    db: Session,
+    user_id: int,
+    *,
+    category_l1: str = "",
+    category_l2: str = "",
+    scope: str = "all",
+    page: int = 1,
+    page_size: int = 30,
+) -> dict:
+    """分类 / 自定义食物浏览分页，并返回分类计数。"""
+    query = db.query(DietFoodsLibrary).filter(visible_scope(user_id))
+    if scope == "system":
+        query = query.filter(DietFoodsLibrary.owner_user_id.is_(None))
+    elif scope == "custom":
+        query = query.filter(DietFoodsLibrary.owner_user_id == user_id)
+    category_l1 = (category_l1 or "").strip()
+    category_l2 = (category_l2 or "").strip()
+    if category_l1:
+        query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
+    if category_l2:
+        query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
+
+    total = query.count()
+    page = max(1, page)
+    page_size = min(max(1, page_size), 100)
+    pages = (total + page_size - 1) // page_size if total else 0
+    rows = (
+        query.order_by(
+            case((DietFoodsLibrary.owner_user_id.is_(None), 0), else_=1),
+            DietFoodsLibrary.category_l1.asc(),
+            DietFoodsLibrary.id.asc(),
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    category_rows = (
+        db.query(DietFoodsLibrary.category_l1, func.count(DietFoodsLibrary.id))
+        .filter(visible_scope(user_id), DietFoodsLibrary.category_l1 != "")
+        .group_by(DietFoodsLibrary.category_l1)
+        .order_by(func.count(DietFoodsLibrary.id).desc(), DietFoodsLibrary.category_l1.asc())
+        .all()
+    )
+    system_count = (
+        db.query(func.count(DietFoodsLibrary.id)).filter(DietFoodsLibrary.owner_user_id.is_(None)).scalar()
+        or 0
+    )
+    custom_count = (
+        db.query(func.count(DietFoodsLibrary.id)).filter(DietFoodsLibrary.owner_user_id == user_id).scalar()
+        or 0
+    )
+    return {
+        "list": [food_brief(food) for food in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+        "scope": scope,
+        "category_l1": category_l1,
+        "category_l2": category_l2,
+        "categories": [{"name": name, "count": count} for name, count in category_rows if name],
+        "system_count": system_count,
+        "custom_count": custom_count,
+    }

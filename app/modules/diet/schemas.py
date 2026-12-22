@@ -1,0 +1,144 @@
+"""饮食模块 Pydantic 请求模型（严格校验，拒绝多余字段）。"""
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _strip_required(value: str, field_label: str) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        raise ValueError(f"{field_label}不能为空")
+    return cleaned
+
+
+class DietRecordCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_date: date | None = None
+    meal_type: Literal["breakfast", "lunch", "dinner", "snack"]
+    food_id: int = Field(gt=0)
+    amount_g: float = Field(gt=0, le=5000)
+    unit_name: str = Field(default="", max_length=32)
+    unit_count: float | None = Field(default=None, gt=0, le=999)
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("unit_name")
+    @classmethod
+    def _clean_unit(cls, value: str) -> str:
+        return (value or "").strip()
+
+    @field_validator("note")
+    @classmethod
+    def _clean_note(cls, value: str) -> str:
+        return (value or "").strip()
+
+
+class DietRecordUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_date: date | None = None
+    meal_type: Literal["breakfast", "lunch", "dinner", "snack"] | None = None
+    food_id: int | None = Field(default=None, gt=0)
+    amount_g: float | None = Field(default=None, gt=0, le=5000)
+    unit_name: str | None = Field(default=None, max_length=32)
+    unit_count: float | None = Field(default=None, gt=0, le=999)
+    note: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _at_least_one(self):
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个要修改的字段")
+        return self
+
+    @field_validator("unit_name")
+    @classmethod
+    def _clean_unit(cls, value: str | None) -> str | None:
+        return None if value is None else value.strip()
+
+    @field_validator("note")
+    @classmethod
+    def _clean_note(cls, value: str | None) -> str | None:
+        return None if value is None else value.strip()
+
+
+class _CustomFoodBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    alias: str = Field(default="", max_length=160)
+    energy_kcal: float = Field(ge=0, le=1000)
+    protein_g: float = Field(default=0, ge=0, le=100)
+    fat_g: float = Field(default=0, ge=0, le=100)
+    carb_g: float = Field(default=0, ge=0, le=100)
+    fiber_g: float | None = Field(default=None, ge=0, le=100)
+    sodium_mg: float | None = Field(default=None, ge=0, le=100000)
+    serving_name: str = Field(default="", max_length=32)
+    serving_grams: float | None = Field(default=None, gt=0, le=5000)
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        return _strip_required(value, "食物名称")
+
+    @field_validator("alias", "serving_name")
+    @classmethod
+    def _clean_optional_text(cls, value: str) -> str:
+        return (value or "").strip()
+
+    @model_validator(mode="after")
+    def _serving_pair(self):
+        has_name = bool(self.serving_name)
+        has_grams = self.serving_grams is not None
+        if has_name != has_grams:
+            raise ValueError("常用份量名称与克数需同时填写")
+        return self
+
+
+class DietFoodCustomCreate(_CustomFoodBase):
+    """用户自定义食物：每 100g 营养素 + 可选别名与常用份量。"""
+
+
+class DietFoodCustomUpdate(BaseModel):
+    """用户自定义食物修改：只传需要改的字段。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    alias: str | None = Field(default=None, max_length=160)
+    energy_kcal: float | None = Field(default=None, ge=0, le=1000)
+    protein_g: float | None = Field(default=None, ge=0, le=100)
+    fat_g: float | None = Field(default=None, ge=0, le=100)
+    carb_g: float | None = Field(default=None, ge=0, le=100)
+    fiber_g: float | None = Field(default=None, ge=0, le=100)
+    sodium_mg: float | None = Field(default=None, ge=0, le=100000)
+    serving_name: str | None = Field(default=None, max_length=32)
+    serving_grams: float | None = Field(default=None, gt=0, le=5000)
+
+    @model_validator(mode="after")
+    def _validate(self):
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个要修改的字段")
+        if self.name is not None:
+            self.name = _strip_required(self.name, "食物名称")
+        if self.alias is not None:
+            self.alias = self.alias.strip()
+        if self.serving_name is not None:
+            self.serving_name = self.serving_name.strip()
+        has_name = bool(self.serving_name)
+        has_grams = self.serving_grams is not None
+        if has_name != has_grams:
+            raise ValueError("常用份量名称与克数需同时填写")
+        return self
+
+
+class DietGoalUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["auto", "manual"]
+    activity_level: Literal["sedentary", "light", "moderate", "active", "very_active"] = "light"
+    goal_type: Literal["lose", "maintain", "gain"] = "maintain"
+    target_kcal: float | None = Field(default=None, ge=500, le=8000)
+    protein_g: float | None = Field(default=None, ge=0, le=1000)
+    fat_g: float | None = Field(default=None, ge=0, le=1000)
+    carb_g: float | None = Field(default=None, ge=0, le=1000)

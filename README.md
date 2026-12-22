@@ -24,6 +24,7 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 `app/modules/skills_knowledge/` 负责技能参考文档的切块索引与块级检索（与随记共用 `app/core/markdown_chunks.py`），
 `app/modules/knowledge/` 负责管理员维护的内置知识库（`/system/knowledge` 页面、`/api/knowledge` 接口，只收 Markdown，复用同一套切块与关键词口径；源文件统一放 `app/ai/knowledge/<kb_key>/`，由 `scripts/sync_knowledge.py` 同步），
 `app/modules/training_library/` 负责用户隔离的健身动作库（`/training-library` 页面、`/api/training-library` 接口，表 `training_library`，45 条初始动作，支持增删改查与启停；桌面入口「个人信息与档案 → 健身动作库管理」，手机「我的 → 健身工具」），
+`app/modules/diet/` 负责饮食管理 P0+P1（`/diet` 页面、`/api/diet` 接口，5 张 `diet_*` 表：系统食物库 `diet_foods_library` + 自定义食物、别名、常用份量、饮食记录、每日目标；只做吃的记录，支持拼音/首字母搜索、常用份量按钮 + 克数输入、目标自动推荐与手动设置；桌面侧栏「运动」下方独立「饮食」，手机底栏独立「饮食」Tab；系统食物库由 `scripts/import_diet_foods.py --from-remote --ensure` 幂等导入），
 `app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
 （`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 与 `note_chunks.embedding` 列），
 Agent 的只读业务工具在 `app/modules/agent/tools/`。
@@ -219,6 +220,8 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 
 **V2.66 健身动作库管理（2026-12-22）**：新增用户隔离的结构化动作库，取代原 `exercise_library` 动作知识库（训练原理、男女差异、营养恢复等通用知识仍保留在内置知识库）。① 数据层：新模块 `app/modules/training_library/` 与表 `training_library`（迁移 `scripts/migrations/20261222_training_library.sql` 幂等建表/索引/COMMENT）：`user_id` 外键级联、`(user_id, name)` 唯一、`enabled` 默认 `true`、`source ∈ {initial,user,ai}`，字段含名称、别名、分类（力量/拉伸与灵活性）、部位、动作模式、目标肌群、器械、步骤、关键要点、常见错误、替代方案、备注。初始种子 `seed_data.INITIAL_EXERCISES` 共 45 条（力量 37、拉伸与灵活性 8），普通用户注册、管理员建号与迁移自动复制（失败只记日志不阻断建号），账号清理级联删除，用户删空后不自动补回；迁移同时删除原 `exercise_library` 知识库及 `knowledge_grants` 引用，并为既有显式工具白名单（`training_coach`、`agent_chat_defaults`）追加动作库工具。② 接口与页面：`GET /training-library`（桌面模板 `app/templates/training_library/index.html`，手机模板 `app/templates/mobile/training_library/index.html`，共用 `app/static/js/training_library.js`；桌面样式 `css/pages/training_library.css`，手机样式 `app/static/mobile/css/pages/training_library.css`）；`/api/training-library` 提供列表、新建、详情、局部更新（含启停）、物理删除 5 个接口，全部按登录用户隔离（越权 404、同用户重名 409）。桌面入口挂在侧栏「个人信息与档案 → 健身动作库管理」，手机入口挂在「我的」主页「健身工具 → 健身动作库管理」；支持搜索、部位/分类/状态筛选、统计、详情/新建/编辑弹窗、启停开关与删除二次确认，手机端扁平列表无横向溢出。③ AI 工具：`tools/training_library.py` 只读 `get_training_library`（默认只返回启用动作，`user_id` 只从 `RunnableConfig` 注入）；`tools/training_library_actions.py` 受控写 `create_training_library_item` / `update_training_library_item`（含启停）/ `delete_training_library_item`（Pydantic `extra=forbid`、复用 service、新建 `source=ai`），注册进 `ALL_TOOLS` / `ACTION_TOOLS` / catalog 与 SSE 标签。④ 提示词：`agent_chat.v19`（删除 v18）新增「健身动作库：排计划前先查，管理动作先确认」；`custom_fitness_plan/SKILL.md` 同步要求排动作前查动作库（线上平台技能需重跑 `python scripts/seed_agent_skills.py` 同步文本）。⑤ 测试：`tests/test_training_library.py` 12 项及知识库/角色/手机模板相关测试通过，已完成 400px 视口手机端交互与样式检查；SW 缓存升至 `sh-static-v14`。
 
+**V2.67 饮食管理模块 P0+P1（2026-12-23）**：新增 `app/modules/diet/` 与 5 张表（迁移 `scripts/migrations/20261223_diet_module.sql`，需 `pg_trgm`）：`diet_foods_library`（系统食物 + 用户自定义，`owner_user_id` 为空即系统只读）、`diet_food_aliases`（英文名 / 全拼 / 首字母 / 俗称）、`diet_food_portions`（常用份量）、`diet_records`（餐次 + 克数/份量 + 营养与名称快照，删除自定义食物 `food_id` 置空保留历史）、`diet_goals`（`auto` 自动推荐 / `manual` 手动四项）。系统食物库取自 `Sanotsu/china-food-composition-data`（1677 条、15 个一级分类 + GI），导入脚本 `scripts/import_diet_foods.py [--from-remote] [--path/--csv/--gi] [--no-gi] [--ensure]` 按 `food_code` 幂等 upsert 并重建别名/份量种子，部署流水线重建后自动执行 `--from-remote --ensure`（失败不阻塞部署）。检索口径：精确/前缀/子串 + 别名 + `pypinyin` 整串注音（支持全拼与首字母，自定义食物别名同样生成拼音），PG 走 `name_norm` / `alias_norm` 的 `pg_trgm` GIN 索引（不建哈希索引），排序在应用层按命中层级 + 「代表值」优先 + 名称长度。接口 `/api/diet`：食物搜索（`GET /foods/search`）、分类浏览（`GET /foods`）、自定义食物 CRUD（`POST/GET/PUT/DELETE /foods[/{id}]`）、记录分页与 CRUD（`GET/POST /records`、`PUT/DELETE /records/{id}`）、当日汇总（`GET /daily`）、每日目标读取/保存（`GET/PUT /goal`）。目标自动推荐：Mifflin-St Jeor × 活动系数得 TDEE，减脂 −400（不低于 1500/1200 下限）、增重 +300、保持不变，蛋白质 1.6 g/kg、脂肪 25% 热量、余量给碳水；失缺性别/年龄/身高体重返回 `auto_reason`。前端：`GET /diet` 桌面与手机各一套模板（`app/templates/diet/index.html`、`app/templates/mobile/diet/index.html`），共用 `app/static/js/diet.js`，样式 `css/pages/diet.css` 与 `mobile/css/pages/diet.css`；桌面侧栏「运动」下方新增一级「饮食」，手机底栏新增独立「饮食」Tab（共 7 项）；支持搜索选食物、步进弹窗（常用份量按钮 + 克数输入/默认 100 克）、自定义食物新建与编辑删除、记录编辑删除、目标自动/手动设置；不做饮水。新增依赖 `pypinyin`；测试 `tests/test_diet.py` 6 项、全量 `633 passed`。
+
 **V2.64 回退桌面端美化（2026-12-21）**：按使用反馈将 V2.60 的桌面公共样式调整全部回退至美化前基线：`tokens.css` 恢复 `--shadow-card: none`，`base.css` 与 `layout.css` 恢复原按钮、输入框、卡片、表格、弹窗、侧栏高亮与页头字号（21px/400）。V2.61 的侧栏菜单顺序、命名与随记一级入口保持不变；路由、业务逻辑、手机端模板与 `/static/mobile/` 资源不变。桌面公共样式版本升至 `?v=20261221d`，SW 缓存升至 `sh-static-v12`，避免浏览器继续命中旧样式缓存。
 
 **V2.66 手机端健身计划隐藏时间、记录时间移到所属日期下方（2026-12-21）**：仅手机端模板生效——健身计划的编辑弹窗（新建/编辑/追加动作）不再展示训练时间与时长，保存计划时三项清空；健身记录编辑/新建记录在「所属日期」正下方只填开始/结束时间与时长。共享 `training.js` 通过 `data-mobile-timing` 标记守卫，桌面端时间区与日期输入不变。390/320px 实测通过，完整测试 `598 passed`；手机模板 `training.js?v=20261221f`。
@@ -407,6 +410,8 @@ SECRET_KEY=<随机生成，勿提交仓库>
 #              python scripts\migrate_agent_note_chunk_tools.py（给已授权 get_notes 的白名单补 get_note_chunks）
 # 回填历史随记向量：python scripts\backfill_notes_embedding.py（可加 --limit 20 / --dry-run）
 # 回填历史随记块：python scripts\backfill_note_chunks.py（可加 --limit 20 / --dry-run）
+# 饮食五表迁移：scripts/migrations/20261223_diet_module.sql（部署时由 apply_migrations.sh 执行）
+# 导入饮食系统食物库（幂等，已有系统食物自动跳过）：python scripts\import_diet_foods.py --from-remote --ensure
 ```
 
 ### 3.1 AI 运动报告自动生成（可选）
@@ -498,7 +503,7 @@ docker compose up -d --build
 
 日常更新（主通道，GitHub Actions）：
 
-push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.yml`。工作流经 SSH 登录服务器执行：拉取 `origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → `docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update` 同步内置知识库源库 → 轮询验证 `http://127.0.0.1:8010/login` 返回 200（失败输出 `docker compose logs app` 并中止），最后向飞书推送成功/失败通知（未配置则跳过）。仓库 Secrets 需配置 `SSH_HOST`、`SSH_USER`、`SSH_KEY`，可选 `FEISHU_WEBHOOK`。
+push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.yml`。工作流经 SSH 登录服务器执行：拉取 `origin/master` → `docker compose up -d db` → `bash scripts/apply_migrations.sh` → `docker compose up -d --build` → `docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update` 同步内置知识库源库 → `docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure` 导入饮食食物库（已有系统食物跳过，失败只告警不阻塞部署）→ 轮询验证 `http://127.0.0.1:8010/login` 返回 200（失败输出 `docker compose logs app` 并中止），最后向飞书推送成功/失败通知（未配置则跳过）。仓库 Secrets 需配置 `SSH_HOST`、`SSH_USER`、`SSH_KEY`，可选 `FEISHU_WEBHOOK`。
 
 本地手动更新（备用/离线通道）：
 
@@ -536,7 +541,7 @@ push 到 `master` 或到 Actions 页面手动触发 `.github/workflows/deploy.ym
 ### 5. 测试
 
 ```powershell
-# 单元测试（趋势聚合 / 配速划频 / 周期阶段 / 训练状态机 / 总览聚合 / 个人信息 / 健康运动档案 / Excel 导入 / 状态记录 / 随记 / AI 运动报告 / 每日训练建议）
+# 单元测试（趋势聚合 / 配速划频 / 周期阶段 / 训练状态机 / 总览聚合 / 个人信息 / 健康运动档案 / Excel 导入 / 状态记录 / 随记 / AI 运动报告 / 每日训练建议 / 健身动作库 / 饮食管理）
 .\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
 
@@ -560,6 +565,7 @@ sports-health-platform/
 │  │  ├─ body/             # 身材数据：4 表拆分 upsert + 未填继承 + 五档趋势 + 相对变化率多指标对比 + BMI + 剪影 + Excel 导入/导出
 │  │  ├─ training/         # 训练计划（「完成训练」一键转记录）/历史 + 周视图/选中日详情 + Excel/JSON 导入
 │  │  ├─ training_library/ # 健身动作库：training_library 表 + 45 条初始种子 + 用户隔离 CRUD/启停（页面 /training-library、API /api/training-library）
+│  │  ├─ diet/            # 饮食管理：diet_foods_library / diet_food_aliases / diet_food_portions / diet_records / diet_goals，导入/搜索/记录/汇总/目标（/diet、/api/diet）
 │  │  ├─ knowledge/        # 内置知识库：Markdown 入库/切块/索引/向量检索 + 管理 API（页面 /system/knowledge）
 │  │  ├─ swim/             # 游泳记录/计划 + 配速/划频计算 + 周视图/选中日详情 + Excel/JSON 导入
 │  │  ├─ dance/            # 舞蹈记录/计划 + 舞种汇总 + 周视图/选中日详情 + Excel/JSON 导入
@@ -604,6 +610,7 @@ sports-health-platform/
 │  ├─ dump_schema.ps1           # 从线上 pg_dump 导出 public schema，覆盖 schema.sql
 │  ├─ import_knowledge.py       # 导入 Markdown 到指定知识库（--kb / --path / --update，幂等）
 │  ├─ sync_knowledge.py         # 同步 app/ai/knowledge 源库到内置知识库（幂等，部署自动执行）
+│  ├─ import_diet_foods.py      # 导入饮食系统食物库 CSV + GI（幂等，--ensure 已有数据跳过）
 │  ├─ deploy_update.ps1         # 一键更新：打包 → 上传 → 迁移 → 重建 → 同步知识库 → 验证 → 刷新快照
 │  ├─ backup_db.sh              # 服务器端每日 03:30 备份（gzip + 完整性校验，保留 7 天）
 │  ├─ pull_backup.ps1           # 拉取线上最新备份到本机，保留 8 份

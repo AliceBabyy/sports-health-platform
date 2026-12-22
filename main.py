@@ -112,6 +112,8 @@ from app.modules.system.router_pages import router as system_pages
 from app.modules.system.router_api import router as system_api
 from app.modules.training_library.router_pages import router as training_library_pages
 from app.modules.training_library.router_api import router as training_library_api
+from app.modules.diet.router_pages import router as diet_pages
+from app.modules.diet.router_api import router as diet_api
 
 _include(auth_pages)
 _include(auth_api)
@@ -144,6 +146,8 @@ _include(system_api)
 _include(knowledge_api)
 _include(training_library_pages)
 _include(training_library_api)
+_include(diet_pages)
+_include(diet_api)
 
 
 _BASE_DIR = Path(__file__).resolve().parent

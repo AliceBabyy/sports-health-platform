@@ -36,6 +36,9 @@ jobs:
             docker compose ps
             # 同步 app/ai/knowledge 源库（幂等：未变化文档跳过，变化文档重建切块）
             docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update
+            # 导入饮食食物库（幂等：系统食物已有数据直接跳过；下载失败不阻塞部署，可稍后手动重跑）
+            docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure \
+              || echo "饮食食物库导入失败，已跳过（部署完成后可手动重跑 import_diet_foods.py）"
 
             # 等待应用就绪并验证 /login 返回 200
             ok=0

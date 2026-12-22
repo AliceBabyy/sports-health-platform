@@ -64,6 +64,7 @@ NAV_GROUPS = [
             {"key": "dance", "url": "/dance", "label": "💃舞蹈", "short": "舞蹈"},
         ],
     },
+    {"key": "diet", "url": "/diet", "label": "饮食", "short": "饮食", "children": []},
     {"key": "state_record", "url": "/state-record", "label": "状态记录", "short": "状态", "children": []},
     {"key": "cycle", "url": "/cycle", "label": "生理周期", "short": "周期", "children": []},
     {"key": "notes", "url": "/notes", "label": "随记", "short": "随记", "children": []},

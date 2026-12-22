@@ -48,7 +48,7 @@ ssh -o StrictHostKeyChecking=accept-new $Server $remote
 if ($LASTEXITCODE -ne 0) { throw "解压失败" }
 
 Write-Host "== 4/5 应用数据库迁移并重建 ==" -ForegroundColor Cyan
-$remote = "cd $RemoteDir && docker compose up -d db && bash scripts/apply_migrations.sh && docker compose up -d --build app && docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update && docker compose ps"
+$remote = "cd $RemoteDir && docker compose up -d db && bash scripts/apply_migrations.sh && docker compose up -d --build app && docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure || echo 'diet food import skipped') && docker compose ps"
 ssh -o StrictHostKeyChecking=accept-new $Server $remote
 if ($LASTEXITCODE -ne 0) { throw "远程重建失败，登录服务器看 docker compose logs app" }
 

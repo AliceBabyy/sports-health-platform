@@ -168,3 +168,13 @@ AI 助手页的移动端补充：
 - 会话列表（`.agent-sessions`）在 ≤768px 改为左侧抽屉，`#btnToggleSessions` 打开、遮罩 / 关闭按钮 / Esc / 选中会话后收起；抽屉头部 `.sessions-drawer-head` 仅窄屏显示。桌面仍是 264px 固定栏与 `sessions-collapsed` 折叠。
 - `.agent-workbench` 窄屏高度为 `calc(var(--app-vvh, 100dvh) - 顶部安全区 - --tabbar-h 底栏 - 底部安全区)`（V2.57.3 起不再扣品牌顶栏），保证输入框停在底部导航上方；`html.kb-open` 时底部导航上滑收起，工作台改为 `position: fixed` 贴合视觉视口（`top: var(--app-vvtop)`、`height: var(--app-vvh)`）并收起底部安全区，键盘弹起时输入框跟随上浮、不被遮挡。
 - 空会话时（`.chat-body.is-empty`）欢迎语用 `margin: auto` 居中于剩余空间，输入框留在底部，不再整体居中。
+
+## 饮食管理页（/diet，2026-12-23）
+
+- 导航入口：桌面侧栏一级顺序在「运动」之后插入独立「饮食」（`app/core/templating.py::NAV_GROUPS` 在 `overview` 之后插入 `{"key":"diet","url":"/diet","label":"饮食","short":"饮食","children":[]}`，`active=diet`）；手机底栏在「首页」右侧新增独立「饮食」直达 Tab（`href="/diet"`，共 7 项：首页/饮食/记录/运动/便签/AI/我的，管理员再加设置），桌面窄窗兜底 `layout/bottom_tabs.html` 同步加入口。底栏沿用 `grid-auto-flow: column` 等分，320px 下 7 项仍不换行。
+- 模板与资源：桌面 `app/templates/diet/index.html`、手机 `app/templates/mobile/diet/index.html` 共用同一组 DOM ID 与 `app/static/js/diet.js`；样式 `app/static/css/pages/diet.css` 与 `app/static/mobile/css/pages/diet.css`，静态资源带 `?v=` 版本参数；手机模板只加载 `mobile/css/pages/diet.css` 与共享 `js/diet.js`，不得引用 `/static/css/`。
+- 页面结构（桌面/手机同构）：日期导航（前一天 / 当前日期 / 后一天 / 今天）→ 每日目标卡（已摄入热量 / 生效目标 / 剩余 + 蛋白质/脂肪/碳水进度条与数值；未配置资料时提示 `auto_reason`）→ 四餐明细（早餐/午餐/晚餐/加餐，每条含食物名称、克数或「份数 × 份量」、热量、三大营养素、备注与编辑/删除）→「＋ 添加食物」。首页/日期切换与增删改后都重新拉 `GET /api/diet/daily?date=` 刷新整页数据。
+- 添加食物弹窗（步进）：① 搜索步——输入框 280ms 防抖调 `GET /api/diet/foods/search`，结果展示名称、分类、每 100g 热量与「名称/拼音/首字母/英文名/别名」命中标签，空关键词时展示分类浏览；顶部/底部提供「没找到？自定义食物」入口；② 份量步——顶部展示所选食物与每 100g 营养参考，常用份量按钮（`dietPortionChips`）点击即把该份量克数填入克数输入框并记录 `unit_name`/`unit_count`，也支持直接输入克数（0.1~5000g）、份数、所属餐次（默认按时间猜测：<10 点早餐、<15 点午餐、<21 点晚餐、否则加餐，可切换）与备注；提交 `POST /api/diet/records`；③ 自定义食物表单（名称、别名、每 100g 热量与蛋白质/脂肪/碳水、可选纤维/钠、可选常用份量名称 + 克数）提交 `POST /api/diet/foods` 后选中新食物进入份量步；编辑已有自定义食物走 `PUT /api/diet/foods/{id}`，删除走 `DELETE /api/diet/foods/{id}` 并二次确认。
+- 记录编辑：点击某条记录的「编辑」打开记录弹窗，可改餐次、克数/份量、备注（食物与日期不在弹窗内更换；改克数或换份量后后端按原食物每 100g 重算营养快照并刷新当日汇总）；删除走 `App.confirmDialog` 后 `DELETE /api/diet/records/{id}`。
+- 目标弹窗：自动/手动分段切换；自动模式选择活动水平与目标类型时调用 `GET /api/diet/goal?activity_level=&goal_type=` 实时预览推荐热量与三大营养素（只预览不落库）；手动模式四个数字输入（热量 500~8000、蛋白质/脂肪/碳水 0~1000）；保存走 `PUT /api/diet/goal`。`body[data-*]` 不引入新全局命名空间，所有 ID 以 `diet` 开头，避免与公共 `common.js` 弹窗冲突。
+- 移动端：页面沿用 `body.mobile-view` 与 `ui-v3.css` 令牌（`--m-accent` / `--m-accent-soft` / `--m-line` / `--m-muted` / `--m-ink`），白底无卡片、低饱和、留白为主；弹窗在 ≤768px 由 `layout.css` 自动变成底部抽屉；日期导航、餐次 chip、常用份量按钮、记录操作按钮、目标与自定义食物输入均可点高度 ≥40px，克数输入 `inputmode="decimal"`、字号 ≥16px；窄屏 ≤768px 与 320px 下四餐列表、目标卡进度条、常用份量 chips 可换行且页面无横向溢出。

@@ -6,6 +6,12 @@
     </svg>
     <span>首页</span>
   </a>
+  <a class="btab{{ ' active' if active == 'diet' else '' }}" href="/diet"{{ ' aria-current="page"' if active == 'diet' else '' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M8.5 8.5c0-1.2 1.2-1.6 1.2-2.8M12.3 8.5c0-1.2 1.2-1.6 1.2-2.8M16.1 8.5c0-1.2 1.2-1.6 1.2-2.8"/>
+    </svg>
+    <span>饮食</span>
+  </a>
   <button type="button" class="btab{{ ' active' if active in ['state_record', 'cycle', 'notes'] else '' }}" data-open-modal="sheetRecord" aria-haspopup="dialog" aria-controls="sheetRecord">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM9 11h6M9 15h4"/>

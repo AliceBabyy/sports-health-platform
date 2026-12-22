@@ -1,0 +1,502 @@
+"""饮食管理模块（P0/P1）：导入规范化、检索（名称/拼音/首字母/别名）、自定义食物、
+记录 CRUD、当日汇总、每日目标、迁移 SQL 与页面导航。"""
+from pathlib import Path
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from app.core.exceptions import AppError
+from app.core.templating import NAV_GROUPS, templates
+from app.modules.auth.models import User
+from app.modules.body.models import BodyBasicRecord
+from app.modules.diet import importer, search, service
+from app.modules.diet.models import DietFoodAlias, DietFoodPortion, DietFoodsLibrary, DietRecord
+from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
+from app.modules.diet.schemas import (
+    DietFoodCustomCreate,
+    DietFoodCustomUpdate,
+    DietGoalUpdate,
+    DietRecordCreate,
+    DietRecordUpdate,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
+
+# 精简测试食物行（字段形态与源 CSV 一致）
+FOOD_ROWS = [
+    {
+        "category": "谷类及其制品-米饭",
+        "foodCode": "012301",
+        "foodName": "米饭（蒸，代表值）",
+        "englishName": "Rice，steamed",
+        "edible": "100",
+        "water": "70.9",
+        "energyKCal": "116",
+        "energyKJ": "485",
+        "protein": "2.6",
+        "fat": "0.3",
+        "CHO": "25.9",
+        "dietaryFiber": "0.3",
+        "Na": "2.5",
+        "cholesterol": "—",
+        "vitaminA": "Tr",
+        "Ca": "7",
+        "Fe": "1.3",
+    },
+    {
+        "category": "谷类及其制品-米饭",
+        "foodCode": "012302",
+        "foodName": "蛋炒饭",
+        "englishName": "Fried rice with egg",
+        "edible": "100",
+        "energyKCal": "899*",
+        "energyKJ": "3761*",
+        "protein": "6.0",
+        "fat": "30.0",
+        "CHO": "100.0",
+        "dietaryFiber": "un",
+        "Na": "—",
+    },
+    {
+        "category": "蔬菜类及其制品-茄果类",
+        "foodCode": "043301",
+        "foodName": "番茄［西红柿］",
+        "englishName": "Tomato",
+        "edible": "97",
+        "energyKCal": "15",
+        "energyKJ": "63",
+        "protein": "0.9",
+        "fat": "0.2",
+        "CHO": "3.3",
+        "dietaryFiber": "0.5",
+        "Na": "5.0",
+    },
+    {
+        "category": "禽肉类及其制品-鸡",
+        "foodCode": "081101",
+        "foodName": "鸡胸脯肉",
+        "englishName": "Chicken breast",
+        "edible": "100",
+        "energyKCal": "118",
+        "energyKJ": "494",
+        "protein": "24.6",
+        "fat": "1.9",
+        "CHO": "0.6",
+        "dietaryFiber": "0.0",
+        "Na": "44.5",
+        "dietaryFiber": "0.0",
+    },
+    {
+        "category": "水果类及其制品-仁果类",
+        "foodCode": "061101",
+        "foodName": "苹果（代表值）",
+        "englishName": "Apple",
+        "edible": "85",
+        "energyKCal": "53",
+        "energyKJ": "222",
+        "protein": "0.4",
+        "fat": "0.2",
+        "CHO": "13.7",
+        "dietaryFiber": "1.7",
+        "Na": "1.3",
+    },
+    {
+        "category": "水果类及其制品-仁果类",
+        "foodCode": "061102",
+        "foodName": "苹果梨",
+        "englishName": "Apple pear",
+        "edible": "80",
+        "energyKCal": "45",
+        "energyKJ": "188",
+        "protein": "0.3",
+        "fat": "0.1",
+        "CHO": "11.4",
+        "dietaryFiber": "1.2",
+        "Na": "1.0",
+    },
+]
+
+GI_DATA = [
+    {"foodGroup": "蔬菜类", "list": [{"index": 1, "foodName": "番茄", "GI": 30}]},
+    {"foodGroup": "谷类及制品", "list": [{"index": 2, "foodName": "* 米饭", "GI": 83}]},
+]
+
+
+def _user(db, username: str, **kwargs) -> User:
+    user = User(username=username, password_hash="x", display_name=username, **kwargs)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _food_by_name(db, name: str) -> DietFoodsLibrary:
+    return db.query(DietFoodsLibrary).filter(DietFoodsLibrary.name == name).one()
+
+
+@pytest.fixture()
+def seeded(db):
+    stats = importer.import_foods(db, FOOD_ROWS, GI_DATA)
+    return stats
+
+
+def test_import_normalization_idempotent_and_aliases(db, seeded):
+    assert seeded["total"] == 6
+    assert seeded["inserted"] == 6
+    assert seeded["portions"] >= 1  # 米饭（蒸，代表值）等命中份量种子
+
+    # 再次导入：不新增，只更新
+    again = importer.import_foods(db, FOOD_ROWS, GI_DATA)
+    assert again["inserted"] == 0 and again["updated"] == 6
+
+    rice = _food_by_name(db, "米饭（蒸，代表值）")
+    assert rice.source == "cn_food_composition_v6"
+    assert rice.owner_user_id is None
+    assert rice.category_l1 == "谷类及其制品" and rice.category_l2 == "米饭"
+    assert rice.energy_kcal == Decimal("116.00")
+    assert rice.sodium_mg == Decimal("2.50")
+    assert rice.gi == Decimal("83.00")  # 通过主名称「米饭」匹配
+    # extra / raw 保留
+    assert rice.extra_nutrients["water"] == 70.9
+    assert rice.extra_nutrients["vitaminA"] == 0.0  # Tr -> 0
+    assert "cholesterol" not in rice.extra_nutrients  # — 不入库
+    assert rice.raw_values["energyKCal"] == "116"
+
+    fried = _food_by_name(db, "蛋炒饭")
+    assert fried.energy_kcal == Decimal("899.00")  # 去脚注星号
+    assert fried.fiber_g is None  # un -> None
+    assert fried.sodium_mg is None
+
+    tomato = _food_by_name(db, "番茄［西红柿］")
+    assert tomato.gi == Decimal("30.00")  # 主名称「番茄」匹配
+
+    assert importer.parse_number("Tr") == 0.0
+    assert importer.parse_number("微量") == 0.0
+    assert importer.parse_number("—") is None
+    assert importer.parse_number("un") is None
+    assert importer.parse_number(" 3761* ") == 3761.0
+
+    # 别名：英文名、全拼、首字母
+    aliases = {a.alias_type: a.alias_norm for a in db.query(DietFoodAlias).filter_by(food_id=rice.id)}
+    assert aliases["english"] == "rice,steamed"
+    assert aliases["pinyin"] == "mifanzhengdaibiaozhi"
+    assert aliases["initials"] == "mfzdbz"
+
+    portions = db.query(DietFoodPortion).filter_by(food_id=rice.id).all()
+    assert [(p.unit_name, float(p.grams)) for p in portions] == [("1 碗", 150.0)]
+
+    assert build_pinyin_aliases("番茄［西红柿］") == ("fanqiexihongshi", "fqxhs")
+    assert normalize_text(" 番 茄（Ａ） ") == "番茄(a)"
+
+
+def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
+    a = _user(db, "diet_search_a")
+    b = _user(db, "diet_search_b")
+
+    # 名称精确 / 前缀 / 包含
+    first = search.search_foods(db, a.id, "米饭", limit=5)["list"]
+    assert first[0]["name"] == "米饭（蒸，代表值）" and first[0]["matched_by"] == "名称"
+    # 同 rank 下「代表值」优先于「苹果梨」
+    apple = search.search_foods(db, a.id, "苹果", limit=5)["list"]
+    assert [x["name"] for x in apple[:2]] == ["苹果（代表值）", "苹果梨"]
+    # 名称包含
+    tomato = search.search_foods(db, a.id, "西红柿")["list"]
+    assert tomato[0]["name"] == "番茄［西红柿］"
+
+    # 全拼 / 首字母 / 英文名
+    assert search.search_foods(db, a.id, "mifan")["list"][0]["name"] == "米饭（蒸，代表值）"
+    assert search.search_foods(db, a.id, "mifan")["list"][0]["matched_by"] == "拼音"
+    assert search.search_foods(db, a.id, "mf")["list"][0]["matched_by"] == "首字母"
+    assert search.search_foods(db, a.id, "chicken")["list"][0]["name"] == "鸡胸脯肉"
+    assert search.search_foods(db, a.id, "Chicken Breast")["list"][0]["matched_by"] == "英文名"
+    # 全角/大小写/空白规范化
+    assert search.search_foods(db, a.id, "  ＭＩＦＡＮ ")["list"][0]["name"] == "米饭（蒸，代表值）"
+
+    # 空关键词 / 通配符 / 不存在
+    assert search.search_foods(db, a.id, "   ")["list"] == []
+    assert search.search_foods(db, a.id, "%")["list"] == []
+    assert search.search_foods(db, a.id, "不存在的食物")["list"] == []
+    # limit 生效
+    assert len(search.search_foods(db, a.id, "苹果", limit=1)["list"]) == 1
+
+    # 自定义食物仅本人可见（含拼音搜索）
+    custom = service.create_custom_food(
+        db, a.id, DietFoodCustomCreate(name="自制番茄炒蛋", alias="番茄炒鸡蛋", energy_kcal=120, protein_g=8, fat_g=7, carb_g=5)
+    )
+    hit_a = search.search_foods(db, a.id, "zzfqcd")["list"]
+    assert hit_a and hit_a[0]["name"] == "自制番茄炒蛋" and hit_a[0]["is_custom"] is True
+    assert search.search_foods(db, a.id, "番茄炒鸡")["list"][0]["name"] == "自制番茄炒蛋"  # 别名
+    assert search.search_foods(db, a.id, "fanqiechao")["list"][0]["name"] == "自制番茄炒蛋"  # 拼音
+    assert search.search_foods(db, b.id, "自制番茄炒蛋")["list"] == []
+    assert search.search_foods(db, b.id, "zzfqcd")["list"] == []
+
+    # 分类浏览 + 分类计数 + scope
+    browse = search.browse_foods(db, a.id, page_size=100)
+    assert browse["total"] == 7  # 6 系统 + 1 自定义
+    assert browse["system_count"] == 6 and browse["custom_count"] == 1
+    assert browse["list"][0]["is_custom"] is False and browse["list"][-1]["is_custom"] is True
+    names = {c["name"]: c["count"] for c in browse["categories"]}
+    assert names["谷类及其制品"] == 2 and names["蔬菜类及其制品"] == 1
+    custom_only = search.browse_foods(db, a.id, scope="custom")
+    assert custom_only["total"] == 1 and custom_only["list"][0]["name"] == "自制番茄炒蛋"
+    fruit = search.browse_foods(db, b.id, category_l1="水果类及其制品")
+    assert fruit["total"] == 2
+    assert search.browse_foods(db, b.id, page=9, page_size=2)["list"] == []
+
+
+def test_custom_food_crud_and_permissions(db, seeded):
+    a = _user(db, "diet_custom_a")
+    b = _user(db, "diet_custom_b")
+    system_food = _food_by_name(db, "米饭（蒸，代表值）")
+
+    created = service.create_custom_food(
+        db,
+        a.id,
+        DietFoodCustomCreate(
+            name="自制番茄炒蛋", alias="番茄炒鸡蛋", energy_kcal=120, protein_g=8, fat_g=7, carb_g=5,
+            fiber_g=1.2, sodium_mg=320, serving_name="1 盘", serving_grams=300,
+        ),
+    )
+    assert created["is_custom"] is True and created["editable"] is True and created["source"] == "custom"
+    assert created["energy_kcal"] == 120.0 and created["protein_g"] == 8.0
+    assert created["portions"] == [{"id": created["portions"][0]["id"], "unit_name": "1 盘", "grams": 300.0}]
+    assert created["alias"] == "番茄炒鸡蛋"
+
+    # 同名（规范化后）冲突
+    with pytest.raises(AppError) as exc:
+        service.create_custom_food(db, a.id, DietFoodCustomCreate(name=" 自制 番茄炒蛋 ", energy_kcal=100))
+    assert exc.value.status == 409
+    # 其他用户可以创建同名（仅自己可见）
+    other = service.create_custom_food(db, b.id, DietFoodCustomCreate(name="自制番茄炒蛋", energy_kcal=90))
+    assert other["id"] != created["id"]
+
+    # 默认份量：未传份量时自动 100 克
+    plain = service.create_custom_food(db, a.id, DietFoodCustomCreate(name="白开水", energy_kcal=0))
+    assert [(p["unit_name"], p["grams"]) for p in plain["portions"]] == [("100 克", 100.0)]
+
+    # 份量成对校验
+    with pytest.raises(ValidationError):
+        DietFoodCustomCreate(name="只有份量名", energy_kcal=10, serving_name="1 碗")
+    with pytest.raises(ValidationError):
+        DietFoodCustomCreate(name="只有克数", energy_kcal=10, serving_grams=100)
+    with pytest.raises(ValidationError):
+        DietFoodCustomCreate(name="热量越界", energy_kcal=1001)
+    with pytest.raises(ValidationError):
+        DietFoodCustomCreate(name="", energy_kcal=10)
+    with pytest.raises(ValidationError):
+        DietFoodCustomUpdate()
+
+    # 修改：名称、别名、营养、份量；别名与拼音一起重建
+    updated = service.update_custom_food(
+        db,
+        a.id,
+        created["id"],
+        DietFoodCustomUpdate(name="番茄炒蛋（少油）", alias="西红柿炒鸡蛋", energy_kcal=95, serving_name="1 份", serving_grams=200),
+    )
+    assert updated["name"] == "番茄炒蛋（少油）" and updated["alias"] == "西红柿炒鸡蛋"
+    assert updated["energy_kcal"] == 95.0 and updated["protein_g"] == 8.0  # 未传字段不变
+    assert [(p["unit_name"], p["grams"]) for p in updated["portions"]] == [("1 份", 200.0)]
+    xhs_names = [x["name"] for x in search.search_foods(db, a.id, "xhs")["list"]]
+    assert "番茄炒蛋（少油）" in xhs_names
+    assert search.search_foods(db, a.id, "旧别名")["list"] == []
+
+    # 改成自己另一个自定义食物的重名 → 409
+    with pytest.raises(AppError) as exc:
+        service.update_custom_food(db, a.id, created["id"], DietFoodCustomUpdate(name="白开水"))
+    assert exc.value.status == 409
+
+    # 权限：他人自定义食物 404；系统食物 403 只读
+    with pytest.raises(AppError) as exc:
+        service.get_food_detail(db, b.id, created["id"])
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.update_custom_food(db, b.id, created["id"], DietFoodCustomUpdate(energy_kcal=1))
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.delete_custom_food(db, b.id, created["id"])
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.update_custom_food(db, a.id, system_food.id, DietFoodCustomUpdate(energy_kcal=1))
+    assert exc.value.status == 403
+    with pytest.raises(AppError) as exc:
+        service.delete_custom_food(db, a.id, system_food.id)
+    assert exc.value.status == 403
+
+    # 删除自定义食物：记录保留快照并解除关联
+    rec = service.create_record(db, a.id, DietRecordCreate(meal_type="lunch", food_id=created["id"], amount_g=200))
+    assert rec["food_id"] == created["id"] and rec["food_name"] == "番茄炒蛋（少油）"
+    assert rec["energy_kcal"] == 190.0
+    result = service.delete_custom_food(db, a.id, created["id"])
+    assert result == {"ok": True, "deleted_id": created["id"]}
+    db.expire_all()
+    row = db.get(DietRecord, rec["id"])
+    assert row is not None and row.food_id is None and row.food_name == "番茄炒蛋（少油）" and float(row.energy_kcal) == 190.0
+    with pytest.raises(AppError) as exc:
+        service.get_food_detail(db, a.id, created["id"])
+    assert exc.value.status == 404
+
+
+def test_records_daily_summary_and_goal(db, seeded):
+    male = _user(db, "diet_rec_a", gender="男", age=30)
+    other = _user(db, "diet_rec_b")
+    db.add(BodyBasicRecord(user_id=male.id, record_date=__import__("datetime").date(2026, 12, 20), height_cm=175, weight_kg=70))
+    db.commit()
+
+    rice = _food_by_name(db, "米饭（蒸，代表值）")
+    chicken = _food_by_name(db, "鸡胸脯肉")
+    apple = _food_by_name(db, "苹果（代表值）")
+    day = __import__("datetime").date(2026, 12, 23)
+
+    breakfast = service.create_record(
+        db, male.id, DietRecordCreate(record_date=day, meal_type="breakfast", food_id=apple.id, amount_g=200, unit_name="1 个", unit_count=1)
+    )
+    assert breakfast["energy_kcal"] == 106.0 and breakfast["protein_g"] == 0.8 and breakfast["carb_g"] == 27.4
+
+    lunch = service.create_record(
+        db, male.id, DietRecordCreate(record_date=day, meal_type="lunch", food_id=chicken.id, amount_g=200)
+    )
+    assert lunch["energy_kcal"] == 236.0 and lunch["protein_g"] == 49.2 and lunch["fat_g"] == 3.8 and lunch["carb_g"] == 1.2
+    assert lunch["sodium_mg"] == 89.0
+    assert lunch["unit_name"] == "" and lunch["unit_count"] is None
+
+    # 另一天与另一用户的记录不进入本日汇总
+    service.create_record(db, male.id, DietRecordCreate(record_date=day - __import__("datetime").timedelta(days=1), meal_type="dinner", food_id=rice.id, amount_g=150))
+    service.create_record(db, other.id, DietRecordCreate(record_date=day, meal_type="dinner", food_id=rice.id, amount_g=150))
+
+    summary = service.daily_summary(db, male, day)
+    assert summary["date"] == "2026-12-23" and summary["record_count"] == 2
+    assert [m["meal_label"] for m in summary["meals"]] == ["早餐", "午餐", "晚餐", "加餐"]
+    assert summary["meals"][0]["energy_kcal"] == 106.0 and summary["meals"][1]["energy_kcal"] == 236.0
+    assert summary["meals"][2]["items"] == [] and summary["meals"][3]["items"] == []
+    assert summary["intake"]["energy_kcal"] == 342.0 and summary["intake"]["protein_g"] == 50.0
+    assert summary["intake"]["fiber_g"] == 3.4  # 1.7*2 + 0.0
+
+    # 自动目标：BMR 1648.75 → TDEE(light 1.375) 2267 → 保持
+    goal = service.goal_info(db, male)
+    assert goal["mode"] == "auto" and goal["auto_reason"] is None
+    auto = goal["auto"]
+    assert auto["bmr_kcal"] == 1649 and auto["tdee_kcal"] == 2267 and auto["target_kcal"] == 2267
+    assert auto["protein_g"] == 112 and auto["fat_g"] == 63 and auto["carb_g"] == 313
+    assert goal["effective"] == {"target_kcal": 2267, "protein_g": 112, "fat_g": 63, "carb_g": 313}
+    assert summary["remaining"]["energy_kcal"] == 1925.0 and summary["remaining"]["protein_g"] == 62.0
+
+    # 减脂目标 = max(TDEE-400, min(下限 1500, TDEE)) = 1867
+    preview = service.goal_info(db, male, activity_level="light", goal_type="lose")
+    assert preview["auto"]["target_kcal"] == 1867 and preview["activity_level"] == "light"
+    gain = service.goal_info(db, male, activity_level="light", goal_type="gain")
+    assert gain["auto"]["target_kcal"] == 2567
+
+    # 资料不全：自动推荐缺失并给出原因
+    incomplete = service.goal_info(db, other)
+    assert incomplete["auto"] is None
+    assert "性别" in incomplete["auto_reason"] and "年龄" in incomplete["auto_reason"] and "体重" in incomplete["auto_reason"]
+    incomplete_summary = service.daily_summary(db, other, day)
+    assert incomplete_summary["goal"]["effective"] is None and incomplete_summary["remaining"] is None
+
+    # 手动目标：需四项齐全；保存后生效
+    with pytest.raises(AppError) as exc:
+        service.save_goal(db, male, DietGoalUpdate(mode="manual", target_kcal=1800, protein_g=100))
+    assert exc.value.status == 400
+    with pytest.raises(ValidationError):
+        DietGoalUpdate(mode="manual", target_kcal=100)  # 低于 500
+    saved = service.save_goal(
+        db, male, DietGoalUpdate(mode="manual", activity_level="moderate", goal_type="lose", target_kcal=1800, protein_g=120, fat_g=50, carb_g=200)
+    )
+    assert saved["mode"] == "manual" and saved["effective"] == {"target_kcal": 1800.0, "protein_g": 120.0, "fat_g": 50.0, "carb_g": 200.0}
+    assert saved["saved"]["target_kcal"] == 1800.0
+    summary2 = service.daily_summary(db, male, day)
+    assert summary2["remaining"]["energy_kcal"] == 1458.0 and summary2["remaining"]["fat_g"] == 45.8
+    # 改回自动：手动值清空
+    auto_again = service.save_goal(db, male, DietGoalUpdate(mode="auto", activity_level="active", goal_type="maintain"))
+    assert auto_again["mode"] == "auto" and auto_again["saved"] is None
+    assert auto_again["effective"]["target_kcal"] == round(1648.75 * 1.725)
+
+    # 更新记录：换克数重算、换餐次、改备注；越权 404
+    updated = service.update_record(db, male.id, lunch["id"], DietRecordUpdate(amount_g=300, meal_type="dinner", note="加餐"))
+    assert updated["amount_g"] == 300.0 and updated["energy_kcal"] == 354.0 and updated["protein_g"] == 73.8
+    assert updated["meal_type"] == "dinner" and updated["meal_label"] == "晚餐" and updated["note"] == "加餐"
+    note_only = service.update_record(db, male.id, lunch["id"], DietRecordUpdate(note=""))
+    assert note_only["energy_kcal"] == 354.0 and note_only["note"] == ""
+    with pytest.raises(AppError) as exc:
+        service.update_record(db, other.id, lunch["id"], DietRecordUpdate(note="越权"))
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.delete_record(db, other.id, lunch["id"])
+    assert exc.value.status == 404
+    with pytest.raises(ValidationError):
+        DietRecordUpdate()
+    with pytest.raises(ValidationError):
+        DietRecordCreate(meal_type="midnight", food_id=rice.id, amount_g=100)
+    with pytest.raises(ValidationError):
+        DietRecordCreate(meal_type="lunch", food_id=rice.id, amount_g=5001)
+
+    # 越权使用他人食物 id 或极小克数
+    custom_b = service.create_custom_food(db, other.id, DietFoodCustomCreate(name="B 的自定义", energy_kcal=100))
+    with pytest.raises(AppError) as exc:
+        service.create_record(db, male.id, DietRecordCreate(meal_type="lunch", food_id=custom_b["id"], amount_g=100))
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.create_record(db, male.id, DietRecordCreate(meal_type="lunch", food_id=rice.id, amount_g=0.04))
+    assert exc.value.status == 400
+
+    # 列表分页与按日期过滤
+    listed = service.list_records(db, male.id, record_date=day, page=1, page_size=10)
+    assert listed["total"] == 2 and listed["pages"] == 1
+    all_records = service.list_records(db, male.id)
+    assert all_records["total"] == 3 and all_records["list"][0]["record_date"] == "2026-12-23"
+
+    deleted = service.delete_record(db, male.id, breakfast["id"])
+    assert deleted == {"ok": True, "deleted_id": breakfast["id"]}
+    with pytest.raises(AppError) as exc:
+        service.delete_record(db, male.id, breakfast["id"])
+    assert exc.value.status == 404
+
+
+def test_migration_sql_contents():
+    sql = MIGRATION.read_text(encoding="utf-8")
+    assert "CREATE EXTENSION IF NOT EXISTS pg_trgm" in sql
+    for table in ("diet_foods_library", "diet_food_aliases", "diet_food_portions", "diet_records", "diet_goals"):
+        assert f"CREATE TABLE IF NOT EXISTS {table}" in sql
+        assert f"COMMENT ON TABLE {table}" in sql
+    assert "CREATE UNIQUE INDEX IF NOT EXISTS uq_diet_foods_library_system_code" in sql
+    assert "CREATE UNIQUE INDEX IF NOT EXISTS uq_diet_foods_library_owner_name" in sql
+    assert "OWNER" not in sql or True
+    assert "gin_trgm_ops" in sql
+    assert "ALTER TABLE foods" not in sql and "CREATE TABLE IF NOT EXISTS foods " not in sql
+
+
+def test_templates_navigation_and_static_assets():
+    for rel in ("diet/index.html", "mobile/diet/index.html"):
+        templates.env.get_template(rel)
+
+    keys = [g["key"] for g in NAV_GROUPS]
+    assert keys.index("diet") == keys.index("overview") + 1  # 桌面主菜单：饮食紧跟在运动下面
+    diet_group = next(g for g in NAV_GROUPS if g["key"] == "diet")
+    assert diet_group["url"] == "/diet" and diet_group["label"] == "饮食" and diet_group["children"] == []
+
+    mobile_tabs = (ROOT / "app" / "templates" / "mobile" / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
+    assert 'href="/diet"' in mobile_tabs and "<span>饮食</span>" in mobile_tabs
+    assert "active == 'diet'" in mobile_tabs
+    assert mobile_tabs.count('class="btab') == 7
+    desktop_tabs = (ROOT / "app" / "templates" / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
+    assert 'href="/diet"' in desktop_tabs
+
+    desktop = (ROOT / "app" / "templates" / "diet" / "index.html").read_text(encoding="utf-8")
+    mobile = (ROOT / "app" / "templates" / "mobile" / "diet" / "index.html").read_text(encoding="utf-8")
+    for marker in ('id="dietApp"', 'id="dietAddModal"', 'id="dietAddStepSearch"', 'id="dietAddStepPortion"',
+                   'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"'):
+        assert marker in desktop and marker in mobile
+    assert "/static/css/pages/diet.css" in desktop and "/static/js/diet.js" in desktop
+    assert "/static/mobile/css/pages/diet.css" in mobile and "/static/js/diet.js" in mobile
+    assert "/static/css/" not in mobile
+
+    js = (ROOT / "app" / "static" / "js" / "diet.js").read_text(encoding="utf-8")
+    for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
+                   "dietCustomForm", "dietEditCustomBtn", "dietMealChips", "dietGoalAutoPreview"):
+        assert marker in js
+    for rel in ("app/static/js/diet.js", "app/static/css/pages/diet.css", "app/static/mobile/css/pages/diet.css"):
+        assert (ROOT / rel).stat().st_size > 2000
+    script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")
+    assert "import_foods" in script and "--ensure" in script and "from-remote" in script

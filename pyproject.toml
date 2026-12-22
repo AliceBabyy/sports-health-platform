@@ -20,6 +20,7 @@ dependencies = [
     "psycopg[binary]>=3.3.8",
     "apscheduler>=3.11,<4",
     "cryptography>=50.0.2",
+    "pypinyin>=0.56.0",
 ]
 
 [project.optional-dependencies]

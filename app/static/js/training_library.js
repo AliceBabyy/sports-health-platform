@@ -12,8 +12,8 @@
   var state = {
     items: [],
     counts: { total: 0, enabled: 0, disabled: 0 },
-    options: { body_parts: [], categories: [], movement_patterns: [] },
-    filters: { q: '', body_part: '', category: '', enabled: '' },
+    options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
+    filters: { q: '', body_part: '', category: '', equipment: '', enabled: '' },
     editingId: null,
     detailItem: null,
     optionsBuilt: false,
@@ -26,7 +26,7 @@
     loading: false
   };
 
-  var FILTER_KEYS = ['q', 'body_part', 'category', 'enabled'];
+  var FILTER_KEYS = ['q', 'body_part', 'category', 'equipment', 'enabled'];
   var FORM_TEXT_FIELDS = [
     'name', 'alias', 'category', 'body_part', 'movement_pattern',
     'target_muscles', 'equipment', 'steps', 'cues', 'common_mistakes',
@@ -40,6 +40,7 @@
   function buildFilterOptions() {
     var part = $('tlPart');
     var cat = $('tlCategory');
+    var equipment = $('tlEquipment');
     if (!part || !cat) return;
     var partHtml = '<option value="">全部部位</option>';
     state.options.body_parts.forEach(function (v) {
@@ -51,6 +52,13 @@
     });
     part.innerHTML = partHtml;
     cat.innerHTML = catHtml;
+    if (equipment) {
+      var equipmentHtml = '<option value="">全部器械</option>';
+      (state.options.equipment_types || []).forEach(function (v) {
+        equipmentHtml += '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+      });
+      equipment.innerHTML = equipmentHtml;
+    }
   }
 
   function buildFormOptions() {
@@ -73,6 +81,7 @@
     $('tlSearch').value = state.filters.q;
     $('tlPart').value = state.filters.body_part;
     $('tlCategory').value = state.filters.category;
+    if ($('tlEquipment')) $('tlEquipment').value = state.filters.equipment;
     $('tlStatus').value = state.filters.enabled;
   }
 
@@ -214,6 +223,7 @@
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
     if (state.filters.category) params.set('category', state.filters.category);
+    if (state.filters.equipment) params.set('equipment', state.filters.equipment);
     if (state.filters.enabled !== '') params.set('enabled', state.filters.enabled);
     return params;
   }
@@ -435,16 +445,19 @@
         load();
       }, 260);
     });
-    ['tlPart', 'tlCategory', 'tlStatus'].forEach(function (id) {
-      $(id).addEventListener('change', function () {
+    ['tlPart', 'tlCategory', 'tlEquipment', 'tlStatus'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('change', function () {
         state.filters.body_part = $('tlPart').value;
         state.filters.category = $('tlCategory').value;
+        state.filters.equipment = $('tlEquipment') ? $('tlEquipment').value : '';
         state.filters.enabled = $('tlStatus').value;
         load();
       });
     });
     $('tlReset').addEventListener('click', function () {
-      state.filters = { q: '', body_part: '', category: '', enabled: '' };
+      state.filters = { q: '', body_part: '', category: '', equipment: '', enabled: '' };
       clearTimeout(state.searchTimer);
       syncFilterControls();
       load(false);

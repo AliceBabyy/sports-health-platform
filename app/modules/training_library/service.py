@@ -37,10 +37,58 @@ _ESCAPE = "\\"
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 200
 
+# 器械类型筛选白名单：前端下拉与 AI 工具共用；非白名单值仍按器械关键词模糊匹配。
+EQUIPMENT_TYPES = (
+    "自重", "哑铃", "杠铃", "绳索", "固定器械", "弹力带", "史密斯机", "壶铃",
+    "负重", "健身球", "曲杠", "倒蹬机", "药球", "泡沫轴", "辅助器械", "瑜伽垫",
+    "波速球", "健腹轮", "墙面", "单杠", "双杠", "六角杠", "战绳", "固定单车",
+    "椭圆机", "踏步机", "滑雪测功仪", "上肢测功仪", "大锤", "轮胎", "门框",
+)
+
+# 精编动作的器械描述较长，按标准类型展开别名一起匹配，避免选“固定器械”漏掉“推胸机”等。
+EQUIPMENT_TYPE_ALIASES = {
+    "自重": ("自重", "徒手"),
+    "哑铃": ("哑铃",),
+    "杠铃": ("杠铃",),
+    "绳索": ("绳索", "龙门架", "拉力器"),
+    "固定器械": (
+        "固定器械", "推胸机", "下拉机", "划船机", "腿举机", "腿弯举机",
+        "腿屈伸机", "提踵机", "臀推机", "肩推机", "反向飞鸟机", "辅助引体机",
+        "悬垂举腿架", "臂屈伸架",
+    ),
+    "弹力带": ("弹力带", "阻力带"),
+    "史密斯机": ("史密斯机",),
+    "壶铃": ("壶铃",),
+    "负重": ("负重",),
+    "健身球": ("健身球", "稳定球"),
+    "曲杠": ("曲杠", "曲杆"),
+    "倒蹬机": ("倒蹬机", "腿举机"),
+    "药球": ("药球",),
+    "泡沫轴": ("泡沫轴",),
+    "辅助器械": ("辅助器械", "辅助引体机"),
+    "瑜伽垫": ("瑜伽垫",),
+    "波速球": ("波速球",),
+    "健腹轮": ("健腹轮",),
+    "墙面": ("墙面",),
+    "单杠": ("单杠",),
+    "双杠": ("双杠", "臂屈伸架"),
+    "六角杠": ("六角杠",),
+    "战绳": ("战绳",),
+    "固定单车": ("固定单车", "动感单车"),
+    "椭圆机": ("椭圆机",),
+    "踏步机": ("踏步机",),
+    "滑雪测功仪": ("滑雪测功仪",),
+    "上肢测功仪": ("上肢测功仪",),
+    "大锤": ("大锤",),
+    "轮胎": ("轮胎",),
+    "门框": ("门框",),
+}
+
 FILTER_OPTIONS = {
     "body_parts": list(BODY_PARTS),
     "categories": list(CATEGORIES),
     "movement_patterns": list(MOVEMENT_PATTERNS),
+    "equipment_types": list(EQUIPMENT_TYPES),
 }
 
 
@@ -183,8 +231,17 @@ def list_items(
         query = query.filter(TrainingLibraryItem.movement_pattern == movement_pattern)
     equipment = (equipment or "").strip()
     if equipment:
-        pattern = _like_pattern(equipment)
-        query = query.filter(func.lower(TrainingLibraryItem.equipment).like(pattern, escape=_ESCAPE))
+        if len(equipment) > 80:
+            raise AppError(400, "器械筛选最多 80 字")
+        aliases = EQUIPMENT_TYPE_ALIASES.get(equipment, (equipment,))
+        query = query.filter(
+            or_(
+                *[
+                    func.lower(TrainingLibraryItem.equipment).like(_like_pattern(alias), escape=_ESCAPE)
+                    for alias in aliases
+                ]
+            )
+        )
     if enabled is not None:
         query = query.filter(TrainingLibraryItem.enabled.is_(bool(enabled)))
 

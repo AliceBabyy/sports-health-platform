@@ -24,7 +24,7 @@ def list_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """当前用户动作库列表：支持关键词、部位、分类、动作模式、器械与启停筛选。"""
+    """当前用户动作库列表：支持关键词、部位、分类、动作模式、器械类型/关键词与启停筛选。"""
     return service.list_items(
         db,
         user.id,

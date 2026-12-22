@@ -73,6 +73,15 @@ def test_seed_data_complete_and_exercise_kb_removed():
     assert all(item["cues"] for item in INITIAL_EXERCISES[:45])
     assert {item["category"] for item in INITIAL_EXERCISES} == set(CATEGORIES)
     assert {item["body_part"] for item in INITIAL_EXERCISES} == set(BODY_PARTS)
+    # 每条动作至少能命中一个标准器械类型，供页面按器械类型筛选
+    assert set(library_service.EQUIPMENT_TYPES) == set(library_service.EQUIPMENT_TYPE_ALIASES)
+    for item in INITIAL_EXERCISES:
+        covered = any(
+            alias in item["equipment"]
+            for equipment_type in library_service.EQUIPMENT_TYPES
+            for alias in library_service.EQUIPMENT_TYPE_ALIASES[equipment_type]
+        )
+        assert covered, (item["name"], item["equipment"])
     # 初始动作库已从内置知识库源目录移除
     assert not (kb_source.KNOWLEDGE_ROOT / "exercise_library").exists()
     assert "exercise_library" not in {p.name for p in kb_source.iter_kb_dirs(kb_source.KNOWLEDGE_ROOT)}
@@ -179,7 +188,21 @@ def test_crud_ownership_filters_and_defaults(db):
     assert all("卧推" in item["name"] for item in keyword["list"])
     assert library_service.list_items(db, seed_other.id, q="%")["total"] == 0
     assert library_service.list_items(db, seed_other.id, enabled=False)["total"] == 0
-    assert library_service.list_items(db, seed_other.id, equipment="壶铃")["total"] >= 1
+    assert library_service.list_items(db, seed_other.id, equipment="壶铃")["total"] == 44
+    # 器械类型筛选：标准类型展开别名，能同时命中数据集标准值与传统精编描述
+    options = library_service.list_items(db, seed_other.id, page_size=1)["options"]
+    assert options["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
+    fixed = library_service.list_items(db, seed_other.id, equipment="固定器械")
+    assert fixed["total"] == 90
+    fixed_names = {item["name"] for item in fixed["list"]}
+    assert {"器械推胸", "高位下拉", "腿举", "坐姿划船与胸托划船"} <= fixed_names
+    cable = library_service.list_items(db, seed_other.id, equipment="绳索")
+    assert cable["total"] == 167
+    assert {"直臂下压", "面拉", "绳索下压"} <= {item["name"] for item in cable["list"]}
+    band = library_service.list_items(db, seed_other.id, equipment="弹力带")
+    assert band["total"] == 63
+    assert library_service.list_items(db, seed_other.id, equipment="不存在的器械")["total"] == 0
+    assert library_service.list_items(db, seed_other.id, equipment="%")["total"] == 0
 
     # 重名修改（改成自己已有另一个动作的名字）409
     second = library_service.create_item(
@@ -243,6 +266,9 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     shown = run(library_tools.get_training_library, {"keyword": "杠铃卧推", "include_disabled": True})
     assert any(item["id"] == target["id"] and item["enabled"] is False for item in shown["items"])
     assert run(library_tools.get_training_library, {"category": "拉伸与灵活性", "limit": 5})["count"] == 5
+    fixed = run(library_tools.get_training_library, {"equipment": "固定器械", "limit": 5})
+    assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 90
+    assert fixed["options"]["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
 
     # 写：新建（默认启用、source=ai），重名冲突
     created = run(
@@ -365,16 +391,20 @@ def test_templates_navigation_and_static_assets():
     assert "/static/css/pages/training_library.css" in desktop
     assert "/static/js/training_library.js" in desktop
     assert 'id="tlPager"' in desktop and 'id="tlLoadMore"' in desktop
+    assert 'id="tlEquipment"' in desktop
     mobile = (ROOT / "app" / "templates" / "mobile" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/training_library.css" in mobile
     assert "/static/css/" not in mobile
-    assert 'id="tlPager"' in mobile and 'id="tlLoadMore"' in mobile
+    assert 'id="tlPager"' in mobile and 'id="tlLoadMore"' in mobile and 'id="tlEquipment"' in mobile
     js = (ROOT / "app" / "static" / "js" / "training_library.js").read_text(encoding="utf-8")
     assert "page_size" in js and "state.pageSize" in js and "refreshLoaded" in js and "tlLoadMore" in js
+    assert "equipment_types" in js and "tlEquipment" in js
+    mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "training_library.css").read_text(encoding="utf-8")
+    assert "repeat(2, minmax(0, 1fr))" in mobile_css
     for rel in (
         "app/static/js/training_library.js",
         "app/static/css/pages/training_library.css",
         "app/static/mobile/css/pages/training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v15" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v16" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

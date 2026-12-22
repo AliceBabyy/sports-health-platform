@@ -64,6 +64,7 @@ AI 能力分为两种运行方式：
 | V2.54 健身动作字段清理（AI 同步） | 健身动作删除 `body_part`、`target_weight_kg` 后，训练 AI 导入 schema/提示词（`sport_import_training.v4`）、Agent 写工具与每日建议事实同步改为动作名（`recent_exercises_2d` / `last_fitness.exercises`），不再按最近部位自动避让；`daily_advice.v7` 保留，仅更新事实说明 | 已实现 |
 | V2.66 健身动作库 | 新增用户隔离的 `training_library` 表与 45 条初始动作（原 `exercise_library` 知识库迁出并删除）；页面 `/training-library` 与 `/api/training-library` CRUD/启停；AI 新增只读 `get_training_library` 与受控写工具，提示词升 `agent_chat.v19`，排健身计划前先查启用动作 | 已实现 |
 | V2.68 健身动作库全量扩充 | 初始动作库扩充为 1324 条（45 条精编 + 1279 条清洗数据），分类新增「有氧」、部位新增「颈部」；新增全量迁移只为既有用户补齐新增 1279 条；页面列表改分页 +「加载更多」 | 已实现 |
+| V2.69 健身动作库器械类型筛选 | 复用 `GET /api/training-library?equipment=`，新增 31 类标准器械白名单与别名展开匹配，`options` 增加 `equipment_types[]`；双端页面新增器械类型下拉，AI 只读工具同步支持标准器械类型或关键词 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1064,6 +1065,16 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 2. 枚举与迁移：`CATEGORIES` 扩展为 `力量/有氧/拉伸与灵活性`，`BODY_PARTS` 扩展为 9 类（新增 `颈部`）；模型 CHECK、schema、AI 工具枚举与文档同步。新增幂等迁移 `scripts/migrations/20261222_training_library_full_seed.sql`：重建分类/部位 CHECK 约束，仅为既有用户补齐新增的 1279 条（前 45 条精编动作不动，`ON CONFLICT (user_id, name) DO NOTHING`）；新注册用户由应用直接复制完整 1324 条种子。
 3. 前端分页：`training_library.js` 由一次性 `page_size=200` 改为真实分页（桌面每页 100、手机每页 50），页面底部新增「加载更多」与「已显示 X / 总计」提示；筛选变化回到第一页，启停/编辑/删除后重取已加载页数，`tlPager` 双端模板与样式同步，静态缓存升 `sh-static-v15`。
 4. 测试与验证：`tests/test_training_library.py` 更新为 1324 条种子/字段长度/唯一性校验，补充有氧 31、颈部 2、拉伸 76 统计断言、分页断言与全量迁移 SQL 内容断言；执行全量 pytest，部署后刷新 `scripts/schema.sql` 并再次同步本地数据库。
+
+## V2.69 健身动作库器械类型筛选（已实现，2026-12-22）
+
+**目标**：为动作库新增按器械类型检索，复用现有 `equipment` 查询参数，前端增加器械类型下拉，不新增路由与数据库字段。
+
+### 实现要点
+
+1. 后端筛选：`app/modules/training_library/service.py` 新增 31 类标准器械白名单 `EQUIPMENT_TYPES` 与别名映射 `EQUIPMENT_TYPE_ALIASES`，`FILTER_OPTIONS` 增加 `equipment_types`（随列表 `options` 返回）；`list_items` 收到 `equipment` 时先做 80 字长度校验，命中标准类型则按别名展开多个 `ILIKE` 做 OR 匹配，非标准值保持单关键词模糊匹配，通配符按现有转义规则处理。`router_api.py` 与 AI 只读工具 `tools/training_library.py` 仅更新说明，提示词版本不变。
+2. 前端：`training_library.js` 新增 `equipment` 筛选状态、`tlEquipment` 选项构建与同步、`equipment` 参数提交、事件监听和重置；桌面工具栏与手机筛选区均增加 `#tlEquipment` 下拉；手机 CSS 筛选网格从 3 列改为 2 列；桌面 JS 版本 `20261222c`、手机 CSS 版本 `20261222d`、手机 JS 版本 `20261222c`，`sw.js` 缓存升 `sh-static-v16`。
+3. 测试与文档：`tests/test_training_library.py` 增加标准类型覆盖度（每条动作至少命中一个类型）、典型类型/别名/关键词筛选与转义断言、AI 工具器械筛选断言及双端模板/静态资源版本断言；同步 README、ARCHITECTURE、AI_ARCHITECTURE、API_REFERENCE、FRONTEND_GUIDELINES 与本节。
 
 ## 拓展功能设想
 

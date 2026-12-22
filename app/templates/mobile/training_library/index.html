@@ -1,0 +1,123 @@
+{% extends "mobile/base.html" %}
+{% block title %}健身动作库 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261222b">{% endblock %}
+{% block content %}
+<div id="tlApp" class="tl-page tl-mobile-page" data-view="mobile">
+  <div class="page-head tl-head">
+    <div>
+      <h1>健身动作库</h1>
+      <div class="tl-counts" id="tlCounts">加载中…</div>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary" id="tlAddBtn">＋ 新增</button>
+  </div>
+
+  <div class="tl-toolbar tl-toolbar-mobile" role="search">
+    <input class="input tl-search" id="tlSearch" placeholder="搜索动作名、别名、肌群或器械" maxlength="80" autocomplete="off" aria-label="搜索动作">
+    <div class="tl-filter-row">
+      <select class="select" id="tlPart" aria-label="按部位筛选"></select>
+      <select class="select" id="tlCategory" aria-label="按分类筛选"></select>
+      <select class="select" id="tlStatus" aria-label="按启用状态筛选">
+        <option value="">全部状态</option>
+        <option value="true">已启用</option>
+        <option value="false">已停用</option>
+      </select>
+    </div>
+    <div class="tl-toolbar-foot">
+      <span class="tl-filter-tip" id="tlFilterTip"></span>
+      <button type="button" class="btn btn-sm tl-reset" id="tlReset">重置筛选</button>
+    </div>
+  </div>
+
+  <div class="tl-list" id="tlList"></div>
+  <div class="tl-empty" id="tlEmpty" hidden></div>
+</div>
+
+<div class="modal-mask" id="tlDetailModal">
+  <div class="modal tl-modal tl-detail-modal" role="dialog" aria-modal="true" aria-labelledby="tlDetailTitle">
+    <div class="tl-modal-head">
+      <div>
+        <div class="modal-title" id="tlDetailTitle">动作详情</div>
+        <div class="tl-modal-sub" id="tlDetailSub"></div>
+      </div>
+      <button type="button" class="tl-x" id="tlDetailClose" aria-label="关闭">×</button>
+    </div>
+    <div class="tl-detail-body" id="tlDetailBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="tlDetailClose2">关闭</button>
+      <button type="button" class="btn btn-primary" id="tlDetailEdit">编辑</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="tlFormModal" data-static>
+  <div class="modal tl-modal tl-form-modal" role="dialog" aria-modal="true" aria-labelledby="tlFormTitle">
+    <div class="tl-modal-head">
+      <div class="modal-title" id="tlFormTitle">新增动作</div>
+      <button type="button" class="tl-x" id="tlFormClose" aria-label="关闭">×</button>
+    </div>
+    <form id="tlForm" class="tl-form">
+      <div class="tl-form-grid">
+        <label class="tl-field">
+          <span>动作名称 *</span>
+          <input class="input" name="name" maxlength="100" required autocomplete="off" placeholder="如：杠铃卧推">
+        </label>
+        <label class="tl-field">
+          <span>别名 / 英文名</span>
+          <input class="input" name="alias" maxlength="160" autocomplete="off" placeholder="可空，如：Barbell Bench Press">
+        </label>
+        <label class="tl-field">
+          <span>分类 *</span>
+          <select class="select" name="category" id="tlFormCategory" required></select>
+        </label>
+        <label class="tl-field">
+          <span>主要部位 *</span>
+          <select class="select" name="body_part" id="tlFormPart" required></select>
+        </label>
+        <label class="tl-field">
+          <span>动作模式</span>
+          <select class="select" name="movement_pattern" id="tlFormPattern"></select>
+        </label>
+        <label class="tl-field">
+          <span>所需器械</span>
+          <input class="input" name="equipment" maxlength="160" autocomplete="off" placeholder="如：杠铃、卧推凳">
+        </label>
+        <label class="tl-field tl-full">
+          <span>目标肌群</span>
+          <input class="input" name="target_muscles" maxlength="255" autocomplete="off" placeholder="如：胸大肌、三角肌前束、肱三头肌">
+        </label>
+        <label class="tl-field tl-full">
+          <span>动作步骤</span>
+          <textarea class="input" name="steps" rows="3" maxlength="5000" placeholder="分步描述动作做法"></textarea>
+        </label>
+        <label class="tl-field tl-full">
+          <span>关键要点</span>
+          <textarea class="input" name="cues" rows="3" maxlength="5000" placeholder="发力顺序、姿态与节奏要点"></textarea>
+        </label>
+        <label class="tl-field tl-full">
+          <span>常见错误</span>
+          <textarea class="input" name="common_mistakes" rows="2" maxlength="5000" placeholder="容易做错的动作与风险"></textarea>
+        </label>
+        <label class="tl-field tl-full">
+          <span>替代方案</span>
+          <textarea class="input" name="alternatives" rows="2" maxlength="5000" placeholder="器械受限或不适时可替换的动作"></textarea>
+        </label>
+        <label class="tl-field tl-full">
+          <span>备注 / 适用场景</span>
+          <textarea class="input" name="notes" rows="2" maxlength="5000" placeholder="可空"></textarea>
+        </label>
+      </div>
+      <label class="tl-check">
+        <input type="checkbox" name="enabled" id="tlFormEnabled" checked>
+        <span>启用该动作</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="tlFormCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="tlFormSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/training_library.js?v=20261222a"></script>
+{% endblock %}

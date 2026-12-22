@@ -19,6 +19,11 @@ from .training_actions import (
     update_training_plans_tool,
     update_training_records_tool,
 )
+from .training_library_actions import (
+    create_training_library_item_tool,
+    delete_training_library_item_tool,
+    update_training_library_item_tool,
+)
 
 ACTION_TOOLS = [
     create_training_plans_tool,
@@ -31,4 +36,7 @@ ACTION_TOOLS = [
     create_note_tool,
     update_note_tool,
     patch_note_tool,
+    create_training_library_item_tool,
+    update_training_library_item_tool,
+    delete_training_library_item_tool,
 ]

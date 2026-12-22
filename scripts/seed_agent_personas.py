@@ -45,6 +45,7 @@ TRAINING_COACH_TOOLS = [
     "get_note_chunks",
     "search_knowledge",
     "get_knowledge_chunks",
+    "get_training_library",
     "create_training_plans",
     "update_training_plans",
     "delete_training_plans",
@@ -55,6 +56,9 @@ TRAINING_COACH_TOOLS = [
     "create_note",
     "update_note",
     "patch_note",
+    "create_training_library_item",
+    "update_training_library_item",
+    "delete_training_library_item",
 ]
 
 PLATFORM_PERSONAS = [

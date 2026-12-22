@@ -374,7 +374,7 @@ def test_prompt_v18_persona_block_and_older_removed():
     assert "agent_chat.v16" not in PROMPTS
     assert "agent_chat.v17" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v18", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v19", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
     assert "search_knowledge" in text and "get_knowledge_chunks" in text

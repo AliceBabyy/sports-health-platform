@@ -207,4 +207,5 @@ def test_builtin_knowledge_sources_complete():
             assert title != path.stem or text.lstrip().startswith("#"), f"{path} 缺少 H1 标题"
             assert title not in titles, f"{meta['kb_key']} 文档标题重复：{title}"
             titles.add(title)
-    assert {"fitness_principles", "exercise_library", "sex_differences", "nutrition_basics"} <= set(keys)
+    assert {"fitness_principles", "sex_differences", "nutrition_basics"} <= set(keys)
+    assert "exercise_library" not in set(keys)

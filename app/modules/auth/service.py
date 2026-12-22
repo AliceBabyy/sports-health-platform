@@ -43,4 +43,8 @@ def create_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+    # 新账号复制一份初始动作库；初始化失败不影响注册主流程
+    from app.modules.training_library.service import seed_for_user_safe
+
+    seed_for_user_safe(db, user.id)
     return user

@@ -21,6 +21,7 @@ from app.modules.profile.aspect_skills import PROFILE_SKILL_MAP, skill_name
 from app.modules.profile.models import HealthProfile
 from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
+from app.modules.training_library.models import TrainingLibraryItem
 
 GENDERS = ("男", "女")
 
@@ -94,7 +95,7 @@ def delete_account(db: Session, user: User, mode: str, current_password: str) ->
             for model in (
                 BodyBasicRecord, BodyBasicGoalRecord, BodyDimensionsRecord, BodyDimensionsGoalRecord,
                 PeriodSetting, PeriodRecord, PeriodLog, TrainingRecord, SwimRecord, DanceRecord,
-                HealthProfile,
+                HealthProfile, TrainingLibraryItem,
             ):
                 db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
             db.delete(user)

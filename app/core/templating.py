@@ -75,6 +75,7 @@ NAV_GROUPS = [
     {"key": "profile", "url": "/profile", "label": "个人信息与档案", "short": "档案", "children": [
         {"key": "profile_basic", "url": "/profile", "label": "账号资料", "short": "资料"},
         {"key": "health_profile", "url": "/profile/health-profile", "label": "健康/运动档案", "short": "档案"},
+        {"key": "training_library", "url": "/training-library", "label": "健身动作库管理", "short": "动作库"},
     ]},
     {
         "key": "system",

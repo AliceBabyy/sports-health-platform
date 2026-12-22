@@ -21,6 +21,7 @@ from database import SessionLocal
 from . import queries
 from .knowledge import get_knowledge_chunks, search_knowledge
 from .skill_knowledge import get_skill_chunks, search_skill_knowledge
+from .training_library import get_training_library
 
 BODY_METRIC = Literal[
     "all",
@@ -306,4 +307,5 @@ ALL_TOOLS = [
     get_knowledge_chunks,
     search_skill_knowledge,
     get_skill_chunks,
+    get_training_library,
 ]

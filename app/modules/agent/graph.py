@@ -27,7 +27,8 @@ from app.modules.agent.tools.web_search import WEB_SEARCH_TOOL_NAME
 
 MAX_HISTORY_MESSAGES = 20
 
-# 续写模式取值：写入 agent_chat.v18 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
+# 续写模式取值：写入 agent_chat.v19 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
+AGENT_CHAT_PROMPT_ID = "agent_chat.v19"
 RUN_MODE_NORMAL = "常规"
 RUN_MODE_CONTINUE = "续写"
 
@@ -171,7 +172,7 @@ def make_agent_node(tools, capabilities: str):
         if web_on:
             cap_text = f"{cap_text}\n\n{WEB_SEARCH_CAPABILITY}"
         system_text = load_system_prompt(
-            "agent_chat.v18",
+            AGENT_CHAT_PROMPT_ID,
             today=now.date().isoformat(),
             weekday="周" + "一二三四五六日"[now.weekday()],
             now_time=now.strftime("%H:%M"),

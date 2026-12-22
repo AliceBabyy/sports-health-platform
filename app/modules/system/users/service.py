@@ -49,6 +49,7 @@ from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.system.ai_config.models import AiProvider
 from app.modules.system.users.models import UserAccessLog
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
+from app.modules.training_library.models import TrainingLibraryItem
 
 STATUSES = ("启用", "停用")
 GENDERS = ("男", "女")
@@ -237,6 +238,9 @@ def create_user(db: Session, data: dict) -> dict:
         db.rollback()
         raise AppError(400, "用户名已存在") from None
     db.refresh(row)
+    from app.modules.training_library.service import seed_for_user_safe
+
+    seed_for_user_safe(db, row.id)
     return _to_dict(row)
 
 
@@ -363,10 +367,11 @@ def _purge_user_data(db: Session, user_id: int) -> None:
     db.query(NoteChunk).filter(NoteChunk.user_id == user_id).delete(synchronize_session=False)
     db.query(Note).filter(Note.user_id == user_id).delete(synchronize_session=False)
 
-    # 报告、每日建议、健康档案、状态记录
+    # 报告、每日建议、健康档案、状态记录、健身动作库
     for model in (
         Report, DailyAdvice, HealthProfile,
         AppetiteRecord, InflammationRecord, MoodRecord, MyalgiaRecord, RecoveryRecord,
+        TrainingLibraryItem,
     ):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
 

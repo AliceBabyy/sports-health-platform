@@ -110,6 +110,8 @@ from app.modules.notes.router_api import router as notes_api
 from app.modules.knowledge.router_api import router as knowledge_api
 from app.modules.system.router_pages import router as system_pages
 from app.modules.system.router_api import router as system_api
+from app.modules.training_library.router_pages import router as training_library_pages
+from app.modules.training_library.router_api import router as training_library_api
 
 _include(auth_pages)
 _include(auth_api)
@@ -140,6 +142,8 @@ _include(notes_api)
 _include(system_pages)
 _include(system_api)
 _include(knowledge_api)
+_include(training_library_pages)
+_include(training_library_api)
 
 
 _BASE_DIR = Path(__file__).resolve().parent

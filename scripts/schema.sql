@@ -3128,7 +3128,7 @@ COMMENT ON COLUMN public.knowledge_bases.description IS '知识库描述（放�
 -- Name: COLUMN knowledge_bases.category; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.knowledge_bases.category IS '分类：fitness/exercise/sex_diff/nutrition/recovery/custom';
+COMMENT ON COLUMN public.knowledge_bases.category IS '分类：fitness/exercise/sex_diff/nutrition/sports_nutrition/recovery/custom';
 
 
 --

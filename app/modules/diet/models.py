@@ -44,7 +44,10 @@ class DietFoodsLibrary(Base):
         Index("ix_diet_foods_library_name_norm", "name_norm"),
         Index("ix_diet_foods_library_owner", "owner_user_id"),
         Index("ix_diet_foods_library_category", "category_l1", "category_l2"),
-        CheckConstraint("source IN ('cn_food_composition_v6', 'custom')", name="ck_diet_foods_library_source"),
+        CheckConstraint(
+            "source IN ('cn_food_composition_v6', 'cn_food_composition_cdc', 'custom')",
+            name="ck_diet_foods_library_source",
+        ),
         CheckConstraint("owner_user_id IS NULL OR source = 'custom'", name="ck_diet_foods_library_owner_source"),
         CheckConstraint("energy_kcal IS NULL OR energy_kcal >= 0", name="ck_diet_foods_library_energy"),
         CheckConstraint(
@@ -60,8 +63,8 @@ class DietFoodsLibrary(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False, comment="食物名称")
     name_norm: Mapped[str] = mapped_column(String(120), nullable=False, comment="规范化名称")
     english_name: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="", comment="英文名")
-    category_l1: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="", comment="一级分类")
-    category_l2: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="", comment="二级分类")
+    category_l1: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="", comment="一级分类（大类）")
+    category_l2: Mapped[str] = mapped_column(String(64), nullable=False, default="", server_default="", comment="二级分类（小类）")
     edible_pct: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True, comment="可食部 %")
     energy_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, comment="每 100g 热量 kcal")
     energy_kj: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, comment="每 100g 能量 kJ")
@@ -73,7 +76,7 @@ class DietFoodsLibrary(Base):
     gi: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True, comment="升糖指数 GI")
     extra_nutrients: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="其余营养成分 jsonb")
     raw_values: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="核心字段原始文本 jsonb")
-    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源：cn_food_composition_v6 / cn_food_composition_cdc / custom")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 

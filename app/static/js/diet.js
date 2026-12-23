@@ -26,6 +26,7 @@
     searchQ: '',
     browseScope: 'all',
     browseCategory: '',
+    browseSubCategory: '',
     categories: [],
     customCount: 0,
     results: [],
@@ -261,6 +262,7 @@
     state.searchQ = '';
     state.browseScope = 'all';
     state.browseCategory = '';
+    state.browseSubCategory = '';
     state.results = [];
     state.customReturn = 'search';
     state.addMeal = meal || defaultMealByHour();
@@ -472,12 +474,35 @@
       '" data-scope="all">全部</button>';
     html += '<button type="button" class="diet-chip diet-chip-custom' + (state.browseScope === 'custom' ? ' is-active' : '') +
       '" data-scope="custom">我的自定义' + (state.customCount ? ' ' + state.customCount : '') + '</button>';
+    var activeCategory = null;
     state.categories.forEach(function (c) {
       var active = state.browseScope === 'all' && state.browseCategory === c.name;
+      if (active) activeCategory = c;
       html += '<button type="button" class="diet-chip' + (active ? ' is-active' : '') +
-        '" data-cat="' + esc(c.name) + '">' + esc(c.name) + '</button>';
+        '" data-cat="' + esc(c.name) + '">' + esc(c.name) +
+        (c.count ? '<span>' + c.count + '</span>' : '') + '</button>';
     });
     $('dietCategoryChips').innerHTML = html;
+
+    var subEl = $('dietSubCategoryChips');
+    if (subEl) {
+      var children = (activeCategory && activeCategory.children) ? activeCategory.children : [];
+      if (state.browseScope === 'all' && children.length) {
+        var subHtml = '<button type="button" class="diet-chip' + (!state.browseSubCategory ? ' is-active' : '') +
+          '" data-sub="">全部小类</button>';
+        children.forEach(function (child) {
+          var subActive = state.browseSubCategory === child.name;
+          subHtml += '<button type="button" class="diet-chip' + (subActive ? ' is-active' : '') +
+            '" data-sub="' + esc(child.name) + '">' + esc(child.name) +
+            (child.count ? '<span>' + child.count + '</span>' : '') + '</button>';
+        });
+        subEl.innerHTML = subHtml;
+        subEl.hidden = false;
+      } else {
+        subEl.innerHTML = '';
+        subEl.hidden = true;
+      }
+    }
   }
 
   function resultRow(food, matchedBy) {
@@ -524,8 +549,11 @@
     var seq = ++state.loadSeq;
     var scope = state.browseScope;
     var cat = state.browseCategory;
+    var subCat = state.browseSubCategory;
     var url = '/api/diet/foods?scope=' + encodeURIComponent(scope) +
-      '&category_l1=' + encodeURIComponent(cat) + '&page_size=40';
+      '&category_l1=' + encodeURIComponent(cat) +
+      '&category_l2=' + encodeURIComponent(subCat) +
+      '&page_size=40';
     try {
       var data = await App.api(url);
       if (seq !== state.loadSeq) return;
@@ -800,13 +828,29 @@
       if (btn.dataset.scope) {
         state.browseScope = btn.dataset.scope;
         state.browseCategory = '';
+        state.browseSubCategory = '';
       } else if (btn.dataset.cat) {
         state.browseScope = 'all';
         state.browseCategory = btn.dataset.cat;
+        state.browseSubCategory = '';
       }
       renderCategoryChips();
       browseFoods();
     });
+
+    var subChipsEl = $('dietSubCategoryChips');
+    if (subChipsEl) {
+      subChipsEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        $('dietSearchInput').value = '';
+        state.searchQ = '';
+        state.browseScope = 'all';
+        state.browseSubCategory = btn.dataset.sub || '';
+        renderCategoryChips();
+        browseFoods();
+      });
+    }
 
     $('dietSearchResults').addEventListener('click', function (e) {
       var createBtn = e.target.closest('[data-create-from-q]');

@@ -433,13 +433,13 @@
 
 ## 19. 饮食管理 diet
 
-> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据 `cn_food_composition_v6`）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（幂等，已有系统食物直接跳过）。
+> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版与 `cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）与 `--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）。分类口径：`category_l1` 固定 10 个大类（主食谷薯、蔬菜菌藻、水果、肉蛋奶豆、坚果种子、油脂调味、零食甜点、速食快餐、饮料酒水、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /diet` | 无 | 无 | HTML 页面 | 饮食管理页（桌面模板 `diet/index.html`，手机模板 `mobile/diet/index.html`，`active=diet`） |
 | `GET /api/diet/foods/search` | 查询参数 | `q`（关键词，≤60，可空；空串返回空列表）、`limit`（1~50，默认 20） | `{keyword, list:[diet_food_brief（A.32）]}`，`list[].matched_by` 为命中来源中文标签 | 搜索可见食物（名称/英文名/全拼/首字母/别名）；`%` `_` 按字面量转义 |
-| `GET /api/diet/foods` | 查询参数 | `category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`scope`（`all`/`system`/`custom`，默认 `all`）、`page`（≥1，默认 1）、`page_size`（1~100，默认 30） | `diet_food_browse`（A.32） | 按分类/范围分页浏览食物库，并返回一级分类计数与系统/自定义总数 |
+| `GET /api/diet/foods` | 查询参数 | `category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`scope`（`all`/`system`/`custom`，默认 `all`）、`page`（≥1，默认 1）、`page_size`（1~100，默认 30） | `diet_food_browse`（A.32） | 按分类/范围分页浏览食物库，并返回大类及小类两级计数与系统/自定义总数 |
 | `POST /api/diet/foods` | JSON | `name`（1~120，必填）、`alias`（≤160，可空）、`energy_kcal`（0~1000，必填）、`protein_g`/`fat_g`/`carb_g`（0~100，默认 0）、`fiber_g`（0~100，可空）、`sodium_mg`（0~100000，可空）、`serving_name`（≤32）+ `serving_grams`（>0~5000，需成对）；`extra=forbid` | `diet_food_detail`（A.32，201） | 新建自定义食物（每 100g 营养素 + 别名 + 常用份量；未传份量时默认「100 克」）；同用户重名 409 |
 | `GET /api/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 食物详情（含全部营养素、GI、其余营养素、常用份量）；不存在或属于他人 404 |
 | `PUT /api/diet/foods/{food_id}` | 路径参数 + JSON | 同新建的可选字段（至少传一个；`name`/`alias`/营养/份量均可选），`serving_name` 与 `serving_grams` 仍需成对；`extra=forbid` | `diet_food_detail`（A.32） | 修改本人自定义食物（改名或改别名时重建拼音/首字母/别名）；系统食物 403，越权 404，重名 409 |
@@ -851,14 +851,14 @@
 | --- | --- |
 | `id` / `name` | 主键 / 食物名称 |
 | `english_name` | 英文名，可空串 |
-| `category_l1` / `category_l2` | 一 / 二级分类，自定义食物为空串 |
+| `category_l1` / `category_l2` | 一级分类（大类）/ 二级分类（小类），自定义食物为空串 |
 | `energy_kcal` / `protein_g` / `fat_g` / `carb_g` / `gi` | 每 100g 营养素与 GI，可空（`null` 表示源数据缺失） |
 | `is_custom` | 是否当前用户自定义食物 |
 | `matched_by` | 仅搜索返回：命中来源中文标签（`名称`/`英文名`/`拼音`/`首字母`/`别名`），浏览为空串 |
 
-**`diet_food_detail`**（食物详情、新建/修改返回）：在 brief 基础上增加 `food_code`（系统编码，自定义为空串）、`alias`（常用别名，可空串）、`source`（`cn_food_composition_v6` / `custom`）、`editable`（仅本人自定义为 `true`）、`edible_pct`（可食部 %，可空）、`energy_kj`（可空）、`fiber_g` / `sodium_mg`（可空）、`extra_nutrients`（其余营养素对象，键见 `constants.EXTRA_NUTRIENT_FIELDS`）、`portions[]`（`{id, unit_name, grams}`）。
+**`diet_food_detail`**（食物详情、新建/修改返回）：在 brief 基础上增加 `food_code`（系统编码，自定义为空串）、`alias`（常用别名，可空串）、`source`（`cn_food_composition_v6` / `cn_food_composition_cdc` / `custom`）、`editable`（仅本人自定义为 `true`）、`edible_pct`（可食部 %，可空）、`energy_kj`（可空）、`fiber_g` / `sodium_mg`（可空）、`extra_nutrients`（其余营养素对象，键见 `constants.EXTRA_NUTRIENT_FIELDS`）、`portions[]`（`{id, unit_name, grams}`）。
 
-**`diet_food_browse`**：`{list:[diet_food_brief], total, page, page_size, pages, scope, category_l1, category_l2, categories:[{name,count}], system_count, custom_count}`；列表系统食物在前、自定义在后，同类按分类与 id 升序。
+**`diet_food_browse`**：`{list:[diet_food_brief], total, page, page_size, pages, scope, category_l1, category_l2, categories:[{name,count,children:[{name,count}]}], system_count, custom_count}`；列表系统食物在前、自定义在后，同类按分类与 id 升序；`categories` 按固定大类/小类顺序返回，`children` 为该大类下小类计数。
 
 **`diet_record`**（记录列表与新建/修改返回）
 

@@ -73,6 +73,9 @@
 .diet-search-input { width: 100%; }
 .diet-category-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
 .diet-chip-custom { border-style: dashed; }
+.diet-subcategory-chips { margin-top: -2px; padding: 2px 0 2px 8px; border-left: 2px solid var(--line-soft); }
+.diet-subcategory-chips[hidden] { display: none !important; }
+.diet-subcategory-chips .diet-chip { font-size: 12px; padding: 4px 10px; background: #f7f8f8; }
 
 .diet-search-results { border: 1px solid var(--line-soft); border-radius: 10px; max-height: 300px; overflow-y: auto; min-height: 150px; }
 .diet-result { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }

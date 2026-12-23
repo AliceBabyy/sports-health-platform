@@ -14,13 +14,14 @@ from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
-from app.modules.diet.constants import SOURCE_SYSTEM
+from app.modules.diet.constants import SOURCE_CDC, SOURCE_SYSTEM
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodPortion,
     DietFoodsLibrary,
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
+from app.modules.diet.taxonomy import classify_category
 
 CSV_URL = (
     "https://raw.githubusercontent.com/Sanotsu/china-food-composition-data/main/"
@@ -67,6 +68,7 @@ _EXTRA_NUMERIC: tuple[str, ...] = (
     "Se",
     "Cu",
     "Mn",
+    "iodine",
 )
 _RAW_COLUMNS: tuple[str, ...] = (
     "category",
@@ -155,23 +157,24 @@ def _to_decimal(value: float | None, ndigits: int = 2) -> Decimal | None:
 
 
 def row_to_food_fields(row: dict[str, Any]) -> dict[str, Any]:
-    """把一行 CSV 转成食物库字段（不含 id / 时间戳）。"""
+    """把一行来源数据转成食物库字段（不含 id / 时间戳）。"""
     category = (row.get("category") or "").strip()
     if "-" in category:
-        category_l1, category_l2 = category.split("-", 1)
+        source_l1, source_l2 = category.split("-", 1)
     else:
-        category_l1, category_l2 = category, ""
+        source_l1, source_l2 = category, ""
     name = (row.get("foodName") or "").strip()
+    category_l1, category_l2 = classify_category(source_l1, source_l2, name)
     fields: dict[str, Any] = {
         "food_code": (row.get("foodCode") or "").strip() or None,
         "name": name,
         "name_norm": normalize_text(name),
         "english_name": (row.get("englishName") or "").strip()[:255],
-        "category_l1": category_l1.strip()[:64],
-        "category_l2": category_l2.strip()[:64],
+        "category_l1": category_l1[:64],
+        "category_l2": category_l2[:64],
         "extra_nutrients": {},
         "raw_values": {},
-        "source": SOURCE_SYSTEM,
+        "source": (row.get("source") or SOURCE_SYSTEM).strip(),
     }
     for csv_col, field in _CORE_NUMERIC.items():
         fields[field] = _to_decimal(parse_number(row.get(csv_col)))
@@ -181,6 +184,8 @@ def row_to_food_fields(row: dict[str, Any]) -> dict[str, Any]:
             fields["extra_nutrients"][col] = value
     for col in _RAW_COLUMNS:
         fields["raw_values"][col] = (row.get(col) or "").strip()
+    if row.get("detailUrl"):
+        fields["raw_values"]["detailUrl"] = str(row["detailUrl"])
     return fields
 
 
@@ -239,13 +244,14 @@ def _replace_system_aliases(db: Session, food: DietFoodsLibrary) -> None:
 def import_foods(db: Session, rows: Iterable[dict[str, Any]], gi_data: Iterable[dict[str, Any]] | None = None) -> dict[str, int]:
     """幂等导入系统食物、别名、GI 与常用份量，返回统计。"""
     gi_lookup = build_gi_lookup(gi_data)
-    stats = {"total": 0, "inserted": 0, "updated": 0, "gi_matched": 0, "aliases": 0, "portions": 0}
+    stats = {"total": 0, "inserted": 0, "updated": 0, "skipped": 0, "gi_matched": 0, "aliases": 0, "portions": 0}
 
     existing = {
         food.food_code: food
         for food in db.query(DietFoodsLibrary).filter(DietFoodsLibrary.owner_user_id.is_(None)).all()
         if food.food_code
     }
+    system_names = {food.name_norm for food in existing.values()}
     imported: list[DietFoodsLibrary] = []
     for row in rows:
         fields = row_to_food_fields(row)
@@ -254,9 +260,14 @@ def import_foods(db: Session, rows: Iterable[dict[str, Any]], gi_data: Iterable[
         stats["total"] += 1
         food = existing.get(fields["food_code"])
         if food is None:
+            # 疾控补充库与成分表第 6 版有少量同名食物（如豆油/花生油），只保留先导入的版本
+            if fields["source"] == SOURCE_CDC and fields["name_norm"] in system_names:
+                stats["skipped"] += 1
+                continue
             food = DietFoodsLibrary(owner_user_id=None, **fields)
             db.add(food)
             existing[fields["food_code"]] = food
+            system_names.add(fields["name_norm"])
             stats["inserted"] += 1
         else:
             for key, value in fields.items():
@@ -301,3 +312,13 @@ def import_foods(db: Session, rows: Iterable[dict[str, Any]], gi_data: Iterable[
 def ensure_system_foods_exist(db: Session) -> bool:
     """判断系统食物库是否已有数据。"""
     return db.query(DietFoodsLibrary.id).filter(DietFoodsLibrary.owner_user_id.is_(None)).first() is not None
+
+
+def ensure_source_foods_exist(db: Session, source: str) -> bool:
+    """判断指定来源的系统食物是否已导入。"""
+    return (
+        db.query(DietFoodsLibrary.id)
+        .filter(DietFoodsLibrary.owner_user_id.is_(None), DietFoodsLibrary.source == source)
+        .first()
+        is not None
+    )

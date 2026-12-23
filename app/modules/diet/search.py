@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.modules.diet.constants import ALIAS_LABELS, MEAL_ORDER
 from app.modules.diet.models import DietFoodAlias, DietFoodsLibrary
 from app.modules.diet.pinyin_utils import escape_like, normalize_text
+from app.modules.diet.taxonomy import taxonomy_rank
 
 _ALIAS_PRIORITY = {"common": 0, "english": 1, "pinyin": 2, "initials": 3}
 _CANDIDATE_LIMIT = 400
@@ -153,12 +154,32 @@ def browse_foods(
     )
 
     category_rows = (
-        db.query(DietFoodsLibrary.category_l1, func.count(DietFoodsLibrary.id))
+        db.query(
+            DietFoodsLibrary.category_l1,
+            DietFoodsLibrary.category_l2,
+            func.count(DietFoodsLibrary.id),
+        )
         .filter(visible_scope(user_id), DietFoodsLibrary.category_l1 != "")
-        .group_by(DietFoodsLibrary.category_l1)
-        .order_by(func.count(DietFoodsLibrary.id).desc(), DietFoodsLibrary.category_l1.asc())
+        .group_by(DietFoodsLibrary.category_l1, DietFoodsLibrary.category_l2)
         .all()
     )
+    category_nodes: dict[str, dict] = {}
+    for l1, l2, count in category_rows:
+        if not l1:
+            continue
+        node = category_nodes.setdefault(l1, {"count": 0, "children": {}})
+        node["count"] += count
+        if l2:
+            node["children"][l2] = node["children"].get(l2, 0) + count
+    categories: list[dict] = []
+    for l1, node in category_nodes.items():
+        children = [
+            {"name": l2, "count": child_count}
+            for l2, child_count in node["children"].items()
+        ]
+        children.sort(key=lambda c: (taxonomy_rank(l1, c["name"]), -c["count"], c["name"]))
+        categories.append({"name": l1, "count": node["count"], "children": children})
+    categories.sort(key=lambda c: (taxonomy_rank(c["name"]), -c["count"], c["name"]))
     system_count = (
         db.query(func.count(DietFoodsLibrary.id)).filter(DietFoodsLibrary.owner_user_id.is_(None)).scalar()
         or 0
@@ -176,7 +197,7 @@ def browse_foods(
         "scope": scope,
         "category_l1": category_l1,
         "category_l2": category_l2,
-        "categories": [{"name": name, "count": count} for name, count in category_rows if name],
+        "categories": categories,
         "system_count": system_count,
         "custom_count": custom_count,
     }

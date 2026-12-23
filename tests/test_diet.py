@@ -26,6 +26,7 @@ from app.modules.diet.schemas import (
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
 COMMON_ALIAS_MIGRATION = ROOT / "scripts" / "migrations" / "20261224_diet_food_common_aliases.sql"
+TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261225_diet_foods_expand_taxonomy.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -157,7 +158,7 @@ def test_import_normalization_idempotent_and_aliases(db, seeded):
     rice = _food_by_name(db, "米饭（蒸，代表值）")
     assert rice.source == "cn_food_composition_v6"
     assert rice.owner_user_id is None
-    assert rice.category_l1 == "谷类及其制品" and rice.category_l2 == "米饭"
+    assert rice.category_l1 == "主食谷薯" and rice.category_l2 == "米及米制品"
     assert rice.energy_kcal == Decimal("116.00")
     assert rice.sodium_mg == Decimal("2.50")
     assert rice.gi == Decimal("83.00")  # 通过主名称「米饭」匹配
@@ -247,11 +248,16 @@ def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
     assert browse["system_count"] == 6 and browse["custom_count"] == 1
     assert browse["list"][0]["is_custom"] is False and browse["list"][-1]["is_custom"] is True
     names = {c["name"]: c["count"] for c in browse["categories"]}
-    assert names["谷类及其制品"] == 2 and names["蔬菜类及其制品"] == 1
+    assert names["主食谷薯"] == 2 and names["蔬菜菌藻"] == 1
+    main = next(c for c in browse["categories"] if c["name"] == "主食谷薯")
+    assert main["children"] == [{"name": "米及米制品", "count": 2}]
+    assert [c["name"] for c in browse["categories"]][:2] == ["主食谷薯", "蔬菜菌藻"]  # 按固定分类顺序
     custom_only = search.browse_foods(db, a.id, scope="custom")
     assert custom_only["total"] == 1 and custom_only["list"][0]["name"] == "自制番茄炒蛋"
-    fruit = search.browse_foods(db, b.id, category_l1="水果类及其制品")
+    fruit = search.browse_foods(db, b.id, category_l1="水果")
     assert fruit["total"] == 2
+    rice_only = search.browse_foods(db, b.id, category_l1="主食谷薯", category_l2="米及米制品")
+    assert rice_only["total"] == 2
     assert search.browse_foods(db, b.id, page=9, page_size=2)["list"] == []
 
 
@@ -486,6 +492,85 @@ def test_common_alias_backfill_migration_sql():
     assert sql.count("    ('") == 579
 
 
+def test_taxonomy_expand_migration_sql():
+    sql = TAXONOMY_MIGRATION.read_text(encoding="utf-8")
+    assert "cn_food_composition_cdc" in sql
+    assert "ADD CONSTRAINT ck_diet_foods_library_source" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.category_l1" in sql
+    assert sql.count("UPDATE diet_foods_library SET category_l1 =") == 61
+    assert "SET category_l1 = '肉蛋奶豆', category_l2 = '乳类及制品'" in sql
+    assert "category_l1 = '谷类及其制品' AND category_l2 = '稻米'" in sql
+    assert "SET category_l1 = '其他', category_l2 = '其他' WHERE category_l1 = '其他类'" in sql
+
+
+def test_taxonomy_classification_two_level():
+    from app.modules.diet.taxonomy import TAXONOMY, classify_category
+
+    assert len(TAXONOMY) == 10
+    all_l2 = [l2 for _l1, children in TAXONOMY for l2 in children]
+    assert len(all_l2) == len(set(all_l2))
+    assert classify_category("谷类及其制品", "稻米") == ("主食谷薯", "米及米制品")
+    assert classify_category("乳类及其制品", "酸奶") == ("肉蛋奶豆", "乳类及制品")
+    assert classify_category("植物油", "植物油") == ("油脂调味", "植物油")
+    assert classify_category("动物油脂类", "动物油脂") == ("油脂调味", "动物油脂")
+    assert classify_category("速食食品", "方便食品", "水饺(猪肉白菜馅)") == ("速食快餐", "速冻米面")
+    assert classify_category("速食食品", "方便食品", "方便面") == ("速食快餐", "方便速食")
+    assert classify_category("速食食品", "方便食品", "面包(均值)") == ("零食甜点", "烘焙糕点")
+    assert classify_category("速食食品", "方便食品", "饼干(夹心)") == ("零食甜点", "饼干膨化")
+    assert classify_category("速食食品", "快餐食品", "鸡肉汉堡(肯德基)") == ("速食快餐", "中西快餐")
+    assert classify_category("小吃、甜饼", "小吃", "驴打滚") == ("零食甜点", "烘焙糕点")
+    assert classify_category("小吃、甜饼", "小吃", "热干面") == ("速食快餐", "熟食小吃")
+    assert classify_category("饮料类", "棒冰、冰淇凌类") == ("零食甜点", "冰品甜点")
+    assert classify_category("饮料类", "果汁及果汁饮料") == ("饮料酒水", "软饮料")
+    assert classify_category("含酒精饮料", "发酵酒") == ("饮料酒水", "酒类")
+    assert classify_category("糖、果脯和蜜饯、蜂蜜", "糖果") == ("零食甜点", "糖果巧克力")
+    assert classify_category("糖、果脯和蜜饯、蜂蜜", "蜂蜜") == ("零食甜点", "糖与蜂蜜")
+    assert classify_category("调味品类", "酱油") == ("油脂调味", "调味品")
+    assert classify_category("婴幼儿食品", "婴幼儿配方粉") == ("其他", "婴幼儿食品")
+    assert classify_category("其它", "") == ("其他", "其他")
+
+
+def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
+    from app.modules.diet import cdc_source
+
+    html = """
+    <div>食物类：速食食品</div>
+    <div>亚   类：方便食品</div>
+    <table>
+      <tr><td>食部(Edible)</td><td>100%</td></tr>
+      <tr><td>能量(Energy)</td><td>940kJ</td></tr>
+      <tr><td>蛋白质(Protein)</td><td>7.5g</td></tr>
+      <tr><td>脂肪(Fat)</td><td>10.8g</td></tr>
+      <tr><td>碳水化合物(CHO)</td><td>26.0g</td></tr>
+      <tr><td>总膳食纤维(Dietary fiber)</td><td>3.20g</td></tr>
+      <tr><td>钠(Na)</td><td>383.2mg</td></tr>
+      <tr><td>水分(Water)</td><td>54.2g</td></tr>
+      <tr><td>胆固醇(Cholesterol)</td><td>—</td></tr>
+      <tr><td>维生素A(Vitamin)</td><td>Tr</td></tr>
+      <tr><td>钙(Ca)</td><td>21mg</td></tr>
+      <tr><td>碘(I)</td><td>12.3μg</td></tr>
+    </table>
+    """
+    row = cdc_source.parse_detail_html(html, 1330, fallback_name="水饺(猪肉白菜馅)")
+    assert row["source"] == "cn_food_composition_cdc"
+    assert row["category"] == "速食食品-方便食品"
+    assert row["energyKJ"] == "940" and row["energyKCal"] == "224.67"  # kJ -> kcal
+    assert row["protein"] == "7.5" and row["Na"] == "383.2"
+    assert row["cholesterol"] == "" and row["vitaminA"] == "0" and row["iodine"] == "12.3"
+
+    dup = dict(row, foodCode="cdc_dup", foodName="米饭（蒸，代表值）")
+    stats = importer.import_foods(db, [row, dup], None)
+    assert stats["inserted"] == 1 and stats["skipped"] == 1
+    dumpling = _food_by_name(db, "水饺(猪肉白菜馅)")
+    assert dumpling.source == "cn_food_composition_cdc"
+    assert dumpling.category_l1 == "速食快餐" and dumpling.category_l2 == "速冻米面"
+    assert dumpling.energy_kcal == Decimal("224.67")
+    assert dumpling.extra_nutrients["iodine"] == 12.3
+    assert dumpling.extra_nutrients["vitaminA"] == 0.0
+    assert "cholesterol" not in dumpling.extra_nutrients
+    assert dumpling.raw_values["detailUrl"] == "https://nlc.chinanutri.cn/fq/foodinfo/1330.html"
+
+
 def test_templates_navigation_and_static_assets():
     for rel in ("diet/index.html", "mobile/diet/index.html"):
         templates.env.get_template(rel)
@@ -505,7 +590,8 @@ def test_templates_navigation_and_static_assets():
     desktop = (ROOT / "app" / "templates" / "diet" / "index.html").read_text(encoding="utf-8")
     mobile = (ROOT / "app" / "templates" / "mobile" / "diet" / "index.html").read_text(encoding="utf-8")
     for marker in ('id="dietApp"', 'id="dietAddModal"', 'id="dietAddStepSearch"', 'id="dietAddStepPortion"',
-                   'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"'):
+                   'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"',
+                   'id="dietSubCategoryChips"'):
         assert marker in desktop and marker in mobile
     assert "/static/css/pages/diet.css" in desktop and "/static/js/diet.js" in desktop
     assert "/static/mobile/css/pages/diet.css" in mobile and "/static/js/diet.js" in mobile
@@ -513,12 +599,16 @@ def test_templates_navigation_and_static_assets():
 
     js = (ROOT / "app" / "static" / "js" / "diet.js").read_text(encoding="utf-8")
     for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
-                   "dietCustomForm", "dietEditCustomBtn", "dietMealChips", "dietGoalAutoPreview"):
+                   "dietCustomForm", "dietEditCustomBtn", "dietMealChips", "dietGoalAutoPreview",
+                   "dietSubCategoryChips", "browseSubCategory"):
         assert marker in js
     for rel in ("app/static/js/diet.js", "app/static/css/pages/diet.css", "app/static/mobile/css/pages/diet.css"):
         assert (ROOT / rel).stat().st_size > 2000
     script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")
     assert "import_foods" in script and "--ensure" in script and "from-remote" in script
+    assert "--cdc" in script and "--ensure-cdc" in script
+    workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "import_diet_foods.py --cdc --ensure-cdc" in workflow
 
 
 def test_import_script_registers_user_model_before_mapper_config():

@@ -55,7 +55,38 @@ def main() -> int:
     parser.add_argument("--from-remote", action="store_true", help="从公开 GitHub 数据源下载")
     parser.add_argument("--no-gi", action="store_true", help="不导入 GI 数据")
     parser.add_argument("--ensure", action="store_true", help="系统食物库已有数据时直接跳过")
+    parser.add_argument("--cdc", action="store_true", help="导入中国疾控中心食物营养成分查询平台补充类目")
+    parser.add_argument("--ensure-cdc", action="store_true", help="疾控补充食物来源已有数据时直接跳过")
     args = parser.parse_args()
+
+    if args.cdc:
+        from app.modules.diet import cdc_source
+        from app.modules.diet.constants import SOURCE_CDC
+
+        if args.ensure_cdc:
+            with SessionLocal() as check_db:
+                if importer.ensure_source_foods_exist(check_db, SOURCE_CDC):
+                    print("疾控补充食物库已有数据，跳过导入")
+                    return 0
+        try:
+            print("抓取中国疾控中心食物营养成分查询平台补充数据 ...")
+            rows = cdc_source.fetch_cdc_foods()
+        except Exception as exc:  # noqa: BLE001
+            print(f"读取疾控食物数据失败：{exc}")
+            return 1
+        with SessionLocal() as db:
+            try:
+                stats = importer.import_foods(db, rows, None)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                print(f"导入失败：{exc}")
+                return 1
+        print(
+            f"疾控补充食物导入完成：共 {stats['total']} 条，新增 {stats['inserted']}，"
+            f"更新 {stats['updated']}，跳过同名 {stats['skipped']}；"
+            f"重建别名 {stats['aliases']} 组；份量 {stats['portions']} 条"
+        )
+        return 0
 
     csv_path: Path | None = None
     gi_path: Path | None = None
@@ -105,8 +136,9 @@ def main() -> int:
             return 1
 
     print(
-        f"食物库导入完成：共 {stats['total']} 条，新增 {stats['inserted']}，更新 {stats['updated']}；"
-        f"GI 命中 {stats['gi_matched']}；重建别名 {stats['aliases']} 组；份量 {stats['portions']} 条"
+        f"食物库导入完成：共 {stats['total']} 条，新增 {stats['inserted']}，更新 {stats['updated']}，"
+        f"跳过同名 {stats['skipped']}；GI 命中 {stats['gi_matched']}；"
+        f"重建别名 {stats['aliases']} 组；份量 {stats['portions']} 条"
     )
     return 0
 

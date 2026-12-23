@@ -91,6 +91,13 @@
 .mobile-view .diet-category-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin: 10px 0 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .mobile-view .diet-category-chips::-webkit-scrollbar { display: none; }
 .mobile-view .diet-chip-custom { border-style: dashed; flex: none; }
+.mobile-view .diet-subcategory-chips[hidden] { display: none !important; }
+.mobile-view .diet-subcategory-chips {
+  margin-top: -2px; padding: 2px 0 2px 8px; border-left: 2px solid #e6ebec;
+}
+.mobile-view .diet-subcategory-chips .diet-chip {
+  min-height: 34px; padding: 4px 11px; font-size: 12.5px; background: #f7f8f8; flex: none;
+}
 
 .mobile-view .diet-search-results { border: 0; border-radius: 12px; background: #fafbfb; max-height: 44dvh; overflow-y: auto; min-height: 160px; }
 .mobile-view .diet-result { gap: 8px; padding: 12px 10px; border-bottom: 1px solid #eef1f2; }

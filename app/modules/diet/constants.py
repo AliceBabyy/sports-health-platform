@@ -9,6 +9,7 @@ MEAL_LABELS: dict[str, str] = {
 }
 
 SOURCE_SYSTEM = "cn_food_composition_v6"
+SOURCE_CDC = "cn_food_composition_cdc"
 SOURCE_CUSTOM = "custom"
 
 ALIAS_TYPES = ("english", "pinyin", "initials", "common")

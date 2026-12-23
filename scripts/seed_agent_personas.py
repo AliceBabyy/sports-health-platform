@@ -80,7 +80,7 @@ PLATFORM_PERSONAS = [
         "key": "training_coach",
         "name": "健身教练",
         "description": "围绕健身档案、形体矫正与训练数据给针对性指导",
-        "prompt_id": "persona_training_coach.v7",
+        "prompt_id": "persona_training_coach.v8",
         "sort_order": 4,
         "tool_grants": TRAINING_COACH_TOOLS,
         "skill_grants": ["custom_fitness_plan", "profile_fitness", "tanchengyi_fitness"],

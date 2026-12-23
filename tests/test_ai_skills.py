@@ -61,6 +61,10 @@ def test_plan_package_routes_rotation_and_tools():
     assert "10 天" in text and "主项" in text
     assert "最近 2–4 周" in text and "同部位" in text
     assert "整套照搬" in text and "没覆盖到的肌群" in text
+    # 动作池固定为用户已启用的健身动作库，不再从知识库或模型记忆补库外动作
+    assert "动作来源硬规则" in text and "库外动作" in text
+    assert "get_training_library" in text
+    assert "search_skill_knowledge" not in text
     for tool_name in ("create_training_plans", "update_training_plans", "delete_training_plans"):
         assert tool_name in text
 

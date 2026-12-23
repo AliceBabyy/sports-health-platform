@@ -288,6 +288,9 @@ def test_custom_fitness_plan_prompt_skill_definition():
     assert "get_profile_info" in prompt
     assert "get_fitness_records" in prompt
     assert "create_training_plans" in prompt
+    assert "get_training_library" in prompt
+    assert "动作来源硬规则" in prompt
+    assert "search_skill_knowledge" not in prompt
     assert "10 天" in prompt
     assert "最近 2–4 周" in prompt
     assert "最临近的 2 次同部位" in prompt

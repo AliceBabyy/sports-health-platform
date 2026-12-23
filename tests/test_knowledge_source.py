@@ -207,5 +207,37 @@ def test_builtin_knowledge_sources_complete():
             assert title != path.stem or text.lstrip().startswith("#"), f"{path} 缺少 H1 标题"
             assert title not in titles, f"{meta['kb_key']} 文档标题重复：{title}"
             titles.add(title)
-    assert {"fitness_principles", "sex_differences", "nutrition_basics"} <= set(keys)
+    assert {"fitness_principles", "sex_differences", "nutrition_basics", "sports_nutrition"} <= set(keys)
     assert "exercise_library" not in set(keys)
+
+    by_key = {
+        directory.name: sorted(path.name for path in source.importer.iter_markdown_files(directory))
+        for directory in dirs
+    }
+    assert by_key["nutrition_basics"] == [
+        "01-能量平衡与宏量营养素基础.md",
+        "02-中国居民膳食指南与营养素参考.md",
+        "03-地中海饮食、DASH与健康素食.md",
+    ]
+    assert len(by_key["sports_nutrition"]) == 7
+    assert any("补剂" in name for name in by_key["sports_nutrition"])
+    assert all("补剂" not in name and "增肌" not in name for name in by_key["nutrition_basics"])
+
+
+def test_split_migration_cleans_old_nutrition_documents():
+    """线上拆库靠迁移清理旧文档，避免 sync_knowledge 不删旧文档造成两库重复。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    sql = (root / "scripts" / "migrations" / "20261227_knowledge_split_sports_nutrition.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "b.kb_key = 'nutrition_basics'" in sql
+    assert "sports_nutrition" in sql
+    for source_name in (
+        "01-能量平衡与宏量营养素基础.md",
+        "02-蛋白质与肌肉合成.md",
+        "05-补剂常识与常见误区.md",
+        "10-运动补剂证据分级与使用原则.md",
+    ):
+        assert source_name in sql

@@ -29,6 +29,7 @@ CATEGORY_LABELS = {
     "exercise": "动作库",
     "sex_diff": "男女差异",
     "nutrition": "营养基础",
+    "sports_nutrition": "运动营养",
     "recovery": "恢复与伤痛",
     "custom": "自定义",
 }

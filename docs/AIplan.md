@@ -65,6 +65,7 @@ AI 能力分为两种运行方式：
 | V2.66 健身动作库 | 新增用户隔离的 `training_library` 表与 45 条初始动作（原 `exercise_library` 知识库迁出并删除）；页面 `/training-library` 与 `/api/training-library` CRUD/启停；AI 新增只读 `get_training_library` 与受控写工具，提示词升 `agent_chat.v19`，排健身计划前先查启用动作 | 已实现 |
 | V2.68 健身动作库全量扩充 | 初始动作库扩充为 1324 条（45 条精编 + 1279 条清洗数据），分类新增「有氧」、部位新增「颈部」；新增全量迁移只为既有用户补齐新增 1279 条；页面列表改分页 +「加载更多」 | 已实现 |
 | V2.69 健身动作库器械类型多选筛选 | 复用 `GET /api/training-library` 的 `equipment` 查询参数（可重复传参），新增 31 类标准器械白名单与别名展开匹配，多选值之间取并集；`options` 增加 `equipment_types[]`；双端页面改为器械类型多选下拉，AI 只读工具同步支持单个或数组 | 已实现 |
+| V2.70 知识库拆分与计划动作库唯一来源 | `nutrition_basics` 拆为一般营养 3 篇 + 新库 `sports_nutrition`「运动营养与补剂」7 篇，新增分类 `sports_nutrition` 与线上清理迁移；`custom_fitness_plan` 动作唯一来源改为用户已启用的 `training_library`，不编造库外动作；健身教练提示词升 v8，通用知识走 `search_knowledge` 精准触发、计划仍走计划技能、知识库触发边界与成本控制写入文档 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1075,6 +1076,18 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 1. 后端筛选：`app/modules/training_library/service.py` 新增 31 类标准器械白名单 `EQUIPMENT_TYPES` 与别名映射 `EQUIPMENT_TYPE_ALIASES`，`FILTER_OPTIONS` 增加 `equipment_types`（随列表 `options` 返回）；`list_items` 的 `equipment` 兼容单个字符串与字符串列表，统一去空、去重，单项 ≤80 字、最多 50 项（超出返回 400）；每个值先按标准类型展开别名（非标准值保留关键词），多个值之间用 OR 取并集，通配符按现有转义规则处理。`router_api.py` 的 `equipment` 改为可重复查询参数 `list[str] | None`；AI 只读工具 `tools/training_library.py` 的 `equipment` 支持 `str | list[str]` 并透传 service，提示词版本不变。
 2. 前端：`training_library.js` 的 `state.filters.equipment` 改为数组，`buildFilterOptions` 渲染复选面板与清空/完成按钮，选中后按 `equipment` 重复参数提交并同步按钮文案（`全部器械` / 单值 / `首项 等 N 项`）；支持点击外部与 Esc 关闭、重置筛选同步清空。桌面工具栏与手机筛选区均由 `#tlEquipment`（包裹）、`#tlEquipmentBtn`、`#tlEquipmentMenu` 组成；手机 CSS 筛选网格为 2 列、多选面板 2 列并限制高度滚动；桌面 CSS 版本 `20261222c`、手机 CSS 版本 `20261222f`、共用 JS 版本 `20261222d`，`sw.js` 缓存升 `sh-static-v17`。
 3. 测试与文档：`tests/test_training_library.py` 增加标准类型覆盖度（每条动作至少命中一个类型）、典型类型/别名/关键词与多选并集（哑铃 + 杠铃 = 453）/重复去重/50 项与 80 字校验断言、AI 工具多选与超限断言及双端模板/静态资源版本断言；同步 README、ARCHITECTURE、AI_ARCHITECTURE、API_REFERENCE、FRONTEND_GUIDELINES 与本节。
+
+## V2.70 知识库拆分、计划动作库唯一来源与健身教练提示词（已实现，2026-12-23）
+
+**目标**：把「营养基础」中健身/运动/补剂内容拆成独立知识库；让定制健身计划的动作只来自用户自己的健身动作库；同步调整健身教练提示词以正确使用内置知识库；明确知识库检索的触发边界与 token 控制原则。
+
+### 实现要点
+
+1. 知识库拆分：`nutrition_basics` 保留 3 篇一般营养文档（能量平衡与宏量营养素、中国居民膳食指南与 DRIs、地中海/DASH/健康素食），原 7 篇运动营养与补剂文档迁移到 `app/ai/knowledge/sports_nutrition/` 并重编号为 01–07；新库 `kb.json` 名称「运动营养与补剂」、分类 `sports_nutrition`（`CATEGORY_LABELS` 新增「运动营养」）、排序 45。迁移 `scripts/migrations/20261227_knowledge_split_sports_nutrition.sql` 按来源文件名清理线上 `nutrition_basics` 旧文档并更新分类列注释，`sync_knowledge.py --update` 随后导入两库。`training_coach` 的 `knowledge_grants=NULL` 自动包含新库，无需额外授权。
+2. 计划技能：`custom_fitness_plan/SKILL.md` 增加「动作来源硬规则」——用户已启用的 `training_library` 是唯一动作池，按部位/可用器械/动作模式最多查 2 次 `get_training_library`，主训练、矫正与替代动作全部来自返回 `items` 并沿用库中规范名称与要点；库内无合适动作先放宽筛选再说明缺口并建议添加/启用，不编造库外动作，也不从知识库搬动作；知识库仅补充训练原理/营养依据且最多一次，移除 `search_skill_knowledge` 路径。
+3. 健身教练提示词：升 `persona_training_coach.v8`（删除 `persona_training_coach_v7.txt` 与 loader 旧映射，`seed_agent_personas.py` 与 `tests/test_agent_personas.py` 同步）。写计划仍路由 `custom_fitness_plan`，角色层不查库不排版；原理/常见错误/增肌减脂/营养恢复/男女差异/运动补剂走 `search_knowledge`，只问个人数据不检索，个人数据+原理先看数据再按需补知识库，一次回答最多检索 1–2 次、空结果至多换词一次；发力感/泵感/意念-肌肉/三分化练法等仍走「谭成义健身」技能，动作库 cues 已够时不重复调用；两类同现先取知识再串行排计划。
+4. 检索触发与成本控制：确认现有机制为模型按需调用 `search_knowledge`（非每轮固定注入 RAG），`knowledge_hint` 只注入授权库清单；配合 query 写具体主题、不传泛 kb_key、默认 4 块/2500 字、关键词强命中跳过 embedding、结果缓存 300 秒与必要时 `get_knowledge_chunks` 续读，降低无效调用和 token 消耗。
+5. 测试与文档：`tests/test_knowledge_source.py` 断言新库文档分配与 3+7 篇结构；`tests/test_ai_skills.py` / `tests/test_agent_skills.py` 断言动作库唯一来源与不再走 `search_skill_knowledge`；`tests/test_agent_personas.py` 切到 v8 并断言知识库路由；同步 README、AI_ARCHITECTURE、API_REFERENCE、数据库建表设计与本节。
 
 ## 拓展功能设想
 

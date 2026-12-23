@@ -400,7 +400,7 @@
 | --- | --- | --- | --- | --- |
 | `GET /system/knowledge` | 无 | 无 | HTML 页面 | 内置知识库管理页：知识库/文档维护、.md 上传、切块预览、重建索引与检索测试 |
 | `GET /api/knowledge/kbs` | 无 | 无 | `{list:[knowledge_base（A.28）], categories:[{value,label}], embedding_enabled}` | 全部知识库列表（含统计）与分类选项 |
-| `POST /api/knowledge/kbs` | JSON | `kb_key`（小写字母开头，仅小写字母/数字/下划线，≤48）、`name`（1~48）、`description`（≤200）、`category`（`fitness`/`exercise`/`sex_diff`/`nutrition`/`recovery`/`custom`）、`status`（`active`/`disabled`）、`sort_order`（-9999~9999）；`extra=forbid` | `knowledge_base`（A.28，201） | 新建知识库；键重复返回 409 |
+| `POST /api/knowledge/kbs` | JSON | `kb_key`（小写字母开头，仅小写字母/数字/下划线，≤48）、`name`（1~48）、`description`（≤200）、`category`（`fitness`/`exercise`/`sex_diff`/`nutrition`/`sports_nutrition`/`recovery`/`custom`）、`status`（`active`/`disabled`）、`sort_order`（-9999~9999）；`extra=forbid` | `knowledge_base`（A.28，201） | 新建知识库；键重复返回 409 |
 | `GET /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `knowledge_base`（A.28） | 知识库详情与统计；不存在 404 |
 | `PUT /api/knowledge/kbs/{kb_id}` | 路径参数 + JSON | `name`、`description`、`category`、`status`、`sort_order` 均可选；`kb_key` 不可改（多余字段 422） | `knowledge_base`（A.28） | 保存知识库信息；保存后清理检索缓存 |
 | `DELETE /api/knowledge/kbs/{kb_id}` | 路径参数 | 无 | `{ok:true, deleted_documents}` | 删除知识库及其全部文档、知识块；被角色或通用对话 `knowledge_grants` 显式引用时 409 |
@@ -792,7 +792,7 @@
 | --- | --- |
 | `id` / `kb_key` | 主键 / 知识库键（唯一，创建后不可修改） |
 | `name` / `description` | 名称 / 描述 |
-| `category` / `category_label` | 分类键（`fitness`/`exercise`/`sex_diff`/`nutrition`/`recovery`/`custom`）与中文标签 |
+| `category` / `category_label` | 分类键（`fitness`/`exercise`/`sex_diff`/`nutrition`/`sports_nutrition`/`recovery`/`custom`）与中文标签 |
 | `status` / `status_label` | `active` 启用 / `disabled` 停用，及中文标签 |
 | `sort_order` | 排序值，小的在前 |
 | `doc_count` / `chunk_count` / `char_count` | 文档数 / 知识块数 / 文档原文字符总数 |

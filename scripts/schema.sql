@@ -2342,7 +2342,7 @@ CREATE TABLE public.diet_foods_library (
     CONSTRAINT ck_diet_foods_library_energy CHECK (((energy_kcal IS NULL) OR (energy_kcal >= (0)::numeric))),
     CONSTRAINT ck_diet_foods_library_macros CHECK ((((protein_g IS NULL) OR (protein_g >= (0)::numeric)) AND ((fat_g IS NULL) OR (fat_g >= (0)::numeric)) AND ((carb_g IS NULL) OR (carb_g >= (0)::numeric)))),
     CONSTRAINT ck_diet_foods_library_owner_source CHECK (((owner_user_id IS NULL) OR ((source)::text = 'custom'::text))),
-    CONSTRAINT ck_diet_foods_library_source CHECK (((source)::text = ANY ((ARRAY['cn_food_composition_v6'::character varying, 'cn_food_composition_cdc'::character varying, 'custom'::character varying])::text[])))
+    CONSTRAINT ck_diet_foods_library_source CHECK (((source)::text = ANY ((ARRAY['cn_food_composition_v6'::character varying, 'cn_food_composition_cdc'::character varying, 'jp_mext_2020'::character varying, 'usda_fdc'::character varying, 'hk_cfs'::character varying, 'custom'::character varying])::text[])))
 );
 
 
@@ -2490,7 +2490,7 @@ COMMENT ON COLUMN public.diet_foods_library.raw_values IS '核心字段原始文
 -- Name: COLUMN diet_foods_library.source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.diet_foods_library.source IS '来源：cn_food_composition_v6 中国食物成分表第6版 / cn_food_composition_cdc 中国疾控中心食物营养成分查询平台 / custom 用户自定义';
+COMMENT ON COLUMN public.diet_foods_library.source IS '来源：cn_food_composition_v6 中国食物成分表第6版 / cn_food_composition_cdc 中国疾控中心食物营养成分查询平台 / jp_mext_2020 日本文部科学省食品标准成分表 / usda_fdc USDA FoodData Central / hk_cfs 香港食物安全中心 / custom 用户自定义';
 
 
 --

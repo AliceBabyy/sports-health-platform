@@ -1,4 +1,11 @@
-"""健身动作库 API 路由（/api/training-library）：列表、详情、新建、编辑、删除。"""
+"""健身动作库 API 路由（/api/training-library）：列表、详情、新建、编辑、启停/收藏、删除。
+
+用户侧口径：
+- 可见范围 = 官方动作 + 自己的自定义动作；
+- 官方动作只读，`PUT` 只接受 `enabled` / `favorited` 两个个人状态字段；
+- 自定义动作可编辑、可删除；
+- 列表 `scope` 支持 all（全部动作）/ favorites（收藏动作）/ mine（我的自定义动作）。
+"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -13,6 +20,7 @@ router = APIRouter(prefix="/api/training-library", tags=["training_library"])
 
 @router.get("")
 def list_training_library(
+    scope: str = Query("all", max_length=16),
     q: str = Query("", max_length=80),
     body_part: str = Query("", max_length=16),
     category: str = Query("", max_length=16),
@@ -24,10 +32,11 @@ def list_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """当前用户动作库列表：支持关键词、部位、分类、动作模式、器械类型多选/关键词与启停筛选。"""
+    """当前用户可见动作列表：支持视图（all/favorites/mine）、关键词、部位、分类、动作模式、器械与启停筛选。"""
     return service.list_items(
         db,
         user.id,
+        scope=scope,
         q=q,
         body_part=body_part,
         category=category,
@@ -45,7 +54,7 @@ def create_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """新建动作；默认启用，同一用户内名称唯一。"""
+    """新建「我的自定义动作」；默认启用，同一用户自定义动作内名称唯一且不能与官方动作重名。"""
     return service.create_item(db, user.id, payload, source="user")
 
 
@@ -65,7 +74,7 @@ def update_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """局部更新动作；只传需要改的字段，启停也走这里（`{"enabled": false}`）。"""
+    """局部更新：自定义动作可改内容与个人状态；官方动作仅可传 `enabled` / `favorited`。"""
     return service.update_item(db, user.id, item_id, payload)
 
 
@@ -75,5 +84,5 @@ def delete_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    row = service.delete_item(db, user.id, item_id)
-    return row
+    """删除自定义动作；官方动作返回 403。"""
+    return service.delete_item(db, user.id, item_id)

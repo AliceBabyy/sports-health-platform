@@ -16,6 +16,7 @@
 logs
 backups
 uploads
+media
 *.log
 server_8010.log*
 *.bak

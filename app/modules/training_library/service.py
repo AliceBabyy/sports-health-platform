@@ -1,22 +1,23 @@
-"""健身动作库 service：按用户隔离的增删改查、启停、筛选与初始种子。
+"""健身动作库 service：官方动作（全局一份）+ 用户自定义动作 + 用户启用/收藏状态。
 
 口径：
-- 所有读写都带 `user_id` 过滤，不能访问或修改其他用户的动作；
-- 同一用户内动作名称唯一（`(user_id, name)`），重名返回 409；
-- 删除为物理删除，删除后不可恢复；
-- `enabled` 只影响 AI 默认查询与页面筛选，不影响动作是否保留在库中；
-- 初始动作由 `seed_data.INITIAL_EXERCISES` 复制，只在建号 / 迁移时执行一次，
-  用户删空动作库后不会自动补回。
+- 用户可见范围 = 官方动作（`owner_user_id IS NULL`）+ 自己创建的动作（`owner_user_id == user_id`）；
+- 官方动作只读：用户只能查看详情、启用/停用与收藏；修改内容/图片/删除由管理员接口负责；
+- 用户自定义动作可编辑、可删除，同一用户自定义动作内名称唯一，且不能与官方动作重名（重名 409）；
+- 启用/收藏存 `training_library_user_state`，没有状态行按默认 `enabled=True, favorited=False`；
+- 三类视图：`all` 全部动作 / `favorites` 收藏动作 / `mine` 我的自定义动作；
+- 官方动作初始数据由 `seed_data.INITIAL_EXERCISES` 幂等写入（`scripts/seed_training_library.py`）。
 """
 from __future__ import annotations
 
 import logging
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Query, Session
 
 from app.core.exceptions import AppError
+from app.modules.training_library import media
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
     BODY_PARTS,
@@ -27,8 +28,14 @@ from app.modules.training_library.models import (
     TARGET_MUSCLES_MAX_LEN,
     TEXT_MAX_LEN,
     TrainingLibraryItem,
+    TrainingLibraryUserState,
 )
-from app.modules.training_library.schemas import TrainingLibraryCreate, TrainingLibraryUpdate
+from app.modules.training_library.schemas import (
+    AdminTrainingLibraryCreate,
+    AdminTrainingLibraryUpdate,
+    TrainingLibraryCreate,
+    TrainingLibraryUpdate,
+)
 from app.modules.training_library.seed_data import INITIAL_EXERCISES
 
 logger = logging.getLogger(__name__)
@@ -37,6 +44,13 @@ _ESCAPE = "\\"
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 200
 MAX_EQUIPMENT_FILTER_ITEMS = 50
+SCOPES = ("all", "favorites", "mine")
+STATE_FIELDS = ("enabled", "favorited")
+CONTENT_FIELDS = (
+    "name", "alias", "category", "body_part", "movement_pattern",
+    "target_muscles", "equipment", "steps", "cues", "common_mistakes",
+    "alternatives", "notes",
+)
 
 # 器械类型筛选白名单：前端下拉与 AI 工具共用；非白名单值仍按器械关键词模糊匹配。
 EQUIPMENT_TYPES = (
@@ -161,6 +175,8 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
             cleaned[field] = data[field]
     if "enabled" in data:
         cleaned["enabled"] = bool(data["enabled"])
+    if "favorited" in data:
+        cleaned["favorited"] = bool(data["favorited"])
 
     if partial:
         if "name" in cleaned and not cleaned["name"]:
@@ -183,7 +199,11 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
     return cleaned
 
 
-def to_dict(row: TrainingLibraryItem) -> dict:
+def to_dict(
+    row: TrainingLibraryItem, *, enabled: bool = True, favorited: bool = False
+) -> dict:
+    official = row.owner_user_id is None
+    images = row.images if isinstance(row.images, list) else []
     return {
         "id": row.id,
         "name": row.name or "",
@@ -198,41 +218,55 @@ def to_dict(row: TrainingLibraryItem) -> dict:
         "common_mistakes": row.common_mistakes or "",
         "alternatives": row.alternatives or "",
         "notes": row.notes or "",
-        "enabled": bool(row.enabled),
-        "source": row.source or "user",
+        "images": media.images_payload(images),
+        "enabled": bool(enabled),
+        "favorited": bool(favorited),
+        "is_official": official,
+        "editable": not official,
+        "deletable": not official,
+        "source": row.source or ("official" if official else "user"),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
 
 
-def _base_query(db: Session, user_id: int) -> Query:
-    return db.query(TrainingLibraryItem).filter(TrainingLibraryItem.user_id == user_id)
+def _visible_query(db: Session, user_id: int) -> Query:
+    """用户可见动作 + 当前用户状态的外连接查询（返回 (item, state)）。"""
+    return (
+        db.query(TrainingLibraryItem, TrainingLibraryUserState)
+        .outerjoin(
+            TrainingLibraryUserState,
+            and_(
+                TrainingLibraryUserState.item_id == TrainingLibraryItem.id,
+                TrainingLibraryUserState.user_id == user_id,
+            ),
+        )
+        .filter(
+            or_(
+                TrainingLibraryItem.owner_user_id.is_(None),
+                TrainingLibraryItem.owner_user_id == user_id,
+            )
+        )
+    )
 
 
-def _counts(db: Session, user_id: int) -> dict:
-    total = _base_query(db, user_id).count()
-    enabled = _base_query(db, user_id).filter(TrainingLibraryItem.enabled.is_(True)).count()
-    return {"total": total, "enabled": enabled, "disabled": total - enabled}
+def _enabled_expr():
+    return func.coalesce(TrainingLibraryUserState.enabled, True)
 
 
-def list_items(
-    db: Session,
-    user_id: int,
+def _favorited_expr():
+    return func.coalesce(TrainingLibraryUserState.favorited, False)
+
+
+def _apply_common_filters(
+    query: Query,
     *,
     q: str = "",
     body_part: str = "",
     category: str = "",
     movement_pattern: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
-    enabled: bool | None = None,
-    page: int = 1,
-    page_size: int = DEFAULT_PAGE_SIZE,
-) -> dict:
-    """分页列出当前用户动作；启用项排在前面，其余按 id 升序。"""
-    page = max(1, int(page))
-    page_size = max(1, min(MAX_PAGE_SIZE, int(page_size)))
-    query = _base_query(db, user_id)
-
+) -> Query:
     keyword = (q or "").strip()
     if keyword:
         pattern = _like_pattern(keyword)
@@ -278,44 +312,107 @@ def list_items(
                 ]
             )
         )
+    return query
+
+
+def _user_counts(db: Session, user_id: int) -> dict:
+    base = _visible_query(db, user_id)
+    all_count = base.count()
+    favorites = base.filter(_favorited_expr().is_(True)).count()
+    mine = base.filter(TrainingLibraryItem.owner_user_id == user_id).count()
+    enabled = base.filter(_enabled_expr().is_(True)).count()
+    return {
+        "all": all_count,
+        "favorites": favorites,
+        "mine": mine,
+        "enabled": enabled,
+        "disabled": all_count - enabled,
+    }
+
+
+def list_items(
+    db: Session,
+    user_id: int,
+    *,
+    scope: str = "all",
+    q: str = "",
+    body_part: str = "",
+    category: str = "",
+    movement_pattern: str = "",
+    equipment: str | list[str] | tuple[str, ...] | None = "",
+    enabled: bool | None = None,
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+) -> dict:
+    """分页列出当前用户可见动作；启用项排前，其余按 id 升序。
+
+    scope：all 全部动作（官方 + 我的）/ favorites 收藏动作 / mine 我的自定义动作。
+    """
+    scope = (scope or "all").strip()
+    if scope not in SCOPES:
+        raise AppError(400, "视图筛选不合法")
+    page = max(1, int(page))
+    page_size = max(1, min(MAX_PAGE_SIZE, int(page_size)))
+
+    query = _visible_query(db, user_id)
+    if scope == "favorites":
+        query = query.filter(_favorited_expr().is_(True))
+    elif scope == "mine":
+        query = query.filter(TrainingLibraryItem.owner_user_id == user_id)
+    query = _apply_common_filters(
+        query,
+        q=q,
+        body_part=body_part,
+        category=category,
+        movement_pattern=movement_pattern,
+        equipment=equipment,
+    )
     if enabled is not None:
-        query = query.filter(TrainingLibraryItem.enabled.is_(bool(enabled)))
+        query = query.filter(_enabled_expr().is_(bool(enabled)))
 
     total = query.count()
-    rows = (
-        query.order_by(TrainingLibraryItem.enabled.desc(), TrainingLibraryItem.id.asc())
+    pairs = (
+        query.order_by(_enabled_expr().desc(), TrainingLibraryItem.id.asc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
     return {
-        "list": [to_dict(row) for row in rows],
+        "list": [_pair_to_dict(row, state) for row, state in pairs],
         "total": total,
         "page": page,
         "page_size": page_size,
         "pages": (total + page_size - 1) // page_size if total else 0,
-        "keyword": keyword,
-        "counts": _counts(db, user_id),
+        "keyword": (q or "").strip(),
+        "scope": scope,
+        "counts": _user_counts(db, user_id),
         "options": FILTER_OPTIONS,
     }
 
 
+def _pair_to_dict(row: TrainingLibraryItem, state: TrainingLibraryUserState | None) -> dict:
+    return to_dict(
+        row,
+        enabled=bool(state.enabled) if state is not None else True,
+        favorited=bool(state.favorited) if state is not None else False,
+    )
+
+
+def _get_pair(db: Session, user_id: int, item_id: int) -> tuple[TrainingLibraryItem, TrainingLibraryUserState | None]:
+    pair = _visible_query(db, user_id).filter(TrainingLibraryItem.id == item_id).first()
+    if pair is None:
+        raise AppError(404, "动作不存在")
+    return pair[0], pair[1]
+
+
 def get_item(db: Session, user_id: int, item_id: int) -> dict:
-    row = _base_query(db, user_id).filter(TrainingLibraryItem.id == item_id).first()
-    if row is None:
-        raise AppError(404, "动作不存在")
-    return to_dict(row)
-
-
-def _get_row(db: Session, user_id: int, item_id: int) -> TrainingLibraryItem:
-    row = _base_query(db, user_id).filter(TrainingLibraryItem.id == item_id).first()
-    if row is None:
-        raise AppError(404, "动作不存在")
-    return row
+    row, state = _get_pair(db, user_id, item_id)
+    return _pair_to_dict(row, state)
 
 
 def _ensure_unique_name(db: Session, user_id: int, name: str, exclude_id: int | None = None) -> None:
-    query = _base_query(db, user_id).filter(TrainingLibraryItem.name == name)
+    """用户自定义动作不能与自己已有动作或官方动作重名。"""
+    query = _visible_query(db, user_id).filter(TrainingLibraryItem.name == name)
     if exclude_id is not None:
         query = query.filter(TrainingLibraryItem.id != exclude_id)
     if query.first() is not None:
@@ -326,47 +423,232 @@ def create_item(
     db: Session, user_id: int, payload: TrainingLibraryCreate, *, source: str = "user"
 ) -> dict:
     data = _clean_fields(payload.model_dump(), partial=False)
+    enabled = bool(data.pop("enabled", True))
+    data.pop("favorited", None)
     _ensure_unique_name(db, user_id, data["name"])
-    row = TrainingLibraryItem(user_id=user_id, source=source, **data)
+    row = TrainingLibraryItem(owner_user_id=user_id, source=source, images=[], **data)
     db.add(row)
     try:
+        db.flush()
+        if not enabled:
+            db.add(
+                TrainingLibraryUserState(user_id=user_id, item_id=row.id, enabled=False, favorited=False)
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
         raise AppError(409, f"动作库中已存在同名动作：{data['name']}") from None
     db.refresh(row)
-    return to_dict(row)
+    return to_dict(row, enabled=enabled, favorited=False)
 
 
 def update_item(db: Session, user_id: int, item_id: int, payload: TrainingLibraryUpdate) -> dict:
-    row = _get_row(db, user_id, item_id)
+    row, state = _get_pair(db, user_id, item_id)
     data = _clean_fields(payload.model_dump(exclude_unset=True), partial=True)
-    if not data:
-        return to_dict(row)
-    if "name" in data and data["name"] != row.name:
-        _ensure_unique_name(db, user_id, data["name"], exclude_id=row.id)
-    for field, value in data.items():
-        setattr(row, field, value)
+    content = {k: v for k, v in data.items() if k not in STATE_FIELDS}
+    state_changes = {k: v for k, v in data.items() if k in STATE_FIELDS}
+
+    if content and row.owner_user_id is None:
+        raise AppError(403, "官方动作内容由管理员维护，只能启用/停用或收藏")
+    if content:
+        if "name" in content and content["name"] != row.name:
+            _ensure_unique_name(db, user_id, content["name"], exclude_id=row.id)
+        for field, value in content.items():
+            setattr(row, field, value)
+    if state_changes:
+        if state is None:
+            state = TrainingLibraryUserState(
+                user_id=user_id, item_id=row.id, enabled=True, favorited=False
+            )
+            db.add(state)
+        if "enabled" in state_changes:
+            state.enabled = bool(state_changes["enabled"])
+        if "favorited" in state_changes:
+            state.favorited = bool(state_changes["favorited"])
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise AppError(409, f"动作库中已存在同名动作：{data.get('name', row.name)}") from None
+        raise AppError(409, f"动作库中已存在同名动作：{content.get('name', row.name)}") from None
+    db.refresh(row)
+    if state is not None:
+        db.refresh(state)
+    return to_dict(
+        row,
+        enabled=bool(state.enabled) if state is not None else True,
+        favorited=bool(state.favorited) if state is not None else False,
+    )
+
+
+def delete_item(db: Session, user_id: int, item_id: int) -> dict:
+    row, _ = _get_pair(db, user_id, item_id)
+    if row.owner_user_id is None:
+        raise AppError(403, "官方动作由管理员维护，不能删除")
+    images = list(row.images or [])
+    db.query(TrainingLibraryUserState).filter(TrainingLibraryUserState.item_id == row.id).delete(
+        synchronize_session=False
+    )
+    db.delete(row)
+    db.commit()
+    _cleanup_orphan_images(db, images)
+    return {"ok": True, "deleted_id": item_id}
+
+
+def _cleanup_orphan_images(db: Session, keys: list[str]) -> None:
+    """删除不再被任何动作引用的图片文件；失败只记日志，不影响主流程。"""
+    candidates = [k for k in keys if k]
+    if not candidates:
+        return
+    used: set[str] = set()
+    for (images,) in db.query(TrainingLibraryItem.images).all():
+        if isinstance(images, list):
+            used.update(images)
+    for key in candidates:
+        if key in used:
+            continue
+        try:
+            media.delete_image(key)
+        except Exception:  # noqa: BLE001
+            logger.exception("清理动作图片失败 key=%s", key)
+
+
+# ---------------------------------------------------------------------------
+# 管理员接口：维护官方动作（owner_user_id IS NULL）及图片
+# ---------------------------------------------------------------------------
+
+def _official_query(db: Session) -> Query:
+    return db.query(TrainingLibraryItem).filter(TrainingLibraryItem.owner_user_id.is_(None))
+
+
+def _get_official_row(db: Session, item_id: int) -> TrainingLibraryItem:
+    row = _official_query(db).filter(TrainingLibraryItem.id == item_id).first()
+    if row is None:
+        raise AppError(404, "官方动作不存在")
+    return row
+
+
+def _official_counts(db: Session) -> dict:
+    images_list = [row[0] for row in _official_query(db).with_entities(TrainingLibraryItem.images).all()]
+    return {
+        "total": len(images_list),
+        "with_images": sum(1 for imgs in images_list if isinstance(imgs, list) and imgs),
+    }
+
+
+def admin_list_items(
+    db: Session,
+    *,
+    q: str = "",
+    body_part: str = "",
+    category: str = "",
+    movement_pattern: str = "",
+    equipment: str | list[str] | tuple[str, ...] | None = "",
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+) -> dict:
+    """管理员列出官方动作（全部官方动作，不分用户）。"""
+    page = max(1, int(page))
+    page_size = max(1, min(MAX_PAGE_SIZE, int(page_size)))
+    query = _apply_common_filters(
+        _official_query(db),
+        q=q,
+        body_part=body_part,
+        category=category,
+        movement_pattern=movement_pattern,
+        equipment=equipment,
+    )
+    total = query.count()
+    rows = (
+        query.order_by(TrainingLibraryItem.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {
+        "list": [to_dict(row) for row in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": (total + page_size - 1) // page_size if total else 0,
+        "keyword": (q or "").strip(),
+        "counts": _official_counts(db),
+        "options": FILTER_OPTIONS,
+    }
+
+
+def admin_get_item(db: Session, item_id: int) -> dict:
+    return to_dict(_get_official_row(db, item_id))
+
+
+def admin_create_item(db: Session, payload: AdminTrainingLibraryCreate) -> dict:
+    data = _clean_fields(payload.model_dump(), partial=False)
+    data.pop("enabled", None)
+    data.pop("favorited", None)
+    images = list(payload.images or [])
+    if _official_query(db).filter(TrainingLibraryItem.name == data["name"]).first() is not None:
+        raise AppError(409, f"官方动作库中已存在同名动作：{data['name']}")
+    row = TrainingLibraryItem(owner_user_id=None, source="official", images=images, **data)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise AppError(409, f"官方动作库中已存在同名动作：{data['name']}") from None
     db.refresh(row)
     return to_dict(row)
 
 
-def delete_item(db: Session, user_id: int, item_id: int) -> dict:
-    row = _get_row(db, user_id, item_id)
+def admin_update_item(db: Session, item_id: int, payload: AdminTrainingLibraryUpdate) -> dict:
+    row = _get_official_row(db, item_id)
+    data = _clean_fields(payload.model_dump(exclude_unset=True), partial=True)
+    data.pop("enabled", None)
+    data.pop("favorited", None)
+    old_images = list(row.images or [])
+    new_images = list(payload.images) if "images" in payload.model_fields_set and payload.images is not None else None
+    if "name" in data and data["name"] != row.name:
+        exists = _official_query(db).filter(
+            TrainingLibraryItem.name == data["name"], TrainingLibraryItem.id != row.id
+        ).first()
+        if exists is not None:
+            raise AppError(409, f"官方动作库中已存在同名动作：{data['name']}")
+    for field, value in data.items():
+        setattr(row, field, value)
+    if new_images is not None:
+        row.images = list(new_images)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise AppError(409, f"官方动作库中已存在同名动作：{data.get('name', row.name)}") from None
+    db.refresh(row)
+    if new_images is not None:
+        removed = [k for k in old_images if k not in new_images]
+        _cleanup_orphan_images(db, removed)
+    return to_dict(row)
+
+
+def admin_delete_item(db: Session, item_id: int) -> dict:
+    row = _get_official_row(db, item_id)
+    images = list(row.images or [])
+    db.query(TrainingLibraryUserState).filter(TrainingLibraryUserState.item_id == row.id).delete(
+        synchronize_session=False
+    )
     db.delete(row)
     db.commit()
+    _cleanup_orphan_images(db, images)
     return {"ok": True, "deleted_id": item_id}
 
 
-def seed_for_user(db: Session, user_id: int) -> int:
-    """把初始动作库幂等复制给指定用户；返回本次新增数量。"""
+def upload_official_image(content: bytes) -> dict:
+    """管理员上传官方动作配图：重编码落盘后返回 key 与公开访问 URL。"""
+    key = media.save_image(content)
+    return {"key": key, "url": media.public_url(key), "thumb_url": media.thumb_url(key)}
+
+
+def seed_official(db: Session) -> int:
+    """把初始动作库幂等写入官方动作（owner_user_id IS NULL, source='official'）；返回新增数量。"""
     existing = {
-        row[0] for row in _base_query(db, user_id).with_entities(TrainingLibraryItem.name).all()
+        row[0] for row in _official_query(db).with_entities(TrainingLibraryItem.name).all()
     }
     created = 0
     for item in INITIAL_EXERCISES:
@@ -374,7 +656,7 @@ def seed_for_user(db: Session, user_id: int) -> int:
             continue
         db.add(
             TrainingLibraryItem(
-                user_id=user_id,
+                owner_user_id=None,
                 name=item["name"],
                 alias=item["alias"],
                 category=item["category"],
@@ -387,21 +669,11 @@ def seed_for_user(db: Session, user_id: int) -> int:
                 common_mistakes=item["common_mistakes"],
                 alternatives=item["alternatives"],
                 notes=item["notes"],
-                enabled=True,
-                source="initial",
+                images=[],
+                source="official",
             )
         )
         created += 1
     if created:
         db.commit()
     return created
-
-
-def seed_for_user_safe(db: Session, user_id: int) -> int:
-    """建号后补种子：失败只记日志，不让动作库初始化阻断账号创建主流程。"""
-    try:
-        return seed_for_user(db, user_id)
-    except Exception:  # pragma: no cover - 仅在数据库异常时触发
-        db.rollback()
-        logger.exception("初始化用户动作库失败：user_id=%s", user_id)
-        return 0

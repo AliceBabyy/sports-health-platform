@@ -1,16 +1,19 @@
 """健身动作库 schemas：新建 / 更新入参校验。
 
 `user_id`、`source`、时间字段不接受外部传入；页面与 AI 写工具共用同一套字段边界。
+管理员接口额外允许维护 `images`（官方动作图片 key 数组，最多 6 张）。
 """
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.modules.training_library.media import validate_key
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
     BODY_PARTS,
     CATEGORIES,
     EQUIPMENT_MAX_LEN,
+    MAX_IMAGES,
     MOVEMENT_PATTERNS,
     NAME_MAX_LEN,
     TARGET_MUSCLES_MAX_LEN,
@@ -34,6 +37,24 @@ _TEXT_FIELDS = (
     "alternatives",
     "notes",
 )
+
+
+def _clean_image_keys(keys: list[str]) -> list[str]:
+    if len(keys) > MAX_IMAGES:
+        raise ValueError(f"最多 {MAX_IMAGES} 张图片")
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for key in keys:
+        text = (key or "").strip()
+        try:
+            validate_key(text)
+        except ValueError:
+            raise ValueError("图片 key 不合法") from None
+        if text in seen:
+            continue
+        seen.add(text)
+        cleaned.append(text)
+    return cleaned
 
 
 class TrainingLibraryCreate(BaseModel):
@@ -62,7 +83,10 @@ class TrainingLibraryCreate(BaseModel):
 
 
 class TrainingLibraryUpdate(BaseModel):
-    """更新动作库条目：只更新传入的字段，至少传一个字段。"""
+    """更新动作库条目：只更新传入的字段，至少传一个字段。
+
+    官方动作只接受 `enabled` / `favorited`（个人状态），其他字段由管理员接口维护。
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -78,7 +102,8 @@ class TrainingLibraryUpdate(BaseModel):
     common_mistakes: str | None = Field(default=None, max_length=TEXT_MAX_LEN)
     alternatives: str | None = Field(default=None, max_length=TEXT_MAX_LEN)
     notes: str | None = Field(default=None, max_length=TEXT_MAX_LEN)
-    enabled: bool | None = None
+    enabled: bool | None = Field(default=None, description="是否启用（个人状态）")
+    favorited: bool | None = Field(default=None, description="是否收藏（个人状态）")
 
     @field_validator(*_TEXT_FIELDS)
     @classmethod
@@ -95,3 +120,27 @@ class TrainingLibraryUpdate(BaseModel):
             if getattr(self, field) is None:
                 raise ValueError(f"{field} 不能为 null")
         return self
+
+
+class AdminTrainingLibraryCreate(TrainingLibraryCreate):
+    """管理员新建官方动作：在普通新建字段外可带图片 key 列表。"""
+
+    images: list[str] = Field(default_factory=list, description="图片 key 列表，最多 6 张")
+
+    @field_validator("images")
+    @classmethod
+    def _check_images(cls, value: list[str]) -> list[str]:
+        return _clean_image_keys(value)
+
+
+class AdminTrainingLibraryUpdate(TrainingLibraryUpdate):
+    """管理员更新官方动作：可同时更新内容字段与图片列表。"""
+
+    images: list[str] | None = Field(default=None, description="图片 key 列表，最多 6 张")
+
+    @field_validator("images")
+    @classmethod
+    def _check_images(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return _clean_image_keys(value)

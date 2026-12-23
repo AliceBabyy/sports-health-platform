@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     本地一键更新：打包当前代码 → 上传服务器 → 重建应用容器。
 
@@ -28,7 +28,7 @@ Remove-Item $pkg -Force -ErrorAction SilentlyContinue
 Push-Location $root
 try {
     tar -czf $pkg `
-        --exclude=.venv --exclude=.git --exclude=backups --exclude=logs --exclude=uploads `
+        --exclude=.venv --exclude=.git --exclude=backups --exclude=logs --exclude=uploads --exclude=media `
         --exclude=__pycache__ --exclude=.pytest_cache --exclude=.idea `
         --exclude=./.env --exclude=.env.docker `
         --exclude="*.log*" --exclude="*.tar.gz" .
@@ -48,7 +48,7 @@ ssh -o StrictHostKeyChecking=accept-new $Server $remote
 if ($LASTEXITCODE -ne 0) { throw "解压失败" }
 
 Write-Host "== 4/5 应用数据库迁移并重建 ==" -ForegroundColor Cyan
-$remote = "cd $RemoteDir && docker compose up -d db && bash scripts/apply_migrations.sh && docker compose up -d --build app && docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure || echo 'diet food import skipped') && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --cdc --ensure-cdc || echo 'diet cdc import skipped') && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --reference --ensure-reference || echo 'diet reference import skipped') && docker compose ps"
+$remote = "cd $RemoteDir && docker compose up -d db && bash scripts/apply_migrations.sh && docker compose up -d --build app && docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update && docker compose exec -T app .venv/bin/python scripts/seed_training_library.py --ensure && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure || echo 'diet food import skipped') && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --cdc --ensure-cdc || echo 'diet cdc import skipped') && (docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --reference --ensure-reference || echo 'diet reference import skipped') && docker compose ps"
 ssh -o StrictHostKeyChecking=accept-new $Server $remote
 if ($LASTEXITCODE -ne 0) { throw "远程重建失败，登录服务器看 docker compose logs app" }
 

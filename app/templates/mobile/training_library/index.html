@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261222g">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261229a">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page tl-mobile-page" data-view="mobile">
   <div class="page-head tl-head">
@@ -9,6 +9,12 @@
       <div class="tl-counts" id="tlCounts">加载中…</div>
     </div>
     <button type="button" class="btn btn-sm btn-primary" id="tlAddBtn">＋ 新增</button>
+  </div>
+
+  <div class="tl-tabs" id="tlTabs" role="tablist" aria-label="动作视图">
+    <button type="button" class="tl-tab is-active" role="tab" aria-selected="true" data-scope="all">全部动作 <span class="tl-tab-count" id="tlCountAll">0</span></button>
+    <button type="button" class="tl-tab" role="tab" aria-selected="false" data-scope="favorites">收藏动作 <span class="tl-tab-count" id="tlCountFav">0</span></button>
+    <button type="button" class="tl-tab" role="tab" aria-selected="false" data-scope="mine">我的自定义动作 <span class="tl-tab-count" id="tlCountMine">0</span></button>
   </div>
 
   <div class="tl-toolbar tl-toolbar-mobile" role="search">
@@ -50,8 +56,10 @@
       <button type="button" class="tl-x" id="tlDetailClose" aria-label="关闭">×</button>
     </div>
     <div class="tl-detail-body" id="tlDetailBody"></div>
-    <div class="modal-actions">
+    <div class="modal-actions tl-detail-actions">
       <button type="button" class="btn" id="tlDetailClose2">关闭</button>
+      <button type="button" class="btn" id="tlDetailToggle">停用</button>
+      <button type="button" class="btn" id="tlDetailFav">收藏</button>
       <button type="button" class="btn btn-primary" id="tlDetailEdit">编辑</button>
     </div>
   </div>
@@ -127,5 +135,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261222d"></script>
+<script src="/static/js/training_library.js?v=20261229a"></script>
 {% endblock %}

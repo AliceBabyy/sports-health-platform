@@ -1,4 +1,6 @@
-/* 健身动作库（桌面端表格 + 手机端卡片共用）：筛选、详情、新建、编辑、启停与删除。
+/* 健身动作库（桌面端表格 + 手机端卡片共用）：
+   三类视图（全部动作 / 收藏动作 / 我的自定义动作）、筛选、详情（含动作图片）、
+   新建/编辑/删除自定义动作、官方动作收藏与启停。
    所有用户文本先经 App.escapeHtml 转义；接口错误由 App.api 统一抛出 error 文案。 */
 (function () {
   'use strict';
@@ -10,8 +12,9 @@
   var esc = function (s) { return App.escapeHtml(s == null ? '' : String(s)); };
 
   var state = {
+    scope: 'all',
     items: [],
-    counts: { total: 0, enabled: 0, disabled: 0 },
+    counts: { all: 0, favorites: 0, mine: 0, enabled: 0, disabled: 0 },
     options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
     filters: { q: '', body_part: '', category: '', equipment: [], enabled: '' },
     editingId: null,
@@ -128,14 +131,30 @@
     $('tlStatus').value = state.filters.enabled;
   }
 
+  function syncTabs() {
+    var tabs = $('tlTabs');
+    if (tabs) {
+      Array.prototype.slice.call(tabs.querySelectorAll('.tl-tab')).forEach(function (btn) {
+        var active = btn.dataset.scope === state.scope;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    var c = state.counts || {};
+    if ($('tlCountAll')) $('tlCountAll').textContent = String(c.all || 0);
+    if ($('tlCountFav')) $('tlCountFav').textContent = String(c.favorites || 0);
+    if ($('tlCountMine')) $('tlCountMine').textContent = String(c.mine || 0);
+  }
+
   function renderCounts() {
-    var c = state.counts || { total: 0, enabled: 0, disabled: 0 };
-    var text = '共 ' + c.total + ' 个动作 · 启用 ' + c.enabled + ' · 停用 ' + c.disabled;
+    var c = state.counts || { all: 0, favorites: 0, mine: 0, enabled: 0, disabled: 0 };
+    var text = '共 ' + c.all + ' 个动作 · 启用 ' + c.enabled + ' · 停用 ' + c.disabled + ' · 收藏 ' + c.favorites + ' · 自定义 ' + c.mine;
     if (hasFilters()) text += ' · 筛选结果 ' + state.total + ' 个';
     if (state.total > state.items.length) text += ' · 已加载 ' + state.items.length;
     $('tlCounts').textContent = text;
     var tip = $('tlFilterTip');
     if (tip) tip.textContent = hasFilters() ? '筛选出 ' + state.total + ' 个 · 已加载 ' + state.items.length : '';
+    syncTabs();
   }
 
   function renderPager() {
@@ -156,6 +175,8 @@
 
   function emptyText() {
     if (hasFilters()) return '没有符合筛选条件的动作，调整筛选或点「重置」再看。';
+    if (state.scope === 'favorites') return '还没有收藏动作，点动作旁边的 ☆ 即可收藏。';
+    if (state.scope === 'mine') return '还没有自定义动作，点「新增动作」添加一条。';
     return '动作库为空，点「新增动作」添加一条。';
   }
 
@@ -163,6 +184,9 @@
     var html = '<span class="tl-tag tl-tag-part">' + esc(item.body_part) + '</span>';
     html += '<span class="tl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="tl-tag tl-tag-plain">' + esc(item.movement_pattern) + '</span>';
+    html += item.is_official
+      ? '<span class="tl-tag tl-tag-official">官方</span>'
+      : '<span class="tl-tag tl-tag-mine">自定义</span>';
     if (!item.enabled) html += '<span class="tl-tag tl-tag-off">已停用</span>';
     return html;
   }
@@ -172,6 +196,20 @@
       '<input type="checkbox" data-action="toggle" data-id="' + item.id + '"' +
       (item.enabled ? ' checked' : '') + ' aria-label="启用或停用 ' + esc(item.name) + '">' +
       '<span class="tl-switch-slider"></span></label>';
+  }
+
+  function favBtnHtml(item) {
+    var on = !!item.favorited;
+    return '<button type="button" class="tl-fav-btn' + (on ? ' is-on' : '') +
+      '" data-action="favorite" data-id="' + item.id + '" aria-pressed="' + (on ? 'true' : 'false') +
+      '" title="' + (on ? '取消收藏' : '收藏') + '" aria-label="' + (on ? '取消收藏 ' : '收藏 ') + esc(item.name) + '">' +
+      (on ? '★' : '☆') + '</button>';
+  }
+
+  function thumbHtml(item, cls) {
+    var images = item.images || [];
+    if (!images.length) return '';
+    return '<img class="' + cls + '" src="' + esc(images[0].thumb_url) + '" alt="" loading="lazy">';
   }
 
   function renderDesktop() {
@@ -189,18 +227,21 @@
     if (wrap) wrap.hidden = false;
     empty.hidden = true;
     tbody.innerHTML = state.items.map(function (item) {
-      return '<tr class="' + (item.enabled ? '' : 'tl-row-off') + '">' +
-        '<td><div class="tl-name">' + esc(item.name) + '</div>' +
-          (item.alias ? '<div class="tl-alias">' + esc(item.alias) + '</div>' : '') + '</td>' +
+      var actions = '<button type="button" class="btn btn-sm" data-action="detail" data-id="' + item.id + '">详情</button>';
+      if (item.editable) {
+        actions += '<button type="button" class="btn btn-sm" data-action="edit" data-id="' + item.id + '">编辑</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="' + item.id + '">删除</button>';
+      }
+      return '<tr class="' + (item.enabled ? '' : 'tl-row-off ') + (item.favorited ? 'tl-row-fav' : '') + '">' +
+        '<td><div class="tl-name-cell">' + thumbHtml(item, 'tl-thumb') +
+          '<div class="tl-name-wrap"><div class="tl-name">' + esc(item.name) + '</div>' +
+          (item.alias ? '<div class="tl-alias">' + esc(item.alias) + '</div>' : '') + '</div></div></td>' +
         '<td><div class="tl-tags">' + tagsHtml(item) + '</div></td>' +
         '<td class="tl-cell-clip" title="' + esc(item.equipment) + '">' + esc(item.equipment || '—') + '</td>' +
         '<td class="tl-cell-clip" title="' + esc(item.target_muscles) + '">' + esc(item.target_muscles || '—') + '</td>' +
         '<td>' + switchHtml(item) + '</td>' +
-        '<td><div class="tl-actions">' +
-          '<button type="button" class="btn btn-sm" data-action="detail" data-id="' + item.id + '">详情</button>' +
-          '<button type="button" class="btn btn-sm" data-action="edit" data-id="' + item.id + '">编辑</button>' +
-          '<button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="' + item.id + '">删除</button>' +
-        '</div></td></tr>';
+        '<td>' + favBtnHtml(item) + '</td>' +
+        '<td><div class="tl-actions">' + actions + '</div></td></tr>';
     }).join('');
   }
 
@@ -221,19 +262,22 @@
       var meta = '';
       if (item.target_muscles) meta += '<div class="tl-item-line"><span>目标</span><p>' + esc(item.target_muscles) + '</p></div>';
       if (item.equipment) meta += '<div class="tl-item-line"><span>器械</span><p>' + esc(item.equipment) + '</p></div>';
-      return '<article class="tl-item' + (item.enabled ? '' : ' tl-item-off') + '">' +
+      var actions = '<button type="button" class="btn btn-sm" data-action="detail" data-id="' + item.id + '">详情</button>';
+      if (item.editable) {
+        actions += '<button type="button" class="btn btn-sm" data-action="edit" data-id="' + item.id + '">编辑</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="' + item.id + '">删除</button>';
+      }
+      return '<article class="tl-item' + (item.enabled ? '' : ' tl-item-off') + (item.favorited ? ' tl-item-fav' : '') + '">' +
         '<div class="tl-item-head">' +
-          '<div class="tl-item-title"><b>' + esc(item.name) + '</b>' +
-            (item.alias ? '<span>' + esc(item.alias) + '</span>' : '') + '</div>' +
-          switchHtml(item) +
+          '<div class="tl-item-main">' + thumbHtml(item, 'tl-thumb tl-thumb-mobile') +
+            '<div class="tl-item-title"><b>' + esc(item.name) + '</b>' +
+              (item.alias ? '<span>' + esc(item.alias) + '</span>' : '') + '</div>' +
+          '</div>' +
+          '<div class="tl-item-tools">' + favBtnHtml(item) + switchHtml(item) + '</div>' +
         '</div>' +
         '<div class="tl-tags">' + tagsHtml(item) + '</div>' +
         (meta ? '<div class="tl-item-meta">' + meta + '</div>' : '') +
-        '<div class="tl-item-actions">' +
-          '<button type="button" class="btn btn-sm" data-action="detail" data-id="' + item.id + '">详情</button>' +
-          '<button type="button" class="btn btn-sm" data-action="edit" data-id="' + item.id + '">编辑</button>' +
-          '<button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="' + item.id + '">删除</button>' +
-        '</div>' +
+        '<div class="tl-item-actions">' + actions + '</div>' +
       '</article>';
     }).join('');
   }
@@ -251,7 +295,7 @@
     state.total = Number(data.total) || 0;
     state.page = Number(data.page) || 1;
     state.pages = Number(data.pages) || 0;
-    state.counts = data.counts || { total: state.total, enabled: 0, disabled: 0 };
+    state.counts = data.counts || state.counts;
     state.options = data.options || state.options;
     if (!state.optionsBuilt) {
       buildFilterOptions();
@@ -261,6 +305,7 @@
 
   function buildParams(page) {
     var params = new URLSearchParams();
+    params.set('scope', state.scope || 'all');
     params.set('page', String(page));
     params.set('page_size', String(state.pageSize));
     if (state.filters.q) params.set('q', state.filters.q);
@@ -330,7 +375,7 @@
       state.total = Number(last.total) || 0;
       state.pages = Number(last.pages) || 0;
       state.page = Math.min(targetPage, state.pages || 1);
-      state.counts = last.counts || { total: state.total, enabled: 0, disabled: 0 };
+      state.counts = last.counts || state.counts;
       state.options = last.options || state.options;
       render();
     } catch (err) {
@@ -355,15 +400,39 @@
     return '<section class="tl-detail-sec"><h3>' + esc(title) + '</h3><p>' + esc(String(text).trim()) + '</p></section>';
   }
 
+  function galleryHtml(item) {
+    var images = item.images || [];
+    if (!images.length) return '';
+    return '<div class="tl-gallery" aria-label="动作图片">' + images.map(function (img) {
+      return '<a class="tl-gallery-item" href="' + esc(img.url) + '" target="_blank" rel="noopener" title="查看大图">' +
+        '<img src="' + esc(img.thumb_url) + '" alt="' + esc(item.name) + ' 动作图片" loading="lazy"></a>';
+    }).join('') + '</div>';
+  }
+
+  function syncDetailActions(item) {
+    var editBtn = $('tlDetailEdit');
+    if (editBtn) editBtn.hidden = !item.editable;
+    var favBtn = $('tlDetailFav');
+    if (favBtn) {
+      favBtn.textContent = item.favorited ? '取消收藏' : '收藏';
+      favBtn.classList.toggle('is-on', !!item.favorited);
+    }
+    var toggleBtn = $('tlDetailToggle');
+    if (toggleBtn) toggleBtn.textContent = item.enabled ? '停用' : '启用';
+  }
+
   function openDetail(item) {
     state.detailItem = item;
     $('tlDetailTitle').textContent = item.name;
     var sub = '';
     if (item.alias) sub += '<span class="tl-detail-alias">' + esc(item.alias) + '</span>';
-    sub += '<div class="tl-tags">' + tagsHtml(item) + '<span class="tl-tag ' + (item.enabled ? 'tl-tag-on' : 'tl-tag-plain') + '">' + (item.enabled ? '已启用' : '已停用') + '</span></div>';
+    sub += '<div class="tl-tags">' + tagsHtml(item) +
+      '<span class="tl-tag ' + (item.enabled ? 'tl-tag-on' : 'tl-tag-plain') + '">' + (item.enabled ? '已启用' : '已停用') + '</span>' +
+      (item.favorited ? '<span class="tl-tag tl-tag-fav">已收藏</span>' : '') + '</div>';
     $('tlDetailSub').innerHTML = sub;
 
-    var html = '<div class="tl-detail-grid">' +
+    var html = galleryHtml(item);
+    html += '<div class="tl-detail-grid">' +
       '<div><span>目标肌群</span><p>' + esc(item.target_muscles || '—') + '</p></div>' +
       '<div><span>所需器械</span><p>' + esc(item.equipment || '—') + '</p></div>' +
       '</div>';
@@ -372,14 +441,16 @@
     html += detailSection('常见错误', item.common_mistakes);
     html += detailSection('替代方案', item.alternatives);
     html += detailSection('备注 / 适用场景', item.notes);
-    if (html.indexOf('tl-detail-sec') === -1 && !item.target_muscles && !item.equipment) {
-      html += '<div class="tl-detail-empty">暂无动作说明，可点「编辑」补充。</div>';
+    if (item.is_official) {
+      html += '<div class="tl-detail-note">官方动作由管理员维护内容与图片，你可以启用/停用或收藏它。</div>';
     }
     $('tlDetailBody').innerHTML = html;
+    syncDetailActions(item);
     App.openModal('tlDetailModal');
   }
 
   function openForm(item) {
+    if (item && !item.editable) return;
     state.editingId = item ? item.id : null;
     $('tlFormTitle').textContent = item ? '编辑动作' : '新增动作';
     buildFormOptions();
@@ -445,25 +516,46 @@
     }
   }
 
-  async function toggleItem(id, checked, inputEl) {
-    var item = findItem(id);
-    if (!item) return;
-    inputEl.disabled = true;
-    try {
-      await App.api('/api/training-library/' + id, { method: 'PUT', body: { enabled: checked } });
-      App.toast((checked ? '已启用《' : '已停用《') + item.name + '》');
-      await refreshLoaded();
-    } catch (err) {
-      inputEl.checked = !checked;
-      inputEl.disabled = false;
-      App.toast(err.message || '操作失败', true);
+  function replaceItem(updated) {
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].id === updated.id) { state.items[i] = updated; break; }
     }
   }
 
+  async function setFlag(item, key, value, fromDetail) {
+    try {
+      var updated = await App.api('/api/training-library/' + item.id, { method: 'PUT', body: (function () { var b = {}; b[key] = value; return b; })() });
+      replaceItem(updated);
+      if (fromDetail && state.detailItem && state.detailItem.id === updated.id) {
+        state.detailItem = updated;
+        openDetail(updated);
+      }
+      if (key === 'enabled') App.toast((value ? '已启用《' : '已停用《') + updated.name + '》');
+      else App.toast((value ? '已收藏《' : '已取消收藏《') + updated.name + '》');
+      await refreshLoaded();
+    } catch (err) {
+      App.toast(err.message || '操作失败', true);
+      if (fromDetail && state.detailItem && state.detailItem.id === item.id) {
+        openDetail(state.detailItem);
+      } else {
+        await refreshLoaded();
+      }
+    }
+  }
+
+  async function toggleItem(id, checked, inputEl) {
+    var item = findItem(id);
+    if (!item) return;
+    if (inputEl) inputEl.disabled = true;
+    await setFlag(item, 'enabled', checked, false);
+    if (inputEl) { inputEl.disabled = false; inputEl.checked = !!checked; }
+  }
+
   async function deleteItem(item) {
+    if (!item.editable) return;
     var ok = await App.confirmDialog({
       title: '删除动作',
-      message: '确定删除《' + item.name + '》吗？删除后不可恢复。',
+      message: '确定删除自定义动作《' + item.name + '》吗？删除后不可恢复。',
       confirmText: '删除',
       danger: true
     });
@@ -480,6 +572,16 @@
 
   function bindEvents() {
     $('tlAddBtn').addEventListener('click', function () { openForm(null); });
+    var tabs = $('tlTabs');
+    if (tabs) {
+      tabs.addEventListener('click', function (e) {
+        var btn = e.target.closest('.tl-tab');
+        if (!btn || btn.dataset.scope === state.scope) return;
+        state.scope = btn.dataset.scope || 'all';
+        syncTabs();
+        load(false);
+      });
+    }
     $('tlSearch').addEventListener('input', function (e) {
       var value = String(e.target.value || '').trim();
       clearTimeout(state.searchTimer);
@@ -552,6 +654,7 @@
       if (action === 'detail') openDetail(item);
       else if (action === 'edit') openForm(item);
       else if (action === 'delete') deleteItem(item);
+      else if (action === 'favorite') setFlag(item, 'favorited', !item.favorited, false);
     });
     root.addEventListener('change', function (e) {
       var input = e.target.closest('input[data-action="toggle"]');
@@ -563,9 +666,19 @@
     $('tlDetailClose2').addEventListener('click', function () { App.closeModal('tlDetailModal'); });
     $('tlDetailEdit').addEventListener('click', function () {
       var item = state.detailItem;
-      if (!item) return;
+      if (!item || !item.editable) return;
       App.closeModal('tlDetailModal');
       openForm(item);
+    });
+    $('tlDetailFav').addEventListener('click', function () {
+      var item = state.detailItem;
+      if (!item) return;
+      setFlag(item, 'favorited', !item.favorited, true);
+    });
+    $('tlDetailToggle').addEventListener('click', function () {
+      var item = state.detailItem;
+      if (!item) return;
+      setFlag(item, 'enabled', !item.enabled, true);
     });
 
     $('tlFormClose').addEventListener('click', function () { App.closeModal('tlFormModal'); });

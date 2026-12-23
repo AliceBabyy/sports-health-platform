@@ -49,7 +49,7 @@ from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.system.ai_config.models import AiProvider
 from app.modules.system.users.models import UserAccessLog
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
-from app.modules.training_library.models import TrainingLibraryItem
+from app.modules.training_library.models import TrainingLibraryItem, TrainingLibraryUserState
 
 STATUSES = ("启用", "停用")
 GENDERS = ("男", "女")
@@ -238,9 +238,6 @@ def create_user(db: Session, data: dict) -> dict:
         db.rollback()
         raise AppError(400, "用户名已存在") from None
     db.refresh(row)
-    from app.modules.training_library.service import seed_for_user_safe
-
-    seed_for_user_safe(db, row.id)
     return _to_dict(row)
 
 
@@ -371,9 +368,10 @@ def _purge_user_data(db: Session, user_id: int) -> None:
     for model in (
         Report, DailyAdvice, HealthProfile,
         AppetiteRecord, InflammationRecord, MoodRecord, MyalgiaRecord, RecoveryRecord,
-        TrainingLibraryItem,
     ):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
+    db.query(TrainingLibraryItem).filter(TrainingLibraryItem.owner_user_id == user_id).delete(synchronize_session=False)
+    db.query(TrainingLibraryUserState).filter(TrainingLibraryUserState.user_id == user_id).delete(synchronize_session=False)
 
     # 运动记录与计划：先删子表，再删主表（逻辑外键）
     for parent, children in (

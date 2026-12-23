@@ -53,6 +53,8 @@ services:
       - ./logs:/app/logs
       # 统一文件模块（/file）上传的图片：放宿主机仓库外目录，容器重建与部署不覆盖
       - ./uploads:/app/uploads
+      # 公共媒体目录（官方动作库图片 /media/...）：宿主机持久化，容器重建不丢
+      - ./media:/app/media
     healthcheck:
       test:
         - CMD

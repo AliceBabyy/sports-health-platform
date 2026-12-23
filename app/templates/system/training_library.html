@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}官方动作库 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/system_training_library.css?v=20261229a">{% endblock %}
+{% block content %}
+<div id="stlApp" class="stl-page" data-view="desktop">
+  <div class="page-head stl-head">
+    <div>
+      <h1>官方动作库</h1>
+      <div class="stl-counts" id="stlCounts">加载中…</div>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" id="stlAddBtn">＋ 新增官方动作</button>
+    </div>
+  </div>
+
+  <div class="stl-toolbar" role="search">
+    <input class="input stl-search" id="stlSearch" placeholder="搜索动作名、别名、肌群或器械" maxlength="80" autocomplete="off" aria-label="搜索官方动作">
+    <select class="select" id="stlPart" aria-label="按部位筛选"></select>
+    <select class="select" id="stlCategory" aria-label="按分类筛选"></select>
+    <button type="button" class="btn btn-sm" id="stlReset">重置</button>
+  </div>
+
+  <div class="card stl-card">
+    <div class="table-wrap">
+      <table class="tbl stl-table">
+        <thead>
+          <tr>
+            <th style="width:76px">图片</th>
+            <th style="width:24%">动作</th>
+            <th style="width:20%">部位与分类</th>
+            <th class="stl-col-extra" style="width:15%">器械</th>
+            <th class="stl-col-extra" style="width:18%">目标肌群</th>
+            <th style="width:174px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="stlBody"></tbody>
+      </table>
+    </div>
+    <div class="stl-empty" id="stlEmpty" hidden></div>
+    <div class="stl-pager" id="stlPager" hidden>
+      <span id="stlPagerInfo"></span>
+      <button type="button" class="btn btn-sm" id="stlLoadMore">加载更多</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="stlDetailModal">
+  <div class="modal stl-modal" role="dialog" aria-modal="true" aria-labelledby="stlDetailTitle">
+    <div class="stl-modal-head">
+      <div>
+        <div class="modal-title" id="stlDetailTitle">官方动作详情</div>
+        <div class="stl-modal-sub" id="stlDetailSub"></div>
+      </div>
+      <button type="button" class="stl-x" id="stlDetailClose" aria-label="关闭">×</button>
+    </div>
+    <div class="stl-detail-body" id="stlDetailBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="stlDetailClose2">关闭</button>
+      <button type="button" class="btn btn-primary" id="stlDetailEdit">编辑</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="stlFormModal" data-static>
+  <div class="modal stl-modal" role="dialog" aria-modal="true" aria-labelledby="stlFormTitle">
+    <div class="stl-modal-head">
+      <div class="modal-title" id="stlFormTitle">新增官方动作</div>
+      <button type="button" class="stl-x" id="stlFormClose" aria-label="关闭">×</button>
+    </div>
+    <form id="stlForm" class="stl-form">
+      <div class="stl-form-grid">
+        <label class="stl-field">
+          <span>动作名称 *</span>
+          <input class="input" name="name" maxlength="100" required autocomplete="off" placeholder="如：杠铃卧推">
+        </label>
+        <label class="stl-field">
+          <span>别名 / 英文名</span>
+          <input class="input" name="alias" maxlength="160" autocomplete="off" placeholder="可空">
+        </label>
+        <label class="stl-field">
+          <span>分类 *</span>
+          <select class="select" name="category" id="stlFormCategory" required></select>
+        </label>
+        <label class="stl-field">
+          <span>主要部位 *</span>
+          <select class="select" name="body_part" id="stlFormPart" required></select>
+        </label>
+        <label class="stl-field">
+          <span>动作模式</span>
+          <select class="select" name="movement_pattern" id="stlFormPattern"></select>
+        </label>
+        <label class="stl-field">
+          <span>所需器械</span>
+          <input class="input" name="equipment" maxlength="160" autocomplete="off" placeholder="如：杠铃、卧推凳">
+        </label>
+        <label class="stl-field stl-full">
+          <span>目标肌群</span>
+          <input class="input" name="target_muscles" maxlength="255" autocomplete="off" placeholder="如：胸大肌、三角肌前束、肱三头肌">
+        </label>
+        <label class="stl-field stl-full">
+          <span>动作步骤</span>
+          <textarea class="input" name="steps" rows="3" maxlength="5000"></textarea>
+        </label>
+        <label class="stl-field stl-full">
+          <span>关键要点</span>
+          <textarea class="input" name="cues" rows="3" maxlength="5000"></textarea>
+        </label>
+        <label class="stl-field stl-full">
+          <span>常见错误</span>
+          <textarea class="input" name="common_mistakes" rows="2" maxlength="5000"></textarea>
+        </label>
+        <label class="stl-field stl-full">
+          <span>替代方案</span>
+          <textarea class="input" name="alternatives" rows="2" maxlength="5000"></textarea>
+        </label>
+        <label class="stl-field stl-full">
+          <span>备注 / 适用场景</span>
+          <textarea class="input" name="notes" rows="2" maxlength="5000"></textarea>
+        </label>
+      </div>
+      <div class="stl-images-block">
+        <div class="stl-images-head">
+          <span>动作图片（最多 6 张，第一张为封面）</span>
+          <label class="btn btn-sm stl-upload-btn">
+            <input type="file" id="stlImageInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
+            <span id="stlUploadLabel">＋ 上传图片</span>
+          </label>
+        </div>
+        <div class="stl-images" id="stlFormImages"></div>
+        <div class="stl-images-tip" id="stlUploadTip"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="stlFormCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="stlFormSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/system_training_library.js?v=20261229a"></script>
+{% endblock %}

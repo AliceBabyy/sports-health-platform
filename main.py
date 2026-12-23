@@ -112,6 +112,7 @@ from app.modules.system.router_pages import router as system_pages
 from app.modules.system.router_api import router as system_api
 from app.modules.training_library.router_pages import router as training_library_pages
 from app.modules.training_library.router_api import router as training_library_api
+from app.modules.training_library.router_media import router as training_library_media
 from app.modules.diet.router_pages import router as diet_pages
 from app.modules.diet.router_api import router as diet_api
 from app.modules.file.router_api import router as file_api
@@ -147,6 +148,7 @@ _include(system_api)
 _include(knowledge_api)
 _include(training_library_pages)
 _include(training_library_api)
+_include(training_library_media)
 _include(diet_pages)
 _include(diet_api)
 _include(file_api)

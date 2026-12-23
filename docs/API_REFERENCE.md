@@ -49,12 +49,12 @@
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
-| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config` | 6 | 42 | 48 |
+| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library` | 7 | 48 | 55 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
-| 健身动作库 training_library | `/training-library`、`/api/training-library` | 1 | 5 | 6 |
+| 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **29** | **206** | **235** |
+| **合计** | — | **30** | **213** | **243** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -330,7 +330,7 @@
 
 ## 16. 系统管理 system
 
-> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）与 `ai_config/`（AI 来源/模型/功能路由配置）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
+> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）、`ai_config/`（AI 来源/模型/功能路由配置）与官方动作库维护（`/system/training-library`、`/api/system/training-library`）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -340,6 +340,7 @@
 | `GET /system/personas` | 无 | 无 | HTML 页面 | 内置角色列表、编辑区、工具/技能勾选；左栏固定「通用对话」管理普通会话范围 |
 | `GET /system/skills` | 无 | 无 | HTML 页面 | 内置技能列表、声明式定义编辑、基础信息与试运行/运行记录 |
 | `GET /system/ai` | 无 | 无 | HTML 页面 | AI 配置工作台：来源、模型清单与 7 个功能路由 |
+| `GET /system/training-library` | 无 | 无 | HTML 页面 | 官方动作库维护页（桌面模板 `system/training_library.html`，手机模板 `mobile/system/training_library.html`）：官方动作增删改查与多图维护 |
 | `GET /api/system/users-management` | Query | `keyword`（可选，匹配用户名或昵称）、`role`（可选，`管理员`/`普通用户`）、`status`（可选，`启用`/`停用`）、`page`（默认 1）、`page_size`（默认 20，最大 100） | 分页包 + `summary{total,active,disabled,admins,normal}`，`list[]` 元素为 `system_user`（A.26） | 用户列表：筛选、分页与全局账号统计 |
 | `GET /api/system/users-management/users/{user_id}` | 路径参数 + Query | 路径 `user_id`；Query `log_page`（默认 1）、`log_page_size`（默认 50，最大 100） | `system_user_detail`（A.27） | 用户详情：基础信息、聚合统计、分页访问记录、活动时间线及各模块数据痕迹 |
 | `POST /api/system/users-management/users` | JSON | `username`、`password`、`display_name`、`gender`（可空：`男`/`女`）、`age`（可空，1~120 整数）、`role`（`管理员`/`普通用户`，默认 `普通用户`）、`status`（`启用`/`停用`，默认 `启用`）；`extra=forbid` | `system_user`（A.26，201） | 新建用户账号；校验用户名唯一与长度、密码 6 位以上、昵称必填 |
@@ -382,6 +383,12 @@
 | `PUT /api/system/ai-config/routes/{feature_key}` | 路径参数 + JSON | `feature_key`（须与路径一致）、`model_alias`、`timeout_seconds`（可空）、`params_override`、`enabled`、`remark` | 路由对象 | 配置单个功能点；`feature_key` 限定为代码登记的 7 个键，保存时按能力契约校验 |
 | `DELETE /api/system/ai-config/routes/{feature_key}` | 路径参数 | 无 | `{ok:true}` | 删除路由；该功能变为未配置，调用时直接报错，不回落 `.env` |
 | `POST /api/system/ai-config/apply` | 无 | 无 | `{ok:true, source, providers, models, routes}` | 清空运行时快照并立即重读三表（保存本身已自动刷新，此接口用于手动兜底） |
+| `GET /api/system/training-library` | 查询参数 | `q`（关键词，≤80，可空）、`body_part`（部位枚举，可空）、`category`（分类枚举，可空）、`movement_pattern`（动作模式枚举，可空）、`equipment`（标准器械类型或关键词，可重复传参多选，可空）、`page`（≥1，默认 1）、`page_size`（1~200，默认 100） | `{list:[training_library_item（A.31）], total, page, page_size, pages, keyword, counts:{total,with_images}, options}` | 管理员分页列出官方动作（仅 `owner_user_id IS NULL`），按 id 升序；筛选值非法返回 400 |
+| `POST /api/system/training-library` | JSON | 同 `POST /api/training-library` 的字段（`name`、`body_part` 必填），另可传 `images`（图片 key 数组，≤6，元素须形如 `exercises/<32位hex>.webp`）；`extra=forbid` | `training_library_item`（A.31，201） | 新建官方动作（`owner_user_id=NULL`、`source=official`）；与已有官方动作重名 409 |
+| `POST /api/system/training-library/images` | Multipart | `file`（必填，JPG/PNG/WebP，≤5MB） | `{key, url, thumb_url, width, height}`（201） | 上传官方动作配图：校验后转 WebP 主图（最长边 ≤1600）与缩略图（最长边 ≤480）并去 EXIF，写入公共媒体目录；非图片 400 |
+| `GET /api/system/training-library/{item_id}` | 路径参数 | 无 | `training_library_item`（A.31） | 官方动作详情；不存在或非官方动作返回 404 |
+| `PUT /api/system/training-library/{item_id}` | 路径参数 + JSON | 同新建的可选字段（均不可为 `null`，至少传一个），`images` 传新 key 列表时整体替换；`extra=forbid` | `training_library_item`（A.31） | 局部更新官方动作与图片列表；重名 409；被移除且不再被任何动作引用的图片文件自动清理 |
+| `DELETE /api/system/training-library/{item_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除官方动作，同时清理该动作的全部用户启用/收藏状态与不再被引用的图片文件 |
 
 > 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录、访问日志中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
 >
@@ -394,6 +401,8 @@
 > 内置技能口径：平台技能固定 `scope=system`，普通用户在 `/agent/skills` 只读，管理员在 `/system/skills` 维护。代码技能定义由 `app/modules/agent/skills/platform.py` 注册，定义只读、删除 400；名称/描述/分类/斜杠别名/状态可在管理接口调整，不新增版本，保存后重建系统图。提示词技能可新建、编辑并被版本化，定义只承载 `{schema_version:1, prompt}`（1~4000 字）；声明式技能可新建、编辑并被版本化，定义仍走既有 DSL 白名单。保存/启停/删除后服务端重建常驻系统图并清空按用户图缓存，立即生效。删除被内置角色 `skill_grants` 显式引用的技能返回 409；`key` 创建后不可修改。
 >
 > AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写，也是运行时唯一模型配置来源；`.env` 不保存模型名、地址、密钥或模型超时。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），`api_key_env` 仅引用进程环境变量；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值；删除/停用路由后该功能直接报错，不回落 `.env`。
+>
+> 官方动作库口径：`/system/training-library` 与 `/api/system/training-library` 仅管理员可访问，受 `/system`、`/api/system` 前缀门禁与 `get_admin_user` 双重保护。官方动作指 `training_library.owner_user_id IS NULL` 的行（全局一份，全员可见）；管理员可增删改查并维护每个动作最多 6 张图片（`images` 为有序 key 数组，第一张为封面）。图片上传后写公共媒体目录，数据库只存相对 key，`url` / `thumb_url` 为 `/media/exercises/...` 站内地址；删除或替换图片时只清理不再被任何动作引用的文件（主图 + 缩略图）。官方动作删除会级联清理 `training_library_user_state` 中对应的用户状态。用户侧接口见第 18 节。
 
 ## 17. 内置知识库 knowledge
 
@@ -421,18 +430,19 @@
 
 ## 18. 健身动作库 training_library
 
-> 健身动作库是每个用户独立的动作主数据（`app/modules/training_library`），页面 `GET /training-library` 登录即可访问，桌面与手机端各一套模板（手机端入口在「我的」主页「健身工具」，桌面端入口在侧栏「个人信息与档案 → 健身动作库管理」）。所有读写按当前登录用户隔离，访问他人动作返回 404；同一用户内动作名称唯一，重名返回 409；删除为物理删除；`enabled` 只控制 AI 默认查询与页面筛选，不影响动作保留。普通用户注册、管理员新建用户会从初始动作库（1324 条：45 条精编 + 1279 条清洗数据）复制一份，`source` 标记为 `initial`；生产存量用户由建表迁移写入前 45 条、再由全量迁移补齐新增的 1279 条（`ON CONFLICT (user_id, name) DO NOTHING`，不覆盖已有修改/启停）。页面新建为 `user`，AI 工具新建为 `ai`。页面列表每页 100 条（手机 50 条），底部「加载更多」按页追加。AI 对话通过只读工具 `get_training_library` 查询启用动作，通过受控写工具 `create_training_library_item` / `update_training_library_item` / `delete_training_library_item` 维护当前用户动作库。
+> 健身动作库（`app/modules/training_library`）由「官方动作（全局一份）」与「用户自定义动作」组成：`training_library.owner_user_id IS NULL` 为官方动作（初始 1324 条，全员可见，仅管理员可在 `/system/training-library` 维护），非空为用户自定义动作（仅创建者可见）。页面 `GET /training-library` 登录即可访问，桌面与手机端各一套模板（手机端入口在「我的」主页「健身工具」，桌面端入口在侧栏「个人信息与档案 → 健身动作库管理」）。每个用户对任一动作的 `enabled` / `favorited` 状态单独保存在 `training_library_user_state`（无记录按 `enabled=true`、`favorited=false`），互不影响。用户对官方动作只能查看详情、启停、收藏（`PUT` 仅接受 `enabled` / `favorited`，改内容或删除返回 403）；自定义动作可增删改查。可见范围内重名返回 409（自定义动作不能与官方动作或自己已有自定义动作重名），越权或不存在返回 404，删除为物理删除。页面列表每页 100 条（手机 50 条），底部「加载更多」按页追加，`scope` 切换「全部动作 / 收藏动作 / 我的自定义动作」。AI 对话通过只读工具 `get_training_library`（支持 `scope`）查询，通过受控写工具 `create_training_library_item` / `update_training_library_item` / `delete_training_library_item` 维护（官方动作仅可改 `enabled` / `favorited`）。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /training-library` | 无 | 无 | HTML 页面 | 健身动作库管理页（桌面模板 `training_library/index.html`，手机模板 `mobile/training_library/index.html`） |
-| `GET /api/training-library` | 查询参数 | `q`（关键词，≤80，可空）、`body_part`（部位枚举，可空）、`category`（`力量`/`有氧`/`拉伸与灵活性`，可空）、`movement_pattern`（动作模式枚举，可空）、`equipment`（标准器械类型或关键词，可重复传参实现多选，如 `equipment=哑铃&equipment=杠铃`；单项 ≤80、最多 50 项，可空；多选命中任意一个即返回）、`enabled`（bool，可空）、`page`（≥1，默认 1）、`page_size`（1~200，默认 100） | `{list:[training_library_item（A.31）], total, page, page_size, pages, keyword, counts:{total,enabled,disabled}, options:{body_parts[],categories[],movement_patterns[],equipment_types[]}}` | 当前用户动作库分页列表；启用项排在前面，其余按 id 升序；筛选值非法返回 400 |
-| `POST /api/training-library` | JSON | `name`（1~100，必填）、`body_part`（必填，枚举）、`alias`（≤160，可空）、`category`（默认 `力量`）、`movement_pattern`（默认空串）、`target_muscles`（≤255）、`equipment`（≤160）、`steps`、`cues`、`common_mistakes`、`alternatives`、`notes`（均 ≤5000，可空）、`enabled`（默认 `true`）；`extra=forbid` | `training_library_item`（A.31，201） | 新建动作；同用户重名返回 409 |
-| `GET /api/training-library/{item_id}` | 路径参数 | 无 | `training_library_item`（A.31） | 动作详情；不存在或属于他人返回 404 |
-| `PUT /api/training-library/{item_id}` | 路径参数 + JSON | 同新建的可选字段（均不可为 `null`，至少传一个；`extra=forbid`） | `training_library_item`（A.31） | 局部更新动作；启停统一传 `enabled`；同用户重名 409，越权 404 |
-| `DELETE /api/training-library/{item_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除动作，删除后不可恢复；不存在或属于他人返回 404 |
+| `GET /training-library` | 无 | 无 | HTML 页面 | 健身动作库页（桌面模板 `training_library/index.html`，手机模板 `mobile/training_library/index.html`） |
+| `GET /api/training-library` | 查询参数 | `scope`（视图：`all` 全部动作（默认）/ `favorites` 收藏动作 / `mine` 我的自定义动作）、`q`（关键词，≤80，可空）、`body_part`（部位枚举，可空）、`category`（`力量`/`有氧`/`拉伸与灵活性`，可空）、`movement_pattern`（动作模式枚举，可空）、`equipment`（标准器械类型或关键词，可重复传参实现多选，如 `equipment=哑铃&equipment=杠铃`；单项 ≤80、最多 50 项，可空；多选命中任意一个即返回）、`enabled`（bool，可空）、`page`（≥1，默认 1）、`page_size`（1~200，默认 100） | `{list:[training_library_item（A.31）], total, page, page_size, pages, keyword, scope, counts:{all,favorites,mine,enabled,disabled}, options:{body_parts[],categories[],movement_patterns[],equipment_types[]}}` | 当前用户可见动作分页列表（官方 + 我的）；启用项排在前面，其余按 id 升序；`scope` 或筛选值非法返回 400 |
+| `POST /api/training-library` | JSON | `name`（1~100，必填）、`body_part`（必填，枚举）、`alias`（≤160，可空）、`category`（默认 `力量`）、`movement_pattern`（默认空串）、`target_muscles`（≤255）、`equipment`（≤160）、`steps`、`cues`、`common_mistakes`、`alternatives`、`notes`（均 ≤5000，可空）、`enabled`（默认 `true`）；`extra=forbid` | `training_library_item`（A.31，201） | 新建「我的自定义动作」（`source=user`）；与官方动作或自己已有自定义动作重名返回 409 |
+| `GET /api/training-library/{item_id}` | 路径参数 | 无 | `training_library_item`（A.31） | 动作详情（官方或自己的自定义动作）；不存在或不可见返回 404 |
+| `PUT /api/training-library/{item_id}` | 路径参数 + JSON | 新建的可选字段（均不可为 `null`，至少传一个）、`favorited`（bool，收藏状态）、`enabled`（bool，启用状态）；`extra=forbid` | `training_library_item`（A.31） | 局部更新：自定义动作可改内容与状态；官方动作仅接受 `enabled` / `favorited`（夹带其他字段返回 403）；重名 409，越权/不存在 404 |
+| `DELETE /api/training-library/{item_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除自定义动作；官方动作返回 403；不存在或不可见返回 404 |
+| `GET /media/exercises/{filename}` | 路径参数 | 无 | `image/webp` 图片流（`Cache-Control: public, max-age=31536000, immutable`） | 公开只读的动作配图：主图 `<32位hex>.webp`，缩略图 `<32位hex>-thumb.webp`；文件名不合法或文件不存在返回 404 |
 
-> 动作库口径：动作字段取值由后端枚举校验——`category ∈ {力量, 有氧, 拉伸与灵活性}`，`body_part ∈ {胸, 背, 肩, 手臂, 下肢, 臀部, 核心, 全身, 颈部}`，`movement_pattern` 可为空或 `{水平推, 垂直推, 水平拉, 垂直拉, 膝主导, 髋主导, 单关节, 核心, 全身, 拉伸, 活动度, 放松}`。`source` 仅后端写入，接口不接受 `user_id` / `source` / 时间字段。列表 `counts` 为当前用户全库统计，不随筛选变化；`options` 为固定枚举清单，其中 `equipment_types` 为 31 类标准器械类型（自重/哑铃/杠铃/绳索/固定器械/弹力带/史密斯机/壶铃/负重/健身球/曲杠/倒蹬机/药球/泡沫轴/辅助器械/瑜伽垫/波速球/健腹轮/墙面/单杠/双杠/六角杠/战绳/固定单车/椭圆机/踏步机/滑雪测功仪/上肢测功仪/大锤/轮胎/门框）。`equipment` 支持单值或重复传参多选：每个值传标准类型时按 `EQUIPMENT_TYPE_ALIASES` 展开多个别名做模糊匹配（如 `固定器械` 覆盖推胸机/下拉机/腿举机等，`绳索` 覆盖龙门架/拉力器，`弹力带` 覆盖阻力带），传非标准值时按单个关键词模糊匹配；多个 `equipment` 值之间取并集（OR），重复值去重，单项超过 80 字或非空项超过 50 个返回 400。删除不影响已有健身计划或记录。
+> 动作库口径：动作字段取值由后端枚举校验——`category ∈ {力量, 有氧, 拉伸与灵活性}`，`body_part ∈ {胸, 背, 肩, 手臂, 下肢, 臀部, 核心, 全身, 颈部}`，`movement_pattern` 可为空或 `{水平推, 垂直推, 水平拉, 垂直拉, 膝主导, 髋主导, 单关节, 核心, 全身, 拉伸, 活动度, 放松}`。`source` 仅后端写入（`official` 官方 / `user` 页面新建 / `ai` 助手新建），接口不接受 `user_id` / `source` / 时间字段。列表 `counts` 为当前用户全库统计（`all/favorites/mine/enabled/disabled`），不随筛选变化；`options` 为固定枚举清单，其中 `equipment_types` 为 31 类标准器械类型（自重/哑铃/杠铃/绳索/固定器械/弹力带/史密斯机/壶铃/负重/健身球/曲杠/倒蹬机/药球/泡沫轴/辅助器械/瑜伽垫/波速球/健腹轮/墙面/单杠/双杠/六角杠/战绳/固定单车/椭圆机/踏步机/滑雪测功仪/上肢测功仪/大锤/轮胎/门框）。`equipment` 支持单值或重复传参多选：每个值传标准类型时按 `EQUIPMENT_TYPE_ALIASES` 展开多个别名做模糊匹配（如 `固定器械` 覆盖推胸机/下拉机/腿举机等，`绳索` 覆盖龙门架/拉力器，`弹力带` 覆盖阻力带），传非标准值时按单个关键词模糊匹配；多个 `equipment` 值之间取并集（OR），重复值去重，单项超过 80 字或非空项超过 50 个返回 400。动作图片只存相对 key（`exercises/<32位hex>.webp`），接口返回 `{key,url,thumb_url}`，删除不影响已有健身计划或记录。
 
 ## 19. 饮食管理 diet
 
@@ -847,14 +857,17 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` / `name` | 主键 / 动作名称（同一用户内唯一，≤100） |
+| `id` / `name` | 主键 / 动作名称（官方动作内唯一；用户自定义动作在同一用户内唯一且不能与官方动作重名，≤100） |
 | `alias` | 别名 / 英文名（≤160，可空串） |
 | `category` / `body_part` | 分类（`力量`/`有氧`/`拉伸与灵活性`）/ 主要部位（胸/背/肩/手臂/下肢/臀部/核心/全身/颈部） |
 | `movement_pattern` | 动作模式，可为空串 |
 | `target_muscles` / `equipment` | 目标肌群（≤255）/ 所需器械（≤160） |
 | `steps` / `cues` / `common_mistakes` / `alternatives` / `notes` | 动作步骤 / 关键要点 / 常见错误 / 替代方案 / 备注（均 ≤5000，可空串） |
-| `enabled` | 是否启用；默认 `true`，停用后 AI 默认查询不返回，页面仍可见并可重新启用 |
-| `source` | 来源：`initial` 初始动作库 / `user` 页面新建 / `ai` 助手新建 |
+| `images` | 有序图片数组 `[{key, url, thumb_url}]`，最多 6 张，第一张为封面；官方动作由管理员维护，自定义动作当前为空数组 |
+| `enabled` | 当前用户是否启用（来自 `training_library_user_state`，无记录默认 `true`）；停用后 AI 默认查询不返回，页面仍可见并可重新启用 |
+| `favorited` | 当前用户是否收藏（来自 `training_library_user_state`，无记录默认 `false`） |
+| `is_official` / `editable` / `deletable` | 是否官方动作（`owner_user_id IS NULL`）/ 当前用户是否可编辑内容 / 是否可删除（官方动作均为 `false`） |
+| `source` | 来源：`official` 官方动作 / `user` 页面新建 / `ai` 助手新建 |
 | `created_at` / `updated_at` | 创建 / 更新时间（ISO datetime） |
 
 ### A.32 饮食对象 DietFoodBrief / DietFoodDetail / DietRecord / DietDailySummary / DietGoalInfo

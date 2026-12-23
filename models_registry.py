@@ -7,7 +7,7 @@ from app.modules.body.models import (  # noqa: F401
     BodyDimensionsRecord,
 )
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem  # noqa: F401
-from app.modules.training_library.models import TrainingLibraryItem  # noqa: F401
+from app.modules.training_library.models import TrainingLibraryItem, TrainingLibraryUserState  # noqa: F401
 from app.modules.diet.models import (  # noqa: F401
     DietFoodAlias,
     DietFoodPortion,

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261222d">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261229a">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page" data-view="desktop">
   <div class="page-head tl-head">
@@ -11,6 +11,12 @@
     <div class="page-head-actions tl-head-actions">
       <button type="button" class="btn btn-primary" id="tlAddBtn">＋ 新增动作</button>
     </div>
+  </div>
+
+  <div class="tl-tabs" id="tlTabs" role="tablist" aria-label="动作视图">
+    <button type="button" class="tl-tab is-active" role="tab" aria-selected="true" data-scope="all">全部动作 <span class="tl-tab-count" id="tlCountAll">0</span></button>
+    <button type="button" class="tl-tab" role="tab" aria-selected="false" data-scope="favorites">收藏动作 <span class="tl-tab-count" id="tlCountFav">0</span></button>
+    <button type="button" class="tl-tab" role="tab" aria-selected="false" data-scope="mine">我的自定义动作 <span class="tl-tab-count" id="tlCountMine">0</span></button>
   </div>
 
   <div class="tl-toolbar" role="search">
@@ -34,11 +40,12 @@
       <table class="tbl tl-table">
         <thead>
           <tr>
-            <th style="width:22%">动作</th>
-            <th style="width:20%">部位与分类</th>
-            <th style="width:14%">器械</th>
-            <th style="width:20%">目标肌群</th>
-            <th style="width:76px">启用</th>
+            <th style="width:24%">动作</th>
+            <th style="width:18%">部位与分类</th>
+            <th style="width:13%">器械</th>
+            <th style="width:18%">目标肌群</th>
+            <th style="width:68px">启用</th>
+            <th style="width:58px">收藏</th>
             <th style="width:174px">操作</th>
           </tr>
         </thead>
@@ -63,8 +70,10 @@
       <button type="button" class="tl-x" id="tlDetailClose" aria-label="关闭">×</button>
     </div>
     <div class="tl-detail-body" id="tlDetailBody"></div>
-    <div class="modal-actions">
+    <div class="modal-actions tl-detail-actions">
       <button type="button" class="btn" id="tlDetailClose2">关闭</button>
+      <button type="button" class="btn" id="tlDetailToggle">停用</button>
+      <button type="button" class="btn" id="tlDetailFav">收藏</button>
       <button type="button" class="btn btn-primary" id="tlDetailEdit">编辑</button>
     </div>
   </div>
@@ -140,5 +149,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261222d"></script>
+<script src="/static/js/training_library.js?v=20261229a"></script>
 {% endblock %}

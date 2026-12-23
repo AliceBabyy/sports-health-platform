@@ -10,6 +10,7 @@ from app.modules.system.personas.router_pages import router as personas_pages
 from app.modules.system.skills.router_pages import router as skills_pages
 from app.modules.system.ai_config.router_pages import router as ai_config_pages
 from app.modules.knowledge.router_pages import router as knowledge_pages
+from app.modules.training_library.router_admin_pages import router as training_library_admin_pages
 
 router = APIRouter(prefix="/system")
 router.include_router(scheduler_pages)
@@ -18,3 +19,4 @@ router.include_router(personas_pages)
 router.include_router(skills_pages)
 router.include_router(ai_config_pages)
 router.include_router(knowledge_pages)
+router.include_router(training_library_admin_pages)

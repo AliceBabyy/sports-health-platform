@@ -14,6 +14,7 @@ backups/
 
 # 统一文件模块上传目录（运行时数据，不入库）
 uploads/
+media/
 
 # IDE
 .idea/

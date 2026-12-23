@@ -27,8 +27,8 @@ from app.modules.agent.tools.web_search import WEB_SEARCH_TOOL_NAME
 
 MAX_HISTORY_MESSAGES = 20
 
-# 续写模式取值：写入 agent_chat.v19 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
-AGENT_CHAT_PROMPT_ID = "agent_chat.v19"
+# 续写模式取值：写入 agent_chat.v20 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
+AGENT_CHAT_PROMPT_ID = "agent_chat.v20"
 RUN_MODE_NORMAL = "常规"
 RUN_MODE_CONTINUE = "续写"
 

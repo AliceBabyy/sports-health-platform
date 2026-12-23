@@ -1,4 +1,4 @@
-"""健身动作库只读工具：按当前用户查询已启用动作（不读取其他用户数据）。
+"""健身动作库只读工具：按当前用户查询可见动作（官方动作 + 自己的自定义动作，不读取其他用户数据）。
 
 动作库是结构化主数据，训练原理 / 动作讲解仍在内置知识库；制定或调整健身计划前，
 先按目标部位和关键词查询动作库，优先从用户动作库中选动作、看要点与替代方案。
@@ -32,10 +32,11 @@ async def get_training_library(
     movement_pattern: str | None = None,
     equipment: str | list[str] | None = None,
     include_disabled: bool = False,
+    scope: str | None = None,
     limit: int | None = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """查询当前用户自己的健身动作库，返回动作名称、部位、器械、目标肌群、步骤、要点、常见错误与替代方案。
+    """查询当前用户的健身动作库（官方动作 + 自己的自定义动作），返回动作名称、部位、图片、启用/收藏状态与动作说明。
 
     什么时候用：
     - 制定、调整或讲解健身计划前，先按目标部位 / 关键词查询当前用户已启用的动作库，
@@ -50,10 +51,12 @@ async def get_training_library(
     - movement_pattern：限定动作模式，如 水平推 / 水平拉 / 膝主导 / 髋主导 / 核心 / 拉伸；
     - equipment：按器械类型或关键词过滤，可传单个字符串或字符串数组（多选）；标准类型如 自重 / 哑铃 / 杠铃 / 绳索 / 固定器械 / 弹力带 / 壶铃 / 史密斯机 / 健身球 等，多选时命中任意一个即返回，也支持任意器械关键词；
     - include_disabled：默认 false，只返回启用动作；用户要看已停用动作时传 true；
+    - scope：视图范围，all（默认，全部动作）/ favorites（只看用户收藏的动作）/ mine（只看用户自建的自定义动作）；
     - limit：返回条数，默认 20，最多 50。
 
     返回 items[] 每项带 id、name、alias、category、body_part、movement_pattern、
-    target_muscles、equipment、steps、cues、common_mistakes、alternatives、notes、enabled。
+    target_muscles、equipment、steps、cues、common_mistakes、alternatives、notes、images、enabled、favorited、
+    is_official（true 表示官方动作，只读，用户只能启用/停用或收藏）、editable。
     动作库为空或筛选无结果时如实说明，不要编造动作。
     """
     uid = _user_id(config)
@@ -75,6 +78,7 @@ async def get_training_library(
                 category=category or "",
                 movement_pattern=movement_pattern or "",
                 equipment=equipment or "",
+                scope=(scope or "all").strip() or "all",
                 enabled=None if include_disabled else True,
                 page=1,
                 page_size=limit,

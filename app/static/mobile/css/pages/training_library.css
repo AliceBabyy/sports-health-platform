@@ -464,3 +464,121 @@
   min-height: 42px;
   font-size: 14px;
 }
+/* 视图切换（手机端三等分，触控高度 ≥40px） */
+.tl-mobile-page .tl-tabs {
+  display: flex;
+  gap: 0;
+  margin: 0 0 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tl-mobile-page .tl-tab {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tl-mobile-page .tl-tab.is-active { color: var(--color-text); font-weight: 500; }
+
+.tl-mobile-page .tl-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.tl-mobile-page .tl-tab-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bg-section);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-mobile-page .tl-tab.is-active .tl-tab-count {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+/* 卡片头部：缩略图 + 收藏 + 启停 */
+.tl-item-main { display: flex; align-items: flex-start; gap: 9px; min-width: 0; flex: 1; }
+.tl-thumb-mobile { width: 48px; height: 48px; border-radius: 9px; }
+.tl-item-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+
+.tl-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tl-fav-btn.is-on { color: #d99a1c; }
+.tl-item-fav { background: rgba(217, 154, 28, 0.05); }
+
+.tl-tag-official {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.tl-tag-mine { background: var(--tag-good-bg); color: var(--tag-good-fg); }
+.tl-tag-fav { background: rgba(217, 154, 28, 0.14); color: #a06f0a; }
+
+/* 详情图片（两列）与说明 */
+.tl-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0 12px;
+}
+
+.tl-gallery-item {
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-section);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.tl-gallery-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.tl-detail-note {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--bg-section);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tl-detail-actions { flex-wrap: wrap; }
+.tl-detail-actions .btn[hidden] { display: none; }

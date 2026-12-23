@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # 统一文件模块（/file）：本地存储目录（相对路径以项目根为基准，容器内为 /app/uploads）与单张上传上限
     upload_dir: str = "uploads"
     file_upload_max_bytes: int = 5 * 1024 * 1024
+    # 公共媒体目录（官方动作库图片等全局共享资源）：相对路径以项目根为基准，容器内为 /app/media
+    media_dir: str = "media"
     # AI Agent（V2.2 基础问答）：流式 SSE、上下文 token 预算、checkpointer 独立 schema
     agent_stream_enabled: bool = True
     agent_context_token_budget: int = 12000

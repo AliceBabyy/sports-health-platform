@@ -10,7 +10,13 @@ MEAL_LABELS: dict[str, str] = {
 
 SOURCE_SYSTEM = "cn_food_composition_v6"
 SOURCE_CDC = "cn_food_composition_cdc"
+SOURCE_MEXT = "jp_mext_2020"
+SOURCE_USDA = "usda_fdc"
+SOURCE_HK_CFS = "hk_cfs"
 SOURCE_CUSTOM = "custom"
+
+# 后导入的来源与既有系统食物同名时只保留先导入版本，避免重复条目
+DEDUPE_BY_NAME_SOURCES = (SOURCE_CDC, SOURCE_MEXT, SOURCE_USDA, SOURCE_HK_CFS)
 
 ALIAS_TYPES = ("english", "pinyin", "initials", "common")
 ALIAS_LABELS: dict[str, str] = {

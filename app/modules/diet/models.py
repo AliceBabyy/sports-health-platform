@@ -45,7 +45,8 @@ class DietFoodsLibrary(Base):
         Index("ix_diet_foods_library_owner", "owner_user_id"),
         Index("ix_diet_foods_library_category", "category_l1", "category_l2"),
         CheckConstraint(
-            "source IN ('cn_food_composition_v6', 'cn_food_composition_cdc', 'custom')",
+            "source IN ('cn_food_composition_v6', 'cn_food_composition_cdc', "
+            "'jp_mext_2020', 'usda_fdc', 'hk_cfs', 'custom')",
             name="ck_diet_foods_library_source",
         ),
         CheckConstraint("owner_user_id IS NULL OR source = 'custom'", name="ck_diet_foods_library_owner_source"),
@@ -76,7 +77,7 @@ class DietFoodsLibrary(Base):
     gi: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True, comment="升糖指数 GI")
     extra_nutrients: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="其余营养成分 jsonb")
     raw_values: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="核心字段原始文本 jsonb")
-    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源：cn_food_composition_v6 / cn_food_composition_cdc / custom")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源：cn_food_composition_v6 / cn_food_composition_cdc / jp_mext_2020 / usda_fdc / hk_cfs / custom")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 

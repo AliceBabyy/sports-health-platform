@@ -1,4 +1,5 @@
-"""食物库导入逻辑（数据来源：Sanotsu/china-food-composition-data 增强版 CSV + GI JSON）。
+"""食物库导入逻辑（数据来源：Sanotsu/china-food-composition-data 增强版 CSV + GI JSON，
+以及按同一行结构组织的后补来源：中国疾控中心 CDC、日本 MEXT、USDA FDC、香港 CFS）。
 
 - 解析：CSV「食物成分表标准版（第 6 版）」汇总；Tr 记 0、— 记空、带 * 脚注的数值去星号解析、un 记空。
 - 落库：按 food_code 幂等 upsert 系统食物（owner_user_id IS NULL），并重建英文名/全拼/首字母/俗称别名
@@ -14,7 +15,7 @@ from typing import Any, Iterable
 
 from sqlalchemy.orm import Session
 
-from app.modules.diet.constants import SOURCE_CDC, SOURCE_SYSTEM
+from app.modules.diet.constants import DEDUPE_BY_NAME_SOURCES, SOURCE_SYSTEM
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodPortion,
@@ -107,6 +108,19 @@ PORTION_SEEDS: tuple[tuple[str, str, float, int], ...] = (
     ("猪肉（瘦）", "1 份", 100.0, 1),
     ("牛肉（代表值，瘦，fat3g）", "1 份", 100.0, 1),
     ("燕麦", "1 份", 40.0, 1),
+    # 官方参考食物（意面 / 拉面 / 奶茶等）
+    ("意大利面（干制）［意面、通心粉］", "1 份", 100.0, 1),
+    ("意大利面（水煮）［意面、通心粉］", "1 碗", 200.0, 1),
+    ("意大利面（炒制）［意面、通心粉］", "1 份", 250.0, 1),
+    ("新鲜意面（生）［意面］", "1 份", 100.0, 1),
+    ("拉面（中华面，水煮）［拉面、中华面］", "1 碗", 200.0, 1),
+    ("方便面（油炸，含调料，煮后）［方便面、泡面］", "1 碗", 350.0, 1),
+    ("乌冬面（水煮）［乌冬、乌龙面］", "1 碗", 250.0, 1),
+    ("拉面（牛肉汤面）［拉面、牛肉拉面］", "1 碗", 500.0, 1),
+    ("拉面（鸡肉汤面）［拉面、鸡肉拉面］", "1 碗", 500.0, 1),
+    ("港式奶茶［奶茶］", "1 杯", 300.0, 1),
+    ("珍珠奶茶［波霸奶茶］", "1 杯", 500.0, 1),
+    ("焗肉酱意粉［肉酱意面、意式肉酱面］", "1 份", 300.0, 1),
 )
 
 _MISSING_MARKS = {"", "—", "–", "-", "--", "/", "…", "...", "un", "UN"}
@@ -186,6 +200,8 @@ def row_to_food_fields(row: dict[str, Any]) -> dict[str, Any]:
         fields["raw_values"][col] = (row.get(col) or "").strip()
     if row.get("detailUrl"):
         fields["raw_values"]["detailUrl"] = str(row["detailUrl"])
+    if row.get("note"):
+        fields["raw_values"]["note"] = str(row["note"])
     return fields
 
 
@@ -260,8 +276,8 @@ def import_foods(db: Session, rows: Iterable[dict[str, Any]], gi_data: Iterable[
         stats["total"] += 1
         food = existing.get(fields["food_code"])
         if food is None:
-            # 疾控补充库与成分表第 6 版有少量同名食物（如豆油/花生油），只保留先导入的版本
-            if fields["source"] == SOURCE_CDC and fields["name_norm"] in system_names:
+            # 补充类目/官方参考来源与既有食物同名时，只保留先导入的版本
+            if fields["source"] in DEDUPE_BY_NAME_SOURCES and fields["name_norm"] in system_names:
                 stats["skipped"] += 1
                 continue
             food = DietFoodsLibrary(owner_user_id=None, **fields)
@@ -322,3 +338,8 @@ def ensure_source_foods_exist(db: Session, source: str) -> bool:
         .first()
         is not None
     )
+
+
+def ensure_sources_foods_exist(db: Session, sources: Iterable[str]) -> bool:
+    """判断一组来源的系统食物是否都已导入。"""
+    return all(ensure_source_foods_exist(db, source) for source in sources)

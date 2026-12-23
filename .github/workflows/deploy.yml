@@ -42,6 +42,9 @@ jobs:
             # 导入中国疾控中心补充类目（常见菜/快餐/零食/饮料/调味品等，幂等：已有 CDC 来源数据直接跳过）
             docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --cdc --ensure-cdc \
               || echo "疾控补充食物库导入失败，已跳过（部署完成后可手动重跑 import_diet_foods.py --cdc）"
+            # 导入日本/美国/香港官方参考食物（意面/拉面/奶茶等精选条目，幂等：各来源均已有数据跳过）
+            docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --reference --ensure-reference \
+              || echo "官方参考食物导入失败，已跳过（部署完成后可手动重跑 import_diet_foods.py --reference）"
 
             # 等待应用就绪并验证 /login 返回 200
             ok=0

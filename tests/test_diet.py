@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
 COMMON_ALIAS_MIGRATION = ROOT / "scripts" / "migrations" / "20261224_diet_food_common_aliases.sql"
 TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261225_diet_foods_expand_taxonomy.sql"
+REFERENCE_MIGRATION = ROOT / "scripts" / "migrations" / "20261226_diet_foods_reference_sources.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -528,6 +529,10 @@ def test_taxonomy_classification_two_level():
     assert classify_category("调味品类", "酱油") == ("油脂调味", "调味品")
     assert classify_category("婴幼儿食品", "婴幼儿配方粉") == ("其他", "婴幼儿食品")
     assert classify_category("其它", "") == ("其他", "其他")
+    # 官方参考来源直接写本体系的两级分类名
+    assert classify_category("主食谷薯", "面及面制品", "意大利面（水煮）") == ("主食谷薯", "面及面制品")
+    assert classify_category("速食快餐", "中西快餐", "拉面（牛肉汤面）") == ("速食快餐", "中西快餐")
+    assert classify_category("饮料酒水", "软饮料", "港式奶茶") == ("饮料酒水", "软饮料")
 
 
 def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
@@ -571,6 +576,88 @@ def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
     assert dumpling.raw_values["detailUrl"] == "https://nlc.chinanutri.cn/fq/foodinfo/1330.html"
 
 
+def test_reference_sources_import_search_and_portions(db, seeded):
+    from app.modules.diet import reference_source
+
+    user = _user(db, "diet_reference_user")
+    rows = reference_source.get_reference_foods()
+    assert len(rows) == 12
+    assert {r["source"] for r in rows} == {"jp_mext_2020", "usda_fdc", "hk_cfs"}
+    assert len({r["foodCode"] for r in rows}) == 12
+    assert importer.ensure_sources_foods_exist(db, reference_source.REFERENCE_SOURCES) is False
+
+    stats = importer.import_foods(db, rows, None)
+    assert stats["inserted"] == 12 and stats["skipped"] == 0
+    assert importer.ensure_sources_foods_exist(db, reference_source.REFERENCE_SOURCES) is True
+
+    pasta = _food_by_name(db, "意大利面（水煮）［意面、通心粉］")
+    assert pasta.source == "jp_mext_2020" and pasta.food_code == "mext_1064"
+    assert (pasta.category_l1, pasta.category_l2) == ("主食谷薯", "面及面制品")
+    assert pasta.energy_kcal == Decimal("150.0") and pasta.energy_kj == Decimal("636.0")
+    assert pasta.protein_g == Decimal("5.8") and pasta.fat_g == Decimal("0.9")
+    assert pasta.carb_g == Decimal("29.7") and pasta.fiber_g == Decimal("3.0")
+    assert pasta.sodium_mg == Decimal("460.0")
+    assert pasta.raw_values["detailUrl"] == reference_source.MEXT_URL
+    aliases = {a.alias: a.alias_type for a in db.query(DietFoodAlias).filter(DietFoodAlias.food_id == pasta.id)}
+    assert aliases.get("意面") == "common" and aliases.get("通心粉") == "common"
+    assert aliases.get("意大利面（水煮）［意面、通心粉］") is None
+    assert any(t == "pinyin" for t in aliases.values()) and any(t == "initials" for t in aliases.values())
+    portions = {p.unit_name: float(p.grams) for p in db.query(DietFoodPortion).filter(DietFoodPortion.food_id == pasta.id)}
+    assert portions.get("1 碗") == 200.0
+
+    ramen = _food_by_name(db, "拉面（牛肉汤面）［拉面、牛肉拉面］")
+    assert ramen.source == "usda_fdc" and ramen.category_l1 == "速食快餐"
+    assert ramen.energy_kcal == Decimal("137.0") and ramen.sodium_mg == Decimal("353.0")
+    assert ramen.raw_values["detailUrl"] == "https://fdc.nal.usda.gov/food-details/2709154/nutrients"
+
+    milk_tea = _food_by_name(db, "港式奶茶［奶茶］")
+    assert milk_tea.source == "hk_cfs" and (milk_tea.category_l1, milk_tea.category_l2) == ("饮料酒水", "软饮料")
+    assert milk_tea.energy_kcal == Decimal("44.0") and milk_tea.sodium_mg == Decimal("38.0")
+    assert "D=每毫升1.047克" in milk_tea.raw_values["note"]
+    assert milk_tea.raw_values["detailUrl"] == reference_source.HK_CFS_URL
+    tea_portions = {p.unit_name: float(p.grams) for p in db.query(DietFoodPortion).filter(DietFoodPortion.food_id == milk_tea.id)}
+    assert tea_portions.get("1 杯") == 300.0
+
+    # 中文、俗称、拼音、英文都能命中
+    for keyword, expected in (
+        ("意面", "意大利面"),
+        ("意大利面", "意大利面"),
+        ("拉面", "拉面"),
+        ("牛肉拉面", "拉面（牛肉汤面）"),
+        ("奶茶", "港式奶茶"),
+        ("珍珠奶茶", "珍珠奶茶"),
+        ("yidalimian", "意大利面"),
+        ("naicha", "奶茶"),
+        ("spaghetti", "意大利面"),
+        ("tapioca", "珍珠奶茶"),
+    ):
+        results = search.search_foods(db, user.id, keyword, limit=10)["list"]
+        assert results and any(expected in r["name"] for r in results), (keyword, [r["name"] for r in results])
+
+    # 查重仍生效：新编码但同名（规范化后）跳过
+    duplicate = dict(rows[0], foodCode="mext_dup_for_test")
+    stats = importer.import_foods(db, [duplicate], None)
+    assert stats["inserted"] == 0 and stats["skipped"] == 1
+    assert db.query(DietFoodsLibrary).filter(DietFoodsLibrary.food_code == "mext_dup_for_test").first() is None
+
+
+def test_reference_sources_migration_and_pipeline():
+    sql = REFERENCE_MIGRATION.read_text(encoding="utf-8")
+    for source in ("jp_mext_2020", "usda_fdc", "hk_cfs", "cn_food_composition_v6", "cn_food_composition_cdc", "custom"):
+        assert source in sql
+    assert "DROP CONSTRAINT IF EXISTS ck_diet_foods_library_source" in sql
+    assert "ADD CONSTRAINT ck_diet_foods_library_source" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.source" in sql
+    assert "CREATE INDEX" not in sql and "ALTER TABLE diet_foods_library ADD COLUMN" not in sql
+
+    script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")
+    assert "--reference" in script and "--ensure-reference" in script
+    workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "import_diet_foods.py --reference --ensure-reference" in workflow
+    deploy_ps1 = (ROOT / "scripts" / "deploy_update.ps1").read_text(encoding="utf-8")
+    assert "import_diet_foods.py --reference --ensure-reference" in deploy_ps1
+
+
 def test_templates_navigation_and_static_assets():
     for rel in ("diet/index.html", "mobile/diet/index.html"):
         templates.env.get_template(rel)
@@ -607,8 +694,10 @@ def test_templates_navigation_and_static_assets():
     script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")
     assert "import_foods" in script and "--ensure" in script and "from-remote" in script
     assert "--cdc" in script and "--ensure-cdc" in script
+    assert "--reference" in script and "--ensure-reference" in script
     workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
     assert "import_diet_foods.py --cdc --ensure-cdc" in workflow
+    assert "import_diet_foods.py --reference --ensure-reference" in workflow
 
 
 def test_import_script_registers_user_model_before_mapper_config():

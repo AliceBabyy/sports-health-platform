@@ -131,6 +131,10 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
     l2 = (category_l2 or "").strip()
     nm = (name or "").strip()
 
+    # 官方参考来源直接使用本体系的两级分类名
+    if (l1, l2) in _L2_ORDER:
+        return _result(l1, l2)
+
     # ---- Sanotsu 中国食物成分表第 6 版 ----
     if l1 in _SANOTSU_UNIFORM_L2:
         return _result("肉蛋奶豆", _SANOTSU_UNIFORM_L2[l1])

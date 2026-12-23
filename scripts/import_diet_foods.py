@@ -6,6 +6,8 @@
     python scripts/import_diet_foods.py --from-remote
     python scripts/import_diet_foods.py --path D:\\data\\diet
     python scripts/import_diet_foods.py --from-remote --ensure   # 已有系统食物则跳过
+    python scripts/import_diet_foods.py --cdc --ensure-cdc        # 中国疾控中心补充类目
+    python scripts/import_diet_foods.py --reference --ensure-reference  # 日本/美国/香港官方参考食物
 
 数据只写入数据库，不进入仓库（源数据声明仅用于个人学习研究）。
 """
@@ -57,7 +59,32 @@ def main() -> int:
     parser.add_argument("--ensure", action="store_true", help="系统食物库已有数据时直接跳过")
     parser.add_argument("--cdc", action="store_true", help="导入中国疾控中心食物营养成分查询平台补充类目")
     parser.add_argument("--ensure-cdc", action="store_true", help="疾控补充食物来源已有数据时直接跳过")
+    parser.add_argument("--reference", action="store_true", help="导入日本 MEXT / USDA / 香港 CFS 精选参考食物（意面、拉面、奶茶等）")
+    parser.add_argument("--ensure-reference", action="store_true", help="官方参考食物各来源均已有数据时直接跳过")
     args = parser.parse_args()
+
+    if args.reference:
+        from app.modules.diet import reference_source
+
+        if args.ensure_reference:
+            with SessionLocal() as check_db:
+                if importer.ensure_sources_foods_exist(check_db, reference_source.REFERENCE_SOURCES):
+                    print("官方参考食物库已有数据，跳过导入")
+                    return 0
+        rows = reference_source.get_reference_foods()
+        with SessionLocal() as db:
+            try:
+                stats = importer.import_foods(db, rows, None)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                print(f"导入失败：{exc}")
+                return 1
+        print(
+            f"官方参考食物导入完成：共 {stats['total']} 条，新增 {stats['inserted']}，"
+            f"更新 {stats['updated']}，跳过同名 {stats['skipped']}；"
+            f"重建别名 {stats['aliases']} 组；份量 {stats['portions']} 条"
+        )
+        return 0
 
     if args.cdc:
         from app.modules.diet import cdc_source

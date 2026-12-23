@@ -21,6 +21,7 @@ dependencies = [
     "apscheduler>=3.11,<4",
     "cryptography>=50.0.2",
     "pypinyin>=0.56.0",
+    "pillow>=13.0.0",
 ]
 
 [project.optional-dependencies]

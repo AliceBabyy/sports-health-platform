@@ -15,6 +15,7 @@
 # 运行产物
 logs
 backups
+uploads
 *.log
 server_8010.log*
 *.bak

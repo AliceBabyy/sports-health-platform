@@ -17,6 +17,11 @@ class AppError(Exception):
         super().__init__(message)
 
 
+def is_json_path(path: str) -> bool:
+    """返回 JSON 还是 HTML 的路径判定：/api 轨道与 /file 文件接口统一走 JSON 错误体。"""
+    return path.startswith("/api") or path == "/file" or path.startswith("/file/")
+
+
 class RedirectRequest(Exception):
     """页面路由内部重定向（如未登录 303 → /login）。"""
 
@@ -28,7 +33,7 @@ class RedirectRequest(Exception):
 def register_exception_handlers(app, templates: Jinja2Templates) -> None:
     @app.exception_handler(AppError)
     async def app_error_handler(request: Request, exc: AppError):
-        if request.url.path.startswith("/api"):
+        if is_json_path(request.url.path):
             return JSONResponse(
                 status_code=exc.status,
                 content={"code": exc.code, "error": exc.message},
@@ -44,7 +49,7 @@ def register_exception_handlers(app, templates: Jinja2Templates) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
-        if request.url.path.startswith("/api"):
+        if is_json_path(request.url.path):
             return JSONResponse(status_code=422, content={"code": "VALIDATION_ERROR", "error": "请求参数无效"})
         return templates.TemplateResponse(
             request, resolve_template(request, "error.html"), {"error_code": 422, "error_message": "请求参数无效"}, status_code=422

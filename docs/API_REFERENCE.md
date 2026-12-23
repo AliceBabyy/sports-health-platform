@@ -12,6 +12,8 @@
 | 页面轨 | `app/modules/*/router_pages.py` | `/xxx` | Jinja2 HTML | 303 → `/login` |
 | API 轨 | `app/modules/*/router_api.py` | `/api/xxx` | JSON | 401 `{code:"UNAUTHORIZED", error:"未登录或会话已过期"}` |
 
+> 文件模块（`app/modules/file/router_api.py`，前缀 `/file`）与 API 轨同口径：未登录 401、错误体 `{code, error}`、按登录用户隔离，返回图片字节流或 JSON。
+
 ### 1.2 公共约定
 
 | 项 | 约定 |
@@ -25,7 +27,7 @@
 | 单位 | 时长存秒 `duration_s`，距离存米 `distance_m`，重量存 kg；界面展示时换算。游泳页按「分钟 + 秒」录入，由后端换算 `duration_s` |
 | 两态 | 健身/游泳/舞蹈统一 `status`：`planned`（计划）/ `recorded`（记录）；统计只计 `recorded` |
 | 归属 | 三运动与状态记录按主表 id 定位，一日可多条；身材 4 表按 `(user_id, record_date)` 唯一 |
-| 文件 | xlsx 导入上限 20MB；AI 导入图片最多 3 张、单张 ≤ 2MB，仅 JPG/PNG/WebP |
+| 文件 | xlsx 导入上限 20MB；AI 导入图片最多 3 张、单张 ≤ 2MB，仅 JPG/PNG/WebP；统一文件接口 `/file/upload` 单张 ≤ 5MB，仅 JPG/PNG/WebP，服务端统一转 WebP（原图最长边 ≤1600、缩略图 ≤480）并剥离 EXIF |
 | 派生值 | BMI、配速、划频、趋势、周期阶段、经期/周期长度均实时计算，不落库 |
 
 ### 1.3 模块索引
@@ -51,7 +53,8 @@
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library` | 1 | 5 | 6 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
-| **合计** | — | **29** | **202** | **231** |
+| 文件 file | `/file` | 0 | 4 | 4 |
+| **合计** | — | **29** | **206** | **235** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -452,7 +455,18 @@
 | `GET /api/diet/goal` | 查询参数 | `activity_level`（`sedentary`/`light`/`moderate`/`active`/`very_active`，可空）、`goal_type`（`lose`/`maintain`/`gain`，可空）；传入时仅用于预览自动推荐，不落库 | `diet_goal_info`（A.32） | 读取每日目标：保存设置、自动推荐值（含 BMR/TDEE 与缺失资料原因）与当前生效目标 |
 | `PUT /api/diet/goal` | JSON | `mode`（`auto`/`manual`，必填）、`activity_level`（同枚举，默认 `light`）、`goal_type`（同枚举，默认 `maintain`）、`target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），仅 `manual` 时四项必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标；`manual` 缺项返回 400 且不改库；切回 `auto` 时清空手动值 |
 
-## 20. 响应对象字典
+## 20. 文件 file
+
+> 统一文件模块（`app/modules/file`）：图片上传、读取、删除的公共入口，前缀 `/file`。图片字节存本地磁盘（`UPLOAD_DIR`，容器内 `/app/uploads`，宿主机 `./uploads` 挂载），数据库表 `files` 只存元数据（`storage_key` / `thumb_key` / 尺寸 / `sha256`）。上传时服务端统一校验（仅 JPG/PNG/WebP，单张 ≤ 5MB，最长边压到 1600）、按 EXIF 方向旋正并剥离 EXIF、转 WebP 并生成缩略图（最长边 ≤ 480）；`purpose` 仅作分类（`body_photo` / `diet_photo` / `training_photo` / `exercise_photo` / `avatar` / `other`），权限一律按上传者隔离：读/删非本人文件返回 404。返回的 `url` / `thumb_url` 是站内相对地址，前端不接触存储 key 与域名。存储走 `storage.py` 的 `StorageBackend` 抽象，后续切对象存储只需新增实现。
+
+| 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
+| --- | --- | --- | --- | --- |
+| `POST /file/upload` | Multipart | `file`（必填，JPG/PNG/WebP，≤5MB）、`purpose`（可空，默认 `other`；枚举见上） | `file_object`（A.33） | 上传一张图片：转码去 EXIF、生成缩略图、写元数据，返回文件对象 |
+| `GET /file/{file_id}/thumb` | 路径参数 | 无 | `image/webp` 图片流（`Cache-Control: private, max-age=86400`） | 读取本人文件的缩略图（最长边 ≤480）；不存在或属于他人 404 |
+| `GET /file/{file_id}` | 路径参数 | 无 | `image/webp` 图片流（`Cache-Control: private, max-age=86400`） | 读取本人文件原图（最长边 ≤1600）；不存在或属于他人 404 |
+| `DELETE /file/{file_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人文件（元数据 + 存储中的原图与缩略图）；不存在或属于他人 404 |
+
+## 21. 响应对象字典
 
 ### A.1 分页包
 
@@ -895,10 +909,22 @@
 | `auto_reason` | `auto` 为 `null` 时的缺失原因文案（如「需先完善性别、年龄…」） |
 | `effective` | 当前生效目标 `{target_kcal, protein_g, fat_g, carb_g}`，`auto` 且资料不全时为 `null` |
 
-## 21. 维护
+### A.33 文件对象 FileObject
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 文件 id |
+| `purpose` | 用途键（`body_photo` / `diet_photo` / `training_photo` / `exercise_photo` / `avatar` / `other`） |
+| `url` | 原图站内地址：`/file/{id}` |
+| `thumb_url` | 缩略图站内地址：`/file/{id}/thumb` |
+| `width` / `height` | 原图宽高（px，已按最长边 1600 压缩后） |
+| `size_bytes` | 原图（WebP）字节数 |
+| `created_at` | 上传时间（ISO datetime） |
+
+## 22. 维护
 
 - 本文件人工维护，不由代码自动生成；只增删改与代码一致的内容。
 - 新增、删除、改方法、改路径、改入参/出参、改权限或改返回形态时，同步修改对应模块表格与 1.3 的计数。
-- 复用度高的响应对象只在响应对象字典（第 20 节）定义一次，模块表格引用对象名，不重复展开。
+- 复用度高的响应对象只在响应对象字典（第 21 节）定义一次，模块表格引用对象名，不重复展开。
 - 本文件只写接口契约；业务规则、算法口径和实现细节见 `docs/ARCHITECTURE.md` 与各专项文档。
 - 完整维护契约见根目录 `AGENTS.md` 第六节。

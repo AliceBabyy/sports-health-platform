@@ -51,6 +51,8 @@ services:
     volumes:
       # 日志落到宿主机，容器重建不丢
       - ./logs:/app/logs
+      # 统一文件模块（/file）上传的图片：放宿主机仓库外目录，容器重建与部署不覆盖
+      - ./uploads:/app/uploads
     healthcheck:
       test:
         - CMD

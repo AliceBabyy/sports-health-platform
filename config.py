@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     ai_import_max_images: int = 3
     ai_import_max_image_bytes: int = 2 * 1024 * 1024
     ai_import_max_prompt_chars: int = 2000
+    # 统一文件模块（/file）：本地存储目录（相对路径以项目根为基准，容器内为 /app/uploads）与单张上传上限
+    upload_dir: str = "uploads"
+    file_upload_max_bytes: int = 5 * 1024 * 1024
     # AI Agent（V2.2 基础问答）：流式 SSE、上下文 token 预算、checkpointer 独立 schema
     agent_stream_enabled: bool = True
     agent_context_token_budget: int = 12000

@@ -3,7 +3,7 @@
 只记录与账号行为相关的轻量痕迹：
 - POST /login 成功 / 失败 / 忘记：login、login_failed
 - GET /logout：logout
-- 已登录用户打开页面（GET，非 /api、非 /static、非登录注册登出资源）：page
+- 已登录用户打开页面（GET，非 /api、非 /static、非 /file、非登录注册登出资源）：page
 
 任何写入异常都只记日志，不阻塞业务响应。
 """
@@ -17,7 +17,7 @@ from app.modules.system.users.models import UserAccessLog
 
 logger = logging.getLogger(__name__)
 
-SKIP_PREFIXES = ("/api", "/static")
+SKIP_PREFIXES = ("/api", "/static", "/file")
 SKIP_PATHS = ("/login", "/register", "/logout", "/manifest.webmanifest", "/sw.js", "/favicon.ico")
 
 
@@ -63,7 +63,7 @@ def record_access(
 
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
-    """已登录用户的页面访问痕迹中间件；跳过 API、静态资源与登录/登出路由。"""
+    """已登录用户的页面访问痕迹中间件；跳过 API、/file、静态资源与登录/登出路由。"""
 
     def __init__(self, app, session_factory):
         super().__init__(app)

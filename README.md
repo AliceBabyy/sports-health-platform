@@ -25,6 +25,7 @@ AI 基础设施已接入 LangChain 与 OpenAI 兼容协议。V2.0 最初在代�
 `app/modules/knowledge/` 负责管理员维护的内置知识库（`/system/knowledge` 页面、`/api/knowledge` 接口，只收 Markdown，复用同一套切块与关键词口径；源文件统一放 `app/ai/knowledge/<kb_key>/`，由 `scripts/sync_knowledge.py` 同步），
 `app/modules/training_library/` 负责用户隔离的健身动作库（`/training-library` 页面、`/api/training-library` 接口，表 `training_library`，1324 条初始动作，支持增删改查、启停与按器械类型多选筛选；桌面入口「个人信息与档案 → 健身动作库管理」，手机「我的 → 健身工具」），
 `app/modules/diet/` 负责饮食管理 P0+P1（`/diet` 页面、`/api/diet` 接口，5 张 `diet_*` 表：系统食物库 `diet_foods_library` + 自定义食物、别名、常用份量、饮食记录、每日目标；只做吃的记录，支持拼音/首字母搜索、两级分类浏览、常用份量按钮 + 克数输入、目标自动推荐与手动设置；桌面侧栏「运动」下方独立「饮食」，手机底栏独立「饮食」Tab；系统食物库由 `scripts/import_diet_foods.py --from-remote --ensure` 导入第 6 版 1677 条，另由 `--cdc --ensure-cdc` 导入中国疾控中心补充类目约 459 条、由 `--reference --ensure-reference` 导入日本 MEXT / USDA FDC / 香港 CFS 精选 12 条意面/拉面/奶茶等参考食物，均统一为 10 大类 + 小类两级分类），
+`app/modules/file/` 负责统一文件模块（`/file` 接口：`POST /file/upload`、`GET /file/{id}`、`GET /file/{id}/thumb`、`DELETE /file/{id}`；表 `files` 只存元数据，图片字节存宿主机 `uploads` 目录；上传统一校验 JPG/PNG/WebP ≤5MB、按 EXIF 旋正并剥离元数据、转 WebP 原图 + 缩略图；读删按上传者隔离；`storage.py` 抽象预留对象存储实现），
 `app/ai/runtime/` 管调用和结构化校验，`app/ai/tools/` 预留外部工具适配入口，`app/ai/embedding.py` 管向量化调用
 （`EMBEDDING_DIM=1024`，OpenAI 兼容 `/embeddings`，换维度须同步改 `notes.embedding` 与 `note_chunks.embedding` 列），
 Agent 的只读业务工具在 `app/modules/agent/tools/`。

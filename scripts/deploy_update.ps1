@@ -28,7 +28,7 @@ Remove-Item $pkg -Force -ErrorAction SilentlyContinue
 Push-Location $root
 try {
     tar -czf $pkg `
-        --exclude=.venv --exclude=.git --exclude=backups --exclude=logs `
+        --exclude=.venv --exclude=.git --exclude=backups --exclude=logs --exclude=uploads `
         --exclude=__pycache__ --exclude=.pytest_cache --exclude=.idea `
         --exclude=./.env --exclude=.env.docker `
         --exclude="*.log*" --exclude="*.tar.gz" .

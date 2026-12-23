@@ -12,6 +12,9 @@ __pycache__/
 # 容器与备份产物
 backups/
 
+# 统一文件模块上传目录（运行时数据，不入库）
+uploads/
+
 # IDE
 .idea/
 .vscode/

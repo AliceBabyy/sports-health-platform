@@ -9,6 +9,7 @@
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';        // 是否从总览点日期格「＋ 计划」过来
   const isToday = window.INIT_IS_TODAY === true;    // 仅当日开放「完成训练」（后端强校验）
+  const isMobileView = document.body.classList.contains('mobile-view');   // 手机端：计划卡用「开始训练」，其余端保持「完成训练」
 
   const state = {
     plans: window.INIT_PLANS || [],   // 当日计划列表（planned 在前、recorded 沉底）
@@ -83,10 +84,14 @@
     const items = p.items || [];
     // 已记录计划为历史快照：卡片内不提供操作（编辑/删除/设为今日计划入口在训练历史列表）
     // 2026-11-04 起「完成训练」不限当日：任意日期的计划均可一键转记录
+    // 2026-12-23 手机端改为「开始训练」：进入训练模式（计时 + 可编辑），结束后新建记录、原计划保留；桌面端不变
+    const planBtn = isMobileView
+      ? '<button type="button" class="btn btn-sm btn-primary" data-act="start" data-id="' + p.id + '">开始训练</button>'
+      : '<button type="button" class="btn btn-sm btn-primary" data-act="complete" data-id="' + p.id + '">完成训练</button>';
     const actions = recorded ? '' :
       '<button type="button" class="btn btn-sm" data-act="edit" data-id="' + p.id + '">编辑</button>' +
       '<button type="button" class="btn btn-sm btn-danger" data-act="del" data-id="' + p.id + '">删除</button>' +
-      '<button type="button" class="btn btn-sm btn-primary" data-act="complete" data-id="' + p.id + '">完成训练</button>';
+      planBtn;
     const rows = items.length
       ? items.map(itemRowHtml).join('')
       : '<tr><td colspan="4" class="pc-empty">' + (recorded ? '暂无动作数据' : '暂无动作，点击下方「＋ 添加训练动作」添加。') + '</td></tr>';
@@ -226,6 +231,10 @@
             .then(function () { App.toast('计划已删除'); location.reload(); })
             .catch(err => App.toast(err.message, true));
         });
+      return;
+    }
+    if (btn.dataset.act === 'start') {
+      if (window.TrainingMode) window.TrainingMode.startFromPlan(plan);
       return;
     }
     if (btn.dataset.act === 'complete') {
@@ -838,6 +847,9 @@
     App.closeModal('modalImport');
     if (importCreated > 0) setTimeout(function () { location.reload(); }, 200);
   });
+
+  // 手机端训练模式结束时复用练后心得弹窗（training_mode.js 在手机端模板单独加载）
+  window.TrainingPage = { openTrainingNote: openTrainingNote };
 
   /* ---------- 初始化：周视图常驻 + 当日详情 ---------- */
   loadWeek();

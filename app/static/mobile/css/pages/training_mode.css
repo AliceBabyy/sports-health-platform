@@ -1,0 +1,356 @@
+/* 手机端健身「训练模式」样式（2026-12-23）：只给手机端用，对齐现有纯白 + 发丝线 + 细体标题 + 薄荷绿主按钮。
+   组成：页头「开始训练」按钮、底部停靠的「训练中」条、全屏训练工作台、开始选择抽屉、结束确认抽屉。
+   注意：本文件在 extra_css 中加载，早于 ui-v3.css，因此关键属性带 !important / 高优先级选择器。 */
+
+body.mobile-view #btnStartTraining {
+  color: #10936a !important;
+  border-color: #2cc58f !important;
+  font-weight: 600 !important;
+}
+body.mobile-view #btnStartTraining:active { background: #f1fbf7 !important; }
+
+/* ---------- 底部停靠的「训练中」条（贴在 tabbar 上方，非浮卡） ---------- */
+body.mobile-view .tm-dock {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  background: #fff;
+  border-top: 1px solid #eeeeee;
+  box-sizing: border-box;
+}
+body.mobile-view .tm-dock[hidden] { display: none !important; }
+body.mobile-view.tm-active .content { padding-bottom: 66px; }
+body.mobile-view .tm-dot { width: 6px; height: 6px; border-radius: 50%; background: #2cc58f; flex: none; }
+body.mobile-view .tm-dot.amber { background: #e8b25c; }
+body.mobile-view .tm-dock-tx {
+  flex: 1; min-width: 0;
+  font-size: 12.5px; color: #8c8c8c;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.mobile-view .tm-dock-tx b { font-weight: 400; color: #3f3f3f; font-size: 13px; }
+body.mobile-view .tm-dock-tm {
+  flex: none;
+  font-size: 14px; font-weight: 600; color: #10936a;
+  font-variant-numeric: tabular-nums;
+}
+body.mobile-view .tm-dock-go {
+  flex: none;
+  height: auto !important; min-height: 0 !important;
+  padding: 4px 0 4px 6px !important;
+  margin: 0;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  font-size: 12.5px; font-weight: 600; color: #10936a;
+  line-height: 1.4;
+}
+
+/* ---------- 全屏训练工作台（z-index 低于 modal-mask=100，确认弹窗/庆祝弹窗自然浮在其上） ---------- */
+body.mobile-view .tm-overlay {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column;
+  background: #fff;
+  color: #4a4f52;
+  letter-spacing: 0;
+  font-family: "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+body.mobile-view .tm-overlay[hidden] { display: none !important; }
+body.mobile-view .tm-overlay *, body.mobile-view .tm-overlay *::before, body.mobile-view .tm-overlay *::after { box-sizing: border-box; }
+body.mobile-view.tm-open { overflow: hidden; }
+
+body.mobile-view .tm-head {
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 0;
+}
+body.mobile-view .tm-hbtn {
+  display: inline-flex; align-items: center; gap: 2px;
+  height: auto !important; min-height: 36px !important;
+  margin: 0; padding: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  font-size: 14px; font-weight: 400; color: #9a9a9a;
+  line-height: 1.4;
+}
+body.mobile-view .tm-hbtn.danger { color: #d9695f; }
+body.mobile-view .tm-hbtn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+body.mobile-view .tm-title-wrap {
+  flex: none;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  padding: 6px 20px 0;
+}
+body.mobile-view .tm-title {
+  font-family: "Microsoft YaHei Light", "Microsoft YaHei UI Light", "PingFang SC", "HarmonyOS Sans SC", sans-serif;
+  font-weight: 300 !important;
+  font-size: 25px; line-height: 1.35; letter-spacing: .02em;
+  color: #3d3d3d;
+  margin: 0;
+}
+body.mobile-view .tm-meta {
+  flex: none;
+  padding-top: 4px;
+  font-size: 12px; line-height: 1.5; color: #a0a0a0; text-align: right;
+}
+
+body.mobile-view .tm-timer-block { flex: none; text-align: center; padding: 12px 20px 0; }
+body.mobile-view .tm-timer {
+  font-family: -apple-system, "Segoe UI Light", "Microsoft YaHei UI Light", "Microsoft YaHei", sans-serif;
+  font-weight: 300;
+  font-size: 50px; line-height: 1.12; letter-spacing: .02em;
+  color: #2f2f2f;
+  font-variant-numeric: tabular-nums;
+}
+body.mobile-view .tm-timer.paused { color: #b9b9b9; }
+body.mobile-view .tm-timer-sub {
+  margin-top: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 12px; color: #a0a0a0;
+  font-variant-numeric: tabular-nums;
+}
+body.mobile-view .tm-pause-btn {
+  margin-top: 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px !important; min-height: 34px !important;
+  padding: 0 20px !important;
+  border-radius: 8px !important;
+  border: 1px solid #d9d9d9 !important;
+  background: #fff !important;
+  color: #5b5b5b !important;
+  font-size: 13px; font-weight: 400;
+  box-shadow: none !important;
+}
+body.mobile-view .tm-pause-btn.fill {
+  border: 0 !important;
+  background: #2cc58f !important;
+  color: #fff !important;
+  font-weight: 500;
+}
+body.mobile-view .tm-pause-btn svg { flex: none; }
+
+body.mobile-view .tm-body {
+  flex: 1; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 0 20px 24px;
+}
+body.mobile-view .tm-sec {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-top: 12px; padding-top: 14px;
+  border-top: 1px solid #eeeeee;
+}
+body.mobile-view .tm-sec b {
+  font-family: "Microsoft YaHei Light", "Microsoft YaHei UI Light", "PingFang SC", sans-serif;
+  font-weight: 400; font-size: 16.5px; color: #3d3d3d;
+}
+body.mobile-view .tm-sec span { font-size: 11.5px; color: #b0b0b0; }
+
+body.mobile-view .tm-card {
+  position: relative;
+  border: 1px solid #eeeeee;
+  border-radius: 14px;
+  padding: 11px 12px 11px 42px;
+  margin-top: 9px;
+  background: #fff;
+}
+body.mobile-view .tm-card .tm-no {
+  position: absolute; left: 12px; top: 11px;
+  width: 21px; height: 21px; border-radius: 50%;
+  background: #f2f3f3; color: #8c9294;
+  font-size: 11.5px; line-height: 21px; text-align: center;
+}
+body.mobile-view .tm-card .tm-name {
+  display: block;
+  width: calc(100% - 28px);
+  height: 30px !important; min-height: 30px !important;
+  margin: 0; padding: 0 0 0 0 !important;
+  border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important;
+  font-size: 15.5px; font-weight: 400; color: #3f3f3f;
+  line-height: 30px;
+  outline: none;
+}
+body.mobile-view .tm-card .tm-name::placeholder { color: #bcbcbc; font-weight: 400; }
+body.mobile-view .tm-card .tm-del {
+  position: absolute; right: 6px; top: 6px;
+  width: 34px; height: 34px !important; min-height: 0 !important;
+  margin: 0; padding: 0 !important;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  color: #c4c4c4; font-size: 14px; line-height: 1;
+}
+body.mobile-view .tm-card .tm-flds {
+  display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 8px;
+  margin-top: 8px;
+}
+body.mobile-view .tm-fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; }
+body.mobile-view .tm-fld > span { font-size: 11px; line-height: 1.3; color: #a5a5a5; }
+body.mobile-view .tm-overlay .tm-box {
+  display: block;
+  width: 100% !important; min-width: 0;
+  height: 36px !important; min-height: 36px !important;
+  margin: 0; padding: 0 10px !important;
+  border: 0 !important; border-radius: 8px !important;
+  background: #f6f6f7 !important; box-shadow: none !important;
+  color: #3f3f3f; font-size: 14.5px; font-weight: 400; line-height: 36px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  -webkit-appearance: none; appearance: none;
+}
+body.mobile-view .tm-overlay .tm-box::placeholder { color: #bcbcbc; font-size: 12px; }
+body.mobile-view .tm-overlay .tm-box.edited { color: #10936a; font-weight: 600; }
+/* 数字输入去掉浏览器自带的上下箭头，避免挤占灰底框 */
+body.mobile-view .tm-overlay .tm-box::-webkit-outer-spin-button,
+body.mobile-view .tm-overlay .tm-box::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+body.mobile-view .tm-overlay .tm-box[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+body.mobile-view .tm-overlay .tm-note {
+  display: block;
+  width: 100%; min-height: 32px !important;
+  margin: 7px 0 0; padding: 7px 10px !important;
+  border: 0 !important; border-radius: 8px !important;
+  background: #f6f6f7 !important; box-shadow: none !important;
+  color: #777; font-size: 12.5px; line-height: 1.5;
+  resize: none; overflow: hidden;
+  font-family: inherit;
+  outline: none;
+}
+body.mobile-view .tm-overlay .tm-note::placeholder { color: #bcbcbc; }
+
+body.mobile-view .tm-add {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  width: 100%;
+  height: 40px !important; min-height: 40px !important;
+  margin: 9px 0 0; padding: 0 !important;
+  border: 0 !important; border-radius: 12px !important;
+  background: #f5f6f7 !important; box-shadow: none !important;
+  color: #7c7c7c; font-size: 13.5px; font-weight: 400;
+}
+
+body.mobile-view .tm-fold { border-top: 1px solid #f2f2f2; }
+body.mobile-view .tm-fold:first-of-type { margin-top: 6px; }
+body.mobile-view .tm-fold-row {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%;
+  height: 42px !important; min-height: 42px !important;
+  margin: 0; padding: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  font-size: 13px; color: #555; font-weight: 400; text-align: left;
+}
+body.mobile-view .tm-fold-r { font-size: 12px; color: #ababab; }
+body.mobile-view .tm-fold-body { padding: 0 0 12px; }
+body.mobile-view .tm-fold-body[hidden] { display: none !important; }
+body.mobile-view .tm-fold-ta {
+  display: block;
+  width: 100%; min-height: 64px;
+  margin: 0; padding: 9px 10px !important;
+  border: 0 !important; border-radius: 8px !important;
+  background: #f6f6f7 !important; box-shadow: none !important;
+  color: #4a4f52; font-size: 13px; line-height: 1.5;
+  font-family: inherit;
+  resize: none; overflow: hidden;
+  outline: none;
+}
+body.mobile-view .tm-fold-ta::placeholder { color: #bcbcbc; }
+
+body.mobile-view .tm-foot {
+  flex: none;
+  padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #fff;
+}
+body.mobile-view .tm-primary {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%;
+  height: 48px !important; min-height: 48px !important;
+  margin: 0; padding: 0 !important;
+  border: 0 !important; border-radius: 10px !important;
+  background: #2cc58f !important; box-shadow: none !important;
+  color: #fff; font-size: 15.5px; font-weight: 500;
+}
+body.mobile-view .tm-primary:active { background: #25b985 !important; }
+body.mobile-view .tm-primary:disabled { opacity: .6; }
+
+/* ---------- 开始训练 · 选择抽屉（复用现有底部抽屉：ui-v3 已提供抓手、圆角 22、标题居中） ---------- */
+body.mobile-view .tm-modal .modal { padding-left: 20px; padding-right: 20px; }
+body.mobile-view .tm-opt {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 2px;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: pointer;
+}
+body.mobile-view .tm-opt-tx { flex: 1; min-width: 0; }
+body.mobile-view .tm-opt-tx b { display: block; font-size: 16px; font-weight: 400; color: #3d3d3d; }
+body.mobile-view .tm-opt-tx span { display: block; font-size: 12.5px; color: #9c9c9c; margin-top: 3px; }
+body.mobile-view .tm-opt-arrow { flex: none; color: #c2c2c2; font-size: 18px; transition: transform .18s ease; }
+body.mobile-view .tm-opt-arrow.down { transform: rotate(90deg); color: #10936a; }
+body.mobile-view .tm-group-label { font-size: 12px; color: #a5a5a5; padding: 14px 2px 2px; }
+body.mobile-view .tm-group-label[hidden], body.mobile-view #tmOtherPlans[hidden] { display: none !important; }
+body.mobile-view .tm-empty-line { font-size: 12.5px; color: #b0b0b0; padding: 10px 2px 6px; }
+body.mobile-view .tm-pl-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 2px;
+  border-bottom: 1px solid #f4f4f4;
+}
+body.mobile-view .tm-pl-row:last-child { border-bottom: 0; }
+body.mobile-view .tm-pl-row .info { flex: 1; min-width: 0; }
+body.mobile-view .tm-pl-row .info b { display: block; font-size: 15px; font-weight: 400; color: #3d3d3d; }
+body.mobile-view .tm-pl-row .info span {
+  display: block; font-size: 12px; color: #9c9c9c; margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.mobile-view .tm-pl-row .go {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 32px !important; min-height: 32px !important;
+  padding: 0 15px !important;
+  border: 0 !important; border-radius: 8px !important;
+  background: #2cc58f !important; box-shadow: none !important;
+  color: #fff; font-size: 12.5px; font-weight: 500;
+}
+body.mobile-view .tm-more {
+  text-align: center; font-size: 12.5px; color: #9a9a9a;
+  padding: 15px 0 6px;
+  cursor: pointer;
+}
+
+/* ---------- 结束训练确认抽屉 ---------- */
+body.mobile-view .tmf-hero { text-align: center; padding-top: 4px; }
+body.mobile-view .tmf-big {
+  font-family: -apple-system, "Segoe UI Light", "Microsoft YaHei UI Light", "Microsoft YaHei", sans-serif;
+  font-weight: 300; font-size: 42px; line-height: 1.15; letter-spacing: .02em;
+  color: #2f2f2f; font-variant-numeric: tabular-nums;
+  margin-top: 10px;
+}
+body.mobile-view .tmf-cap { font-size: 12px; color: #a0a0a0; margin-top: 4px; }
+body.mobile-view .tmf-stats {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  margin-top: 14px; padding: 12px 0;
+  border-top: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0;
+  text-align: center;
+}
+body.mobile-view .tmf-stat + .tmf-stat { border-left: 1px solid #f0f0f0; }
+body.mobile-view .tmf-stat b {
+  display: block;
+  font-family: -apple-system, "Segoe UI Light", "Microsoft YaHei", sans-serif;
+  font-weight: 300; font-size: 24px; line-height: 1.2; color: #3a3a3a;
+  font-variant-numeric: tabular-nums;
+}
+body.mobile-view .tmf-stat span { display: block; font-size: 11px; color: #a5a5a5; margin-top: 3px; }
+body.mobile-view .tmf-rows { margin-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+body.mobile-view .tmf-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+body.mobile-view .tmf-row span { color: #9f9f9f; flex: none; }
+body.mobile-view .tmf-row b { font-weight: 400; color: #4a4a4a; font-variant-numeric: tabular-nums; text-align: right; }
+body.mobile-view .tmf-actions { display: flex; gap: 10px; margin-top: 18px; }
+body.mobile-view .tmf-actions .btn { flex: 1; min-height: 46px !important; height: 46px; margin: 0; font-size: 15px; }
+body.mobile-view .tmf-actions .btn-primary { flex: 1.15; }
+body.mobile-view .tmf-tip { text-align: center; font-size: 11px; color: #b5b5b5; margin-top: 12px; }
+
+@media (max-width: 340px) {
+  body.mobile-view .tm-title { font-size: 22px; }
+  body.mobile-view .tm-timer { font-size: 44px; }
+  body.mobile-view .tm-card .tm-flds { grid-template-columns: 1fr 1fr; }
+  body.mobile-view .tm-card .tm-flds .tm-fld-reps { grid-column: 1 / -1; }
+}

@@ -3,6 +3,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261219e">
 <link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
+<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261223a">
 {% endblock %}
 {% block content %}
 <div class="page-head">
@@ -10,6 +11,7 @@
   <h1>{{ '全部健身记录' if request.query_params.get('records') == '1' else '健身训练' }}</h1>
   <div class="page-desc">一个训练计划一张卡片，卡片内每个动作一行；练完点「完成训练」转为训练记录。</div>
   <div class="page-head-actions">
+    {% if request.query_params.get('records') != '1' %}<button class="btn" id="btnStartTraining" type="button">▶ 开始训练</button>{% endif %}
     <button class="btn" id="btnNewPlan">＋ 计划</button>
     <button class="btn" id="btnNewRecord">＋ 记录</button>
     <span class="actions-divider"></span>
@@ -97,6 +99,98 @@
       </div>
       <div id="historyPagination"></div>
     </div>
+</div>
+
+<!-- 手机端训练模式（2026-12-23）：停靠式训练中条，仅 localStorage 有会话时显示 -->
+<div class="tm-dock" id="trainingDock" hidden>
+  <span class="tm-dot" id="tmDockDot"></span>
+  <div class="tm-dock-tx" id="tmDockTx"></div>
+  <span class="tm-dock-tm" id="tmDockTimer">00:00:00</span>
+  <button type="button" class="tm-dock-go" id="tmDockGo">返回 ›</button>
+</div>
+
+<!-- 训练工作台（全屏）：自由训练 / 按计划训练 共用，计时 + 动作卡可编辑 -->
+<div class="tm-overlay" id="tmOverlay" hidden role="dialog" aria-modal="true" aria-label="训练工作台">
+  <div class="tm-head">
+    <button type="button" class="tm-hbtn" id="tmLeave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>暂离</button>
+    <button type="button" class="tm-hbtn danger" id="tmAbandon">放弃</button>
+  </div>
+  <div class="tm-title-wrap">
+    <div class="tm-title" id="tmTitle">自由训练</div>
+    <div class="tm-meta" id="tmMeta"></div>
+  </div>
+  <div class="tm-timer-block">
+    <div class="tm-timer" id="tmTimer">00:00:00</div>
+    <div class="tm-timer-sub"><span class="tm-dot" id="tmDot"></span><span id="tmStatus">进行中</span></div>
+    <button type="button" class="tm-pause-btn" id="tmPause" data-state="running">暂停</button>
+  </div>
+  <div class="tm-body" id="tmBody">
+    <div class="tm-sec"><b>训练动作</b><span id="tmSecMeta">0 个 · 已自动保存</span></div>
+    <div id="tmItems"></div>
+    <button type="button" class="tm-add" id="tmAddItem">＋ 添加训练动作</button>
+    <div class="tm-fold">
+      <button type="button" class="tm-fold-row" data-fold="warm"><span>热身动作</span><span class="tm-fold-r" id="tmWarmState">未填写 ›</span></button>
+      <div class="tm-fold-body" id="tmWarmBody" hidden>
+        <textarea class="tm-fold-ta" id="tmWarmInput" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组（可换行）"></textarea>
+      </div>
+    </div>
+    <div class="tm-fold">
+      <button type="button" class="tm-fold-row" data-fold="remark"><span>训练备注</span><span class="tm-fold-r" id="tmRemarkState">未填写 ›</span></button>
+      <div class="tm-fold-body" id="tmRemarkBody" hidden>
+        <textarea class="tm-fold-ta" id="tmRemarkInput" maxlength="255" placeholder="如：今天练腿 / 关注深蹲腰部发力（可换行）"></textarea>
+      </div>
+    </div>
+  </div>
+  <div class="tm-foot">
+    <button type="button" class="tm-primary" id="tmFinish">结束训练</button>
+  </div>
+</div>
+
+<!-- 开始训练 · 选择抽屉 -->
+<div class="modal-mask tm-modal" id="modalStartTraining">
+  <div class="modal">
+    <div class="modal-title">开始训练</div>
+    <div class="tm-opt" id="tmOptFree" role="button" tabindex="0">
+      <div class="tm-opt-tx"><b>自由训练</b><span>从空白开始，边练边记，自动计时</span></div>
+      <span class="tm-opt-arrow">›</span>
+    </div>
+    <div class="tm-opt" id="tmOptPlan" role="button" tabindex="0">
+      <div class="tm-opt-tx"><b>按计划训练</b><span>选一条已有计划，边练边改，自动计时</span></div>
+      <span class="tm-opt-arrow" id="tmOptPlanArrow">›</span>
+    </div>
+    <div id="tmPlanGroup" hidden>
+      <div class="tm-group-label" id="tmPlanGroupLabel">今日计划</div>
+      <div id="tmTodayPlans"></div>
+      <div class="tm-more" id="tmMorePlans" role="button" tabindex="0">查看其他日期的计划 ›</div>
+      <div id="tmOtherPlans" hidden></div>
+    </div>
+  </div>
+</div>
+
+<!-- 结束训练确认抽屉 -->
+<div class="modal-mask tm-modal" id="modalFinishTraining">
+  <div class="modal">
+    <div class="modal-title">结束本次训练？</div>
+    <div class="tmf-hero">
+      <div class="tmf-big" id="tmfDuration">00:00:00</div>
+      <div class="tmf-cap">本次训练时长 · 不含暂停</div>
+    </div>
+    <div class="tmf-stats">
+      <div class="tmf-stat"><b id="tmfActs">0</b><span>动作</span></div>
+      <div class="tmf-stat"><b id="tmfSets">0</b><span>总组数</span></div>
+      <div class="tmf-stat"><b id="tmfVol">0</b><span>总容量 kg</span></div>
+    </div>
+    <div class="tmf-rows">
+      <div class="tmf-row"><span>开始 / 结束</span><b id="tmfRange">—</b></div>
+      <div class="tmf-row"><span>保存至</span><b id="tmfSaveTo">—</b></div>
+      <div class="tmf-row"><span>暂停</span><b id="tmfPaused">无</b></div>
+    </div>
+    <div class="tmf-actions">
+      <button type="button" class="btn" id="tmfCancel">继续训练</button>
+      <button type="button" class="btn btn-primary" id="tmfConfirm">结束并保存</button>
+    </div>
+    <div class="tmf-tip">保存后可写练后心得，也可在训练历史中回看与编辑</div>
+  </div>
 </div>
 
 <!-- 完成训练确认弹窗（计划 → 训练记录，二次确认） -->
@@ -255,7 +349,8 @@ window.INIT_DATE = "{{ selected_date }}";
 window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
-<script src="/static/js/training.js?v=20261221f"></script>
+<script src="/static/js/training.js?v=20261223a"></script>
+<script src="/static/js/training_mode.js?v=20261223a"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
 (function () {

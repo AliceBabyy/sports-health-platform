@@ -115,6 +115,15 @@
 - 共享 `training.js` 通过手机模板上的 `data-mobile-timing="1"` 标记切换行为（`showMetrics = recordMode || recorded`），桌面端无该标记，时间区与日期输入保持原样。
 - 验证：390/320px 真实浏览器实测计划编辑时间区 `display:none` 且保存 payload 三项均为 `null`，新建记录时间区紧跟所属日期且并排无溢出，桌面端计划编辑时间区仍显示并保留 2 个日期输入；完整测试 `598 passed`。静态版本 `training.js?v=20261221f`（仅手机模板引用）。
 
+**V2.67 手机端健身「训练模式」（2026-12-23，仅手机端）**：
+- 入口：手机健身页 `.page-head-actions` 首位新增绿色描边 `#btnStartTraining`「▶ 开始训练」（`?records=1` 全部记录归档页不渲染），与「＋ 计划」「＋ 记录」「✦ AI 导入」同排且 390/360px 不换行；计划卡绿色按钮改为「开始训练」（共享 `training.js` 用 `body.mobile-view` 判定，桌面端仍是「完成训练」）。
+- 选择抽屉 `#modalStartTraining`：底部抽屉内「自由训练 / 按计划训练」两行 + 展开后的当日计划列表（绿色小「开始」按钮）+「查看其他日期的计划 ›」懒加载。
+- 训练工作台 `#tmOverlay`（全屏 fixed，z-index 90 低于 modal-mask 100）：顶部「‹ 暂离 / 放弃」、细体标题 + 右侧小灰字（来源或日期）、52px 细体等宽计时、状态点 +「进行中 / 已暂停 mm:ss · HH:MM 开始」、描边「暂停」/ 绿色实心「继续训练」；动作卡复用现有白底 1px `#eee` 圆角 14 + 序号圆点 + 灰底 `#f6f6f7` 圆角 8 输入框 + 自适应备注框；按计划训练时被改字段标绿 `#10936a`；「＋ 添加训练动作」灰底整行；「热身动作 / 训练备注」折叠行展开为自适应文本域；底部通栏绿按钮「结束训练」。
+- 暂离与停靠条：暂离保存草稿并回主页，`body.tm-active` 给 `.content` 追加 66px 底部留白，`#trainingDock` fixed 于 `calc(var(--tabbar-h) + env(safe-area-inset-bottom))` 上方（白底发丝线、绿点 +「训练中 · 自由训练 / 按计划「xx」」+ 实时计时 +「返回 ›」），入口按钮文字变「▶ 继续训练」；刷新后按 localStorage 恢复。
+- 结束确认 `#modalFinishTraining`：沿用底部抽屉，内容为大号细体时长、三栏细线统计（动作 / 总组数 / 总容量 kg）、三行信息（开始 / 结束、保存至、暂停）、灰「继续训练」+ 绿「结束并保存」。
+- 样式独立在 `app/static/mobile/css/pages/training_mode.css`（在 extra_css 加载，早于 ui-v3.css，关键属性用高优先级 + `!important`），逻辑独立在 `app/static/js/training_mode.js`（仅手机模板在 `training.js` 后加载）；`training.js` 仅暴露 `window.TrainingPage.openTrainingNote` 供保存后的庆祝弹窗写心得。
+- 验证：390/360px 真实浏览器 + CDP 全流程实测（入口、选择抽屉、按计划训练、改重量标绿、暂停/继续、新增动作、结束确认、模拟 POST 载荷、庆祝弹窗、自由训练、暂离停靠条、刷新恢复、放弃确认）0 横向溢出、0 脚本错误；POST 载荷 `status=recorded`、`duration_s` 为有效时长且优先于起止推导、`items` 跳过空动作；本地只读库未写入。静态版本 `training.js?v=20261223a`、`training_mode.js?v=20261223a`、`training_mode.css?v=20261223a`。
+
 **V2.57 手机端 Quiet Precision 精修（2026-12-19）**（只作用于手机模板与 `body.mobile-view`）：
 - 视觉重心：沿用白底、薄荷绿和中性浅灰，不换色系；首页当前体重为唯一 34px 主数据，其余基础指标改三列，围度保持三列；页头 26px/300（细体字栈），区块标题 15px/500，工具按钮 400，数字统一 `tabular-nums`。
 - 操作层级：首页和三运动页的前两项新建任务为主/次主按钮，目标设置和导入导出使用低强调文字工具；总览新增 `.ov-report-links` 仅作布局分组，周报/月报与周期导航同一行，原 URL 与业务行为不变。

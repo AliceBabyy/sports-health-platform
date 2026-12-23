@@ -2342,7 +2342,7 @@ CREATE TABLE public.diet_foods_library (
     CONSTRAINT ck_diet_foods_library_energy CHECK (((energy_kcal IS NULL) OR (energy_kcal >= (0)::numeric))),
     CONSTRAINT ck_diet_foods_library_macros CHECK ((((protein_g IS NULL) OR (protein_g >= (0)::numeric)) AND ((fat_g IS NULL) OR (fat_g >= (0)::numeric)) AND ((carb_g IS NULL) OR (carb_g >= (0)::numeric)))),
     CONSTRAINT ck_diet_foods_library_owner_source CHECK (((owner_user_id IS NULL) OR ((source)::text = 'custom'::text))),
-    CONSTRAINT ck_diet_foods_library_source CHECK (((source)::text = ANY ((ARRAY['cn_food_composition_v6'::character varying, 'custom'::character varying])::text[])))
+    CONSTRAINT ck_diet_foods_library_source CHECK (((source)::text = ANY ((ARRAY['cn_food_composition_v6'::character varying, 'cn_food_composition_cdc'::character varying, 'custom'::character varying])::text[])))
 );
 
 
@@ -2399,14 +2399,14 @@ COMMENT ON COLUMN public.diet_foods_library.english_name IS '英文名，可空'
 -- Name: COLUMN diet_foods_library.category_l1; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.diet_foods_library.category_l1 IS '一级分类（如 谷类及其制品），自定义食物为空';
+COMMENT ON COLUMN public.diet_foods_library.category_l1 IS '一级分类（大类）';
 
 
 --
 -- Name: COLUMN diet_foods_library.category_l2; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.diet_foods_library.category_l2 IS '二级分类（如 米饭），自定义食物为空';
+COMMENT ON COLUMN public.diet_foods_library.category_l2 IS '二级分类（小类）';
 
 
 --
@@ -2490,7 +2490,7 @@ COMMENT ON COLUMN public.diet_foods_library.raw_values IS '核心字段原始文
 -- Name: COLUMN diet_foods_library.source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.diet_foods_library.source IS '来源：cn_food_composition_v6 中国食物成分表第6版 / custom 用户自定义';
+COMMENT ON COLUMN public.diet_foods_library.source IS '来源：cn_food_composition_v6 中国食物成分表第6版 / cn_food_composition_cdc 中国疾控中心食物营养成分查询平台 / custom 用户自定义';
 
 
 --

@@ -910,6 +910,9 @@
     });
   }
 
+  /* 供手机端状态快捷记录（食欲）读取当前饮食页选中日期 */
+  window.getDietSelectedDate = function () { return state.date; };
+
   bindHeaderEvents();
   bindRootEvents();
   bindAddModalEvents();

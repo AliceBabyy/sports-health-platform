@@ -627,7 +627,7 @@
     if (rootPaths.indexOf(path) !== -1) return;
     const rules = {
       '/training': '/overview', '/swim': '/overview', '/dance': '/overview',
-      '/state-record': '/overview', '/cycle': '/body',
+      '/state-record': '/overview', '/cycle': '/body', '/body/analysis': '/body',
       '/training-library': '/profile?home=1', '/reports': '/profile?home=1',
       '/profile': '/profile?home=1', '/profile/health-profile': '/profile?home=1',
       '/agent/skills': '/agent', '/agent/personas': '/agent',

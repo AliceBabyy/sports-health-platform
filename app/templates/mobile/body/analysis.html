@@ -1,0 +1,174 @@
+{% extends "mobile/base.html" %}
+{% block title %}数据分析 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/body.css?v=20261219e">{% endblock %}
+{% block content %}
+<div class="page-head body-head analysis-head">
+  <div class="body-head-row"><h1>数据分析</h1></div>
+</div>
+
+<div class="analysis-page">
+<!-- 两张趋势图同卡、竖线分隔：区间档位是公共控件，同时驱动两侧 -->
+<div class="card trend-card">
+  <div class="card-title">
+    <span>趋势折线图 <span class="sub"></span></span>
+    <div class="trend-controls">
+      <div class="trend-nav" id="trendNav">
+        <button type="button" class="btn btn-sm trend-step" id="trendPrev" aria-label="上一区间"
+                data-anchor="{{ initial_trend.prev_anchor or '' }}"{% if not initial_trend.prev_anchor %} disabled{% endif %}>‹</button>
+        <span class="trend-window" id="trendWindowLabel">{{ initial_trend.label }}</span>
+        <button type="button" class="btn btn-sm trend-step" id="trendNext" aria-label="下一区间"
+                data-anchor="{{ initial_trend.next_anchor or '' }}"{% if not initial_trend.next_anchor %} disabled{% endif %}>›</button>
+      </div>
+      <div class="seg" id="rangeSeg">
+        <button data-range="d30">30天</button>
+        <button data-range="d45">45天</button>
+        <button data-range="month">月</button>
+        <button data-range="half_year" class="active">半年</button>
+        <button data-range="year">一年</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="trend-split">
+    <section class="trend-panel">
+      <div class="panel-head">
+        <span class="panel-title">趋势折线 <span class="sub">绝对读数</span></span>
+        <select class="input" id="metricSelect" style="width:140px">
+          {% for key in trend_keys %}<option value="{{ key }}">{{ body_labels[key] }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="chart-box"><div id="trendChart"></div></div>
+      <div class="chart-legend">
+        <span>当前 <b class="num" id="lgCurrent">—</b></span>
+        <span>区间均值 <b class="num" id="lgAvg">—</b></span>
+        <span>有记录 <b class="num" id="lgCount">—</b> 个点</span>
+      </div>
+    </section>
+
+    <div class="trend-divider" aria-hidden="true"></div>
+
+    <!-- 相对变化率：多指标勾选叠加，X 轴与颗粒度跟随左侧趋势折线 -->
+    <section class="trend-panel">
+      <div class="panel-head">
+        <span class="panel-title">相对变化率趋势 <span class="sub">各自区间首个记录为 0%</span></span>
+        <span class="panel-hint" id="cmpHint">已选 0 项</span>
+      </div>
+      <div class="chart-box">
+        <div id="compareChart"></div>
+        <div class="empty-state cmp-empty" id="cmpEmpty" hidden><div class="icon">📈</div><span id="cmpEmptyText">勾选下方指标查看相对变化率趋势</span></div>
+      </div>
+      <div class="cmp-picker" id="cmpPicker">
+        {% for key in trend_keys %}
+        <button type="button" class="cmp-chip" data-metric="{{ key }}" aria-pressed="false" style="--dot: var(--chart-series-{{ loop.index }})">
+          <span class="cmp-dot"></span>{{ body_labels[key] }}
+        </button>
+        {% endfor %}
+      </div>
+      <div class="chart-legend cmp-legend">
+        <span>0% 为各自区间起点 · 只看涨跌步调，不比较绝对数值</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="two-col body-detail equal">
+  <div class="card silhouette-card">
+    <div class="card-title">身材维度 <span class="sub">最近记录 {{ snapshot.chest.record_date or '—' }}</span></div>
+    <div class="silhouette-body">
+      {% set male = (user_gender == '男') %}
+      <!-- 剪影本体：透明背景 PNG（浅色重着色）；标注层为覆盖其上的 SVG 矢量层，锚点按轮廓边缘坐标定位 -->
+      <div class="silhouette-stage">
+        <img class="silhouette-img" src="{{ '/static/img/silhouette-male.png' if male else '/static/img/silhouette-female.png' }}" alt="身材剪影">
+        <svg viewBox="0 0 280 380" xmlns="http://www.w3.org/2000/svg">
+          {% if male %}
+          {% set pts = {
+            'chest': (92.7, 108.4, 48, 108.4),
+            'arm':   (192.1, 142.4, 232, 142.4),
+            'waist': (108.1, 172.9, 48, 172.9),
+            'hip':   (104.5, 208.7, 48, 208.7),
+            'thigh': (170.7, 271.5, 232, 271.5),
+          } %}
+          {% else %}
+          {% set pts = {
+            'chest': (98.4, 108.4, 48, 108.4),
+            'arm':   (182.3, 142.4, 232, 142.4),
+            'waist': (107.5, 172.8, 48, 172.8),
+            'hip':   (106.1, 212.0, 48, 212.0),
+            'thigh': (158.7, 271.6, 232, 271.6),
+          } %}
+          {% endif %}
+          {% for key, label in [('chest','胸围'),('arm','臂围'),('waist','腰围'),('hip','臀围'),('thigh','大腿围')] %}
+          {% set p = pts[key] %}
+          {% set val = snapshot.get(key, {}) %}
+          <circle cx="{{ p[0] }}" cy="{{ p[1] }}" r="3.5" style="fill:var(--color-primary)"/>
+          <line x1="{{ p[0] }}" y1="{{ p[1] }}" x2="{{ p[2] }}" y2="{{ p[3] }}" style="stroke:var(--color-text-tertiary)" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>
+          {% if key == 'arm' or key == 'thigh' %}
+          <text x="{{ p[2] + 4 }}" y="{{ p[3] - 5 }}" font-size="11" style="fill:var(--color-text-secondary)">{{ label }}</text>
+          <text x="{{ p[2] + 4 }}" y="{{ p[3] + 8 }}" font-size="13" style="fill:var(--color-primary)" font-weight="600" class="num">{{ val.value if val.value is not none else '—' }}</text>
+          <text x="{{ p[2] + 4 }}" y="{{ p[3] + 20 }}" font-size="10.5" style="fill:{{ 'var(--state-danger)' if val.delta is not none and val.delta > 0 else 'var(--color-positive)' if val.delta is not none and val.delta < 0 else 'var(--color-text-tertiary)' }}">{{ '↑' if val.delta is not none and val.delta > 0 else '↓' if val.delta is not none and val.delta < 0 else '—' }}{{ (val.delta|round(1)|string) if val.delta is not none else '' }}</text>
+          {% else %}
+          <text x="{{ p[2] - 4 }}" y="{{ p[3] - 5 }}" font-size="11" style="fill:var(--color-text-secondary)" text-anchor="end">{{ label }}</text>
+          <text x="{{ p[2] - 4 }}" y="{{ p[3] + 8 }}" font-size="13" style="fill:var(--color-primary)" font-weight="600" class="num" text-anchor="end">{{ val.value if val.value is not none else '—' }}</text>
+          <text x="{{ p[2] - 4 }}" y="{{ p[3] + 20 }}" font-size="10.5" text-anchor="end" style="fill:{{ 'var(--state-danger)' if val.delta is not none and val.delta > 0 else 'var(--color-positive)' if val.delta is not none and val.delta < 0 else 'var(--color-text-tertiary)' }}">{{ '↑' if val.delta is not none and val.delta > 0 else '↓' if val.delta is not none and val.delta < 0 else '—' }}{{ (val.delta|round(1)|string) if val.delta is not none else '' }}</text>
+          {% endif %}
+          {% endfor %}
+          <!-- 身高标注 -->
+          <line x1="140" y1="28" x2="48" y2="34" style="stroke:var(--color-text-tertiary)" stroke-width="1.2" stroke-dasharray="3 3"/>
+          <text x="44" y="37" font-size="11" style="fill:var(--color-text-secondary)" text-anchor="end">身高 {{ snapshot.height.value if snapshot.height.value is not none else '—' }} cm</text>
+        </svg>
+      </div>
+    </div>
+    <div class="silhouette-foot">
+    </div>
+  </div>
+
+  <!-- 达成成就：7 项指标「首次记录 → 最新记录」变化对比，展示已完成的成就（不与目标比较） -->
+  <div class="card goals-card">
+    <div class="card-title">达成成就 <span class="sub">首次记录 → 最新记录 | 数据比对</span></div>
+    <div class="goals-body">
+      {% if achievements["has_data"] %}
+      <div class="goals-grid">
+        {% for g in achievements["items"] %}
+        <div class="goal-item">
+          <div class="goal-top">
+            <span class="goal-label">{{ g.label }}</span>
+          </div>
+          <div class="goal-change">
+            <span class="goal-num">
+              <b class="num">{{ g.start if g.start is not none else '—' }}</b>{% if g.start is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
+            </span>
+            <span class="goal-arrow-wrap">
+              <span class="goal-delta{{ ' ' + g.direction if g.has_change else ' muted' }}">{{ g.change_msg if g.has_change else '暂无完整对比' }}</span>
+              <span class="goal-arrow">→</span>
+            </span>
+            <span class="goal-num">
+              <b class="num">{{ g.current if g.current is not none else '—' }}</b>{% if g.current is not none %}<span class="unit">{{ g.unit }}</span>{% endif %}
+            </span>
+          </div>
+          <div class="goal-foot">{% if g.start_date %}<span class="goal-since">自 {{ g.start_date }} 起</span>{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state" style="padding:20px 0"><div class="icon">🏆</div>暂无数据，可在上方「基础记录 / 围度记录」中添加后查看变化</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+window.INIT_TREND = {{ initial_trend | tojson }};
+window.BODY_LABELS = {{ body_labels | tojson }};
+window.BODY_UNITS = {{ body_units | tojson }};
+window.BODY_KEYS = {{ body_keys | tojson }};
+window.BODY_GROUPS = {{ body_groups | tojson }};
+window.GROUP_LABELS = {{ group_labels | tojson }};
+window.CARD_KEYS = {{ card_keys | tojson }};
+window.TREND_KEYS = {{ trend_keys | tojson }};
+window.BODY_USER_GENDER = {{ (user.gender if user else none) | tojson }};
+</script>
+<script src="/static/vendor/echarts.min.js?v=20261219e"></script>
+<script src="/static/js/body.js?v=20261224a"></script>
+{% endblock %}

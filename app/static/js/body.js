@@ -229,6 +229,7 @@
   }
 
   function loadCompare() {
+    if (!cmpEl) return;
     const range = currentRange();
     if (!cmpSelected.length) {
       cmpSeq++;                    // 使在途请求失效，避免晚到的结果把空态覆盖回折线
@@ -252,6 +253,7 @@
   }
 
   function syncChips() {
+    if (!cmpPickerEl || !cmpHintEl) return;
     Array.prototype.forEach.call(cmpPickerEl.querySelectorAll('.cmp-chip'), function (chip) {
       const on = cmpSelected.indexOf(chip.dataset.metric) >= 0;
       chip.classList.toggle('active', on);
@@ -410,7 +412,9 @@
   };
 
   Object.keys(GROUP_OPENERS).forEach(function (group) {
-    document.getElementById(GROUP_OPENERS[group]).addEventListener('click', function () {
+    const opener = document.getElementById(GROUP_OPENERS[group]);
+    if (!opener) return;
+    opener.addEventListener('click', function () {
       editState = null;
       const form = document.getElementById(GROUP_FORMS[group]);
       form.reset();
@@ -437,7 +441,9 @@
   });
 
   Object.keys(GROUP_FORMS).forEach(function (group) {
-    document.getElementById(GROUP_FORMS[group]).addEventListener('submit', function (e) {
+    const groupForm = document.getElementById(GROUP_FORMS[group]);
+    if (!groupForm) return;
+    groupForm.addEventListener('submit', function (e) {
       e.preventDefault();
       const form = e.target;
       const values = {};
@@ -472,7 +478,10 @@
   });
 
   /* ---------- 操作列：编辑 / 删除（只作用于当前段所属表） ---------- */
-  document.getElementById('recBody').addEventListener('click', function (e) {
+  const recBodyEl = document.getElementById('recBody');
+  const recSegEl = document.getElementById('recSeg');
+  const recPaginationEl = document.getElementById('recPagination');
+  if (recBodyEl) recBodyEl.addEventListener('click', function (e) {
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const date = btn.dataset.date;
@@ -492,23 +501,27 @@
   });
 
   /* ---------- 分段切换：基础数据 / 围度 ---------- */
-  document.getElementById('recSeg').addEventListener('click', function (e) {
+  if (recSegEl) recSegEl.addEventListener('click', function (e) {
     const btn = e.target.closest('button[data-view]');
     if (!btn || btn.dataset.view === activeView) return;
     setActiveView(btn.dataset.view);
     loadRecords(viewPages[activeView]);
   });
 
-  document.getElementById('recPagination').addEventListener('click', function (e) {
+  if (recPaginationEl) recPaginationEl.addEventListener('click', function (e) {
     const b = e.target.closest('button[data-pg]');
     if (b && !b.disabled) loadRecords(parseInt(b.dataset.pg, 10));
   });
 
   /* ---------- 指标/档位切换 ---------- */
-  document.getElementById('metricSelect').addEventListener('change', function () {
+  const metricSelectEl = document.getElementById('metricSelect');
+  const rangeSegEl = document.getElementById('rangeSeg');
+  const trendPrevEl = document.getElementById('trendPrev');
+  const trendNextEl = document.getElementById('trendNext');
+  if (metricSelectEl) metricSelectEl.addEventListener('change', function () {
     loadTrend(this.value, currentRange());
   });
-  document.getElementById('rangeSeg').addEventListener('click', function (e) {
+  if (rangeSegEl) rangeSegEl.addEventListener('click', function (e) {
     const b = e.target.closest('button'); if (!b) return;
     Array.prototype.forEach.call(this.children, c => c.classList.remove('active'));
     b.classList.add('active');
@@ -522,9 +535,9 @@
     loadTrend(document.getElementById('metricSelect').value, currentRange());
     loadCompare();
   }
-  document.getElementById('trendPrev').addEventListener('click', function () { stepTrend(this); });
-  document.getElementById('trendNext').addEventListener('click', function () { stepTrend(this); });
-  cmpPickerEl.addEventListener('click', function (e) {
+  if (trendPrevEl) trendPrevEl.addEventListener('click', function () { stepTrend(this); });
+  if (trendNextEl) trendNextEl.addEventListener('click', function () { stepTrend(this); });
+  if (cmpPickerEl) cmpPickerEl.addEventListener('click', function (e) {
     const chip = e.target.closest('button[data-metric]');
     if (!chip) return;
     const key = chip.dataset.metric;
@@ -550,6 +563,7 @@
   const importResult = document.getElementById('importResult');
   let importImported = 0;   // 本次导入成功行数（决定关闭时是否刷新）
 
+  if (importBtn && exportBtn && importForm && importFile && importSubmit && importCancel && importDone && importResult) {
   // 打开导入弹窗：重置状态
   importBtn.addEventListener('click', function () {
     importForm.reset();
@@ -634,18 +648,21 @@
     App.closeModal('modalImport');
     if (importImported > 0) setTimeout(function () { location.reload(); }, 200);
   });
+  }
 
   /* ---------- 初始化 ---------- */
-  if (window.INIT_TREND) {
+  if (chartEl && window.INIT_TREND) {
     trendAnchor = window.INIT_TREND.anchor || null;
     updateTrendNav(window.INIT_TREND);
     renderTrend(window.INIT_TREND);
+    syncChips();
+    loadCompare();
   }
-  syncChips();
-  loadCompare();
-  const initial = readHash();
-  setActiveView(initial.view);
-  loadRecords(initial.page);
+  if (recBodyEl) {
+    const initial = readHash();
+    setActiveView(initial.view);
+    loadRecords(initial.page);
+  }
   window.addEventListener('resize', function () {
     if (chart) chart.resize();
     if (cmpChart) cmpChart.resize();

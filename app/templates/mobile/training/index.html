@@ -57,6 +57,12 @@
           <div class="day-sub"><span id="dayDateLabel">{{ selected_date_str }} · {{ selected_weekday }}</span></div>
           <div class="day-summary" id="daySummary"></div>
         </div>
+        {% if request.query_params.get('records') != '1' %}
+        <button type="button" class="quick-state-btn" id="trainingPainBtn" data-quick-state="myalgia" data-date="{{ selected_date.isoformat() }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.8 5.8 13.2h4.6L9.5 20.2 18.2 10h-4.9z"/></svg>
+          <span>肌肉疼痛</span>
+        </button>
+        {% endif %}
       </div>
       <div id="dayPanelBody">
         <div id="planWrap" style="margin-top:14px"></div>
@@ -343,6 +349,7 @@ window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 <script src="/static/js/sport_week.js?v=20261219e"></script>
 <script src="/static/js/training.js?v=20261224b"></script>
 <script src="/static/js/training_mode.js?v=20261224b"></script>
+<script src="/static/mobile/js/quick-state.js?v=20261224a"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
 (function () {

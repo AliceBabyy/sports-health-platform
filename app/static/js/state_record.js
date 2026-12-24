@@ -5,6 +5,13 @@
   const App = window.App;
 
   const TYPES = window.STATE_TYPES || [];
+  // 手机端把食欲 / 心情 / 肌肉疼痛入口迁到饮食、首页与健身训练页，状态记录页只保留炎症与恢复。
+  const MOBILE_EXTERNAL_TYPES = ['appetite', 'mood', 'myalgia'];
+  function detailTypes() {
+    return document.body.classList.contains('mobile-view')
+      ? TYPES.filter(function (t) { return MOBILE_EXTERNAL_TYPES.indexOf(t) === -1; })
+      : TYPES;
+  }
   const TYPE_LABELS = window.STATE_TYPE_LABELS || {};
   const MOOD_TYPE = 'mood';
   const APPETITE_TYPE = 'appetite';
@@ -170,7 +177,8 @@
       '<div class="dd-meta">' + weekday + (dayStr === window.TODAY_STR ? ' · 今天' : '') + '</div>';
 
     let blocks = '';
-    TYPES.forEach(function (type) {
+    const visibleTypes = detailTypes();
+    visibleTypes.forEach(function (type) {
       const rec = state.daily[type];
       const scoreInput = isMood(type)
         ? '<div class="dd-mood-row" data-state-box="' + type + '">' + moodChipsHtml(rec ? rec.state : []) + '</div>'
@@ -197,7 +205,9 @@
       const groups = [
         { title: '饮食与情绪', types: ['appetite', 'mood'] },
         { title: '身体感受', types: ['inflammation', 'myalgia', 'recovery'] },
-      ];
+      ].map(function (group) {
+        return { title: group.title, types: group.types.filter(function (t) { return visibleTypes.indexOf(t) >= 0; }) };
+      }).filter(function (group) { return group.types.length > 0; });
       const grouped = document.createElement('div');
       grouped.className = 'state-groups';
       groups.forEach(function (group) {
@@ -223,7 +233,7 @@
     state.starCur = {};
     state.moodCur = [];
     state.appetiteCur = {};
-    TYPES.forEach(function (type) {
+    visibleTypes.forEach(function (type) {
       const rec = state.daily[type];
       const s = ensureSave(type);
       clearTimeout(s.timer);

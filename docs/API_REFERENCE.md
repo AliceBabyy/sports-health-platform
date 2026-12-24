@@ -36,7 +36,7 @@
 | --- | --- | --- | --- | --- |
 | 全局与入口 | `/` | 1 | 0 | 1 |
 | 认证 auth | `/login`、`/register`、`/logout` | 5 | 0 | 5 |
-| 身材数据 body | `/body`、`/api/body-metrics` | 1 | 10 | 11 |
+| 身材数据 body | `/body`、`/api/body-metrics` | 2 | 10 | 12 |
 | 健身训练 training | `/training`、`/api/training` | 1 | 16 | 17 |
 | 游泳 swim | `/swim`、`/api/swim-records` | 1 | 14 | 15 |
 | 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 14 | 15 |
@@ -54,7 +54,7 @@
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **30** | **215** | **245** |
+| **合计** | — | **31** | **215** | **246** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -78,6 +78,7 @@
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /body` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 身材页：最新快照、达成成就、初始趋势；桌面端忽略 `records` |
+| `GET /body/analysis` | 无 | 无 | HTML 页面 / 303 | 手机端「数据分析」子页：趋势折线（绝对读数 / 相对变化率）、身材维度、达成成就；桌面请求 303 → `/body` |
 | `GET /api/body-metrics` | Query | `page`、`page_size`、`group`（可空；`basic`/`girth`） | `{list:[{record_date, values{指标key: 数值}}], total, page, page_size, pages}` | 记录分页列表：不传 `group` 按日期合并 4 组；传 `basic`/`girth` 只返回该组所属表的记录，日期倒序 |
 | `GET /api/body-metrics/template` | 无 | 无 | xlsx 文件流（`body_import_template.xlsx`） | 下载导入模板（基础记录/维度记录两 Sheet + 填写说明） |
 | `POST /api/body-metrics/import` | Multipart | `file`（.xlsx，≤20MB） | `{ok, imported, failed[]{sheet,row,column,reason}}` | 导入 Excel；同日同组覆盖，留空列沿用该字段最近非空值 |

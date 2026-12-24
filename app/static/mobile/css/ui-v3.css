@@ -3805,7 +3805,7 @@ body.mobile-view .diet-result-add {
 }
 body.mobile-view .diet-result-add:active { background: #cdeedf !important; }
 body.mobile-view .diet-add-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
-body.mobile-view .diet-add-foot .btn {
+body.mobile-view .diet-modal .diet-add-foot .btn {
   min-height: 36px !important; padding: 0 13px !important;
   border: 1px dashed #b8dfcd !important; border-radius: 999px !important;
   background: #f4fbf7 !important; color: var(--m-accent-deep) !important; font-size: 12px !important;
@@ -4182,4 +4182,251 @@ body.mobile-view .send-btn.is-stop {
 @media (max-width: 360px) {
   body.mobile-view .message-list,
   body.mobile-view .chat-composer-wrap { padding-left: 18px !important; padding-right: 18px !important; }
+}
+
+/* ==========================================================================
+   V2.68 手机端页面美化整改（2026-12-24）：
+   首页入口与数据分析页、饮食记餐卡与返回按钮、状态快捷记录（食欲/心情/肌肉疼痛）
+   只覆盖手机端；桌面端样式与接口保持不变。
+   ========================================================================== */
+
+/* 快捷状态文字按钮：沿用运动总览「每日建议」轻量薄荷文字样式 */
+body.mobile-view .quick-state-btn {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  height: 34px; padding: 0 2px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--m-accent-deep);
+  font: inherit; font-size: 12px; font-weight: 400; line-height: 1; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+body.mobile-view .quick-state-btn svg { width: 14px; height: 14px; flex: none; color: var(--m-accent-strong); }
+body.mobile-view .quick-state-btn:active { opacity: .65; }
+
+/* 首页：标题行（心情记录 + 导出）、指标按钮上移、底部数据分析 / 生理周期入口 */
+body.mobile-view .body-head-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+body.mobile-view[data-active="body"] .page-head + .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0 16px !important;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid > .body-metrics-actions {
+  order: -1; justify-content: flex-start !important; padding: 0 0 8px !important;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) {
+  grid-column: 1 / -1;
+  padding: 8px 0 18px !important;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) .label {
+  color: #777777 !important; font-size: 12px !important;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) .value {
+  margin-top: 5px !important; color: var(--m-accent-deep) !important;
+  font-size: 34px !important; line-height: 1.1; font-weight: 500 !important; letter-spacing: -0.035em;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) .value small {
+  margin-left: 3px; font-size: 12px !important;
+}
+body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) .sub {
+  margin-top: 7px !important; color: #8b8b8b !important; font-size: 11px !important;
+}
+body.mobile-view .home-entry-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  margin: 20px 0 8px;
+}
+body.mobile-view .home-entry-row.is-single { grid-template-columns: 1fr; }
+body.mobile-view .home-entry-row .home-entry-btn {
+  min-height: 58px; margin: 0 !important; padding: 10px 12px; gap: 10px; border-radius: 16px;
+}
+body.mobile-view .home-entry-row .home-entry-main small { display: none; }
+body.mobile-view .home-entry-row .home-entry-main b { font-size: 14px; font-weight: 400; color: #3f4e47; }
+body.mobile-view .home-entry-row .home-entry-ico { width: 32px; height: 32px; border-radius: 11px; }
+body.mobile-view .home-entry-row .home-entry-ico svg { width: 18px; height: 18px; }
+body.mobile-view .home-entry-row .home-entry-btn:active { background: #eff8f3; }
+
+/* 数据分析子页：沿用白底细线、低字重，不新增浮卡 */
+body.mobile-view .analysis-head { margin-bottom: 18px !important; }
+body.mobile-view .analysis-page .card {
+  padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important;
+}
+body.mobile-view .analysis-page .trend-card { margin-bottom: 26px !important; }
+body.mobile-view .analysis-page .card-title {
+  font-size: 16px !important; font-weight: 500 !important; color: #3f4a45 !important; margin-bottom: 12px !important;
+}
+body.mobile-view .analysis-page .card-title .sub { display: none !important; }
+body.mobile-view .analysis-page .trend-controls { gap: 10px; align-items: center; }
+body.mobile-view .analysis-page .trend-split { row-gap: 24px !important; }
+body.mobile-view .analysis-page .trend-divider { background: #ededed !important; }
+body.mobile-view .analysis-page .panel-title { font-size: 13.5px !important; font-weight: 500 !important; color: #4f5a54 !important; }
+body.mobile-view .analysis-page .chart-box { height: 220px !important; }
+body.mobile-view .analysis-page #metricSelect {
+  width: 118px !important; height: 34px; min-height: 34px; padding: 0 8px;
+  border-radius: 10px; font-size: 13px;
+}
+body.mobile-view .analysis-page .trend-step {
+  width: 34px !important; min-width: 34px !important; height: 34px !important; min-height: 34px !important; padding: 0 !important;
+}
+body.mobile-view .analysis-page .trend-window { min-width: 108px; font-size: 12.5px; }
+body.mobile-view .analysis-page .cmp-chip { min-height: 34px !important; padding: 0 10px !important; font-size: 12px !important; }
+body.mobile-view .analysis-page .chart-legend { font-size: 11.5px; color: #8d9a94; flex-wrap: wrap; gap: 5px 12px; }
+body.mobile-view .analysis-page .two-col.body-detail { gap: 26px !important; }
+body.mobile-view .analysis-page .silhouette-body { padding-top: 2px; }
+body.mobile-view .analysis-page .silhouette-stage { max-width: 100%; }
+body.mobile-view .analysis-page .goals-grid { grid-template-columns: 1fr !important; gap: 8px !important; }
+body.mobile-view .analysis-page .goal-item {
+  border: 0 !important; border-radius: 14px !important; background: #f8faf9 !important; padding: 12px 14px !important;
+}
+body.mobile-view .analysis-page .goal-label { font-size: 12px; color: #7e8b85; }
+body.mobile-view .analysis-page .goal-num b { font-weight: 500; color: #3d4a44; }
+body.mobile-view .analysis-page .goal-delta { font-weight: 400; }
+
+/* 饮食：页头食欲入口、记餐卡片留白与层次、弹窗返回按钮 */
+body.mobile-view .diet-head-actions { gap: 4px !important; }
+body.mobile-view .diet-head-actions .quick-state-btn { padding: 0 4px; }
+body.mobile-view .diet-meal {
+  padding: 14px 14px 12px !important; margin: 0 0 10px !important;
+  border: 1px solid #e8f0ec !important; border-radius: 18px !important;
+  background: #fff !important; box-shadow: 0 2px 8px rgba(47, 86, 68, .035) !important;
+}
+body.mobile-view .diet-meal:last-child { margin-bottom: 0 !important; }
+body.mobile-view .diet-meal + .diet-meal { border-top: 1px solid #e8f0ec !important; }
+body.mobile-view .diet-meal-head { padding: 0 0 2px !important; gap: 8px; }
+body.mobile-view .diet-meal-title {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 15px !important; font-weight: 500 !important; color: #39443f !important;
+}
+body.mobile-view .diet-meal-title::before {
+  content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: #47c99a;
+}
+body.mobile-view .diet-meal[data-meal="breakfast"] .diet-meal-title::before { background: #f0bd63; }
+body.mobile-view .diet-meal[data-meal="lunch"] .diet-meal-title::before { background: #47c99a; }
+body.mobile-view .diet-meal[data-meal="dinner"] .diet-meal-title::before { background: #86a9d8; }
+body.mobile-view .diet-meal[data-meal="snack"] .diet-meal-title::before { background: #e9a294; }
+body.mobile-view .diet-meal-kcal { margin-left: 0 !important; font-size: 11.5px !important; color: #9aa5a0 !important; }
+body.mobile-view .diet-page .diet-meal-add.btn {
+  min-height: 30px !important; height: 30px !important; padding: 0 10px !important;
+  border: 1px solid #cfe9dc !important; border-radius: 999px !important;
+  background: #f7fbf9 !important; color: var(--m-accent-deep) !important;
+  font-size: 11.5px !important; font-weight: 400 !important; line-height: 1 !important; box-shadow: none !important;
+}
+body.mobile-view .diet-page .diet-meal-add.btn:active { background: #e7f5ef !important; }
+body.mobile-view .diet-meal-empty {
+  margin-top: 10px; padding: 12px; border-radius: 12px; background: #f7faf8;
+  text-align: center; font-size: 12px; color: #a0ada6;
+}
+body.mobile-view .diet-item {
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main kcal" "main actions";
+  column-gap: 10px; row-gap: 2px; align-items: center;
+  margin-top: 8px; padding: 10px 12px !important;
+  border: 1px solid #edf3f0 !important; border-radius: 13px; background: #f9fbfa !important;
+}
+body.mobile-view .diet-item-main { grid-area: main; }
+body.mobile-view .diet-item-name { font-size: 14px; color: #34413b; line-height: 1.45; }
+body.mobile-view .diet-item-sub { margin-top: 3px; font-size: 11.5px; color: #93a099; line-height: 1.45; }
+body.mobile-view .diet-item-kcal {
+  grid-area: kcal; align-self: start; padding-top: 1px;
+  font-size: 12.5px; font-weight: 500; color: #485a52; white-space: nowrap;
+}
+body.mobile-view .diet-item-actions { grid-area: actions; align-self: end; justify-content: flex-end; gap: 0; margin-top: 0; }
+body.mobile-view .diet-page .diet-item .diet-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 28px !important; padding: 0 10px !important; border: 1px solid #e4ede8 !important;
+  border-radius: 999px !important; background: #fff !important; color: #5f7469 !important;
+  font-family: inherit; font-size: 11.5px !important; line-height: 1 !important; cursor: pointer;
+}
+body.mobile-view .diet-page .diet-item .diet-link:active { background: #f0f6f3 !important; }
+body.mobile-view .diet-page .diet-item .diet-link-danger {
+  border-color: #f1dedb !important; background: #fdf7f7 !important; color: #c05a4d !important;
+}
+body.mobile-view .diet-step .diet-step-back,
+body.mobile-view .diet-step-back {
+  display: inline-flex !important; align-items: center; gap: 3px;
+  min-height: 34px !important; height: 34px !important;
+  margin: 0 0 10px -2px; padding: 0 12px 0 9px !important;
+  border: 1px solid #e1ece7 !important; border-radius: 999px !important;
+  background: #f6faf8 !important; color: #50625b !important;
+  font-size: 12.5px !important; font-weight: 400 !important; line-height: 1 !important;
+  box-shadow: none !important;
+}
+body.mobile-view .diet-step-back:active { background: #edf6f2 !important; transform: scale(.97); }
+
+/* 健身训练：当日训练标题行右侧肌肉疼痛入口 */
+body.mobile-view .daily-card .day-head .quick-state-btn {
+  margin-left: auto; align-self: flex-start; flex: none; height: 30px; padding-right: 0;
+}
+
+/* 状态记录页：仅保留炎症与恢复后收掉多余底部分隔线 */
+body.mobile-view .state-group:last-child { padding-bottom: 6px; border-bottom: 0; }
+
+/* 状态快捷记录弹窗（食欲 / 心情 / 肌肉疼痛） */
+body.mobile-view .quick-state-mask { align-items: flex-end !important; padding: 0 !important; }
+body.mobile-view .quick-state-modal {
+  width: 100% !important; max-width: 100% !important; max-height: 88dvh; margin: 0;
+  padding: 18px 18px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  border-radius: 22px 22px 0 0 !important; overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+body.mobile-view .qs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+body.mobile-view .qs-head-main { min-width: 0; }
+body.mobile-view .qs-head .modal-title { margin: 0; font-size: 18px !important; font-weight: 500 !important; color: #36423d !important; }
+body.mobile-view .qs-sub { margin-top: 4px; font-size: 12px; color: #929e98; }
+body.mobile-view .qs-close {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
+  background: #f2f5f4; color: #7e8984; font-family: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+}
+body.mobile-view .qs-close:active { background: #e8eeeb; }
+body.mobile-view .qs-body { margin-top: 16px; }
+body.mobile-view .qs-label { margin-bottom: 9px; font-size: 12.5px; color: #7e8a84; }
+body.mobile-view .qs-label span { margin-left: 4px; font-size: 11px; color: #a5afa9; }
+body.mobile-view .qs-loading { padding: 18px 0; text-align: center; font-size: 12.5px; color: #98a39d; }
+body.mobile-view .qs-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+body.mobile-view .qs-chip {
+  min-height: 36px; padding: 0 12px; border: 1px solid #e4ede9; border-radius: 999px;
+  background: #fafcfb; color: #4d5c55; font: inherit; font-size: 13px; line-height: 1.2;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+body.mobile-view .qs-chip:active { transform: scale(.97); }
+body.mobile-view .qs-chip.on { background: #eefaf5; border-color: #8fdcc0; color: #128f69; font-weight: 500; }
+body.mobile-view .qs-mood-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.mobile-view .qs-mood-chip {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px;
+  min-height: 56px; padding: 9px 11px; border-radius: 12px; text-align: left; white-space: normal;
+}
+body.mobile-view .qs-mood-chip b { font-weight: 400; font-size: 13px; color: #42504a; }
+body.mobile-view .qs-mood-chip small { font-size: 11px; line-height: 1.3; color: #97a29c; }
+body.mobile-view .qs-mood-chip.on b { color: #128f69; }
+body.mobile-view .qs-mood-chip.on small { color: #5f9a83; }
+body.mobile-view .qs-stars { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+body.mobile-view .qs-star {
+  width: 38px; height: 40px; padding: 0; border: 0; background: transparent;
+  color: #d9e0dd; font-family: inherit; font-size: 26px; line-height: 1; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+body.mobile-view .qs-star.on { color: #eeb54a; }
+body.mobile-view .qs-zero {
+  min-height: 34px; margin-left: 6px; padding: 0 12px; border: 1px solid #e3ece8; border-radius: 999px;
+  background: #fafcfb; color: #5b6b64; font: inherit; font-size: 12px; cursor: pointer;
+}
+body.mobile-view .qs-zero.on { background: #eefaf5; border-color: #8fdcc0; color: #128f69; }
+body.mobile-view .qs-star-hint { min-height: 18px; margin-top: 3px; font-size: 12px; color: #7e8c85; }
+body.mobile-view .qs-remark-wrap { display: block; margin-top: 16px; }
+body.mobile-view .qs-remark-wrap > span { display: block; margin-bottom: 6px; font-size: 12px; color: #8b9791; }
+body.mobile-view .qs-remark {
+  width: 100%; min-height: 70px; padding: 10px 12px; resize: none;
+  border: 1px solid #e6eeea; border-radius: 12px; background: #fafcfb;
+  font-size: 16px !important; line-height: 1.5; color: #37443e;
+}
+body.mobile-view .qs-actions { margin: 16px 0 0 !important; gap: 10px; }
+body.mobile-view .qs-actions .btn { flex: 1 1 0; }
+
+@media (max-width: 360px) {
+  body.mobile-view .body-head-row { gap: 6px; }
+  body.mobile-view .body-head-tools { gap: 0; }
+  body.mobile-view .body-head-row #btnExportExcel { padding: 0 8px !important; font-size: 11.5px !important; }
+  body.mobile-view .body-head-tools .quick-state-btn { font-size: 11.5px; gap: 3px; }
+  body.mobile-view .diet-head-actions { gap: 2px !important; }
+  body.mobile-view .diet-head-actions .btn { padding: 0 7px !important; font-size: 11.5px !important; }
+  body.mobile-view .diet-head-actions .quick-state-btn { padding: 0 2px; font-size: 11.5px; gap: 3px; }
+  body.mobile-view[data-active="body"] .page-head + .stat-grid .stat-card:nth-child(2) .value { font-size: 32px !important; }
+  body.mobile-view .home-entry-row .home-entry-btn { padding: 9px; gap: 8px; }
+  body.mobile-view .qs-chip { padding: 0 10px; font-size: 12.5px; }
+  body.mobile-view .qs-star { width: 34px; }
 }

@@ -167,9 +167,10 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert "cycleNoteSlot" in cycle_js and "noteSlot.appendChild(noteCard)" in cycle_js
 
     body_home = (mobile / "body" / "index.html").read_text(encoding="utf-8")
-    assert body_home.index('id="btnAddBasic"') > body_home.index("stat_card('当前体重'")
-    assert body_home.index('id="btnAddBasic"') < body_home.index("stat_card('身高'")
+    assert body_home.index('id="btnAddBasic"') < body_home.index("stat_card('当前体重'")
+    assert "stat_card('身高'" not in body_home
     assert body_home.index('id="btnAddGirth"') < body_home.index("('chest','胸围')")
+    assert 'href="/body/analysis"' in body_home
 
     agent = (mobile / "agent" / "index.html").read_text(encoding="utf-8")
     assert "mobile/js/pages/agent-model.js" in agent
@@ -265,7 +266,50 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261224i" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261224k" in base_html
+
+
+def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    static = root.parent / "static"
+
+    analysis = (mobile / "body" / "analysis.html").read_text(encoding="utf-8")
+    assert "数据分析" in analysis and "/static/mobile/css/pages/body.css" in analysis
+    assert "js/body.js" in analysis
+    router = (root.parent / "modules" / "body" / "router_pages.py").read_text(encoding="utf-8")
+    assert '"/body/analysis"' in router and "body/analysis.html" in router
+
+    body_home = (mobile / "body" / "index.html").read_text(encoding="utf-8")
+    assert 'id="homeMoodBtn"' in body_home and 'data-quick-state="mood"' in body_home
+    assert "mobile/js/quick-state.js" in body_home
+    assert "home-entry-row" in body_home
+    assert 'href="/body/analysis"' in body_home and 'href="/cycle"' in body_home
+    assert "trendChart" not in body_home and "body-detail-grid" not in body_home
+
+    diet_tpl = (mobile / "diet" / "index.html").read_text(encoding="utf-8")
+    assert 'id="dietAppetiteBtn"' in diet_tpl and 'data-quick-state="appetite"' in diet_tpl
+    assert "mobile/js/quick-state.js" in diet_tpl
+    diet_js = (static / "js" / "diet.js").read_text(encoding="utf-8")
+    assert "window.getDietSelectedDate" in diet_js
+
+    training_tpl = (mobile / "training" / "index.html").read_text(encoding="utf-8")
+    assert 'id="trainingPainBtn"' in training_tpl and 'data-quick-state="myalgia"' in training_tpl
+    assert "mobile/js/quick-state.js" in training_tpl
+
+    quick_js = (static / "mobile" / "js" / "quick-state.js").read_text(encoding="utf-8")
+    for marker in ("/api/state-record/daily?date=", "'/api/state-record/' + recordId",
+                   "getDietSelectedDate", "data-level", "data-mood", "data-star",
+                   "positive_high", "positive_low", "negative_high", "negative_low"):
+        assert marker in quick_js
+
+    state_js = (static / "js" / "state_record.js").read_text(encoding="utf-8")
+    assert "MOBILE_EXTERNAL_TYPES" in state_js and "detailTypes()" in state_js
+
+    css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    for marker in ("V2.68", ".quick-state-btn", ".home-entry-row", ".diet-meal-add.btn",
+                   ".diet-step-back", ".qs-mood-grid", ".qs-stars"):
+        assert marker in css
 
 
 def test_mobile_back_navigation_contract_covers_all_non_root_pages():
@@ -283,7 +327,7 @@ def test_mobile_back_navigation_contract_covers_all_non_root_pages():
     # 所有非根页面都有返回父页面 fallback 或静态返回
     expected_fallbacks = {
         "/training": "/overview", "/swim": "/overview", "/dance": "/overview",
-        "/state-record": "/overview", "/cycle": "/body",
+        "/state-record": "/overview", "/cycle": "/body", "/body/analysis": "/body",
         "/training-library": "/profile?home=1", "/reports": "/profile?home=1",
         "/profile": "/profile?home=1", "/profile/health-profile": "/profile?home=1",
         "/agent/skills": "/agent", "/agent/personas": "/agent",

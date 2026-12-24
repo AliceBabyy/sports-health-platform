@@ -262,11 +262,11 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
         "border: 1.5px solid var(--m-chat-teal) !important;",
         "background: #fff !important;",
         "border-radius: 18px 18px 4px 18px;",
-        "background: #f5fbfa;",
+        "background: #e4f5f2;",
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261224k" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261224l" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():

@@ -5753,9 +5753,6 @@ CREATE TABLE public.training_records_items (
     training_id integer NOT NULL,
     sort integer NOT NULL,
     exercise_name character varying(128) NOT NULL,
-    weight_kg numeric(10,2),
-    sets integer,
-    reps character varying(32),
     remark character varying(255)
 );
 
@@ -5764,7 +5761,7 @@ CREATE TABLE public.training_records_items (
 -- Name: TABLE training_records_items; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.training_records_items IS '健身训练计划明细（动作/负荷/勾选，负荷可空）';
+COMMENT ON TABLE public.training_records_items IS '健身训练动作明细（动作名称/动作备注；负荷行见 training_records_item_groups）';
 
 
 --
@@ -5793,27 +5790,6 @@ COMMENT ON COLUMN public.training_records_items.sort IS '行序';
 --
 
 COMMENT ON COLUMN public.training_records_items.exercise_name IS '动作名称（唯一必填项）';
-
-
---
--- Name: COLUMN training_records_items.weight_kg; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.training_records_items.weight_kg IS '重量 kg（可空）';
-
-
---
--- Name: COLUMN training_records_items.sets; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.training_records_items.sets IS '组数（可空）';
-
-
---
--- Name: COLUMN training_records_items.reps; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.training_records_items.reps IS '每组个数，字符串（如 "10+8+6"，可空）';
 
 
 --
@@ -5992,6 +5968,89 @@ ALTER SEQUENCE public.training_plans_id_seq OWNED BY public.training_records.id;
 
 
 --
+-- Name: training_records_item_groups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.training_records_item_groups (
+    id integer NOT NULL,
+    item_id integer NOT NULL,
+    sort integer DEFAULT 0 NOT NULL,
+    weight_kg numeric(10,2),
+    sets integer,
+    reps character varying(32)
+);
+
+
+--
+-- Name: TABLE training_records_item_groups; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.training_records_item_groups IS '健身动作负荷明细（一个动作可多行：重量/组数/每组个数，均可空）';
+
+
+--
+-- Name: COLUMN training_records_item_groups.id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.id IS '主键';
+
+
+--
+-- Name: COLUMN training_records_item_groups.item_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.item_id IS '所属动作 FK（training_records_items.id，CASCADE）';
+
+
+--
+-- Name: COLUMN training_records_item_groups.sort; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.sort IS '同一动作内的行序';
+
+
+--
+-- Name: COLUMN training_records_item_groups.weight_kg; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.weight_kg IS '重量 kg（可空）';
+
+
+--
+-- Name: COLUMN training_records_item_groups.sets; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.sets IS '组数（可空，1~99）';
+
+
+--
+-- Name: COLUMN training_records_item_groups.reps; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.training_records_item_groups.reps IS '每组个数，字符串（如 "10+8+6"、"40s"，可空）';
+
+
+--
+-- Name: training_records_item_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.training_records_item_groups_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: training_records_item_groups_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.training_records_item_groups_id_seq OWNED BY public.training_records_item_groups.id;
+
+
+--
 -- Name: user_access_logs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6121,6 +6180,7 @@ CREATE TABLE public.users (
     age integer,
     status character varying(8) DEFAULT '启用'::character varying NOT NULL,
     role character varying(8) DEFAULT '普通用户'::character varying NOT NULL,
+    avatar_file_id integer,
     CONSTRAINT ck_users_role CHECK (((role)::text = ANY (ARRAY[('管理员'::character varying)::text, ('普通用户'::character varying)::text]))),
     CONSTRAINT ck_users_status CHECK (((status)::text = ANY (ARRAY[('启用'::character varying)::text, ('停用'::character varying)::text])))
 );
@@ -6201,6 +6261,13 @@ COMMENT ON COLUMN public.users.status IS '启用状态：启用 / 停用';
 --
 
 COMMENT ON COLUMN public.users.role IS '角色：管理员 / 普通用户；/system 与 /api/system 仅管理员可访问';
+
+
+--
+-- Name: COLUMN users.avatar_file_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.users.avatar_file_id IS '头像文件 FK（files.id，用途 avatar）；为空时显示昵称首字';
 
 
 --
@@ -6333,6 +6400,13 @@ ALTER TABLE ONLY public.training_notes ALTER COLUMN id SET DEFAULT nextval('publ
 --
 
 ALTER TABLE ONLY public.training_records ALTER COLUMN id SET DEFAULT nextval('public.training_plans_id_seq'::regclass);
+
+
+--
+-- Name: training_records_item_groups id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.training_records_item_groups ALTER COLUMN id SET DEFAULT nextval('public.training_records_item_groups_id_seq'::regclass);
 
 
 --
@@ -6786,6 +6860,14 @@ ALTER TABLE ONLY public.training_records_items
 
 ALTER TABLE ONLY public.training_records
     ADD CONSTRAINT training_plans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: training_records_item_groups training_records_item_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.training_records_item_groups
+    ADD CONSTRAINT training_records_item_groups_pkey PRIMARY KEY (id);
 
 
 --
@@ -7474,6 +7556,13 @@ CREATE INDEX ix_training_plans_user_id ON public.training_records USING btree (u
 
 
 --
+-- Name: ix_training_records_item_groups_item_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_training_records_item_groups_item_id ON public.training_records_item_groups USING btree (item_id);
+
+
+--
 -- Name: ix_training_records_user_date_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7762,6 +7851,14 @@ ALTER TABLE ONLY public.training_records
 
 
 --
+-- Name: users fk_users_avatar_file; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT fk_users_avatar_file FOREIGN KEY (avatar_file_id) REFERENCES public.files(id) ON DELETE SET NULL;
+
+
+--
 -- Name: health_profile health_profile_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7951,6 +8048,14 @@ ALTER TABLE ONLY public.training_notes
 
 ALTER TABLE ONLY public.training_records_items
     ADD CONSTRAINT training_plan_items_plan_id_fkey FOREIGN KEY (training_id) REFERENCES public.training_records(id) ON DELETE CASCADE;
+
+
+--
+-- Name: training_records_item_groups training_records_item_groups_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.training_records_item_groups
+    ADD CONSTRAINT training_records_item_groups_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.training_records_items(id) ON DELETE CASCADE;
 
 
 --

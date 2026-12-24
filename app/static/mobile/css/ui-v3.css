@@ -4064,3 +4064,20 @@ body.mobile-view .send-btn.is-stop {
   background: linear-gradient(135deg, #59636a, #3e474d) !important;
   box-shadow: 0 4px 11px rgba(40, 48, 52, 0.22) !important;
 }
+
+/* V2.67 手机端官方动作库页头：动态返回键独占一行，不挤压标题与新增按钮 */
+body.mobile-view .stl-page .stl-head { flex-wrap: wrap; }
+body.mobile-view .stl-page .stl-head > .mobile-back {
+  flex: 0 0 100%; justify-content: flex-start;
+  min-height: 36px; margin: 0 0 -2px -6px; padding-left: 6px;
+}
+
+/* V2.67 手机端定时任务页头：纳入标准 page-head 返回键，纵向排布 */
+body.mobile-view .sch-page .sch-head.page-head {
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+  margin: 16px 2px 24px;
+}
+body.mobile-view .sch-page .sch-head.page-head > .mobile-back {
+  align-self: flex-start; margin: 0 0 -8px -8px;
+}
+body.mobile-view .sch-page .sch-head.page-head .sch-title { margin: 0 0 6px; }

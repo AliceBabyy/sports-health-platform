@@ -177,7 +177,7 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     assert "agent-model.js" not in desktop_agent
 
     app_js = (root.parent / "static" / "mobile" / "js" / "app.js").read_text(encoding="utf-8")
-    assert "isProfileHome" in app_js and "isRecordHome" in app_js
+    assert "isProfileHome" in app_js and "rootPaths" in app_js
     css = (root.parent / "static" / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
     assert "#btnImportExcel" in css and "#btnImportJson" in css
     assert ".ov-cal-cell .cd-marks .ov-chip.fit" in css
@@ -253,3 +253,66 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
         ".chat-input .web-toggle",
     ):
         assert marker in css
+
+
+def test_mobile_back_navigation_contract_covers_all_non_root_pages():
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    static = root.parent / "static"
+
+    app_js = (static / "mobile" / "js" / "app.js").read_text(encoding="utf-8")
+    # 底栏直达页面是根页面，不注入返回键；/profile?home=1 是「我的」主页面
+    assert "const rootPaths = ['/body', '/diet', '/overview', '/notes', '/agent'];" in app_js
+    assert "const isProfileHome = path === '/profile' && params.get('home') === '1';" in app_js
+    assert "if (isProfileHome) return;" in app_js
+    assert "if (rootPaths.indexOf(path) !== -1) return;" in app_js
+    assert "head.querySelector('.archive-back, [data-mobile-back]')" in app_js
+    # 所有非根页面都有返回父页面 fallback 或静态返回
+    expected_fallbacks = {
+        "/training": "/overview", "/swim": "/overview", "/dance": "/overview",
+        "/state-record": "/overview", "/cycle": "/body",
+        "/training-library": "/profile?home=1", "/reports": "/profile?home=1",
+        "/profile": "/profile?home=1", "/profile/health-profile": "/profile?home=1",
+        "/agent/skills": "/agent", "/agent/personas": "/agent",
+        "/system/users-management": "/profile?home=1", "/system/scheduler": "/profile?home=1",
+        "/system/personas": "/profile?home=1", "/system/skills": "/profile?home=1",
+        "/system/ai": "/profile?home=1", "/system/knowledge": "/profile?home=1",
+        "/system/training-library": "/profile?home=1",
+    }
+    for path, fallback in expected_fallbacks.items():
+        assert f"'{path}': '{fallback}'" in app_js
+    assert "path.indexOf('/system/users-management/') === 0" in app_js
+    assert "path.indexOf('/system/') === 0" in app_js
+
+    # 动态注入依赖 .content 内存在 .page-head；无页头的用户详情改用静态返回键
+    dynamic_head_templates = [
+        "agent/skills.html", "agent/personas.html", "report/index.html",
+        "profile/index.html", "profile/health_profile.html",
+        "training/index.html", "swim/index.html", "dance/index.html",
+        "cycle/index.html", "state_record/index.html", "state_record/home.html",
+        "system/users_management.html", "system/scheduler.html", "system/personas.html",
+        "system/skills.html", "system/knowledge.html", "system/ai.html",
+        "system/training_library.html",
+    ]
+    for rel in dynamic_head_templates:
+        html = (mobile / rel).read_text(encoding="utf-8")
+        assert 'class="page-head' in html, f"{rel} 缺少 .page-head，无法注入返回键"
+
+    ud = (mobile / "system" / "user_detail.html").read_text(encoding="utf-8")
+    assert 'href="/system/users-management"' in ud and 'data-mobile-back="1"' in ud
+    # 用户详情页头会被脚本重绘，静态返回键必须在脚本生成的 HTML 里同样带标记
+    ud_js = (static / "js" / "system_user_detail.js").read_text(encoding="utf-8")
+    assert ud_js.count('href="/system/users-management" data-mobile-back="1"') == 2
+    tl = (mobile / "training_library" / "index.html").read_text(encoding="utf-8")
+    assert 'class="archive-back tl-back" href="/profile?home=1"' in tl
+
+    # 从「我的」进入的六类归档页均有静态返回（records-focus 时跳过动态注入）
+    for rel in ("body/index.html", "cycle/index.html", "training/index.html",
+                "swim/index.html", "dance/index.html", "state_record/index.html"):
+        html = (mobile / rel).read_text(encoding="utf-8")
+        assert 'request.query_params.get(\'records\') == \'1\'' in html
+        assert 'class="archive-back" href="/profile?home=1"' in html
+
+    # 官方动作库返回键独占一行，避免把 flex 页头标题/新增按钮挤坏
+    css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    assert "body.mobile-view .stl-page .stl-head > .mobile-back" in css

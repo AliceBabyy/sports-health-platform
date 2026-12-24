@@ -72,6 +72,14 @@
 
 手机端与桌面端已拆成两套独立前端（2026-12-19，V2.53 抽取基线）：手机端模板位于 `app/templates/mobile/`（独立 `mobile/base.html`、`mobile/layout/topbar.html`（V2.57.3 起隐藏且不占高度）、`mobile/layout/bottom_tabs.html` 底部导航与底部抽屉，不含侧栏），手机端样式位于 `app/static/mobile/css/`（全量独立副本 + 专属 `ui-v3.css`），壳层脚本位于 `app/static/mobile/js/`（`app.js`、`advice.js`）；桌面端仍使用 `app/templates/` 与 `app/static/css/`、`app/static/js/common.js`。页面路由 URL 与后端接口不变，`render_page` / `resolve_template` 按「`?view=mobile|desktop` 覆盖 > cookie `sh_view` > 手机 UA > 默认桌面」选择模板；`?view=` 预览后写入 cookie 保持 30 天。业务页面交互脚本暂共用 `app/static/js/*.js`。以下断点分工是抽取时保留的基础规则，手机端新视觉与新布局以 `ui-v3.css` 为准。
 
+**手机端页面返回契约（2026-12-24 起，强制）**：
+- **根页面定义**：底栏 6 个直达页面就是手机端主页面/根页面——`/body`（首页）、`/diet`（饮食）、`/overview`（运动）、`/notes`（随记）、`/agent`（AI）、`/profile?home=1`（我的）；根页面不注入返回键。
+- **非根页面一律要有左上角返回键**：凡从主页面点击跳转进入的页面都必须提供返回上一页的左上角按钮，包括 `/training`、`/swim`、`/dance`、`/reports`、`/cycle`、`/state-record?panel=daily`、`/profile`、`/profile/health-profile`、`/training-library`、`/agent/skills`、`/agent/personas`、`/system/*`（用户管理、定时任务、内置角色、内置技能、内置知识库、AI 配置、官方动作库、用户详情），以及旧记录主页 `/state-record`（已不再是底栏根页面）。
+- **动态注入规则**：`app/static/mobile/js/app.js::mobileBackNavigation` 对所有非根路径在 `.content > .page-head` 左上注入 `.mobile-back[data-mobile-back]`；点击优先 `history.back()`（同源 referrer 且 `history.length > 1`），直接打开时按 fallback 跳父页面。归档页（`body.records-focus`）跳过注入，页面已有 `.archive-back` / `[data-mobile-back]` 也不重复注入。
+- **fallback 映射**：`/training`、`/swim`、`/dance`、`/state-record` → `/overview`；`/cycle` → `/body`；`/reports`、`/profile`、`/profile/health-profile`、`/training-library` 与 `/system/*` → `/profile?home=1`；`/system/users-management/{user_id}` → `/system/users-management`；`/agent/skills`、`/agent/personas` → `/agent`；未知的 `/system/*` 页面兜底回 `/profile?home=1`。
+- **静态返回**：`/body?records=1`、`/cycle?records=1`、`/training?records=1`、`/swim?records=1`、`/dance?records=1`、`/state-record?records=1` 由模板内 `.archive-back` 回 `/profile?home=1`；健身动作库 `/training-library` 页头静态 `‹ 我的主页` 回 `/profile?home=1`；用户详情 `/system/users-management/{user_id}` 无 `.page-head`，页首静态 `← 返回用户管理` 带 `data-mobile-back="1"`。
+- **新增页面要求**：新增手机端非根页面必须在 `mobileBackNavigation` 的 `rules` 登记 fallback（`/system/*` 可由兜底覆盖），模板页头带 `.page-head` 供动态注入；无 `.page-head` 的页面在模板提供带 `data-mobile-back="1"` 的静态返回键；并更新 `tests/test_mobile_templates.py::test_mobile_back_navigation_contract_covers_all_non_root_pages`。
+
 **V2.58 手机端直达导航、我的聚合与独立归档（2026-12-19）**（只作用于手机模板与 `body.mobile-view`）：
 - 底部固定六项「首页 / 饮食 / 运动 / 随记 / AI / 我的」，全部为直接链接，不再用底栏按钮打开记录、运动、我的或设置抽屉（2026-12-24 起删除「记录」Tab，日常入口如下）。首页 `/body`（标题「健康数据」，导出 Excel 与标题同行）承载女性生理周期入口 `/cycle`；饮食 `/diet`；运动 `/overview` 承载健身/舞蹈/游泳与状态记录入口 `/state-record?panel=daily`；随记 `/notes`；AI `/agent`；「我的」`/profile?home=1` 聚合健康档案、运动报告、各类记录归档、健身动作库与管理员系统设置抽屉。
 - “我的”使用 `/profile?home=1`，由 `/profile` 页面路由在手机请求下选择 `mobile/profile/home.html`，桌面请求即使带此参数也保持原账号资料页。页面依次为可点击身份区（到 `/profile`）、健康档案与运动报告快捷入口、全部运动记录、其他数据记录、「健身工具」区（健身动作库管理 `/training-library`）、管理员系统设置；运动报告在手机端只从这里进入，总览不再放周报/月报链接。管理员系统设置仍复用 `#sheetSystem` 与原管理页面，并含「内置知识库」（`/system/knowledge`）与「官方动作库」（`/system/training-library`）。
@@ -92,7 +100,7 @@
 - 运动月历：总览月视图 `.ov-chip` 固定为 5px 圆点，`fit/swim/dance` 分别取 `--ov-fit / --ov-swim / --ov-dance`，隐藏 chip 内文字与旧 `.oc-dot` 子元素；不得再被无卡片透明背景规则覆盖。
 - 健身表单：动作字段已删除部位/目标重量；训练备注与动作备注均为自适应 `textarea`（可换行、全量展示）；计划编辑隐藏平均心率/最大心率/热量三项，记录编辑保留并提交。
 - 周期页：手机模板使用独立 `mobile/js/pages/cycle.js`，笔记随选中日期切换，输入 800ms 防抖自动 `PUT /api/cycle/note/{date}`，切日/切月/失焦前 flush，无手动保存按钮；桌面 `cycle.js` 保持「今日 note + 手动保存」。
-- 返回键：`mobile/js/app.js` 的返回映射不向 `/profile?home=1` 与记录主页注入返回键；状态填写子页、资料页等子页仍保留左上返回。
+- 返回键：`mobile/js/app.js` 的返回映射不向 `/profile?home=1` 及底栏根页面注入返回键；`/state-record` 原记录主页不再是底栏根页面，按 `/state-record → /overview` 注入返回键，状态填写子页、资料页等子页仍保留左上返回；归档页保持静态归档返回（以「手机端页面返回契约」为准）。
 - 验证：390px 全量页面与 320px 关键页面真实浏览器截图无页面级横向溢出与脚本错误；记录主页月历 7 列、日期跳转、计划/记录编辑器差异、备注自适应增高、月历圆点计算色、AI 自定义下拉选择、周期笔记日期与自动保存请求均在真实页面验证，完整测试 `598 passed`。静态版本 `ui-v3.css` / `app.js` / 本轮共享脚本 `?v=20261221b`，SW 缓存 `sh-static-v10`。
 
 **V2.63 手机端四项精修（2026-12-21，仅 `mobile/` 与 `body.mobile-view`）**：

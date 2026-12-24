@@ -96,7 +96,7 @@
     }
     headEl.innerHTML =
       '<div class="ud-head-top">' +
-        '<a class="btn btn-sm ud-back" href="/system/users-management">← 返回用户管理</a>' +
+        '<a class="btn btn-sm ud-back" href="/system/users-management" data-mobile-back="1">← 返回用户管理</a>' +
         '<div class="ud-identity"><div class="ud-title-row">' +
           '<h1 class="ud-title">' + esc(u.display_name) + '</h1>' +
           (u.is_self ? '<span class="ud-self-tag">当前账号</span>' : '') +
@@ -401,7 +401,7 @@
       renderBody();
       if (keepSection) openSection(keepSection);
     } catch (err) {
-      headEl.innerHTML = '<a class="btn btn-sm" href="/system/users-management">← 返回用户管理</a>';
+      headEl.innerHTML = '<a class="btn btn-sm" href="/system/users-management" data-mobile-back="1">← 返回用户管理</a>';
       bodyEl.innerHTML = '<div class="ud-error">' + esc(err.message || '加载失败') + '</div>';
     }
   }

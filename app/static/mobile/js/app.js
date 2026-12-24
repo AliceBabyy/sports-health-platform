@@ -616,26 +616,29 @@
     });
   })();
 
-  /* ---------- 手机端子页面返回：优先浏览器上一页，直接打开时回对应父页面 ---------- */
+  /* ---------- 手机端子页面返回：底栏直达页面是根页面不注入；其余页面左上角返回，优先浏览器上一页，直接打开回父页面 ---------- */
   (function mobileBackNavigation() {
     if (document.body.classList.contains('records-focus')) return;
     const path = location.pathname;
     const params = new URLSearchParams(location.search);
     const isProfileHome = path === '/profile' && params.get('home') === '1';
-    const isRecordHome = path === '/state-record' && params.get('panel') !== 'daily' && params.get('records') !== '1';
-    if (isProfileHome || isRecordHome) return;
+    if (isProfileHome) return;
+    const rootPaths = ['/body', '/diet', '/overview', '/notes', '/agent'];
+    if (rootPaths.indexOf(path) !== -1) return;
     const rules = {
       '/training': '/overview', '/swim': '/overview', '/dance': '/overview',
-      '/training-library': '/profile?home=1',
-      '/cycle': '/body', '/reports': '/profile?home=1',
-      '/profile': '/profile?home=1', '/state-record': '/overview', '/profile/health-profile': '/profile?home=1',
+      '/state-record': '/overview', '/cycle': '/body',
+      '/training-library': '/profile?home=1', '/reports': '/profile?home=1',
+      '/profile': '/profile?home=1', '/profile/health-profile': '/profile?home=1',
       '/agent/skills': '/agent', '/agent/personas': '/agent',
       '/system/users-management': '/profile?home=1', '/system/scheduler': '/profile?home=1',
       '/system/personas': '/profile?home=1', '/system/skills': '/profile?home=1',
       '/system/ai': '/profile?home=1', '/system/knowledge': '/profile?home=1',
+      '/system/training-library': '/profile?home=1',
     };
     let fallback = rules[path];
     if (path.indexOf('/system/users-management/') === 0) fallback = '/system/users-management';
+    if (!fallback && path.indexOf('/system/') === 0) fallback = '/profile?home=1';
     if (!fallback) return;
     const head = document.querySelector('.content > .page-head') || document.querySelector('.content .page-head');
     if (!head || head.querySelector('.archive-back, [data-mobile-back]')) return;

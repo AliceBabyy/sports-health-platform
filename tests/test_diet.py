@@ -670,7 +670,7 @@ def test_templates_navigation_and_static_assets():
     mobile_tabs = (ROOT / "app" / "templates" / "mobile" / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
     assert 'href="/diet"' in mobile_tabs and "<span>饮食</span>" in mobile_tabs
     assert "active == 'diet'" in mobile_tabs
-    assert mobile_tabs.count('class="btab') == 7
+    assert mobile_tabs.count('class="btab') == 6
     desktop_tabs = (ROOT / "app" / "templates" / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
     assert 'href="/diet"' in desktop_tabs
 

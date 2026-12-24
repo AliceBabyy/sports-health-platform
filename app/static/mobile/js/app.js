@@ -623,10 +623,12 @@
     const params = new URLSearchParams(location.search);
     const isProfileHome = path === '/profile' && params.get('home') === '1';
     const isRecordHome = path === '/state-record' && params.get('panel') !== 'daily' && params.get('records') !== '1';
-    if (isProfileHome || isRecordHome) return;    const rules = {
+    if (isProfileHome || isRecordHome) return;
+    const rules = {
       '/training': '/overview', '/swim': '/overview', '/dance': '/overview',
-      '/cycle': '/state-record', '/reports': '/profile?home=1',
-      '/profile': '/profile?home=1', '/state-record': '/state-record', '/profile/health-profile': '/profile?home=1',
+      '/training-library': '/profile?home=1',
+      '/cycle': '/body', '/reports': '/profile?home=1',
+      '/profile': '/profile?home=1', '/state-record': '/overview', '/profile/health-profile': '/profile?home=1',
       '/agent/skills': '/agent', '/agent/personas': '/agent',
       '/system/users-management': '/profile?home=1', '/system/scheduler': '/profile?home=1',
       '/system/personas': '/profile?home=1', '/system/skills': '/profile?home=1',

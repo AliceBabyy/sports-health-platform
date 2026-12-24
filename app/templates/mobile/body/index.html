@@ -1,17 +1,27 @@
 {% extends "mobile/base.html" %}
 {% from "mobile/components/stat_card.html" import stat_card %}
-{% block title %}身材数据 · 体序{% endblock %}
+{% block title %}{{ '全部身材记录' if request.query_params.get('records') == '1' else '健康数据' }} · 体序{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/body.css?v=20261219e">{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head body-head">
   {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
-  <h1>{{ '全部身材记录' if request.query_params.get('records') == '1' else '身材数据' }}</h1>
+  <div class="body-head-row">
+    <h1>{{ '全部身材记录' if request.query_params.get('records') == '1' else '健康数据' }}</h1>
+    <button class="btn" id="btnExportExcel">⇩ 导出 Excel</button>
+  </div>
   <div class="page-desc">身高体重与身材维度的连续记录，按 30 天/月/一月半/半年/一年回溯变化趋势；四类记录分别添加。</div>
   <div class="page-head-actions add-actions">
     <button class="btn" id="btnImportExcel">⇧ 导入 Excel</button>
-    <button class="btn" id="btnExportExcel">⇩ 导出 Excel</button>
   </div>
 </div>
+
+{% if request.query_params.get('records') != '1' and 'cycle' in (nav_groups | map(attribute='key') | list) %}
+<a class="home-entry-btn" href="/cycle">
+  <span class="home-entry-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.4 5.5 9.7a5.5 5.5 0 0 1-11 0c0-3.3 2.5-6.1 5.5-9.7z"/><path d="M9.5 14.2c.4 1.2 1.3 1.9 2.5 2.1"/></svg></span>
+  <span class="home-entry-main"><b>生理周期</b><small>经期、疼痛与当日笔记</small></span>
+  <span class="home-entry-chev" aria-hidden="true">›</span>
+</a>
+{% endif %}
 
 {% set w = snapshot.get('weight', {}) %}
 {% set h = snapshot.get('height', {}) %}

@@ -9,17 +9,13 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M8.5 8.5c0-1.2 1.2-1.6 1.2-2.8M12.3 8.5c0-1.2 1.2-1.6 1.2-2.8M16.1 8.5c0-1.2 1.2-1.6 1.2-2.8"/></svg>
     <span>饮食</span>
   </a>
-  <a class="btab{{ ' active' if active in ['state_record', 'cycle'] and not archive_active else '' }}" href="/state-record"{{ ' aria-current="page"' if active in ['state_record', 'cycle'] and not archive_active else '' }}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6v2.5H9zM9 11h6M9 15h4"/></svg>
-    <span>记录</span>
-  </a>
   <a class="btab{{ ' active' if active in ['overview', 'training', 'swim', 'dance'] and not archive_active else '' }}" href="/overview"{{ ' aria-current="page"' if active in ['overview', 'training', 'swim', 'dance'] and not archive_active else '' }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 7.5v9M17.5 7.5v9M3 10v4M21 10v4M6.5 12h11"/></svg>
     <span>运动</span>
   </a>
   <a class="btab{{ ' active' if active == 'notes' else '' }}" href="/notes"{{ ' aria-current="page"' if active == 'notes' else '' }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v10l-5 5H5z"/><path d="M14 19v-5h5M8 8.5h8M8 12h5"/></svg>
-    <span>便签</span>
+    <span>随记</span>
   </a>
   <a class="btab{{ ' active' if active in ['agent_chat', 'agent_skills', 'agent_personas'] else '' }}" href="/agent"{{ ' aria-current="page"' if active in ['agent_chat', 'agent_skills', 'agent_personas'] else '' }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/></svg>

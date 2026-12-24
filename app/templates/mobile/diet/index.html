@@ -1,15 +1,15 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261223a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261224a">{% endblock %}
 {% block content %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
   <div class="page-head diet-head">
-    <div>
+    <div class="diet-head-row">
       <h1>饮食</h1>
-    </div>
-    <div class="page-head-actions diet-head-actions">
-      <button type="button" class="btn btn-sm" id="dietGoalBtn">每日目标</button>
-      <button type="button" class="btn btn-sm btn-primary" id="dietAddBtn">＋ 记录</button>
+      <div class="page-head-actions diet-head-actions">
+        <button type="button" class="btn btn-sm" id="dietGoalBtn">每日目标</button>
+        <button type="button" class="btn btn-sm btn-primary" id="dietAddBtn">＋ 记录</button>
+      </div>
     </div>
   </div>
 
@@ -46,7 +46,7 @@
 
     <div class="diet-step" id="dietAddStepSearch">
       <div class="diet-meal-chips" id="dietMealChips" role="group" aria-label="餐次"></div>
-      <input class="input diet-search-input" id="dietSearchInput" type="search" maxlength="60" autocomplete="off" placeholder="搜索食物：名称 / 拼音 / 首字母，如 番茄、fanqie、fq" aria-label="搜索食物">
+      <input class="input diet-search-input" id="dietSearchInput" type="search" maxlength="60" autocomplete="off" placeholder="搜索食物名称、拼音或首字母" aria-label="搜索食物">
       <div class="diet-category-chips" id="dietCategoryChips" role="group" aria-label="食物大类"></div>
       <div class="diet-category-chips diet-subcategory-chips" id="dietSubCategoryChips" role="group" aria-label="食物小类" hidden></div>
       <div class="diet-search-results" id="dietSearchResults"></div>

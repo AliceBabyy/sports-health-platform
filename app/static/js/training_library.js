@@ -144,6 +144,10 @@
     if ($('tlCountAll')) $('tlCountAll').textContent = String(c.all || 0);
     if ($('tlCountFav')) $('tlCountFav').textContent = String(c.favorites || 0);
     if ($('tlCountMine')) $('tlCountMine').textContent = String(c.mine || 0);
+    var mineOnly = document.querySelectorAll('[data-mine-only]');
+    Array.prototype.slice.call(mineOnly).forEach(function (el) {
+      el.hidden = state.scope !== 'mine';
+    });
   }
 
   function renderCounts() {

@@ -179,7 +179,8 @@
     $("stickyPinned").hidden = pinnedList.length === 0;
     $("pinnedCount").textContent = pinnedList.length + " 条";
 
-    const shown = state.showAllStickies ? normalList : normalList.slice(0, STICKY_PREVIEW);
+    const switchMode = !!document.getElementById("notesModeTabs");
+    const shown = (switchMode || state.showAllStickies) ? normalList : normalList.slice(0, STICKY_PREVIEW);
     let html = "";
     if (editing && editing.id == null) html += stickyEditorHtml();
     shown.forEach(function (s) {
@@ -191,7 +192,7 @@
     $("stickyEmpty").hidden = !(total === 0 && !(editing && editing.id == null));
 
     const toggle = $("btnToggleStickies");
-    toggle.hidden = normalList.length <= STICKY_PREVIEW;
+    toggle.hidden = switchMode || normalList.length <= STICKY_PREVIEW;
     toggle.textContent = state.showAllStickies ? "收起" : ("查看全部 " + normalList.length + " 条");
 
     if (state.editingSticky) {

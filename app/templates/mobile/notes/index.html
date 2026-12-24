@@ -1,58 +1,64 @@
 {% extends "mobile/base.html" %}
 {% block title %}随记 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/notes.css?v=20261219e">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/notes.css?v=20261224a">{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head notes-head">
   <h1>随记</h1>
   <div class="page-desc">便签随手写，过长默认收起；笔记存长文，列表只露标题与摘要，点开弹窗阅读与编辑。</div>
 </div>
 
-<div class="sec-head">
-  <h2>便签</h2>
-  <div class="sec-actions">
-    <button type="button" class="btn btn-sm btn-primary" id="btnNewSticky">＋ 新建便签</button>
-    <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
-  </div>
-</div>
-<div class="sticky-pinned" id="stickyPinned" hidden>
-  <div class="pinned-label"><span class="pinned-dot"></span><span>置顶便签</span><span class="pinned-count" id="pinnedCount"></span></div>
-  <div class="note-grid" id="pinnedGrid"></div>
-</div>
-<div class="note-grid" id="noteGrid"></div>
-<div class="empty-state" id="stickyEmpty" hidden>
-  <div class="icon">🗒</div>
-  <div>还没有便签，点「新建便签」随手记一条。</div>
+<div class="notes-switch" id="notesModeTabs" role="tablist" aria-label="随记视图">
+  <button type="button" class="notes-mode-tab is-active" role="tab" aria-selected="true" data-notes-view="sticky">便签</button>
+  <button type="button" class="notes-mode-tab" role="tab" aria-selected="false" data-notes-view="notes">笔记</button>
 </div>
 
-<div class="sec-gap"></div>
+<section class="notes-panel" id="notesPanelSticky" role="tabpanel" aria-label="便签">
+  <div class="notes-panel-head">
+    <h2>全部便签</h2>
+    <div class="sec-actions">
+      <button type="button" class="btn btn-sm btn-primary" id="btnNewSticky">＋ 新建便签</button>
+      <button type="button" class="btn btn-sm" id="btnToggleStickies" hidden>查看全部</button>
+    </div>
+  </div>
+  <div class="sticky-pinned" id="stickyPinned" hidden>
+    <div class="pinned-label"><span class="pinned-dot"></span><span>置顶便签</span><span class="pinned-count" id="pinnedCount"></span></div>
+    <div class="note-grid" id="pinnedGrid"></div>
+  </div>
+  <div class="note-grid" id="noteGrid"></div>
+  <div class="empty-state" id="stickyEmpty" hidden>
+    <div class="icon">🗒</div>
+    <div>还没有便签，点「新建便签」随手记一条。</div>
+  </div>
+</section>
 
-<div class="sec-head">
-  <h2>笔记</h2>
-  <div class="sec-actions">
-    <button type="button" class="btn btn-sm btn-primary" id="btnNewNote">＋ 新建笔记</button>
+<section class="notes-panel" id="notesPanelNotes" role="tabpanel" aria-label="笔记" hidden>
+  <div class="notes-panel-head">
+    <h2>全部笔记</h2>
+    <div class="sec-actions">
+      <button type="button" class="btn btn-sm btn-primary" id="btnNewNote">＋ 新建笔记</button>
+    </div>
   </div>
-</div>
-<div class="card notes-card">
-  <div class="card-title">
-    <span>全部笔记</span>
-    <span class="note-search">
-      <input class="ns-input" id="noteSearch" placeholder="搜索标题、摘要或正文" maxlength="120" autocomplete="off">
-      <button type="button" class="btn btn-sm" id="btnNoteSearch">搜索</button>
-    </span>
+  <div class="notes-card">
+    <div class="note-search-row">
+      <span class="note-search">
+        <input class="ns-input" id="noteSearch" placeholder="搜索标题、摘要或正文" maxlength="120" autocomplete="off">
+        <button type="button" class="btn btn-sm" id="btnNoteSearch">搜索</button>
+      </span>
+    </div>
+    <div class="table-wrap table-actions mobile-cards">
+      <table class="tbl">
+        <colgroup>
+          <col style="width:28%"><col style="width:38%"><col style="width:16%"><col style="width:190px">
+        </colgroup>
+        <thead>
+          <tr><th>标题</th><th>摘要</th><th>更新时间</th><th>操作</th></tr>
+        </thead>
+        <tbody id="noteBody"></tbody>
+      </table>
+    </div>
+    <div id="notePagination"></div>
   </div>
-  <div class="table-wrap table-actions mobile-cards">
-    <table class="tbl">
-      <colgroup>
-        <col style="width:28%"><col style="width:38%"><col style="width:16%"><col style="width:190px">
-      </colgroup>
-      <thead>
-        <tr><th>标题</th><th>摘要</th><th>更新时间</th><th>操作</th></tr>
-      </thead>
-      <tbody id="noteBody"></tbody>
-    </table>
-  </div>
-  <div id="notePagination"></div>
-</div>
+</section>
 
 <!-- 笔记查看详情：点遮罩不关闭（data-static），避免误触丢失阅读位置 -->
 <div class="modal-mask" id="noteDetailModal" data-static>
@@ -152,5 +158,28 @@ window.INIT_NOTES = {{ init_notes | tojson }};
 window.NOTES_PAGE_SIZE = {{ notes_page_size }};
 </script>
 <script src="/static/js/markdown.js?v=20261219e"></script>
-<script src="/static/js/notes.js?v=20261219e"></script>
+<script src="/static/js/notes.js?v=20261224a"></script>
+<script>
+(function () {
+  var tabs = document.getElementById('notesModeTabs');
+  if (!tabs) return;
+  var panels = {
+    sticky: document.getElementById('notesPanelSticky'),
+    notes: document.getElementById('notesPanelNotes')
+  };
+  tabs.addEventListener('click', function (e) {
+    var btn = e.target.closest('.notes-mode-tab');
+    if (!btn) return;
+    var view = btn.dataset.notesView === 'notes' ? 'notes' : 'sticky';
+    Array.prototype.slice.call(tabs.querySelectorAll('.notes-mode-tab')).forEach(function (tab) {
+      var active = tab === btn;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    Object.keys(panels).forEach(function (key) {
+      if (panels[key]) panels[key].hidden = key !== view;
+    });
+  });
+})();
+</script>
 {% endblock %}

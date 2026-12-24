@@ -84,9 +84,13 @@ def test_mobile_template_tree_compiles_and_is_self_contained():
 def test_mobile_direct_navigation_profile_hub_and_record_archives():
     root = Path(templates.env.loader.searchpath[0]) / "mobile"
     tabs = (root / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
-    for href in ('href="/body"', 'href="/state-record"', 'href="/overview"',
+    for href in ('href="/body"', 'href="/diet"', 'href="/overview"',
                  'href="/notes"', 'href="/agent"', 'href="/profile?home=1"'):
         assert href in tabs
+    assert 'href="/state-record"' not in tabs
+    assert "<span>记录</span>" not in tabs
+    assert "<span>随记</span>" in tabs
+    assert tabs.count('class="btab') == 6
     for removed_sheet in ("sheetRecord", "sheetSport", "sheetProfile"):
         assert removed_sheet not in tabs
 
@@ -196,3 +200,56 @@ def test_mobile_record_home_cycle_autosave_and_compact_controls():
     training_js = (root.parent / "static" / "js" / "training.js").read_text(encoding="utf-8")
     assert "timingRow.style.display = (!mobileTiming || showMetrics)" in training_js
     assert "mobileTiming && !recordEditor" in training_js
+
+
+def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    static = root.parent / "static"
+
+    body_home = (mobile / "body" / "index.html").read_text(encoding="utf-8")
+    assert "健康数据" in body_home and "body-head-row" in body_home
+    assert body_home.index('class="body-head-row"') < body_home.index('id="btnExportExcel"')
+    assert 'class="home-entry-btn" href="/cycle"' in body_home
+
+    overview = (mobile / "overview" / "index.html").read_text(encoding="utf-8")
+    assert 'class="ov-record-entry" href="/state-record?panel=daily"' in overview
+
+    tl_tpl = (mobile / "training_library" / "index.html").read_text(encoding="utf-8")
+    assert 'class="archive-back tl-back" href="/profile?home=1"' in tl_tpl
+    assert 'id="tlMineAdd" data-mine-only hidden' in tl_tpl
+    assert tl_tpl.index('id="tlMineAdd"') < tl_tpl.index('id="tlAddBtn"')
+    assert 'id="tlAddBtn"' not in tl_tpl.split('class="page-head tl-head"', 1)[1].split('id="tlTabs"', 1)[0]
+    tl_js = (static / "js" / "training_library.js").read_text(encoding="utf-8")
+    assert "data-mine-only" in tl_js and "state.scope !== 'mine'" in tl_js
+
+    app_js = (static / "mobile" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "'/training-library': '/profile?home=1'" in app_js
+    assert "'/cycle': '/body'" in app_js
+    assert "'/state-record': '/overview'" in app_js
+
+    diet_tpl = (mobile / "diet" / "index.html").read_text(encoding="utf-8")
+    head_html = diet_tpl.split('class="page-head diet-head"', 1)[1].split('class="diet-date-bar"', 1)[0]
+    assert 'class="diet-head-row"' in head_html
+    assert 'id="dietGoalBtn"' in head_html and 'id="dietAddBtn"' in head_html
+    assert "diet-sheet-grabber" not in diet_tpl
+
+    notes_tpl = (mobile / "notes" / "index.html").read_text(encoding="utf-8")
+    assert 'id="notesModeTabs"' in notes_tpl
+    assert 'id="notesPanelSticky"' in notes_tpl and 'id="notesPanelNotes"' in notes_tpl
+    assert "data-notes-view=\"sticky\"" in notes_tpl and "data-notes-view=\"notes\"" in notes_tpl
+    notes_js = (static / "js" / "notes.js").read_text(encoding="utf-8")
+    assert "notesModeTabs" in notes_js and "switchMode" in notes_js
+
+    css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    for marker in (
+        ".body-head-row", ".home-entry-btn", ".ov-record-entry", ".tl-mine-add",
+        ".diet-head-row", ".diet-modal::before", ".diet-result-add", ".notes-switch", ".notes-panel-head",
+        "td.col-sum", ".tl-filter-row .tl-multi-btn",
+        ".msg-row.assistant .msg-avatar { display: none !important; }",
+        ".msg-text .md-p + .md-p",
+        "border-top: 0 !important",
+        ".agent-chat .chat-head",
+        ".chat-input .web-toggle",
+    ):
+        assert marker in css

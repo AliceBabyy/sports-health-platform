@@ -4094,6 +4094,10 @@ body.mobile-view .message-list {
   padding-left: 24px !important;
   padding-right: 24px !important;
 }
+body.mobile-view .chat-composer-wrap {
+  padding-left: 24px !important;
+  padding-right: 24px !important;
+}
 body.mobile-view .msg-bubble,
 body.mobile-view .chat-input textarea.input {
   font-family: var(--m-chat-font);
@@ -4122,14 +4126,19 @@ body.mobile-view .msg-text .md-p + .md-p {
 }
 body.mobile-view .msg-text .md-p:last-child { margin-bottom: 0; }
 body.mobile-view .msg-text .md-h {
-  margin: 28px 0 12px;
-  font-size: 16px;
-  line-height: 1.45;
-  font-weight: 600;
+  margin: 30px 0 12px;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700 !important;
   letter-spacing: 0.01em;
-  color: #1f2826;
+  color: #1f2826 !important;
 }
 body.mobile-view .msg-text .md-h:first-child { margin-top: 0; }
+body.mobile-view .msg-text strong,
+body.mobile-view .msg-text b {
+  font-weight: 700 !important;
+  color: #1c2926;
+}
 body.mobile-view .msg-text ul.md-ul,
 body.mobile-view .msg-text ol.md-ol {
   margin: 8px 0 22px;
@@ -4171,5 +4180,6 @@ body.mobile-view .send-btn.is-stop {
   box-shadow: 0 2px 7px rgba(31, 41, 36, 0.08) !important;
 }
 @media (max-width: 360px) {
-  body.mobile-view .message-list { padding-left: 18px !important; padding-right: 18px !important; }
+  body.mobile-view .message-list,
+  body.mobile-view .chat-composer-wrap { padding-left: 18px !important; padding-right: 18px !important; }
 }

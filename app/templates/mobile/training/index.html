@@ -1,12 +1,12 @@
 {% extends "mobile/base.html" %}
 {% block title %}健身训练 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224a">
+<link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224d">
 <link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
-<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261224b">
+<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261224e">
 {% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head tr-head">
   {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
   <h1>{{ '全部健身记录' if request.query_params.get('records') == '1' else '健身训练' }}</h1>
   <div class="page-desc">一个训练计划一张卡片，卡片内每个动作一行；练完点「完成训练」转为训练记录。</div>
@@ -39,9 +39,13 @@
     <!-- 开始训练入口（2026-12-24）：收敛到周历下方居中，直接露出两种训练模式 -->
     <div class="tm-entry" id="tmEntry">
       <button type="button" class="tm-entry-btn primary" id="btnFreeTraining">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>自由训练
+        <span class="tm-entry-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.6 5.9v12.2a.7.7 0 0 0 1.07.6l10.1-6.1a.7.7 0 0 0 0-1.2L9.67 5.3a.7.7 0 0 0-1.07.6z"/></svg></span>
+        <span>自由训练</span>
       </button>
-      <button type="button" class="tm-entry-btn" id="btnPlanTraining">按计划训练</button>
+      <button type="button" class="tm-entry-btn secondary" id="btnPlanTraining">
+        <span class="tm-entry-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.6" width="13" height="14.4" rx="2.8"/><path d="M9 4.2h6v2.6H9z"/><path d="M9 11.2h6M9 15.2h4"/></svg></span>
+        <span>按计划训练</span>
+      </button>
     </div>
     {% endif %}
 

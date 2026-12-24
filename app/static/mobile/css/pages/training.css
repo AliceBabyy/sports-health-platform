@@ -200,3 +200,54 @@ body.mobile-view .sport-week-card #weekPanel .sw-sum { margin-top: 0; font-size:
 body.mobile-view .sport-week-card #weekPanel .sw-scroll { margin-top: 10px; }
 /* 健身档案标题行：右侧放重量单位切换（kg / 磅） */
 body.mobile-view .archive-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* 页头：返回独占一行，标题与「计划 / 记录 / AI 导入」操作按钮同排（2026-12-24 精修） */
+body.mobile-view .page-head.tr-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 8px 0 14px !important;
+}
+body.mobile-view .page-head.tr-head > .mobile-back,
+body.mobile-view .page-head.tr-head > .archive-back {
+  flex: 0 0 100%;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 32px;
+  height: 32px;
+  margin: 0 0 2px -8px;
+  padding: 0 8px;
+}
+body.mobile-view .page-head.tr-head > h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3 !important;
+  white-space: nowrap;
+}
+body.mobile-view .page-head.tr-head .page-head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 0;
+  margin: 0 0 0 auto !important;
+}
+body.mobile-view .page-head.tr-head .page-head-actions > .btn {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
+body.mobile-view .page-head.tr-head .page-head-actions > .btn:not(#btnExportExcel):not(#btnCycleSettings):not(#btnImportAi) {
+  border: 1px solid #dbe6e2 !important;
+  background: #fafcfb !important;
+  color: #55625e !important;
+}
+body.mobile-view .page-head.tr-head .page-head-actions > #btnImportAi { padding-right: 2px !important; color: #128f69 !important; }
+body.mobile-view .page-head.tr-head .page-head-actions > .btn:active { background: #f0f6f3 !important; }

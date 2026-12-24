@@ -2,37 +2,66 @@
    组成：周历下方「自由训练 / 按计划训练」入口、页面顶部停靠的「训练中」条、全屏训练工作台、按计划选择抽屉、完成确认抽屉。
    注意：本文件在 extra_css 中加载，早于 ui-v3.css，因此关键属性带 !important / 高优先级选择器。 */
 
-/* ---------- 周历下方：开始训练入口（居中，直接露出两种模式，2026-12-24） ---------- */
+/* ---------- 周历下方：开始训练入口（居中，直接露出两种模式，2026-12-24 精修） ---------- */
 body.mobile-view .tm-entry {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 2px 0;
+  gap: 12px;
+  padding: 2px 2px 4px;
 }
 body.mobile-view .tm-entry-btn {
-  flex: 0 1 148px;
+  flex: 1 1 0;
+  max-width: 172px;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 44px !important; min-height: 44px !important;
-  margin: 0 !important; padding: 0 16px !important;
+  gap: 8px;
+  height: 48px !important; min-height: 48px !important;
+  margin: 0 !important; padding: 0 14px !important;
   border-radius: 999px !important;
-  border: 1px solid #2cc58f !important;
-  background: #fff !important;
-  color: #10936a !important;
-  font-size: 14px; font-weight: 600; letter-spacing: .01em;
+  font-size: 14.5px; font-weight: 600; letter-spacing: .015em;
+  white-space: nowrap;
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease, border-color .16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+body.mobile-view .tm-entry-btn:active { transform: scale(.965); }
+body.mobile-view .tm-entry-btn.primary {
+  border: 0 !important;
+  background: linear-gradient(135deg, #3bd3a0 0%, #24b884 100%) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(36, 184, 132, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+body.mobile-view .tm-entry-btn.primary:active {
+  background: linear-gradient(135deg, #34c795 0%, #1fae7c 100%) !important;
+  box-shadow: 0 3px 9px rgba(36, 184, 132, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+body.mobile-view .tm-entry-btn.secondary {
+  border: 1px solid #cdece1 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f5fcf9 100%) !important;
+  color: #128f69 !important;
+  box-shadow: 0 2px 8px rgba(30, 80, 62, 0.04) !important;
+}
+body.mobile-view .tm-entry-btn.secondary:active {
+  background: #edfaf4 !important;
+  border-color: #b9e3d3 !important;
   box-shadow: none !important;
 }
-body.mobile-view .tm-entry-btn.primary {
-  background: #2cc58f !important;
-  border-color: #2cc58f !important;
-  color: #fff !important;
+body.mobile-view .tm-entry-ico {
+  width: 24px; height: 24px;
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
 }
-body.mobile-view .tm-entry-btn.primary:active { background: #25b985 !important; }
-body.mobile-view .tm-entry-btn:not(.primary):active { background: #f1fbf7 !important; }
-body.mobile-view .tm-entry-btn svg { width: 13px; height: 13px; fill: currentColor; flex: none; }
+body.mobile-view .tm-entry-btn.primary .tm-entry-ico { background: rgba(255, 255, 255, 0.22); }
+body.mobile-view .tm-entry-btn.secondary .tm-entry-ico { background: #e3f7ef; color: #128f69; }
+body.mobile-view .tm-entry-btn svg { width: 13px; height: 13px; flex: none; fill: currentColor; }
+body.mobile-view .tm-entry-btn.primary .tm-entry-ico svg { margin-left: 1px; }
+body.mobile-view .tm-entry-btn.secondary .tm-entry-ico svg {
+  width: 14px; height: 14px;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 
 /* ---------- 重量单位切换（kg / 磅，2026-12-24）：分段胶囊，当前项薄荷绿 ---------- */
 body.mobile-view .weight-unit-switch {

@@ -4114,7 +4114,7 @@ body.mobile-view .msg-row.user .msg-bubble {
   line-height: 1.65;
   padding: 10px 15px;
   border-radius: 18px 18px 4px 18px;
-  background: #eaf7f5;
+  background: #f5fbfa;
   color: #25413c;
 }
 body.mobile-view .msg-blocks { gap: 18px; }

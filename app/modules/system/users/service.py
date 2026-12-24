@@ -388,6 +388,7 @@ def _purge_user_data(db: Session, user_id: int) -> None:
         db.query(parent).filter(parent.user_id == user_id).delete(synchronize_session=False)
 
     # 访问痕迹、身材数据、生理周期
+    db.query(User).filter(User.id == user_id).update({User.avatar_file_id: None}, synchronize_session=False)
     db.query(UserAccessLog).filter(UserAccessLog.user_id == user_id).delete(synchronize_session=False)
     for model in (
         BodyBasicRecord, BodyBasicGoalRecord, BodyDimensionsRecord, BodyDimensionsGoalRecord,

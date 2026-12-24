@@ -1,12 +1,18 @@
 {% extends "mobile/base.html" %}
 {% block title %}我的 · 体序{% endblock %}
+{% block extra_css %}
+<style>
+.mobile-view .me-avatar { overflow: hidden; }
+.mobile-view .me-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+</style>
+{% endblock %}
 {% block content %}
 <div class="page-head me-page-head">
   <h1>我的</h1>
 </div>
 
 <a class="me-identity" href="/profile" aria-label="查看并编辑账号资料">
-  <span class="me-avatar">{{ (user.display_name or user.username)[:1] }}</span>
+  <span class="me-avatar">{% if user.avatar_url %}<img src="{{ user.avatar_url }}" alt="头像">{% else %}{{ (user.display_name or user.username)[:1] }}{% endif %}</span>
   <span class="me-identity-main">
     <span class="me-name">{{ user.display_name or user.username }}</span>
     <span class="me-meta">{{ user.gender or '性别未填写' }}{% if user.age %} · {{ user.age }} 岁{% endif %} · @{{ user.username }}</span>

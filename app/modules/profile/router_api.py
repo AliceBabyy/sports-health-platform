@@ -1,5 +1,5 @@
 """个人信息 API 路由（/api/profile）：基本资料更新 / 密码修改 / 健康档案。"""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.access import is_female
@@ -7,6 +7,7 @@ from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
 from app.modules.profile import service
+from config import settings
 from app.modules.profile.aspect_skills import skill_name
 from app.modules.profile.schemas import (
     AccountDeleteIn,
@@ -62,7 +63,35 @@ def update_profile(
 ):
     """更新基本资料（昵称/性别/年龄）；返回最新值供前端同步顶栏。"""
     service.update_profile(db, user, payload.display_name, payload.gender, payload.age)
-    return {"ok": True, "display_name": user.display_name, "gender": user.gender, "age": user.age}
+    return {
+        "ok": True,
+        "display_name": user.display_name,
+        "gender": user.gender,
+        "age": user.age,
+        **service.avatar_payload(user),
+    }
+
+
+@router.post("/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """上传并设置头像（JPG/PNG/WebP，≤上传上限）：自动转 WebP、去 EXIF、生成缩略图，替换后清理旧头像。"""
+    content = await file.read(settings.file_upload_max_bytes + 1)
+    service.set_avatar(db, user, content)
+    return {"ok": True, **service.avatar_payload(user)}
+
+
+@router.delete("/avatar")
+def delete_avatar(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """移除头像并清理头像文件，界面回退为昵称首字。"""
+    service.remove_avatar(db, user)
+    return {"ok": True, **service.avatar_payload(user)}
 
 
 @router.post("/password")

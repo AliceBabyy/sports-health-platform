@@ -1,9 +1,15 @@
-/* 个人信息页：资料保存 / 密码修改，成功后同步顶栏昵称与头像字母 */
+/* 个人信息页：头像上传/移除、资料保存 / 密码修改，成功后同步顶栏与「我的」页展示 */
 (function () {
   const formProfile = document.getElementById('formProfile');
   const formPassword = document.getElementById('formPassword');
   const deleteModal = document.getElementById('modalAccountDelete');
   const deletePassword = document.getElementById('accountDeletePassword');
+  const profileAvatar = document.getElementById('profileAvatar');
+  const avatarInput = document.getElementById('avatarInput');
+  const avatarUploadBtn = document.getElementById('avatarUploadBtn');
+  const avatarRemoveBtn = document.getElementById('avatarRemoveBtn');
+  let avatarUrl = profileAvatar?.dataset.avatarUrl || '';
+
   deleteModal?.querySelector('[data-close]')?.addEventListener('click', function () {
     App.closeModal('modalAccountDelete');
     deletePassword.value = '';
@@ -30,17 +36,100 @@
     });
   });
 
+  function currentInitial() {
+    const name = (formProfile?.display_name?.value || document.getElementById('profileName')?.textContent || '').trim();
+    return name ? Array.from(name)[0] : '';
+  }
+
+  function paintAvatar(el, url, fallback) {
+    if (!el) return;
+    if (url) {
+      el.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = '头像';
+      el.appendChild(img);
+    } else {
+      el.textContent = fallback || '';
+    }
+  }
+
+  function paintAvatars(fallback) {
+    const initial = fallback || currentInitial();
+    document.querySelectorAll('.user-chip .user-avatar, #profileAvatar, .me-avatar').forEach(function (el) {
+      paintAvatar(el, avatarUrl, initial);
+    });
+    if (profileAvatar) profileAvatar.dataset.avatarUrl = avatarUrl;
+    if (avatarRemoveBtn) avatarRemoveBtn.hidden = !avatarUrl;
+  }
+
   function syncIdentity(displayName) {
     if (!displayName) return;
     const nameEl = document.querySelector('.user-chip .user-chip-name');
     if (nameEl) nameEl.textContent = displayName;
-    const avatar = document.querySelector('.user-chip .user-avatar');
-    if (avatar) avatar.textContent = displayName[0];
-    // 左侧账号概览同步昵称与头像首字，避免保存后概览仍显示旧名
+    // 左侧账号概览同步昵称；有头像时保留头像，无头像时刷新昵称首字
     const sideName = document.getElementById('profileName');
     if (sideName) sideName.textContent = displayName;
-    const sideAvatar = document.getElementById('profileAvatar');
-    if (sideAvatar) sideAvatar.textContent = displayName[0];
+    paintAvatars(Array.from(displayName)[0]);
+  }
+
+  if (avatarUploadBtn && avatarInput) {
+    const maxMb = Number(avatarInput.dataset.maxMb || 5);
+    avatarUploadBtn.addEventListener('click', function () { avatarInput.click(); });
+    avatarInput.addEventListener('change', async function () {
+      const file = avatarInput.files && avatarInput.files[0];
+      if (!file) return;
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        App.toast('仅支持 JPG / PNG / WebP 图片', true);
+        avatarInput.value = '';
+        return;
+      }
+      if (file.size > maxMb * 1024 * 1024) {
+        App.toast('图片不能超过 ' + maxMb + 'MB', true);
+        avatarInput.value = '';
+        return;
+      }
+      const oldText = avatarUploadBtn.textContent;
+      avatarUploadBtn.disabled = true;
+      avatarUploadBtn.textContent = '上传中…';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const data = await App.postMultipart('/api/profile/avatar', fd);
+        avatarUrl = data.avatar_url || '';
+        paintAvatars();
+        App.toast('头像已更新');
+      } catch (err) {
+        App.toast(err.message || '头像上传失败', true);
+      } finally {
+        avatarUploadBtn.disabled = false;
+        avatarUploadBtn.textContent = oldText;
+        avatarInput.value = '';
+      }
+    });
+  }
+
+  if (avatarRemoveBtn) {
+    avatarRemoveBtn.addEventListener('click', async function () {
+      const ok = App.confirmDialog
+        ? await App.confirmDialog({ title: '移除头像', message: '移除后将恢复显示昵称首字，确定移除吗？' })
+        : window.confirm('移除后将恢复显示昵称首字，确定移除吗？');
+      if (!ok) return;
+      const oldText = avatarRemoveBtn.textContent;
+      avatarRemoveBtn.disabled = true;
+      avatarRemoveBtn.textContent = '移除中…';
+      try {
+        await App.api('/api/profile/avatar', { method: 'DELETE' });
+        avatarUrl = '';
+        paintAvatars();
+        App.toast('头像已移除');
+      } catch (err) {
+        App.toast(err.message, true);
+      } finally {
+        avatarRemoveBtn.disabled = false;
+        avatarRemoveBtn.textContent = oldText;
+      }
+    });
   }
 
   if (formProfile) {

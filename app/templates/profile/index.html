@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}账号资料 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/profile.css?v=20261219e">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/profile.css?v=20261230a">{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>账号资料</h1>
@@ -12,7 +12,7 @@
   <aside class="card profile-aside">
     <div class="card-title">账号信息 <span class="sub">只读</span></div>
     <div class="profile-identity">
-      <div class="profile-avatar" id="profileAvatar">{{ (user.display_name or user.username)[:1] }}</div>
+      <div class="profile-avatar" id="profileAvatar" data-avatar-url="{{ user.avatar_url }}">{% if user.avatar_url %}<img src="{{ user.avatar_url }}" alt="头像">{% else %}{{ (user.display_name or user.username)[:1] }}{% endif %}</div>
       <div class="profile-id">
         <div class="profile-name" id="profileName">{{ user.display_name or user.username }}</div>
         <div class="profile-username">@{{ user.username }}</div>
@@ -22,7 +22,12 @@
       <div class="kv-row"><span>注册时间</span><b class="num">{{ created_at }}</b></div>
       <div class="kv-row"><span>最近更新</span><b class="num">{{ updated_at }}</b></div>
     </div>
-    <div class="profile-hint">头像取昵称首字，昵称会同步到右上角。</div>
+    <div class="profile-avatar-actions">
+      <button class="btn btn-sm" type="button" id="avatarUploadBtn">更换头像</button>
+      <button class="btn btn-sm" type="button" id="avatarRemoveBtn"{% if not user.avatar_url %} hidden{% endif %}>移除头像</button>
+      <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" data-max-mb="{{ avatar_max_mb }}" hidden>
+    </div>
+    <div class="profile-hint">支持 JPG / PNG / WebP，最大 {{ avatar_max_mb }}MB；上传后自动压缩去 EXIF，并同步到顶栏与「我的」页。未上传时显示昵称首字。</div>
   </aside>
 
   <!-- 右栏：可编辑资料 -->
@@ -98,5 +103,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/profile.js?v=20261219e"></script>
+<script src="/static/js/profile.js?v=20261230a"></script>
 {% endblock %}

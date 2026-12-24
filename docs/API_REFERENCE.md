@@ -43,7 +43,7 @@
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
 | 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 7 | 8 |
 | 随记 notes | `/notes`、`/api/notes` | 1 | 8 | 9 |
-| 个人信息 profile | `/profile`、`/api/profile` | 2 | 8 | 10 |
+| 个人信息 profile | `/profile`、`/api/profile` | 2 | 10 | 12 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
@@ -54,7 +54,7 @@
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **30** | **213** | **243** |
+| **合计** | — | **30** | **215** | **245** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -224,7 +224,9 @@
 | --- | --- | --- | --- | --- |
 | `GET /profile` | Query | `home`（可选；手机端为 `1` 时显示“我的”聚合页） | HTML 页面 | 默认账号资料页（基本资料、密码、注销；显示账号创建/更新时间）；手机端 `home=1` 显示健康档案、运动报告、全部记录与系统设置入口，桌面端忽略 |
 | `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套，未建立显示新增入口；点「新增/编辑」打开弹窗，可改问题、删除问题、改回答并追加新题 |
-| `POST /api/profile` | JSON | `display_name`（≤32，必填）、`gender`（`男`/`女`/空）、`age`（字符串，空或 1~120） | `{ok, display_name, gender, age}` | 更新基本资料，返回最新值供顶栏同步 |
+| `POST /api/profile` | JSON | `display_name`（≤32，必填）、`gender`（`男`/`女`/空）、`age`（字符串，空或 1~120） | `{ok, display_name, gender, age, avatar_file_id, avatar_url}` | 更新基本资料，返回最新值供顶栏同步；`avatar_file_id` 可空，`avatar_url` 为头像缩略图地址或 null |
+| `POST /api/profile/avatar` | Multipart | `file`（JPG/PNG/WebP 单张，≤5MB） | `{ok, avatar_file_id, avatar_url}` | 上传并设置头像：复用 `/file` 的校验、去 EXIF、转 WebP 与缩略图；替换时删除旧头像记录与文件；`avatar_url` 固定为 `/file/{id}/thumb` |
+| `DELETE /api/profile/avatar` | 无 | 无 | `{ok, avatar_file_id, avatar_url}` | 移除头像并清理头像文件，界面回退为昵称首字；未设置头像时幂等成功，`avatar_file_id=null`、`avatar_url=null` |
 | `POST /api/profile/password` | JSON | `current_password`、`new_password`、`confirm_password` | `{ok}` | 修改密码：校验当前密码、两次新密码一致、新密码 ≥6 且不得与旧密码相同 |
 | `DELETE /api/profile/account` | JSON | `mode`（`retain`/`purge`）、`current_password` | `{ok}` | 注销账号：`retain` 停用保留数据，`purge` 删除用户及全部关联数据；成功后清会话 |
 | `GET /api/profile/health-profile` | 无 | 无 | `{ok, filled, sets:[{set_id, skill_key, name, generated_at, items[]{local_key, aspect, label, hint, placeholder, max_length, answer}}]}` | 读取已存储的专项档案；每个专项只返回最近一套，未填写时 `filled=false`、`sets=[]`；非女性账号不返回 `profile_cycle` 套 |

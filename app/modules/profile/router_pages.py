@@ -9,6 +9,7 @@ from app.modules.auth.models import User
 from app.modules.profile import service
 from app.modules.profile.aspect_skills import ASPECT_SKILLS, skill_name
 from app.modules.profile.questionnaire import answered_count, question_count
+from config import settings
 from database import get_db
 
 router = APIRouter()
@@ -34,6 +35,7 @@ def profile_page(
             "active": "profile_basic",
             "created_at": user.created_at.strftime("%Y-%m-%d %H:%M") if user.created_at else "—",
             "updated_at": user.updated_at.strftime("%Y-%m-%d %H:%M") if user.updated_at else "—",
+            "avatar_max_mb": max(1, settings.file_upload_max_bytes // (1024 * 1024)),
         },
     )
 

@@ -6,6 +6,7 @@ health_profile 现在只存“专项 skill 生成的问题 + 答案”，不再�
 """
 from dataclasses import dataclass
 from datetime import datetime
+import logging
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from app.modules.auth.models import User
 from app.modules.body.models import BodyBasicRecord, BodyBasicGoalRecord, BodyDimensionsRecord, BodyDimensionsGoalRecord
 from app.modules.cycle.models import PeriodLog, PeriodRecord, PeriodSetting
 from app.modules.dance.models import DanceNote, DanceRecord
+from app.modules.file import service as file_service
 from app.modules.profile import questionnaire
 from app.modules.profile.aspect_skills import PROFILE_SKILL_MAP, skill_name
 from app.modules.profile.models import HealthProfile
@@ -23,7 +25,57 @@ from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem, TrainingRecordItemGroup
 from app.modules.training_library.models import TrainingLibraryItem, TrainingLibraryUserState
 
+logger = logging.getLogger(__name__)
 GENDERS = ("男", "女")
+
+
+def avatar_payload(user: User) -> dict:
+    """头像响应字段：file_id 为空时 avatar_url 为 None。"""
+    file_id = user.avatar_file_id
+    return {
+        "avatar_file_id": file_id,
+        "avatar_url": f"/file/{file_id}/thumb" if file_id else None,
+    }
+
+
+def set_avatar(db: Session, user: User, content: bytes) -> User:
+    """上传并设为头像：复用统一文件服务（转 WebP/缩略图/去 EXIF），替换后清理旧头像文件。"""
+    old_id = user.avatar_file_id
+    created = file_service.create_file(db, user.id, "avatar", content)
+    try:
+        user.avatar_file_id = created["id"]
+        db.commit()
+        db.refresh(user)
+    except Exception:
+        db.rollback()
+        try:
+            file_service.delete_file(db, user.id, created["id"])
+        except Exception:  # noqa: BLE001 回滚后的清理失败仅记日志
+            logger.exception("回滚新头像文件失败 file_id=%s", created["id"])
+        raise
+    if old_id and old_id != created["id"]:
+        try:
+            file_service.delete_file(db, user.id, old_id)
+        except Exception:  # noqa: BLE001 旧头像清理失败不影响新头像生效
+            logger.exception("清理旧头像失败 file_id=%s", old_id)
+    return user
+
+
+def remove_avatar(db: Session, user: User) -> User:
+    """移除头像（恢复昵称首字），并尽量删除头像文件与存储。"""
+    old_id = user.avatar_file_id
+    if not old_id:
+        return user
+    user.avatar_file_id = None
+    db.commit()
+    db.refresh(user)
+    try:
+        file_service.delete_file(db, user.id, old_id)
+    except AppError:
+        pass
+    except Exception:  # noqa: BLE001 文件清理失败不影响头像置空
+        logger.exception("清理头像文件失败 file_id=%s", old_id)
+    return user
 
 
 def update_profile(
@@ -105,6 +157,9 @@ def delete_account(db: Session, user: User, mode: str, current_password: str) ->
                 db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
             db.query(TrainingLibraryItem).filter(TrainingLibraryItem.owner_user_id == user.id).delete(synchronize_session=False)
             db.query(TrainingLibraryUserState).filter(TrainingLibraryUserState.user_id == user.id).delete(synchronize_session=False)
+            # 先断开头像引用，避免删除用户级联删除 files 时再回写本行
+            user.avatar_file_id = None
+            db.flush()
             db.delete(user)
         db.commit()
     except Exception:

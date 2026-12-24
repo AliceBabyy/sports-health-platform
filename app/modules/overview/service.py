@@ -40,9 +40,10 @@ def _empty_counts() -> dict:
 
 def _item_main(sport: str, r, status: str, minutes: int) -> str:
     """单条计划/记录在周/月每日卡独立标签里的简短描述（main）。"""
+    # 2026-12-24：健身标签不再展示动作名，改为「备注 · 时长」（备注为空回退训练记录/训练计划）
     if sport == "fitness":
-        first = r.items[0].exercise_name if (r.items and r.items[0].exercise_name) else None
-        base = first or ("训练记录" if status == "recorded" else "训练计划")
+        remark = (getattr(r, "remark", None) or "").strip()
+        base = remark or ("训练记录" if status == "recorded" else "训练计划")
         if status == "recorded" and minutes:
             base += f" · {minutes}min"
         return base

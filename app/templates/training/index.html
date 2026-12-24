@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}健身训练 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/css/pages/training.css?v=20261219e">
+<link rel="stylesheet" href="/static/css/pages/training.css?v=20261224a">
 <link rel="stylesheet" href="/static/css/pages/sport_week.css?v=20261219e">
 {% endblock %}
 {% block content %}
@@ -11,6 +11,7 @@
   <div class="page-head-actions">
     <button class="btn" id="btnNewPlan">＋ 新建计划</button>
     <button class="btn" id="btnNewRecord">＋ 新建记录</button>
+    <span class="weight-unit-switch" role="group" aria-label="重量单位"><button type="button" data-unit="kg">kg</button><button type="button" data-unit="lb">磅</button></span>
     <span class="actions-divider"></span>
     <button class="btn" id="btnImportExcel">⇧ 导入 Excel</button>
     <button class="btn" id="btnImportJson">⇧ 导入 JSON</button>
@@ -48,10 +49,6 @@
       </div>
       <div id="dayPanelBody">
         <div id="planWrap" style="margin-top:14px"></div>
-        <div class="day-ov">
-          <div class="day-ov-title">训练概览 <span class="sub" id="overviewDateLabel">{{ selected_date_str }}</span></div>
-          <div class="ov-list" id="overviewList"></div>
-        </div>
       </div>
     </div>
 
@@ -192,7 +189,7 @@
       </div>
       <div class="plan-form-scroll">
       <div class="plan-form-head" style="font-size:12px;color:var(--color-text-secondary);font-weight:400">
-        <span></span><span>动作名称</span><span>重量 kg</span><span>组数</span><span>每组个数</span><span>动作备注</span><span></span>
+        <span></span><span>动作名称</span><span class="pf-weight-head">重量 kg</span><span>组数</span><span>每组个数</span><span>动作备注</span><span></span>
       </div>
       <div id="planRows"></div>
       </div>
@@ -248,7 +245,7 @@ window.INIT_DATE = "{{ selected_date }}";
 window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
-<script src="/static/js/training.js?v=20261223a"></script>
+<script src="/static/js/training.js?v=20261224a"></script>
 {% endblock %}
 
 

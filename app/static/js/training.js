@@ -9,7 +9,7 @@
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';        // 是否从总览点日期格「＋ 计划」过来
   const isToday = window.INIT_IS_TODAY === true;    // 仅当日开放「完成训练」（后端强校验）
-  const isMobileView = document.body.classList.contains('mobile-view');   // 手机端：计划卡用「开始训练」，其余端保持「完成训练」
+  const isMobileView = document.body.classList.contains('mobile-view');   // 手机端：入口收敛到周历下方，计划卡一键「完成训练」
 
   const state = {
     plans: window.INIT_PLANS || [],   // 当日计划列表（planned 在前、recorded 沉底）
@@ -27,9 +27,6 @@
     if (reps == null || reps === '') return 0;
     const m = String(reps).match(/\d+/);
     return m ? parseInt(m[0], 10) : 0;
-  }
-  function computeVolume(items) {
-    return items.reduce(function (a, it) { return a + (it.weight_kg || 0) * (it.sets || 0) * parseReps(it.reps); }, 0).toFixed(0);
   }
   function sumSets(items) { return items.reduce(function (a, it) { return a + (it.sets || 0); }, 0); }
   function partsSummary(items) {
@@ -66,32 +63,36 @@
     if (!plans.length) {
       summary.textContent = '当日暂无训练计划';
       wrap.innerHTML = '<div class="empty-state"><div class="icon">🏋️</div>这一天还没有训练计划，点击上方「＋ 新建计划」创建。</div>';
-      renderOverview([]);
       return;
     }
 
     const items = allItems();
     const recordedCount = plans.filter(p => p.status === 'recorded').length;
-    summary.innerHTML = partsSummary(items) + ' · 今日 <b>' + plans.length + '</b> 个计划 / <b>' + items.length + '</b> 个动作 / <b>' + sumSets(items) + '</b> 组' +
+    // 2026-12-24：手机端当日摘要只保留计数（计划/动作/组），不再前置动作名摘要；桌面端保持原样
+    summary.innerHTML = (isMobileView ? '' : partsSummary(items) + ' · ') +
+      '今日 <b>' + plans.length + '</b> 个计划 / <b>' + items.length + '</b> 个动作 / <b>' + sumSets(items) + '</b> 组' +
       (recordedCount ? ' · <b>' + recordedCount + '</b> 个已保存' : '');
 
     wrap.innerHTML = plans.map(planCardHtml).join('');
-    renderOverview(plans);
   }
 
   function planCardHtml(p, idx) {
     const recorded = p.status === 'recorded';
     const items = p.items || [];
-    // 已记录计划为历史快照：卡片内不提供操作（编辑/删除/设为今日计划入口在训练历史列表）
+    const unit = App.weightUnitLabel();
+    // 已记录（recorded）训练：允许编辑明细、填写/编辑心得（2026-12-24）
     // 2026-11-04 起「完成训练」不限当日：任意日期的计划均可一键转记录
-    // 2026-12-23 手机端改为「开始训练」：进入训练模式（计时 + 可编辑），结束后新建记录、原计划保留；桌面端不变
-    const planBtn = isMobileView
-      ? '<button type="button" class="btn btn-sm btn-primary" data-act="start" data-id="' + p.id + '">开始训练</button>'
-      : '<button type="button" class="btn btn-sm btn-primary" data-act="complete" data-id="' + p.id + '">完成训练</button>';
-    const actions = recorded ? '' :
-      '<button type="button" class="btn btn-sm" data-act="edit" data-id="' + p.id + '">编辑</button>' +
-      '<button type="button" class="btn btn-sm btn-danger" data-act="del" data-id="' + p.id + '">删除</button>' +
-      planBtn;
+    // 2026-12-24 手机端训练入口收敛到周历下方，计划卡统一为「完成训练」一键完成；桌面端保持原样
+    const hasNote = !!(p.note && (p.note.rating || (p.note.best_movement || '').trim() || (p.note.notes || '').trim() || (p.note.next_steps || '').trim()));
+    const noteBtn = '<button type="button" class="btn btn-sm" data-act="note" data-id="' + p.id + '">' + (hasNote ? '编辑心得' : '写心得') + '</button>';
+    const planBtn = '<button type="button" class="btn btn-sm btn-primary" data-act="complete" data-id="' + p.id + '">完成训练</button>';
+    const actions = recorded
+      ? noteBtn +
+        '<button type="button" class="btn btn-sm" data-act="edit" data-id="' + p.id + '">编辑</button>' +
+        '<button type="button" class="btn btn-sm btn-danger" data-act="del" data-id="' + p.id + '">删除</button>'
+      : '<button type="button" class="btn btn-sm" data-act="edit" data-id="' + p.id + '">编辑</button>' +
+        '<button type="button" class="btn btn-sm btn-danger" data-act="del" data-id="' + p.id + '">删除</button>' +
+        planBtn;
     const rows = items.length
       ? items.map(itemRowHtml).join('')
       : '<tr><td colspan="4" class="pc-empty">' + (recorded ? '暂无动作数据' : '暂无动作，点击下方「＋ 添加训练动作」添加。') + '</td></tr>';
@@ -99,46 +100,29 @@
       '<div class="plan-card-head">' +
         '<div class="plan-card-title">' + (idx === 0 ? '当日训练' : '当日训练' + (idx + 1)) +
           ' ' + App.statusTag(p.status, recorded ? '已记录' : '计划') +
-          ' <span class="pc-meta num">' + (p.total_sets || 0) + ' 组 · ' + (p.total_volume || 0) + ' kg</span>' +
+          ' <span class="pc-meta num">' + (p.total_sets || 0) + ' 组 · ' + App.fmtVolume(p.total_volume || 0) + '</span>' +
         '</div>' +
         (actions ? '<div class="plan-card-actions"><div class="plan-actions">' + actions + '</div></div>' : '') +
       '</div>' +
       (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') +
       (p.remark ? '<div class="pc-remark">' + App.escapeHtml(p.remark) + '</div>' : '') +
       '<div class="pc-items-wrap"><table class="tbl training-tbl pc-items"><thead><tr>' +
-        '<th class="num">#</th><th>动作</th><th class="num">重量 kg</th><th class="num">组数 × 每组个数</th>' +
+        '<th class="num">#</th><th>动作</th><th class="num">重量 ' + unit + '</th><th class="num">组数 × 每组个数</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (recorded ? '' : '<div class="pc-add"><button type="button" class="btn btn-sm" data-act="append" data-id="' + p.id + '">＋ 添加训练动作</button></div>') +
       '</div>';
   }
 
   function itemRowHtml(it, i) {
+    const unit = App.weightUnitLabel();
     const remark = it.remark
       ? '<div class="pc-item-remark">' + App.escapeHtml(it.remark) + '</div>'
       : '';
     return '<tr>' +
       '<td class="num pc-c-idx" data-label="">' + (i + 1) + '</td>' +
       '<td class="pc-c-name" data-label="动作">' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
-      '<td class="num pc-c-weight" data-label="重量 kg">' + (it.weight_kg != null ? it.weight_kg : '—') + '</td>' +
+      '<td class="num pc-c-weight" data-label="重量 ' + unit + '">' + (it.weight_kg != null ? App.weightText(it.weight_kg) : '—') + '</td>' +
       '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td></tr>';
-  }
-
-  function renderOverview(plans) {
-    const list = document.getElementById('overviewList');
-    if (!list) return;
-    if (!plans || !plans.length) {
-      list.innerHTML = '<div class="empty-state" style="padding:18px 0">当日暂无计划</div>';
-      return;
-    }
-    const items = plans.reduce(function (a, p) { return a.concat(p.items || []); }, []);
-    const rows = [
-      ['训练内容', partsSummary(items)],
-      ['计划数量', plans.length + ' 个'],
-      ['动作数量', items.length + ' 个'],
-      ['计划组数', sumSets(items) + ' 组'],
-      ['总容量', computeVolume(items) + ' kg'],
-    ];
-    list.innerHTML = rows.map(r => '<div class="ov-row"><span class="k">' + r[0] + '</span><span class="v num">' + r[1] + '</span></div>').join('');
   }
 
   /* ---------- 周视图（常驻在上）：ISO 周七日条带，选中的日期在下方当日卡片展示 ---------- */
@@ -159,10 +143,6 @@
     if (minutes) meta += ' · ' + minutes + ' 分';
     else if (p.start_time) meta += ' · ' + String(p.start_time).slice(11, 16);
     return { main: main, meta: meta };
-  }
-
-  function shortDate(iso) {
-    return Number(iso.slice(5, 7)) + '月' + iso.slice(8, 10) + '日';
   }
 
   function renderWeek() {
@@ -190,8 +170,6 @@
     renderWeek();
     const dateLabel = document.getElementById('dayDateLabel');
     if (dateLabel) dateLabel.textContent = SportWeek.dayLabel(state.week, day);
-    const ovDate = document.getElementById('overviewDateLabel');
-    if (ovDate) ovDate.textContent = shortDate(day);
     const badge = document.getElementById('dayTodayBadge');
     if (badge) badge.hidden = day !== todayStr;
     history.replaceState(null, '', location.pathname + '?date=' + day);
@@ -231,6 +209,10 @@
             .then(function () { App.toast('计划已删除'); location.reload(); })
             .catch(err => App.toast(err.message, true));
         });
+      return;
+    }
+    if (btn.dataset.act === 'note') {
+      openTrainingNote(plan.id, plan.note || null);
       return;
     }
     if (btn.dataset.act === 'start') {
@@ -307,6 +289,10 @@
       : '计划由用户手动创建，暂无自动生成需求（TR-03）。';
     const form = document.getElementById('formPlan');
     form.reset();
+    // 表头/标签跟随当前重量单位（kg / 磅）
+    Array.prototype.forEach.call(document.querySelectorAll('.pf-weight-head'), function (el) {
+      el.textContent = '重量 ' + App.weightUnitLabel();
+    });
     const dateInput = form.elements.date;
     dateInput.value = plan ? plan.date : (dateOverride || viewDate);
     dateInput.max = '';
@@ -384,8 +370,8 @@
         '</svg></span>' +
       '<label class="pf-cell pf-cell-full"><span class="pf-label">动作</span>' +
         '<input class="input" name="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">重量</span>' +
-        '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量 kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">重量 ' + App.weightUnitLabel() + '</span>' +
+        '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量 ' + App.weightUnitLabel() + '" value="' + App.escapeHtml(App.weightInputText(it.weight_kg)) + '"></label>' +
       '<label class="pf-cell"><span class="pf-label">组数</span>' +
         '<input class="input num" type="number" min="1" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '"></label>' +
       '<label class="pf-cell"><span class="pf-label">次数</span>' +
@@ -479,9 +465,10 @@
       const setsRaw = row.querySelector('[name=sets]').value;
       const repsRaw = row.querySelector('[name=reps]').value.trim();
       const itemRemark = row.querySelector('[name=item_remark]').value.trim();
+      // 当前重量单位：保存时把输入值按当前单位换算回 kg 落库（数据始终以 kg 存储）
       items.push({
         exercise_name: name,
-        weight_kg: weightRaw === '' ? null : parseFloat(weightRaw),
+        weight_kg: App.weightInputToKg(weightRaw),
         sets: setsRaw === '' ? null : parseInt(setsRaw, 10),
         reps: repsRaw === '' ? null : repsRaw,
         remark: itemRemark || null,
@@ -591,7 +578,7 @@
             '<td data-label="备注 / 热身">' + App.escapeHtml(p.remark || '—') + (p.warm_up ? '<div class="pc-warmup">热身：' + App.escapeHtml(p.warm_up) + '</div>' : '') + '</td>' +
             '<td class="num" data-label="时长">' + dur + '</td>' +
             '<td class="num" data-label="动作">' + p.item_count + ' 个</td>' +
-            '<td class="num" data-label="容量" style="color:var(--color-text-secondary)">' + p.total_volume + ' kg</td>' +
+            '<td class="num" data-label="容量" style="color:var(--color-text-secondary)">' + App.fmtVolume(p.total_volume || 0) + '</td>' +
             '<td data-label="操作"><div class="plan-actions">' +
               '<button type="button" class="btn btn-sm" data-hact="view" data-row=\'' + JSON.stringify(p).replace(/'/g, "&#39;") + '\'>查看详情</button>' +
               '<button type="button" class="btn btn-sm" data-hact="reuse" data-id="' + p.id + '">设为今日计划</button>' +
@@ -850,6 +837,28 @@
 
   // 手机端训练模式结束时复用练后心得弹窗（training_mode.js 在手机端模板单独加载）
   window.TrainingPage = { openTrainingNote: openTrainingNote };
+
+  /* ---------- 重量单位切换（kg / 磅，2026-12-24）：仅前端偏好，数据始终以 kg 存储 ---------- */
+  function syncUnitSwitch() {
+    const cur = App.weightUnit();
+    document.querySelectorAll('.weight-unit-switch [data-unit]').forEach(function (b) {
+      const on = b.dataset.unit === cur;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('.weight-unit-switch').forEach(function (box) {
+    box.addEventListener('click', function (e) {
+      const b = e.target.closest('[data-unit]');
+      if (!b || b.dataset.unit === App.weightUnit()) return;
+      App.setWeightUnit(b.dataset.unit);
+      syncUnitSwitch();
+      renderDay();
+      loadWeek();
+      loadHistory(historyPage);
+    });
+  });
+  syncUnitSwitch();
 
   /* ---------- 初始化：周视图常驻 + 当日详情 ---------- */
   loadWeek();

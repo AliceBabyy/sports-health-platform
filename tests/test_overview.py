@@ -73,8 +73,9 @@ def test_week_aggregate_counts(db):
     assert f["remarks"] == ["练完很爽"]
     assert [it["status"] for it in f["items"]] == ["planned", "recorded"]
     assert [it["tag"] for it in f["items"]] == ["计", "记"]
-    assert f["items"][0]["main"] == "杠铃深蹲"
-    assert f["items"][1]["main"] == "杠铃深蹲 · 30min"
+    # 2026-12-24：健身标签改为「备注 · 时长」，备注为空回退 训练计划/训练记录
+    assert f["items"][0]["main"] == "训练计划"
+    assert f["items"][1]["main"] == "练完很爽 · 30min"
     assert f["items"][1]["remark"] == "练完很爽"
     sw = day0["sports"]["swim"]
     assert sw["plans"] == 1 and sw["records"] == 1 and sw["minutes"] == 30 and sw["kcal"] == 120.0

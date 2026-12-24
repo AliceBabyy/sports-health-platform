@@ -103,11 +103,11 @@
 
   /* 运动标签 chip（周/月共用）：每条计划/记录一个独立标签，点击打开该条详情弹窗；
      结构：.ov-chip > .oc-line(圆点+运动名+计/记+main) + .oc-remark（可无）；
-     圆点颜色：计划=蓝绿 plan、记录=深灰 rec（2026-11-04）。 */
+     2026-12-24：健身 main 已改为「备注 · 时长」，不再单独重复渲染 oc-remark。 */
   function chipHtml(k, it, day) {
     const m = SPORT_META[k];
     const cls = it.status === 'recorded' ? 'rec' : 'plan';
-    const rm = it.remark ? '<em class="oc-remark">' + esc(it.remark) + '</em>' : '';
+    const rm = (it.remark && k !== 'fitness') ? '<em class="oc-remark">' + esc(it.remark) + '</em>' : '';
     return '<span class="ov-chip ' + m.cls + '" data-open-item="' + k + ':' + it.id + '" data-day="' + day + '" title="查看该条详情">' +
       '<span class="oc-line"><span class="oc-dot ' + cls + '"></span>' +
       '<span class="oc-main">' + m.label + it.tag + ' · ' + esc(it.main) + '</span></span>' + rm + '</span>';
@@ -135,7 +135,7 @@
     if (k === 'fitness') {
       const title = rec ? '训练记录' : '训练计划';
       const exs = (e.items || []).map(function (it) {
-        const w = it.weight_kg != null ? it.weight_kg + 'kg × ' : '';
+        const w = it.weight_kg != null ? App.weightText(it.weight_kg) + App.weightUnitLabel() + ' × ' : '';
         const s = it.sets != null ? it.sets + '组 × ' : '';
         const r = it.reps != null ? (/^\d+$/.test(String(it.reps)) ? it.reps + '次' : it.reps) : '';
         const spec = w + s + r;
@@ -143,7 +143,7 @@
           (spec ? '<em class="oi-w">' + esc(spec) + '</em>' : '') +
           (it.remark ? '<span class="oi-ex-remark">' + esc(it.remark) + '</span>' : '') + '</div>';
       }).join('');
-      let meta = e.total_sets + ' 组 · ' + e.total_volume + ' kg · ' + e.item_count + ' 动作';
+      let meta = e.total_sets + ' 组 · ' + App.fmtVolume(e.total_volume) + ' · ' + e.item_count + ' 动作';
       if (rec && e.duration_s) {
         meta += ' · ' + fmtClock(e.duration_s);
       } else if (rec && e.start_time && e.end_time) {
@@ -299,7 +299,7 @@
     let title, meta = '';
     if (k === 'fitness') {
       title = rec ? '训练记录' : '训练计划';
-      meta = e.item_count + ' 个动作 · ' + e.total_sets + ' 组 · ' + e.total_volume + ' kg';
+      meta = e.item_count + ' 个动作 · ' + e.total_sets + ' 组 · ' + App.fmtVolume(e.total_volume);
       if (rec && e.duration_s) {
         meta += ' · ' + fmtClock(e.duration_s);
       } else if (rec && e.start_time && e.end_time) {
@@ -328,7 +328,7 @@
     return '<div class="ov-detail-item" data-sport="' + k + '" data-id="' + e.id + '">' +
       '<div class="di-main"><div class="di-title">' + dot + esc(title) + '</div>' +
       (meta ? '<div class="di-meta">' + esc(meta) + '</div>' : '') +
-      (k === 'fitness' && e.warm_up ? '<div class="di-warmup">热身：' + esc(e.warm_up) + '</div>' : '') +
+      /* 2026-12-24：健身当日详情弹窗不再展示热身内容 */
       (k === 'swim' && e.practice_plan ? '<div class="di-plan">练习计划：' + esc(App.previewText(e.practice_plan, 15)) + '</div>' : '') + '</div>' +
       '<div class="di-rm"><textarea class="di-rm-input" rows="1" placeholder="备注（可编辑保存）">' + esc(e.remark || '') + '</textarea>' +
       '<button type="button" class="btn btn-sm di-rm-save" data-save-rm="' + k + ':' + e.id + '">保存</button></div>' +

@@ -185,3 +185,18 @@
   .start-modal .modal { width: 100%; }
   .note-text { max-width: 200px; }
 }
+
+/* ==================== 手机端改版（2026-12-24） ==================== */
+/* 周历整体加包边（#weekPanel 内：本周合计 + 七日条带），标题行已移除 */
+body.mobile-view .sport-week-card .day-head { margin-bottom: 0; }
+body.mobile-view .sport-week-card #weekPanel {
+  margin-top: 10px;
+  padding: 12px 10px 10px;
+  border: 1px solid #e6e9ea;
+  border-radius: 14px;
+  background: #fff;
+}
+body.mobile-view .sport-week-card #weekPanel .sw-sum { margin-top: 0; font-size: 12px; color: var(--m-muted); }
+body.mobile-view .sport-week-card #weekPanel .sw-scroll { margin-top: 10px; }
+/* 健身档案标题行：右侧放重量单位切换（kg / 磅） */
+body.mobile-view .archive-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

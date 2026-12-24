@@ -9,8 +9,9 @@
   const STORAGE_KEY = 'sh_training_session_v1';
   const el = function (id) { return document.getElementById(id); };
   const overlay = el('tmOverlay');
-  const entryBtn = el('btnStartTraining');
   if (!overlay) return;
+  const freeEntryBtn = el('btnFreeTraining');
+  const planEntryBtn = el('btnPlanTraining');
 
   const INIT_DATE = window.INIT_DATE || App.todayStr();
   const INIT_PLANS = Array.isArray(window.INIT_PLANS) ? window.INIT_PLANS : [];
@@ -152,10 +153,9 @@
     }
   }
 
-  /* ---------- 主页面外壳：入口按钮文字、补丁式停靠条 ---------- */
+  /* ---------- 主页面外壳与顶部停靠条（2026-12-24：从页面底部移到最上方） ---------- */
   function refreshChrome() {
     const dock = el('trainingDock');
-    if (entryBtn) entryBtn.textContent = session ? '▶ 继续训练' : '▶ 开始训练';
     document.body.classList.toggle('tm-active', !!session);
     if (!dock) return;
     dock.hidden = !session;
@@ -184,14 +184,12 @@
     el('tmMeta').innerHTML = session.mode === 'plan'
       ? '来源「' + App.escapeHtml(session.planName) + '」<br>内容可直接修改'
       : dateLabel(session.date).replace(' · ', ' ') + '<br>' + hhmm(session.startedAt) + ' 开始';
-    // 热身 / 备注折叠区
+    // 热身 / 备注常驻输入框（2026-12-24 起不再折叠）
     const warmInput = el('tmWarmInput');
     const remarkInput = el('tmRemarkInput');
     if (warmInput) { warmInput.value = session.warm_up || ''; }
     if (remarkInput) { remarkInput.value = session.remark || ''; }
-    el('tmWarmBody').hidden = true;
-    el('tmRemarkBody').hidden = true;
-    updateFoldState();
+    syncUnitSwitch();
     renderItems();
     updateTimerUi();
     startTick();
@@ -208,24 +206,24 @@
     refreshChrome();
   }
 
-  function updateFoldState() {
-    const warmState = el('tmWarmState');
-    const remarkState = el('tmRemarkState');
-    if (warmState) warmState.textContent = (session && session.warm_up || '').trim() ? '已填写 ›' : '未填写 ›';
-    if (remarkState) remarkState.textContent = (session && session.remark || '').trim() ? '已填写 ›' : '未填写 ›';
-  }
-
   function fieldEdited(it, f) {
     if (session.mode !== 'plan' || !it.orig) return false;
-    const cur = str(it[f]);
-    const old = str(it.orig[f]);
-    if (f === 'weight_kg' || f === 'sets') {
-      if (cur.trim() === '' && old.trim() === '') return false;
-      if (cur.trim() === '' || old.trim() === '') return true;
+    if (f === 'weight_kg') {
+      const cur = str(it.weight_kg).trim();
+      const old = str(it.orig.weight_kg).trim();
+      if (cur === '' && old === '') return false;
+      if (cur === '' || old === '') return true;
+      const a = parseFloat(cur), b = parseFloat(old);
+      return !(isFinite(a) && isFinite(b) && Math.abs(a - b) < 0.05);   // 磅↔kg 往返允许极小舍入误差
+    }
+    if (f === 'sets') {
+      const cur = str(it.sets).trim(), old = str(it.orig.sets).trim();
+      if (cur === '' && old === '') return false;
+      if (cur === '' || old === '') return true;
       const a = parseFloat(cur), b = parseFloat(old);
       return !(isFinite(a) && isFinite(b) && a === b);
     }
-    return cur.trim() !== old.trim();
+    return str(it[f]).trim() !== str(it.orig[f]).trim();
   }
 
   function itemCardHtml(it, i) {
@@ -235,8 +233,8 @@
       '<input class="tm-name" type="text" maxlength="128" autocomplete="off" data-f="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name) + '">' +
       '<button type="button" class="tm-del" data-del="' + i + '" aria-label="删除动作">✕</button>' +
       '<div class="tm-flds">' +
-        '<label class="tm-fld"><span>重量 kg</span>' +
-          '<input class="tm-box num' + edCls('weight_kg') + '" type="number" step="0.01" min="0" inputmode="decimal" data-f="weight_kg" placeholder="—" value="' + App.escapeHtml(it.weight_kg) + '"></label>' +
+        '<label class="tm-fld"><span>重量 ' + App.weightUnitLabel() + '</span>' +
+          '<input class="tm-box num' + edCls('weight_kg') + '" type="number" step="0.01" min="0" inputmode="decimal" data-f="weight_kg" placeholder="—" value="' + App.escapeHtml(App.weightInputText(it.weight_kg)) + '"></label>' +
         '<label class="tm-fld"><span>组数</span>' +
           '<input class="tm-box num' + edCls('sets') + '" type="number" min="1" max="99" step="1" inputmode="numeric" data-f="sets" placeholder="—" value="' + App.escapeHtml(it.sets) + '"></label>' +
         '<label class="tm-fld tm-fld-reps"><span>每组个数</span>' +
@@ -273,6 +271,7 @@
   }
 
   // 动作卡输入：只改内存模型 + 当前卡的标绿，不重绘，避免输入中丢焦点
+  // 重量输入框按当前单位显示，写入模型时统一换算回 kg（数据始终以 kg 存储）
   el('tmItems').addEventListener('input', function (e) {
     const input = e.target.closest('[data-f]');
     if (!input || !session) return;
@@ -280,7 +279,11 @@
     const i = card ? parseInt(card.dataset.i, 10) : -1;
     const it = session.items[i];
     if (!it) return;
-    it[input.dataset.f] = input.value;
+    if (input.dataset.f === 'weight_kg') {
+      it.weight_kg = App.weightInputToKg(input.value) == null ? '' : String(App.weightInputToKg(input.value));
+    } else {
+      it[input.dataset.f] = input.value;
+    }
     if (input.tagName === 'TEXTAREA') autoGrow(input);
     refreshCardEdited(card, it);
     persist();
@@ -318,18 +321,8 @@
     }
   });
 
-  // 热身动作 / 训练备注：点击折叠行展开，输入即存草稿
-  Array.prototype.forEach.call(overlay.querySelectorAll('.tm-fold-row'), function (row) {
-    row.addEventListener('click', function () {
-      const which = row.dataset.fold;
-      const body = el(which === 'warm' ? 'tmWarmBody' : 'tmRemarkBody');
-      const ta = el(which === 'warm' ? 'tmWarmInput' : 'tmRemarkInput');
-      if (!body || !session) return;
-      body.hidden = !body.hidden;
-      if (!body.hidden && ta) { autoGrow(ta); ta.focus(); }
-    });
-  });
-  function bindFoldInput(id, field) {
+  // 热身动作 / 训练备注：常驻文本框，输入即存草稿（2026-12-24 不再折叠）
+  function bindNoteInput(id, field) {
     const ta = el(id);
     if (!ta) return;
     ta.addEventListener('input', function () {
@@ -337,11 +330,10 @@
       session[field] = ta.value;
       autoGrow(ta);
       persist();
-      updateFoldState();
     });
   }
-  bindFoldInput('tmWarmInput', 'warm_up');
-  bindFoldInput('tmRemarkInput', 'remark');
+  bindNoteInput('tmWarmInput', 'warm_up');
+  bindNoteInput('tmRemarkInput', 'remark');
 
   // 暂停 / 继续
   el('tmPause').addEventListener('click', function () {
@@ -363,8 +355,17 @@
     updateDockTimer();
   });
 
-  // 暂离 / 放弃
-  el('tmLeave').addEventListener('click', leaveWorkspace);
+  // 暂离（2026-12-24 加二次确认）/ 放弃
+  el('tmLeave').addEventListener('click', function () {
+    if (!session) return;
+    App.confirmDialog({
+      title: '暂离训练？',
+      message: '已填内容自动保存在本机，计时继续；回到健身页后可从顶部「训练中」条随时返回。',
+      confirmText: '暂离',
+      cancelText: '继续训练',
+      danger: false,
+    }).then(function (ok) { if (ok) leaveWorkspace(); });
+  });
   el('tmAbandon').addEventListener('click', function () {
     if (!session) return;
     App.confirmDialog({ title: '放弃本次训练', message: '放弃后，本次训练的计时和已填写的内容都不会保存。', confirmText: '放弃训练' })
@@ -440,17 +441,20 @@
     const totalSets = items.reduce(function (a, it) { return a + (it.sets || 0); }, 0);
     const volume = items.reduce(function (a, it) { return a + (it.weight_kg || 0) * (it.sets || 0) * parseReps(it.reps); }, 0);
     const now = Date.now();
+    const unit = App.weightUnit();
     el('tmfDuration').textContent = fmtClock(elapsedMs());
     el('tmfActs').textContent = items.length;
     el('tmfSets').textContent = totalSets;
-    el('tmfVol').textContent = Math.round(volume).toLocaleString('en-US');
+    el('tmfVol').textContent = Math.round(App.kgToUnit(volume, unit) || 0).toLocaleString('en-US');
+    const volUnit = el('tmfVolUnit');
+    if (volUnit) volUnit.textContent = App.weightUnitLabel(unit);
     el('tmfRange').textContent = hhmm(session.startedAt) + ' — ' + hhmm(now);
     el('tmfSaveTo').textContent = shortDate(session.date) + ' · 训练记录';
     const p = pausedMs();
     el('tmfPaused').textContent = p >= 1000 ? fmtClockShort(p) + '（不计入时长）' : '无';
     const okBtn = el('tmfConfirm');
     okBtn.disabled = false;
-    okBtn.textContent = '结束并保存';
+    okBtn.textContent = '完成并保存';
     saving = false;
     App.openModal('modalFinishTraining');
   }
@@ -489,12 +493,12 @@
     }).catch(function (err) {
       saving = false;
       okBtn.disabled = false;
-      okBtn.textContent = '结束并保存';
+      okBtn.textContent = '完成并保存';
       App.toast(err.message, true);
     });
   });
 
-  /* ---------- 开始训练 · 选择抽屉 ---------- */
+  /* ---------- 按计划训练 · 选择计划抽屉（2026-12-24：入口改为周历下方两个按钮，抽屉只列计划） ---------- */
   function planRowHtml(p) {
     const items = p.items || [];
     const names = items.map(function (i) { return i.exercise_name; }).filter(Boolean);
@@ -507,21 +511,18 @@
   function resetStartSheet() {
     planMap = {};
     otherPlansLoaded = false;
-    const group = el('tmPlanGroup');
     const other = el('tmOtherPlans');
     const list = el('tmTodayPlans');
     const label = el('tmPlanGroupLabel');
-    const arrow = el('tmOptPlanArrow');
-    group.hidden = true;
-    other.hidden = true;
-    other.innerHTML = '';
-    if (arrow) arrow.classList.remove('down');
+    if (other) { other.hidden = true; other.innerHTML = ''; }
     const todayPlans = INIT_PLANS.filter(function (p) { return p.status === 'planned'; });
     todayPlans.forEach(function (p) { planMap[p.id] = p; });
-    label.textContent = dateLabel(INIT_DATE) + ' 计划';
-    list.innerHTML = todayPlans.length
-      ? todayPlans.map(planRowHtml).join('')
-      : '<div class="tm-empty-line">这一天没有待训练的计划，可到其他日期里选。</div>';
+    if (label) label.textContent = dateLabel(INIT_DATE) + ' 计划';
+    if (list) {
+      list.innerHTML = todayPlans.length
+        ? todayPlans.map(planRowHtml).join('')
+        : '<div class="tm-empty-line">这一天没有待训练的计划，可到其他日期里选。</div>';
+    }
   }
 
   function openStartSheet() {
@@ -529,29 +530,15 @@
     App.openModal('modalStartTraining');
   }
 
-  el('btnStartTraining').addEventListener('click', function () {
+  // 周历下方入口：自由训练（直接开练）/ 按计划训练（弹出计划选择）
+  function startFreeTraining() {
     if (session) { openWorkspace(); return; }
-    openStartSheet();
-  });
-
-  el('tmOptFree').addEventListener('click', function () {
-    if (session) { App.closeModal('modalStartTraining'); openWorkspace(); return; }
     session = makeSession('free', null);
     persist();
-    App.closeModal('modalStartTraining');
     openWorkspace();
-  });
-
-  el('tmOptPlan').addEventListener('click', function () {
-    const group = el('tmPlanGroup');
-    const arrow = el('tmOptPlanArrow');
-    group.hidden = !group.hidden;
-    if (arrow) arrow.classList.toggle('down', !group.hidden);
-    if (!group.hidden) {
-      const modal = document.querySelector('#modalStartTraining .modal');
-      if (modal) modal.scrollTop = modal.scrollHeight;
-    }
-  });
+  }
+  if (freeEntryBtn) freeEntryBtn.addEventListener('click', startFreeTraining);
+  if (planEntryBtn) planEntryBtn.addEventListener('click', openStartSheet);
 
   el('tmMorePlans').addEventListener('click', function () {
     const other = el('tmOtherPlans');
@@ -577,7 +564,7 @@
     });
   });
 
-  el('tmPlanGroup').addEventListener('click', function (e) {
+  el('modalStartTraining').addEventListener('click', function (e) {
     const btn = e.target.closest('[data-start-plan]');
     if (!btn) return;
     const plan = planMap[parseInt(btn.dataset.startPlan, 10)];
@@ -614,6 +601,24 @@
   // 停靠条「返回 ›」：回到训练工作台
   const dockGo = el('tmDockGo');
   if (dockGo) dockGo.addEventListener('click', function () { if (session) openWorkspace(); });
+
+  /* ---------- 训练工作台重量单位切换（kg / 磅，2026-12-24）：模型始终存 kg，仅输入/展示换算 ---------- */
+  function syncUnitSwitch() {
+    const cur = App.weightUnit();
+    Array.prototype.forEach.call(overlay.querySelectorAll('.tm-unit-switch [data-unit]'), function (b) {
+      const on = b.dataset.unit === cur;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  Array.prototype.forEach.call(overlay.querySelectorAll('.tm-unit-switch [data-unit]'), function (b) {
+    b.addEventListener('click', function () {
+      if (!session || b.dataset.unit === App.weightUnit()) return;
+      App.setWeightUnit(b.dataset.unit);
+      syncUnitSwitch();
+      renderItems();   // 按新单位重绘动作卡输入值（模型里的 kg 不变）
+    });
+  });
 
   /* ---------- 初始化 ---------- */
   session = loadSession();

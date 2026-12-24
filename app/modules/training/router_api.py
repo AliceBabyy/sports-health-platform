@@ -13,7 +13,7 @@ from app.core.sport_schemas import BatchDeleteIn
 from app.modules.auth.models import User
 from app.modules.electronic_trainer.ai_import import run_import
 from app.modules.training import ai_profile, excel_io, json_import, service
-from app.modules.training.schemas import PlanCreateIn, PlanItemIn, PlanSaveIn, TrainingNoteIn
+from app.modules.training.schemas import ItemGroupIn, PlanCreateIn, PlanItemIn, PlanSaveIn, TrainingNoteIn
 from config import settings
 from database import get_db
 
@@ -128,16 +128,24 @@ async def import_plans(
         avg_heart_rate = next((r["avg_heart_rate"] for r in rows if r.get("avg_heart_rate") is not None), None)
         max_heart_rate = next((r["max_heart_rate"] for r in rows if r.get("max_heart_rate") is not None), None)
         calories = next((r["calories"] for r in rows if r.get("calories") is not None), None)
-        items = [
-            PlanItemIn(
-                exercise_name=r["exercise_name"],
-                weight_kg=r["weight_kg"],
-                sets=r["sets"],
-                reps=r["reps"],
-                remark=r.get("item_remark"),
-            )
-            for r in rows
-        ]
+        items: list[PlanItemIn] = []
+        for r in rows:
+            group = ItemGroupIn(weight_kg=r["weight_kg"], sets=r["sets"], reps=r["reps"])
+            # 2026-12-24：同一训练组内相邻且动作名称相同的行合并为同一动作的多行负荷
+            if items and items[-1].exercise_name == r["exercise_name"]:
+                cur = items[-1]
+                if not group.is_empty:
+                    cur.groups.append(group)
+                if not cur.remark and r.get("item_remark"):
+                    cur.remark = r.get("item_remark")
+            else:
+                items.append(
+                    PlanItemIn(
+                        exercise_name=r["exercise_name"],
+                        remark=r.get("item_remark"),
+                        groups=[] if group.is_empty else [group],
+                    )
+                )
         # auto_end_time=False：Excel 未填结束时间就留空，不补当前时刻（2026-11-10）
         plan = service.create_plan(db, user.id, date, items, remark=remark, warm_up=warm_up,
                                    status=service.TR_STATUS_RECORDED,

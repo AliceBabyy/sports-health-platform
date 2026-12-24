@@ -67,6 +67,7 @@
       if (!raw) return null;
       const s = JSON.parse(raw);
       if (!s || s.version !== 1 || !Array.isArray(s.items) || !s.startedAt) return null;
+      s.items = s.items.map(normalizeDraftItem);
       if (!s.running && s.pausedSince == null) s.pausedSince = Date.now();
       if (s.running && s.runningSince == null) s.runningSince = Date.now();
       return s;
@@ -101,23 +102,53 @@
       runningSince: now,
       pausedAccumMs: 0,
       pausedSince: null,
-      items: mode === 'plan'
-        ? (plan.items || []).map(function (it) {
-            return {
-              exercise_name: str(it.exercise_name),
-              weight_kg: str(it.weight_kg),
-              sets: str(it.sets),
-              reps: str(it.reps),
-              remark: str(it.remark),
-              orig: { weight_kg: str(it.weight_kg), sets: str(it.sets), reps: str(it.reps), remark: str(it.remark) },
-            };
-          })
-        : [emptyItem()],
+      items: mode === 'plan' ? (plan.items || []).map(makePlanItem) : [emptyItem()],
       warm_up: mode === 'plan' ? str(plan.warm_up) : '',
       remark: mode === 'plan' ? str(plan.remark) : '',
     };
   }
-  function emptyItem() { return { exercise_name: '', weight_kg: '', sets: '', reps: '', remark: '' }; }
+  /* 2026-12-24：一个动作可有多行负荷（groups）；每行带 orig 记录计划原值用于标绿对比 */
+  function emptyGroup() { return { weight_kg: '', sets: '', reps: '', orig: null }; }
+  function emptyItem() { return { exercise_name: '', remark: '', remarkOrig: '', groups: [emptyGroup()] }; }
+  function makePlanItem(it) {
+    const rawGroups = (Array.isArray(it.groups) && it.groups.length)
+      ? it.groups
+      : [{ weight_kg: it.weight_kg, sets: it.sets, reps: it.reps }];   // 兼容无 groups 的旧数据
+    const groups = rawGroups.map(function (g) {
+      const base = { weight_kg: str(g && g.weight_kg), sets: str(g && g.sets), reps: str(g && g.reps) };
+      return {
+        weight_kg: base.weight_kg, sets: base.sets, reps: base.reps,
+        orig: { weight_kg: base.weight_kg, sets: base.sets, reps: base.reps },
+      };
+    });
+    return {
+      exercise_name: str(it.exercise_name),
+      remark: str(it.remark),
+      remarkOrig: str(it.remark),
+      groups: groups.length ? groups : [emptyGroup()],
+    };
+  }
+  /* 旧草稿（平铺 weight_kg/sets/reps）读入时折叠为一行负荷，避免升级后草稿失效 */
+  function normalizeDraftItem(it) {
+    it = it || {};
+    if (!Array.isArray(it.groups) || !it.groups.length) {
+      const flat = { weight_kg: str(it.weight_kg), sets: str(it.sets), reps: str(it.reps) };
+      const orig = it.orig
+        ? { weight_kg: str(it.orig.weight_kg), sets: str(it.orig.sets), reps: str(it.orig.reps) }
+        : null;
+      it.groups = [Object.assign({}, flat, { orig: orig })];
+      it.remarkOrig = (it.orig && it.orig.remark != null) ? str(it.orig.remark) : str(it.remarkOrig);
+      delete it.weight_kg; delete it.sets; delete it.reps; delete it.orig;
+    }
+    it.groups = it.groups.map(function (g) {
+      g = g || {};
+      return { weight_kg: str(g.weight_kg), sets: str(g.sets), reps: str(g.reps), orig: g.orig || null };
+    });
+    it.exercise_name = str(it.exercise_name);
+    it.remark = str(it.remark);
+    if (it.remarkOrig == null) it.remarkOrig = '';
+    return it;
+  }
 
   /* ---------- 计时 ---------- */
   function startTick() {
@@ -206,41 +237,54 @@
     refreshChrome();
   }
 
-  function fieldEdited(it, f) {
-    if (session.mode !== 'plan' || !it.orig) return false;
+  function groupEdited(g, f) {
+    if (session.mode !== 'plan') return false;
+    if (!g.orig) return str(g[f]).trim() !== '';   // 计划训练中新增的行 / 新增动作：填了内容就标绿
     if (f === 'weight_kg') {
-      const cur = str(it.weight_kg).trim();
-      const old = str(it.orig.weight_kg).trim();
+      const cur = str(g.weight_kg).trim();
+      const old = str(g.orig.weight_kg).trim();
       if (cur === '' && old === '') return false;
       if (cur === '' || old === '') return true;
       const a = parseFloat(cur), b = parseFloat(old);
       return !(isFinite(a) && isFinite(b) && Math.abs(a - b) < 0.05);   // 磅↔kg 往返允许极小舍入误差
     }
     if (f === 'sets') {
-      const cur = str(it.sets).trim(), old = str(it.orig.sets).trim();
+      const cur = str(g.sets).trim(), old = str(g.orig.sets).trim();
       if (cur === '' && old === '') return false;
       if (cur === '' || old === '') return true;
       const a = parseFloat(cur), b = parseFloat(old);
       return !(isFinite(a) && isFinite(b) && a === b);
     }
-    return str(it[f]).trim() !== str(it.orig[f]).trim();
+    return str(g[f]).trim() !== str(g.orig[f]).trim();
+  }
+
+  function remarkEdited(it) {
+    if (session.mode !== 'plan') return false;
+    return str(it.remark).trim() !== str(it.remarkOrig).trim();
   }
 
   function itemCardHtml(it, i) {
-    const edCls = function (f) { return fieldEdited(it, f) ? ' edited' : ''; };
+    const multiple = it.groups.length > 1;
+    const groupsHtml = it.groups.map(function (g, j) {
+      const edCls = function (f) { return groupEdited(g, f) ? ' edited' : ''; };
+      return '<div class="tm-grp' + (multiple ? ' has-del' : '') + '" data-g="' + j + '">' +
+        '<label class="tm-fld"><span>重量 ' + App.weightUnitLabel() + '</span>' +
+          '<input class="tm-box num' + edCls('weight_kg') + '" type="number" step="0.01" min="0" inputmode="decimal" data-gf="weight_kg" placeholder="—" value="' + App.escapeHtml(App.weightInputText(g.weight_kg)) + '"></label>' +
+        '<label class="tm-fld"><span>组数</span>' +
+          '<input class="tm-box num' + edCls('sets') + '" type="number" min="1" max="99" step="1" inputmode="numeric" data-gf="sets" placeholder="—" value="' + App.escapeHtml(str(g.sets)) + '"></label>' +
+        '<label class="tm-fld tm-fld-reps"><span>每组个数</span>' +
+          '<input class="tm-box' + edCls('reps') + '" type="text" maxlength="32" inputmode="numeric" data-gf="reps" placeholder="如 10" value="' + App.escapeHtml(str(g.reps)) + '"></label>' +
+        (multiple ? '<button type="button" class="tm-gdel" data-gdel="' + j + '" aria-label="删除这行">✕</button>' : '') +
+      '</div>';
+    }).join('');
     return '<div class="tm-card" data-i="' + i + '">' +
       '<div class="tm-no">' + (i + 1) + '</div>' +
       '<input class="tm-name" type="text" maxlength="128" autocomplete="off" data-f="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name) + '">' +
       '<button type="button" class="tm-del" data-del="' + i + '" aria-label="删除动作">✕</button>' +
-      '<div class="tm-flds">' +
-        '<label class="tm-fld"><span>重量 ' + App.weightUnitLabel() + '</span>' +
-          '<input class="tm-box num' + edCls('weight_kg') + '" type="number" step="0.01" min="0" inputmode="decimal" data-f="weight_kg" placeholder="—" value="' + App.escapeHtml(App.weightInputText(it.weight_kg)) + '"></label>' +
-        '<label class="tm-fld"><span>组数</span>' +
-          '<input class="tm-box num' + edCls('sets') + '" type="number" min="1" max="99" step="1" inputmode="numeric" data-f="sets" placeholder="—" value="' + App.escapeHtml(it.sets) + '"></label>' +
-        '<label class="tm-fld tm-fld-reps"><span>每组个数</span>' +
-          '<input class="tm-box' + edCls('reps') + '" type="text" maxlength="32" inputmode="numeric" data-f="reps" placeholder="如 10" value="' + App.escapeHtml(it.reps) + '"></label>' +
+      '<div class="tm-grps">' + groupsHtml +
+        '<button type="button" class="tm-gadd" data-gadd="' + i + '">＋ 加一行</button>' +
       '</div>' +
-      '<textarea class="tm-note' + edCls('remark') + '" rows="1" maxlength="255" data-f="remark" placeholder="动作备注（可选）">' + App.escapeHtml(it.remark) + '</textarea>' +
+      '<textarea class="tm-note' + (remarkEdited(it) ? ' edited' : '') + '" rows="1" maxlength="255" data-f="remark" placeholder="动作备注（可选）">' + App.escapeHtml(it.remark) + '</textarea>' +
     '</div>';
   }
 
@@ -264,22 +308,36 @@
 
   function refreshCardEdited(card, it) {
     if (!card || !it) return;
-    ['weight_kg', 'sets', 'reps', 'remark'].forEach(function (f) {
-      const input = card.querySelector('[data-f="' + f + '"]');
-      if (input) input.classList.toggle('edited', fieldEdited(it, f));
+    Array.prototype.forEach.call(card.querySelectorAll('.tm-grp'), function (grpEl) {
+      const g = it.groups[parseInt(grpEl.dataset.g, 10)];
+      if (!g) return;
+      Array.prototype.forEach.call(grpEl.querySelectorAll('[data-gf]'), function (input) {
+        input.classList.toggle('edited', groupEdited(g, input.dataset.gf));
+      });
     });
+    const note = card.querySelector('[data-f="remark"]');
+    if (note) note.classList.toggle('edited', remarkEdited(it));
   }
 
   // 动作卡输入：只改内存模型 + 当前卡的标绿，不重绘，避免输入中丢焦点
   // 重量输入框按当前单位显示，写入模型时统一换算回 kg（数据始终以 kg 存储）
   el('tmItems').addEventListener('input', function (e) {
-    const input = e.target.closest('[data-f]');
+    const input = e.target.closest('[data-gf], [data-f]');
     if (!input || !session) return;
     const card = input.closest('.tm-card');
     const i = card ? parseInt(card.dataset.i, 10) : -1;
     const it = session.items[i];
     if (!it) return;
-    if (input.dataset.f === 'weight_kg') {
+    if (input.dataset.gf) {
+      const grpEl = input.closest('.tm-grp');
+      const g = grpEl ? it.groups[parseInt(grpEl.dataset.g, 10)] : null;
+      if (!g) return;
+      if (input.dataset.gf === 'weight_kg') {
+        g.weight_kg = App.weightInputToKg(input.value) == null ? '' : String(App.weightInputToKg(input.value));
+      } else {
+        g[input.dataset.gf] = input.value;
+      }
+    } else if (input.dataset.f === 'weight_kg') {   // 兜底旧草稿残留字段
       it.weight_kg = App.weightInputToKg(input.value) == null ? '' : String(App.weightInputToKg(input.value));
     } else {
       it[input.dataset.f] = input.value;
@@ -291,8 +349,39 @@
   });
 
   el('tmItems').addEventListener('click', function (e) {
+    if (!session) return;
+    // 加一行负荷
+    const gadd = e.target.closest('.tm-gadd');
+    if (gadd) {
+      const i = parseInt(gadd.dataset.gadd, 10);
+      const it = session.items[i];
+      if (!it) return;
+      it.groups.push(emptyGroup());
+      persist();
+      renderItems();
+      const card = el('tmItems').querySelector('.tm-card[data-i="' + i + '"]');
+      const rows = card ? card.querySelectorAll('.tm-grp') : [];
+      const last = rows[rows.length - 1];
+      if (last) {
+        const w = last.querySelector('[data-gf="weight_kg"]');
+        if (w) w.focus();
+      }
+      return;
+    }
+    // 删除一行负荷（仅多于一行时显示按钮）
+    const gdel = e.target.closest('.tm-gdel');
+    if (gdel) {
+      const card = gdel.closest('.tm-card');
+      const i = card ? parseInt(card.dataset.i, 10) : -1;
+      const it = session.items[i];
+      if (!it || it.groups.length <= 1) return;
+      it.groups.splice(parseInt(gdel.dataset.gdel, 10), 1);
+      persist();
+      renderItems();
+      return;
+    }
     const del = e.target.closest('.tm-del');
-    if (!del || !session) return;
+    if (!del) return;
     const i = parseInt(del.dataset.del, 10);
     const it = session.items[i];
     if (!it) return;
@@ -301,7 +390,8 @@
       persist();
       renderItems();
     };
-    const hasContent = (it.exercise_name || '').trim() || (it.remark || '').trim() || str(it.weight_kg) || str(it.sets) || str(it.reps);
+    const hasContent = (it.exercise_name || '').trim() || (it.remark || '').trim() ||
+      (it.groups || []).some(function (g) { return str(g.weight_kg) || str(g.sets) || str(g.reps); });
     if (!hasContent) { remove(); return; }
     App.confirmDialog({ title: '删除动作', message: '删除「' + ((it.exercise_name || '').trim() || '未命名动作') + '」？', confirmText: '删除' })
       .then(function (ok) { if (ok) remove(); });
@@ -389,27 +479,32 @@
       const it = session.items[i];
       const name = (it.exercise_name || '').trim();
       if (!name) continue;
-      const wRaw = str(it.weight_kg).trim();
-      const sRaw = str(it.sets).trim();
-      let weight = null, sets = null;
-      if (wRaw !== '') {
-        const w = parseFloat(wRaw);
-        if (!isFinite(w) || w < 0) return { error: '第 ' + (i + 1) + ' 个动作「' + name + '」的重量不是有效数字' };
-        weight = Math.round(w * 100) / 100;
-      }
-      if (sRaw !== '') {
-        if (!/^\d+$/.test(sRaw) || parseInt(sRaw, 10) < 1 || parseInt(sRaw, 10) > 99) {
-          return { error: '第 ' + (i + 1) + ' 个动作「' + name + '」的组数需为 1~99 的整数' };
+      const groups = [];
+      const rawGroups = Array.isArray(it.groups) ? it.groups : [];
+      for (let j = 0; j < rawGroups.length; j++) {
+        const g = rawGroups[j] || {};
+        const wRaw = str(g.weight_kg).trim();
+        const sRaw = str(g.sets).trim();
+        const rRaw = str(g.reps).trim();
+        if (wRaw === '' && sRaw === '' && rRaw === '') continue;   // 空行不提交
+        let weight = null, sets = null;
+        if (wRaw !== '') {
+          const w = parseFloat(wRaw);
+          if (!isFinite(w) || w < 0) return { error: '第 ' + (i + 1) + ' 个动作「' + name + '」第 ' + (j + 1) + ' 行的重量不是有效数字' };
+          weight = Math.round(w * 100) / 100;
         }
-        sets = parseInt(sRaw, 10);
+        if (sRaw !== '') {
+          if (!/^\d+$/.test(sRaw) || parseInt(sRaw, 10) < 1 || parseInt(sRaw, 10) > 99) {
+            return { error: '第 ' + (i + 1) + ' 个动作「' + name + '」第 ' + (j + 1) + ' 行的组数需为 1~99 的整数' };
+          }
+          sets = parseInt(sRaw, 10);
+        }
+        groups.push({ weight_kg: weight, sets: sets, reps: rRaw === '' ? null : rRaw });
       }
-      const reps = str(it.reps).trim();
       const remark = str(it.remark).trim();
       out.push({
         exercise_name: name,
-        weight_kg: weight,
-        sets: sets,
-        reps: reps === '' ? null : reps,
+        groups: groups,
         remark: remark === '' ? null : remark,
       });
     }
@@ -438,8 +533,14 @@
     const built = buildPayload();
     if (built.error) { App.toast(built.error, true); return; }
     const items = built.items;
-    const totalSets = items.reduce(function (a, it) { return a + (it.sets || 0); }, 0);
-    const volume = items.reduce(function (a, it) { return a + (it.weight_kg || 0) * (it.sets || 0) * parseReps(it.reps); }, 0);
+    const totalSets = items.reduce(function (a, it) {
+      return a + (it.groups || []).reduce(function (b, g) { return b + (g.sets || 0); }, 0);
+    }, 0);
+    const volume = items.reduce(function (a, it) {
+      return a + (it.groups || []).reduce(function (b, g) {
+        return b + (g.weight_kg || 0) * (g.sets || 0) * parseReps(g.reps);
+      }, 0);
+    }, 0);
     const now = Date.now();
     const unit = App.weightUnit();
     el('tmfDuration').textContent = fmtClock(elapsedMs());

@@ -82,6 +82,18 @@ def test_item_bounds():
         TrainingPlanItemIn(exercise_name="x", sets=0)
     with pytest.raises(ValidationError):
         TrainingPlanItemIn(exercise_name="x", sets=100)
+    with pytest.raises(ValidationError):
+        TrainingPlanItemIn(exercise_name="x", groups=[{"weight_kg": -1}])
+    with pytest.raises(ValidationError):
+        TrainingPlanItemIn(exercise_name="x", groups=[{"sets": 100}])
+    multi = TrainingPlanItemIn(exercise_name="卧推", groups=[
+        {"weight_kg": 60, "sets": 3, "reps": "10"},
+        {"weight_kg": 70, "sets": 2, "reps": "8"},
+    ])
+    assert len(multi.effective_groups()) == 2
+    # 旧平铺字段折叠为单行负荷
+    legacy = TrainingPlanItemIn(exercise_name="卧推", weight_kg=60, sets=3, reps="10")
+    assert len(legacy.effective_groups()) == 1 and legacy.effective_groups()[0].weight_kg == 60
 
 
 def test_create_payload_requires_one_to_ten_plans_and_one_item():
@@ -281,7 +293,8 @@ def test_update_record_fields_and_preserve_duration(db):
     assert row.remark == "改备注"
     assert row.warm_up == "肩袖激活2组"
     assert row.duration_s == 3600  # 只改备注/动作，不重算时长
-    assert float(row.items[0].weight_kg) == 45
+    assert float(row.items[0].groups[0].weight_kg) == 45
+    assert row.items[0].groups[0].sets == 4
     assert row.avg_heart_rate == 140
     assert float(row.calories) == 320
 

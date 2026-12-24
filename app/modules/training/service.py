@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 from app.core.constants import TR_STATUS_PLANNED, TR_STATUS_RECORDED, today_local
 from app.core.exceptions import AppError
 from app.core.sport_ops import batch_delete, require_recorded
-from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
+from app.modules.training.models import (
+    TrainingNote,
+    TrainingRecord,
+    TrainingRecordItem,
+    TrainingRecordItemGroup,
+)
 
 
 def _derive_duration_s(start_time, end_time, duration_s):
@@ -25,15 +30,23 @@ def _derive_duration_s(start_time, end_time, duration_s):
     return None
 
 
+def _group_dict(group: TrainingRecordItemGroup) -> dict:
+    return {
+        "id": group.id,
+        "sort": group.sort,
+        "weight_kg": float(group.weight_kg) if group.weight_kg is not None else None,
+        "sets": group.sets,
+        "reps": group.reps,
+    }
+
+
 def _item_dict(item: TrainingRecordItem) -> dict:
     return {
         "id": item.id,
         "sort": item.sort,
         "exercise_name": item.exercise_name,
-        "weight_kg": float(item.weight_kg) if item.weight_kg is not None else None,
-        "sets": item.sets,
-        "reps": item.reps,
         "remark": item.remark,
+        "groups": [_group_dict(g) for g in item.groups],
     }
 
 
@@ -50,21 +63,22 @@ def _reps_number(reps: str | None) -> int | None:
     return int(m) if m else None
 
 
-def _item_volume(item: TrainingRecordItem) -> float:
-    """容量 = 重量 × 组数 × 每组个数（三者齐备才计入；reps 取首个数字段）。"""
-    if item.weight_kg is None or item.sets is None:
+def _group_volume(group: TrainingRecordItemGroup) -> float:
+    """单行负荷容量 = 重量 × 组数 × 每组个数（三者齐备才计入；reps 取首个数字段）。"""
+    if group.weight_kg is None or group.sets is None:
         return 0.0
-    reps = _reps_number(item.reps)
+    reps = _reps_number(group.reps)
     if reps is None:
         return 0.0
-    return float(item.weight_kg) * item.sets * reps
+    return float(group.weight_kg) * group.sets * reps
 
 
 def plan_to_dict(plan: TrainingRecord | None) -> dict | None:
     if plan is None:
         return None
     items = plan.items if plan.items is not None else []
-    total_volume = sum(_item_volume(i) for i in items)
+    groups = [g for item in items for g in item.groups]
+    total_volume = sum(_group_volume(g) for g in groups)
     return {
         "id": plan.id,
         "date": plan.date.isoformat(),
@@ -78,7 +92,7 @@ def plan_to_dict(plan: TrainingRecord | None) -> dict | None:
         "max_heart_rate": plan.max_heart_rate,
         "calories": float(plan.calories) if plan.calories is not None else None,
         "item_count": len(items),
-        "total_sets": sum((i.sets or 0) for i in items),
+        "total_sets": sum((g.sets or 0) for g in groups),
         "total_volume": round(total_volume, 1),
         "items": [_item_dict(i) for i in items],
         "note": (
@@ -153,19 +167,28 @@ def get_plans_by_date(db: Session, user_id: int, date: date) -> list[TrainingRec
 # ---------- 写（id 维度 CRUD） ----------
 
 def replace_items(plan: TrainingRecord, items_payload) -> None:
-    """整体替换计划明细；动作名称、重量、组数、次数与备注可空字段按统一契约落库。"""
+    """整体替换计划明细；动作名称、备注与各行负荷按统一契约落库，三项全空的负荷行丢弃。"""
     plan.items.clear()
     for idx, payload in enumerate(items_payload):
-        plan.items.append(
-            TrainingRecordItem(
-                sort=idx + 1,
-                exercise_name=payload.exercise_name,
-                weight_kg=payload.weight_kg,
-                sets=payload.sets,
-                reps=payload.reps or None,
-                remark=payload.remark or None,
-            )
+        item = TrainingRecordItem(
+            sort=idx + 1,
+            exercise_name=payload.exercise_name,
+            remark=payload.remark or None,
         )
+        group_sort = 0
+        for group in payload.groups or []:
+            if group.weight_kg is None and group.sets is None and not group.reps:
+                continue
+            group_sort += 1
+            item.groups.append(
+                TrainingRecordItemGroup(
+                    sort=group_sort,
+                    weight_kg=group.weight_kg,
+                    sets=group.sets,
+                    reps=group.reps or None,
+                )
+            )
+        plan.items.append(item)
 
 
 def create_plan(
@@ -288,16 +311,12 @@ def copy_plan_to_date(db: Session, user_id: int, training_id: int, target_date: 
     db.add(plan)
     db.flush()
     for i in src.items:
-        plan.items.append(
-            TrainingRecordItem(
-                sort=i.sort,
-                exercise_name=i.exercise_name,
-                weight_kg=i.weight_kg,
-                sets=i.sets,
-                reps=i.reps,
-                remark=i.remark,
+        new_item = TrainingRecordItem(sort=i.sort, exercise_name=i.exercise_name, remark=i.remark)
+        for g in i.groups:
+            new_item.groups.append(
+                TrainingRecordItemGroup(sort=g.sort, weight_kg=g.weight_kg, sets=g.sets, reps=g.reps)
             )
-        )
+        plan.items.append(new_item)
     db.commit()
     db.refresh(plan)
     return plan

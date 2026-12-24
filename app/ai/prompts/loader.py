@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 # 值一律为 `app/ai/prompts/` 下的文件名；技能正文不走这里，见 app/ai/skills/loader.py。
 PROMPTS = {
     "foundation_probe.v1": "foundation_probe_v1.txt",
-    "sport_import_training.v4": "sport_import_training_v4.txt",
+    "sport_import_training.v5": "sport_import_training_v5.txt",
     "sport_import_swim.v2": "sport_import_swim_v2.txt",
     "sport_import_dance.v1": "sport_import_dance_v1.txt",
     "agent_chat.v20": "agent_chat_v20.txt",

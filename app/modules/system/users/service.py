@@ -48,7 +48,7 @@ from app.modules.state_record.models import (
 from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.system.ai_config.models import AiProvider
 from app.modules.system.users.models import UserAccessLog
-from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
+from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem, TrainingRecordItemGroup
 from app.modules.training_library.models import TrainingLibraryItem, TrainingLibraryUserState
 
 STATUSES = ("启用", "停用")
@@ -373,7 +373,10 @@ def _purge_user_data(db: Session, user_id: int) -> None:
     db.query(TrainingLibraryItem).filter(TrainingLibraryItem.owner_user_id == user_id).delete(synchronize_session=False)
     db.query(TrainingLibraryUserState).filter(TrainingLibraryUserState.user_id == user_id).delete(synchronize_session=False)
 
-    # 运动记录与计划：先删子表，再删主表（逻辑外键）
+    # 运动记录与计划：先删孙表/子表，再删主表（逻辑外键）
+    _training_ids = db.query(TrainingRecord.id).filter(TrainingRecord.user_id == user_id)
+    _item_ids = db.query(TrainingRecordItem.id).filter(TrainingRecordItem.training_id.in_(_training_ids))
+    db.query(TrainingRecordItemGroup).filter(TrainingRecordItemGroup.item_id.in_(_item_ids)).delete(synchronize_session=False)
     for parent, children in (
         (TrainingRecord, ((TrainingRecordItem, "training_id"), (TrainingNote, "training_id"))),
         (SwimRecord, ((SwimNote, "swim_id"),)),

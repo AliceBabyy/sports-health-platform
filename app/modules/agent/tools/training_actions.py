@@ -17,7 +17,7 @@ from datetime import datetime, time as TimeType
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.core.constants import TR_STATUS_PLANNED, TR_STATUS_RECORDED, today_local
@@ -42,17 +42,45 @@ FIELD_LABELS = {
 }
 
 
-class TrainingPlanItemIn(BaseModel):
+class TrainingPlanGroupIn(BaseModel):
+    """动作下的一行负荷（2026-12-24 起一个动作可多行，每行一组重量/组数/每组个数，均可空）。"""
     model_config = ConfigDict(extra="forbid")
 
-    exercise_name: str = Field(min_length=1, max_length=128, description="动作名称")
     weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
                                     description="负重 kg，可空")
     sets: int | None = Field(default=None, ge=1, le=99, description="组数，可空")
     reps: str | None = Field(default=None, max_length=32,
-                             description="每组次数，可空（如 8 或 8-10）")
+                             description="每组次数，可空（如 8 或 8-10 或 10+8+6）")
+
+    @property
+    def is_empty(self) -> bool:
+        return self.weight_kg is None and self.sets is None and not (self.reps or "").strip()
+
+
+class TrainingPlanItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    exercise_name: str = Field(min_length=1, max_length=128, description="动作名称")
+    groups: list[TrainingPlanGroupIn] = Field(
+        default_factory=list, max_length=20,
+        description="该动作的负荷行：同一重量/组数/次数为一行，不同重量或次数另起一行；徒手/拉伸可留空",
+    )
     remark: str | None = Field(default=None, max_length=255,
                                description="该动作的一句话备注，可空")
+    # 兼容旧写法：只传单行负荷时的平铺字段；groups 已有内容时忽略
+    weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
+                                    description="兼容旧写法，通常不传，请用 groups")
+    sets: int | None = Field(default=None, ge=1, le=99, description="兼容旧写法，通常不传，请用 groups")
+    reps: str | None = Field(default=None, max_length=32, description="兼容旧写法，通常不传，请用 groups")
+
+    @model_validator(mode="after")
+    def _fold_legacy_single_group(self):
+        if not self.groups and (self.weight_kg is not None or self.sets is not None or self.reps):
+            self.groups = [TrainingPlanGroupIn(weight_kg=self.weight_kg, sets=self.sets, reps=self.reps)]
+        return self
+
+    def effective_groups(self) -> list[TrainingPlanGroupIn]:
+        return [g for g in self.groups if not g.is_empty]
 
 
 class TrainingPlanCreateIn(BaseModel):
@@ -140,18 +168,28 @@ def _remark(value: str | None) -> str | None:
     return (value or "").strip() or None
 
 
+def _group_signature(group) -> tuple:
+    return (_num(group.weight_kg), group.sets, (group.reps or "").strip() or None)
+
+
 def _item_signature(items) -> tuple:
     return tuple(
-        (item.exercise_name, _num(item.weight_kg), item.sets,
-         item.reps or None, _remark(item.remark))
+        (
+            item.exercise_name,
+            tuple(_group_signature(g) for g in item.effective_groups()),
+            _remark(item.remark),
+        )
         for item in items
     )
 
 
 def _record_signature(plan: TrainingRecord) -> tuple:
     return tuple(
-        (item.exercise_name, _num(item.weight_kg), item.sets,
-         item.reps or None, item.remark or None)
+        (
+            item.exercise_name,
+            tuple(_group_signature(g) for g in item.groups),
+            item.remark or None,
+        )
         for item in plan.items
     )
 
@@ -161,9 +199,10 @@ def _current_items(plan: TrainingRecord) -> list[TrainingPlanItemIn]:
     return [
         TrainingPlanItemIn(
             exercise_name=item.exercise_name,
-            weight_kg=_num(item.weight_kg),
-            sets=item.sets,
-            reps=item.reps,
+            groups=[
+                TrainingPlanGroupIn(weight_kg=_num(g.weight_kg), sets=g.sets, reps=g.reps)
+                for g in item.groups
+            ],
             remark=item.remark,
         )
         for item in plan.items
@@ -514,7 +553,8 @@ create_training_plans_tool = StructuredTool.from_function(
     description=(
         "新建一个或多个健身计划（planned）。仅在用户明确确认保存后调用；"
         "plans 传 1~10 个计划，只建一套就传 1 个。每个计划含 items（1~30 个动作，至少 1 个）、"
-        "可选 date（YYYY-MM-DD，默认今天）、remark 和 warm_up（热身动作）；每个动作可带一句 remark（动作备注）。"
+        "可选 date（YYYY-MM-DD，默认今天）、remark 和 warm_up（热身动作）；每个动作的 groups 是负荷行数组"
+        "（每行 weight_kg / sets / reps，可多行，也可留空），并带一句 remark（动作备注）。"
         "同一日期已有完全相同的计划会返回 already_exists，不重复添加。"
         "不要传 status、user_id、表名或 SQL；计划相关字段以外的心率、热量、起止时间不要传。"
     ),
@@ -528,7 +568,7 @@ update_training_plans_tool = StructuredTool.from_function(
         "修改已有健身计划（planned）的日期、备注、热身动作或动作明细。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
-        "每个动作的 remark 也要原样带上，未传会清空该动作备注。"
+        "每个动作的 groups 负荷行与 remark 也要原样带上，未传会清空该动作的负荷行/备注。"
         "已是健身记录请用 update_training_records；不传 status、user_id 或记录态字段。"
         "内容与现有计划一致时返回 no_change。"
     ),
@@ -553,7 +593,7 @@ update_training_records_tool = StructuredTool.from_function(
         "修改已有健身记录（recorded）的日期、备注、热身动作、动作、起止时间、时长、心率或热量。"
         "先用 get_fitness_records 定位 training_id，向用户复述并确认后再调用；只传要改的字段。"
         "items 是完整动作列表，会整体替换，必须先读取现有动作再合并修改；不传 items 则保留原动作。"
-        "每个动作的 remark 也要原样带上，未传会清空该动作备注。"
+        "每个动作的 groups 负荷行与 remark 也要原样带上，未传会清空该动作的负荷行/备注。"
         "起止时间用 HH:MM 或完整 ISO；改了起止时间又没传 duration_s 时按起止推导时长。"
         "不能改状态，计划请用 update_training_plans；新建记录仍用 import_sport_records。"
         "内容与现有记录一致时返回 no_change。"

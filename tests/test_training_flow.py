@@ -28,7 +28,9 @@ def test_create_and_get_plan(db):
     assert "body_parts_summary" not in data
     assert data["items"][0]["exercise_name"] == "杠铃深蹲"
     assert data["total_volume"] == 70 * 5 * 8
-    assert data["items"][0]["sets"] == 5 and data["items"][0]["reps"] == "8"
+    group = data["items"][0]["groups"][0]
+    assert group["weight_kg"] == 70 and group["sets"] == 5 and group["reps"] == "8"
+    assert data["total_sets"] == 5
 
 
 def test_weight_accepts_any_number_two_decimals(db):
@@ -39,8 +41,9 @@ def test_weight_accepts_any_number_two_decimals(db):
     plan = service.create_plan(db, USER, _today(), [item], status=TR_STATUS_RECORDED)
     db.refresh(plan)
     data = service.plan_to_dict(plan)
-    assert data["items"][0]["weight_kg"] == 1000.55
-    assert set(data["items"][0]) == {"id", "exercise_name", "weight_kg", "sets", "reps", "remark", "sort"}
+    assert data["items"][0]["groups"][0]["weight_kg"] == 1000.55
+    assert set(data["items"][0]) == {"id", "exercise_name", "groups", "remark", "sort"}
+    assert set(data["items"][0]["groups"][0]) == {"id", "sort", "weight_kg", "sets", "reps"}
     with pytest.raises(ValidationError):
         PlanItemIn(exercise_name="卧推", body_part="胸")
     with pytest.raises(ValidationError):
@@ -110,7 +113,7 @@ def test_update_plan_edits_items(db):
     assert [item["exercise_name"] for item in data["items"]] == ["杠铃卧推", "拉伸放松"]
     # 编辑后仍可查询
     data2 = service.plan_to_dict(service.get_plan(db, USER, plan.id))
-    assert data2["items"][0]["reps"] == "10+8+6"
+    assert data2["items"][0]["groups"][0]["reps"] == "10+8+6"
 
 
 def test_update_plan_can_change_date(db):
@@ -250,7 +253,8 @@ def test_copy_plan_to_date_reuse_old_plan(db):
     assert new_plan.date == _today()
     assert new_plan.remark == "旧计划"                       # 备注复用
     assert [i.exercise_name for i in new_plan.items] == ["杠铃深蹲", "杠铃卧推"]
-    assert new_plan.items[0].weight_kg == 70
+    assert float(new_plan.items[0].groups[0].weight_kg) == 70
+    assert new_plan.items[1].groups[0].reps == "10+8+6"
 
     # 原记录保持 recorded 不动
     old = service.get_plan(db, USER, src.id)
@@ -287,7 +291,7 @@ def test_reps_string_mixed_and_volume(db):
     """reps 字符串化：'10+8+6' 参与容量按首个数字段 10 计算；返回原样字符串。"""
     plan = service.create_plan(db, USER, _today(), [ITEM_MIX])
     data = service.plan_to_dict(plan)
-    assert data["items"][0]["reps"] == "10+8+6"
+    assert data["items"][0]["groups"][0]["reps"] == "10+8+6"
     assert data["total_volume"] == 40 * 3 * 10
 
 
@@ -295,11 +299,44 @@ def test_nullable_fields_and_zero_volume(db):
     """重量/组数/个数可空：透传 None，容量按 0 计。"""
     plan = service.create_plan(db, USER, _today(), [ITEM_EMPTY])
     data = service.plan_to_dict(plan)
-    assert data["items"][0]["weight_kg"] is None
-    assert data["items"][0]["sets"] is None
-    assert data["items"][0]["reps"] is None
+    assert data["items"][0]["groups"] == []          # 三项全空的负荷行不落库
     assert data["total_volume"] == 0
     assert data["total_sets"] == 0
+
+
+def test_multi_group_items_totals(db):
+    """2026-12-24 起一个动作可有多行负荷：组数、容量按全部负荷行累计，行序保留。"""
+    from app.modules.training.schemas import ItemGroupIn
+
+    item = PlanItemIn(
+        exercise_name="杠铃卧推",
+        remark="最后一组力竭",
+        groups=[
+            ItemGroupIn(weight_kg=60, sets=3, reps="10"),
+            ItemGroupIn(),                                    # 空行落库丢弃
+            ItemGroupIn(weight_kg=70, sets=2, reps="8+6"),
+            ItemGroupIn(weight_kg=0, sets=1, reps="15"),     # 0kg 保留
+            ItemGroupIn(reps="40s"),                          # 只填次数也保留
+        ],
+    )
+    plan = service.create_plan(db, USER, _today(), [item])
+    data = service.plan_to_dict(plan)
+    groups = data["items"][0]["groups"]
+    assert [g["sort"] for g in groups] == [1, 2, 3, 4]
+    assert [g["weight_kg"] for g in groups] == [60.0, 70.0, 0.0, None]
+    assert data["total_sets"] == 3 + 2 + 1
+    assert data["total_volume"] == 60 * 3 * 10 + 70 * 2 * 8
+    assert data["items"][0]["remark"] == "最后一组力竭"
+
+    # 编辑：整体替换负荷行
+    updated = service.update_plan(db, USER, plan.id, _today(), [PlanItemIn(
+        exercise_name="杠铃卧推",
+        groups=[ItemGroupIn(weight_kg=65, sets=4, reps="8")],
+    )])
+    data2 = service.plan_to_dict(updated)
+    assert len(data2["items"][0]["groups"]) == 1
+    assert data2["total_volume"] == 65 * 4 * 8
+    assert data2["total_sets"] == 4
 
 
 def test_stats_week_and_month_aggregation(db):

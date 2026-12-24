@@ -68,10 +68,11 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 单条记录缺少日期时使用当天日期。
 - 只提供开始时间或结束时间时，整对时间丢弃。
 - 缺少关键字段的记录跳过，并在 `ai.warnings` 中说明。
-- 训练导入的重量统一为 kg：`斤 × 0.5`、`磅 / lb / lbs × 0.45359237`、`克 / g ÷ 1000`；`to_weight_kg` 同时兼容 `17.5kg`、`22.5磅` 等字符串，schema 的前置校验会先换算再校验。紧凑写法 `窄距高位下拉17.5kg3_12` / `侧平举辅助仪10磅3*12` 按「动作名 + 重量 + 组数 + 次数」解析（`_`、`*`、`×` 为组次分隔符）；提示词 `sport_import_training.v4` 明确要求纯 JSON、可选字段用 `null`，给出磅/斤/克换算与紧凑写法示例，并要求把针对单个动作的说明写进该动作的 `remark`（动作备注），不要混进整条训练备注。
+- 训练导入的重量统一为 kg：`斤 × 0.5`、`磅 / lb / lbs × 0.45359237`、`克 / g ÷ 1000`；`to_weight_kg` 同时兼容 `17.5kg`、`22.5磅` 等字符串，schema 的前置校验会先换算再校验。紧凑写法 `窄距高位下拉17.5kg3_12` / `侧平举辅助仪10磅3*12` 按「动作名 + 重量 + 组数 + 次数」解析（`_`、`*`、`×` 为组次分隔符）；提示词 `sport_import_training.v5` 明确要求纯 JSON、可选字段用 `null`，给出磅/斤/克换算与紧凑写法示例，并要求把针对单个动作的说明写进该动作的 `remark`（动作备注），不要混进整条训练备注。
 - 训练动作对象新增 `remark`（≤255，可空）：AI 导入 schema `AiTrainingItemOut` 承接并在 `normalize` 清洗，随 JSON 导入统一落 `training_records_items.remark`；Excel 模板对应「动作备注」列。
-- 健身动作输入已删除 `body_part`、`target_weight_kg`（2026-12-21）：`AiTrainingItemOut`、训练导入 JSON/Excel（14 列）/Agent 写工具同步删除，`sport_import_training.v4` 提示词不再要求部位与目标重量，动作说明写入 `remark`；旧字段传入按 Pydantic 额外字段校验拒绝。
-- 训练主表新增 `warm_up`（≤255，可空）：`AiTrainingPlanOut` 承接并在 `normalize` 清洗，提示词 `sport_import_training.v4` 要求热身单独写 `warm_up`、不放进 items、不混进 `remark`；Excel 模板对应「热身动作」列。
+- 训练动作多行负荷（2026-12-24）：`AiTrainingItemOut` 输出 `exercise_name`、`groups`（`AiTrainingGroupOut[]`，每行 `weight_kg`/`sets`/`reps`，均可空）与 `remark`；`_clean_groups` 同时兼容旧平铺写法（动作上直接写 `weight_kg`/`sets`/`reps` 折叠为一行）并丢弃三项全空的行；`normalize` 输出 `groups`，统一落 `training_records_items` + `training_records_item_groups`。提示词 `sport_import_training.v5` 要求同一动作的多行负荷按顺序写入该动作 `groups`、不同动作各写一个 items 项，同重量不同次数可写 `10+8+6` 或拆多行；旧版 `sport_import_training.v4` 已删除且 `loader.py` 仅注册 v5。
+- 健身动作输入已删除 `body_part`、`target_weight_kg`（2026-12-21）：`AiTrainingItemOut`、训练导入 JSON/Excel（14 列）/Agent 写工具同步删除，`sport_import_training.v5` 提示词不再要求部位与目标重量，动作说明写入 `remark`；旧字段传入按 Pydantic 额外字段校验拒绝。
+- 训练主表新增 `warm_up`（≤255，可空）：`AiTrainingPlanOut` 承接并在 `normalize` 清洗，提示词 `sport_import_training.v5` 要求热身单独写 `warm_up`、不放进 items、不混进 `remark`；Excel 模板对应「热身动作」列。
 - 前端就地展示结果，可批量撤销本次新建记录；校验失败时可回填 JSON 面板手动修正。
 
 ## 四、AI Agent
@@ -211,7 +212,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - `user_id` 从 `RunnableConfig` 注入，入参 schema 不含 `user_id`、`status`，模型无法指定或伪造身份与状态；
 - 计划工具只写 `planned`：新建可批量 `plans[]`（1~10 个，每个含 1~30 个动作），日期可空（缺省今天），状态固定；计划可带备注 `remark` 与热身动作 `warm_up`（均 ≤255）；修改只接受日期、备注、热身动作、动作，不接受心率、热量、起止时间等记录态字段；删除支持 1~50 个 `training_id`，只删计划，任一条不存在或已是记录则整批不删；
 - 记录工具只改 `recorded`：可改日期、备注、热身动作、动作、起止时间、时长、心率与热量，不能改状态，也不能把记录改回计划；
-- 修改与删除都按 `training_id` 定位本人数据，越权或不存在一律 404；动作明细 `items` 是完整列表并整体替换，经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、部位可空（≤32）、重量 0–1000 且禁 NaN/inf、组数 1–99、次数为字符串可空（≤32）、动作备注可空（≤255）；整体替换时未带的动作备注会被清空，提示词要求先读现有动作再合并；
+- 修改与删除都按 `training_id` 定位本人数据，越权或不存在一律 404；动作明细 `items` 是完整列表并整体替换，经 Pydantic 严格校验（`extra=forbid`），约束对齐训练模块 `PlanItemIn`：动作名必填（1–128）、`groups[]` 多行负荷（`TrainingPlanGroupIn`：重量任意数值且禁 NaN/inf、组数 1–99、次数为字符串可空 ≤32，最多 20 行，三项全空行忽略）、动作备注可空（≤255）；兼容旧平铺写法（`weight_kg`/`sets`/`reps` 未传 `groups` 时折叠为一行，`effective_groups()` 取最终负荷）；整体替换时未带的动作备注会被清空，提示词要求先读现有动作再合并；
 - 落库复用训练模块 `create_plan` / `update_plan` / `batch_delete_plans`，不新造写入通道；同一日期已有完全相同的 `planned` 计划时返回 `already_exists`，不重复落库；
 - 修改没有实际变化时返回 `no_change`；修改记录改起止时间且未传 `duration_s` 时按起止推导时长，只改日期或备注不重算时长；清空备注 / 热身动作 / 起止时间用空串，未传则保留原值。
 

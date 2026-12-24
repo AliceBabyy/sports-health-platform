@@ -135,10 +135,14 @@
     if (k === 'fitness') {
       const title = rec ? '训练记录' : '训练计划';
       const exs = (e.items || []).map(function (it) {
-        const w = it.weight_kg != null ? App.weightText(it.weight_kg) + App.weightUnitLabel() + ' × ' : '';
-        const s = it.sets != null ? it.sets + '组 × ' : '';
-        const r = it.reps != null ? (/^\d+$/.test(String(it.reps)) ? it.reps + '次' : it.reps) : '';
-        const spec = w + s + r;
+        // 2026-12-24：一个动作可有多行负荷，多行用「 / 」连接
+        const specs = (it.groups || []).map(function (g) {
+          const w = g.weight_kg != null ? App.weightText(g.weight_kg) + App.weightUnitLabel() + ' × ' : '';
+          const s = g.sets != null ? g.sets + '组 × ' : '';
+          const r = g.reps != null ? (/^\d+$/.test(String(g.reps)) ? g.reps + '次' : g.reps) : '';
+          return (w + s + r).replace(/ × $/, '');
+        }).filter(Boolean);
+        const spec = specs.join(' / ');
         return '<div class="oi-ex">' + esc(it.exercise_name) +
           (spec ? '<em class="oi-w">' + esc(spec) + '</em>' : '') +
           (it.remark ? '<span class="oi-ex-remark">' + esc(it.remark) + '</span>' : '') + '</div>';
@@ -376,9 +380,9 @@
         items: entry.items.map(function (it) {
           return {
             exercise_name: it.exercise_name,
-            weight_kg: it.weight_kg,
-            sets: it.sets,
-            reps: it.reps,
+            groups: (it.groups || []).map(function (g) {
+              return { weight_kg: g.weight_kg, sets: g.sets, reps: g.reps };
+            }),
             remark: it.remark,
           };
         }),
@@ -484,15 +488,26 @@
   }
 
   /* ---------- 三运动编辑表单（字段与各运动页一致，均提交原有 PUT 契约） ---------- */
+  /* 单行负荷（2026-12-24 一个动作可多行） */
+  function fitnessGroupHtml(g) {
+    g = g || {};
+    return '<div class="ove-group">' +
+      '<input class="input num" type="number" step="0.01" min="0" name="weight_kg" placeholder="重量kg" value="' + (g.weight_kg != null ? g.weight_kg : '') + '">' +
+      '<input class="input num" type="number" min="1" max="99" name="sets" placeholder="组数" value="' + (g.sets != null ? g.sets : '') + '">' +
+      '<input class="input" name="reps" maxlength="32" placeholder="每组个数" value="' + esc(g.reps != null ? g.reps : '') + '">' +
+      '<button type="button" class="btn btn-sm btn-danger" data-ove-delgroup title="删除这行">✕</button>' +
+      '</div>';
+  }
   function fitnessRowHtml(it) {
     it = it || {};
+    const groups = (it.groups && it.groups.length) ? it.groups : [{}];
     return '<div class="ove-row">' +
-      '<input class="input" name="exercise_name" placeholder="动作名称" value="' + esc(it.exercise_name || '') + '">' +
-      '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量kg" value="' + (it.weight_kg != null ? it.weight_kg : '') + '">' +
-      '<input class="input num" type="number" min="1" max="99" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '">' +
-      '<input class="input" name="reps" placeholder="每组" value="' + esc(it.reps != null ? it.reps : '') + '">' +
+      '<input class="input" name="exercise_name" maxlength="128" placeholder="动作名称" value="' + esc(it.exercise_name || '') + '">' +
+      '<button type="button" class="btn btn-sm btn-danger" data-ove-delrow title="删除该动作">✕</button>' +
+      '<div class="ove-groups">' + groups.map(fitnessGroupHtml).join('') +
+        '<button type="button" class="btn btn-sm" data-ove-addgroup>＋ 加一行</button>' +
+      '</div>' +
       '<textarea class="input auto-textarea" name="item_remark" rows="2" maxlength="255" placeholder="动作备注（可换行）">' + esc(it.remark || '') + '</textarea>' +
-      '<button type="button" class="btn btn-sm btn-danger" data-ove-delrow title="删除该行">✕</button>' +
       '</div>';
   }
   function addFitnessRow(it) {
@@ -647,11 +662,17 @@
       Array.prototype.forEach.call(form.querySelectorAll('.ove-row'), function (r) {
         const name = r.querySelector('[name=exercise_name]').value.trim();
         if (!name) return;
+        const groups = [];
+        Array.prototype.forEach.call(r.querySelectorAll('.ove-group'), function (g) {
+          const weight = numOrNull(g.querySelector('[name=weight_kg]').value);
+          const sets = intOrNull(g.querySelector('[name=sets]').value);
+          const reps = g.querySelector('[name=reps]').value.trim() || null;
+          if (weight == null && sets == null && reps == null) return;
+          groups.push({ weight_kg: weight, sets: sets, reps: reps });
+        });
         items.push({
           exercise_name: name,
-          weight_kg: numOrNull(r.querySelector('[name=weight_kg]').value),
-          sets: intOrNull(r.querySelector('[name=sets]').value),
-          reps: r.querySelector('[name=reps]').value.trim() || null,
+          groups: groups,
           remark: r.querySelector('[name=item_remark]').value.trim() || null,
         });
       });
@@ -822,6 +843,20 @@
     if (e.target.closest('[data-ove-cancel]')) { showItemView(); return; }
     if (e.target.closest('[data-ove-del]')) { deleteItem(); return; }
     if (e.target.closest('[data-ove-addrow]')) { addFitnessRow({}); return; }
+    const addGroup = e.target.closest('[data-ove-addgroup]');
+    if (addGroup) {
+      addGroup.insertAdjacentHTML('beforebegin', fitnessGroupHtml({}));
+      fitTextareas(addGroup.closest('.ove-rows'));
+      return;
+    }
+    const delGroup = e.target.closest('[data-ove-delgroup]');
+    if (delGroup) {
+      const rowEl = delGroup.closest('.ove-row');
+      const groupEl = delGroup.closest('.ove-group');
+      if (rowEl && rowEl.querySelectorAll('.ove-group').length > 1) groupEl.remove();
+      else if (groupEl) groupEl.querySelectorAll('input').forEach(function (inp) { inp.value = ''; });
+      return;
+    }
     const delRow = e.target.closest('[data-ove-delrow]');
     if (delRow) delRow.closest('.ove-row').remove();
   });

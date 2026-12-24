@@ -43,12 +43,45 @@ def test_json_import_valid_plans(db):
     assert p1.warm_up == "快走5分钟 + 肩袖激活2组"
     assert p1.status == TR_STATUS_RECORDED and p1.end_time is None
     assert [i.exercise_name for i in p1.items] == ["杠铃卧推", "哑铃飞鸟"]
-    assert p1.items[0].reps == "10+8+6" and p1.items[0].weight_kg == 40
+    assert p1.items[0].groups[0].reps == "10+8+6" and float(p1.items[0].groups[0].weight_kg) == 40
+    assert p1.items[0].groups[0].sets == 3
     assert p1.items[0].remark == "最后一组需保护"
     assert p1.items[1].remark is None
     assert p2.date == date(2026, 11, 8) and p2.remark is None
     assert p2.warm_up is None
-    assert p2.items[0].weight_kg == 70
+    assert float(p2.items[0].groups[0].weight_kg) == 70
+
+
+def test_json_import_supports_multiple_groups(db):
+    """2026-12-24 起一个动作可写多行 groups；旧平铺写法仍按单行兼容。"""
+    valid, errors = json_import.validate_json_plans([
+        {"date": "2026-11-11", "items": [
+            {"exercise_name": "杠铃卧推", "remark": "力竭", "groups": [
+                {"weight_kg": 60, "sets": 3, "reps": "10"},
+                {"weight_kg": 70, "sets": 2, "reps": "8"},
+            ]},
+            {"exercise_name": "哑铃飞鸟", "weight_kg": 15, "sets": 3, "reps": "12"},
+        ]},
+    ])
+    assert not errors
+    ids, _ = json_import.persist_valid_plans(db, USER, valid)
+    plan = service.get_plan(db, USER, ids[0])
+    data = service.plan_to_dict(plan)
+    assert len(data["items"][0]["groups"]) == 2
+    assert [g["weight_kg"] for g in data["items"][0]["groups"]] == [60.0, 70.0]
+    assert data["items"][0]["remark"] == "力竭"
+    # 旧平铺写法折叠为一行负荷
+    assert len(data["items"][1]["groups"]) == 1 and data["items"][1]["groups"][0]["sets"] == 3
+
+
+def test_json_import_rejects_bad_group_field():
+    valid, errors = json_import.validate_json_plans([
+        {"date": "2026-11-12", "items": [
+            {"exercise_name": "杠铃卧推", "groups": [{"weight_kg": 60, "sets": 0}]},
+        ]},
+    ])
+    assert not valid
+    assert errors and "组数（第 1 个动作第 1 行）" in errors[0]["column"]
 
 
 def test_json_import_accepts_times(db):

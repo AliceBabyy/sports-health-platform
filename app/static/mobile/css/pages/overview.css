@@ -236,14 +236,21 @@
 .ov-item-modal .ove-grid .full { grid-column: 1 / -1; }
 .ov-item-modal .ove-rows-head { margin: 16px 0 6px; font-size: 12.5px; color: var(--color-text-secondary); }
 .ov-item-modal .ove-rows { overflow-x: auto; }
+/* 2026-12-24：一个动作可加多行负荷，行内改为「动作名 + 负荷行列表 + 动作备注」竖向块 */
 .ov-item-modal .ove-row {
   display: grid;
-  grid-template-columns: 1.5fr .8fr .7fr .9fr 1.6fr 34px;
+  grid-template-columns: minmax(0, 1fr) 34px;
   gap: 8px;
   align-items: start;
-  margin-bottom: 8px;
-  min-width: 560px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--color-border);
 }
+.ov-item-modal .ove-row input[name="exercise_name"] { grid-column: 1; grid-row: 1; }
+.ov-item-modal .ove-row > .btn[data-ove-delrow] { grid-column: 2; grid-row: 1; }
+.ov-item-modal .ove-groups { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.ov-item-modal .ove-group { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1fr) 30px; gap: 6px; align-items: center; }
+.ov-item-modal .ove-row textarea[name="item_remark"] { grid-column: 1 / -1; }
 .ov-item-modal .ove-row .input { width: 100%; box-sizing: border-box; }
 .ov-item-modal .ove-row .btn { padding: 3px 8px; }
 

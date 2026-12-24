@@ -19,21 +19,15 @@ from app.modules.electronic_trainer.ai_normalize import (
 from app.modules.training import json_import
 
 
-class AiTrainingItemOut(BaseModel):
+class AiTrainingGroupOut(BaseModel):
+    """动作下的一行负荷：同一重量 / 组数 / 每组次数（2026-12-24 起一个动作可有多行）。"""
     model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
 
-    exercise_name: str = Field(description="动作名称，如 杠铃卧推")
     weight_kg: float | None = Field(default=None, description="重量，单位 kg")
     sets: int | None = Field(default=None, description="组数")
     reps: str | None = Field(default=None, description="每组次数，保留原始写法，如 10+8+6")
-    remark: str | None = Field(default=None, description="该动作的一句话备注，只在用户明确提到时填写")
 
-    @field_validator("exercise_name", mode="before")
-    @classmethod
-    def _name(cls, value):
-        return clean_str(value) or ""
-
-    @field_validator("reps", "remark", mode="before")
+    @field_validator("reps", mode="before")
     @classmethod
     def _text(cls, value):
         return clean_str(value)
@@ -47,6 +41,31 @@ class AiTrainingItemOut(BaseModel):
     @classmethod
     def _sets(cls, value):
         return to_int(value)
+
+
+class AiTrainingItemOut(BaseModel):
+    model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
+
+    exercise_name: str = Field(description="动作名称，如 杠铃卧推")
+    groups: list[AiTrainingGroupOut] = Field(
+        default_factory=list, description="该动作的负荷行：同一重量/组数/次数为一行，不同重量或次数另起一行"
+    )
+    remark: str | None = Field(default=None, description="该动作的一句话备注，只在用户明确提到时填写")
+
+    @field_validator("exercise_name", mode="before")
+    @classmethod
+    def _name(cls, value):
+        return clean_str(value) or ""
+
+    @field_validator("remark", mode="before")
+    @classmethod
+    def _remark(cls, value):
+        return clean_str(value)
+
+    @field_validator("groups", mode="before")
+    @classmethod
+    def _groups(cls, value):
+        return value or []
 
 
 class AiTrainingPlanOut(BaseModel):
@@ -108,6 +127,32 @@ def _clean_reps(value) -> str | None:
     return text[:-1] if text.endswith("次") and len(text) > 1 else text
 
 
+def _clean_groups(item: dict) -> list[dict]:
+    """动作负荷行：优先 groups 数组；模型退回平铺写法时按单行兼容。"""
+    raw_groups = item.get("groups")
+    if not isinstance(raw_groups, list):
+        raw_groups = []
+    groups: list[dict] = []
+    for g in raw_groups:
+        if not isinstance(g, dict):
+            continue
+        cleaned = {
+            "weight_kg": to_weight_kg(g.get("weight_kg")),
+            "sets": to_int(g.get("sets")),
+            "reps": _clean_reps(g.get("reps")),
+        }
+        if cleaned["weight_kg"] is None and cleaned["sets"] is None and cleaned["reps"] is None:
+            continue
+        groups.append(cleaned)
+    if not groups and any(item.get(k) is not None for k in ("weight_kg", "sets", "reps")):
+        groups.append({
+            "weight_kg": to_weight_kg(item.get("weight_kg")),
+            "sets": to_int(item.get("sets")),
+            "reps": _clean_reps(item.get("reps")),
+        })
+    return groups
+
+
 def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
     warnings = [text for text in (clean_str(w) for w in (raw.get("warnings") or [])) if text]
     plans = raw.get("plans")
@@ -137,9 +182,7 @@ def normalize(raw: dict, today: date) -> tuple[dict, list[str]]:
                 continue
             items.append({
                 "exercise_name": name,
-                "weight_kg": to_weight_kg(item.get("weight_kg")),
-                "sets": to_int(item.get("sets")),
-                "reps": _clean_reps(item.get("reps")),
+                "groups": _clean_groups(item),
                 "remark": clean_str(item.get("remark"), max_length=255),
             })
         if not items:
@@ -167,7 +210,7 @@ def persist(db, user_id: int, plans: list) -> tuple[list[int], dict]:
 
 PROFILE = ImportProfile(
     sport="training",
-    prompt_id="sport_import_training.v4",
+    prompt_id="sport_import_training.v5",
     key="plans",
     schema=AiTrainingOut,
     normalize=normalize,

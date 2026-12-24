@@ -17,7 +17,7 @@ from app.modules.dance.models import DanceRecord
 from app.modules.state_record import service as state_service
 from app.modules.state_record.schemas import StateRecordIn
 from app.modules.swim.models import SwimRecord
-from app.modules.training.models import TrainingRecord, TrainingRecordItem
+from app.modules.training.models import TrainingRecord, TrainingRecordItem, TrainingRecordItemGroup
 
 U1, U2 = 1, 2
 
@@ -110,8 +110,12 @@ def test_workout_summary_range_only_counts_window(db):
 def test_fitness_records_full_pull_includes_items_and_note(db):
     plan = _training("2026-11-01")
     plan.items = [
-        TrainingRecordItem(sort=0, exercise_name="卧推", weight_kg=60, sets=3, reps="10+8"),
-        TrainingRecordItem(sort=1, exercise_name="深蹲", weight_kg=80, sets=4, reps="8"),
+        TrainingRecordItem(sort=0, exercise_name="卧推", groups=[
+            TrainingRecordItemGroup(sort=1, weight_kg=60, sets=3, reps="10+8"),
+        ]),
+        TrainingRecordItem(sort=1, exercise_name="深蹲", groups=[
+            TrainingRecordItemGroup(sort=1, weight_kg=80, sets=4, reps="8"),
+        ]),
     ]
     db.add(plan)
     db.commit()

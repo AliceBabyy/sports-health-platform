@@ -3,17 +3,48 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ItemGroupIn(BaseModel):
+    """动作下的一行负荷段：重量 / 组数 / 每组个数（均可空，三项全空的行落库时丢弃）。"""
+    model_config = ConfigDict(extra="forbid")
+
+    weight_kg: float | None = Field(default=None, allow_inf_nan=False)  # 重量可空，任意数值、保留两位小数
+    sets: int | None = Field(default=None, ge=1, le=99)                # 组数可空，1~99
+    reps: str | None = Field(default=None, max_length=32)              # 每组个数，字符串，可空
+
+    @model_validator(mode="after")
+    def _normalize_reps(self):
+        if self.reps is not None and not self.reps.strip():
+            self.reps = None
+        return self
+
+    @property
+    def is_empty(self) -> bool:
+        return self.weight_kg is None and self.sets is None and self.reps is None
 
 
 class PlanItemIn(BaseModel):
+    """训练动作：动作名称 + 备注 + 负荷行数组（2026-12-24 起一个动作可有多行负荷）。
+
+    兼容旧载荷 / 旧导入文件：未传 groups 时，顶层 weight_kg / sets / reps 作为单行负荷简写；
+    同时传了 groups 时忽略顶层平铺字段。
+    """
     model_config = ConfigDict(extra="forbid")
 
     exercise_name: str = Field(min_length=1, max_length=128)
-    weight_kg: float | None = Field(default=None, allow_inf_nan=False)  # 重量可空，任意数值、保留两位小数
-    sets: int | None = Field(default=None, ge=1, le=99)          # 组数可空
-    reps: str | None = Field(default=None, max_length=32)        # 每组个数，字符串，可空
-    remark: str | None = Field(default=None, max_length=255)     # 动作备注，可多行，可空
+    remark: str | None = Field(default=None, max_length=255)           # 动作备注，可多行，可空
+    groups: list[ItemGroupIn] = Field(default_factory=list, max_length=20)
+    weight_kg: float | None = Field(default=None, allow_inf_nan=False)  # 兼容旧写法：单行负荷简写
+    sets: int | None = Field(default=None, ge=1, le=99)                # 兼容旧写法
+    reps: str | None = Field(default=None, max_length=32)              # 兼容旧写法
+
+    @model_validator(mode="after")
+    def _fold_legacy_single_group(self):
+        if not self.groups and (self.weight_kg is not None or self.sets is not None or self.reps is not None):
+            self.groups = [ItemGroupIn(weight_kg=self.weight_kg, sets=self.sets, reps=self.reps)]
+        return self
 
 
 class PlanSaveIn(BaseModel):

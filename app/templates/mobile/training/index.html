@@ -9,7 +9,7 @@
 <div class="page-head tr-head">
   {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
   <h1>{{ '全部健身记录' if request.query_params.get('records') == '1' else '健身训练' }}</h1>
-  <div class="page-desc">一个训练计划一张卡片，卡片内每个动作一行；练完点「完成训练」转为训练记录。</div>
+  <div class="page-desc">一个训练计划一张卡片，每个动作可加多行负荷（重量 / 组数 / 每组个数）；练完点「完成训练」转为训练记录。</div>
   <div class="page-head-actions">
     <button class="btn" id="btnNewPlan">＋ 计划</button>
     <button class="btn" id="btnNewRecord">＋ 记录</button>
@@ -216,9 +216,9 @@
       <div id="importJsonPane" style="display:none">
         <div class="form-item">
           <label class="field-label">粘贴 JSON（{&quot;plans&quot;: [...]}）</label>
-          <textarea class="input" id="importJsonText" rows="9" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12.5px" placeholder="{&quot;plans&quot;:[{&quot;date&quot;:&quot;2026-11-04&quot;,&quot;start_time&quot;:&quot;2026-11-04T19:00:00&quot;,&quot;end_time&quot;:&quot;2026-11-04T20:00:00&quot;,&quot;remark&quot;:&quot;练胸&quot;,&quot;avg_heart_rate&quot;:132,&quot;max_heart_rate&quot;:168,&quot;calories&quot;:320,&quot;items&quot;:[{&quot;exercise_name&quot;:&quot;杠铃卧推&quot;,&quot;weight_kg&quot;:40,&quot;sets&quot;:3,&quot;reps&quot;:&quot;10+8+6&quot;,&quot;remark&quot;:&quot;最后一组需保护&quot;}]}]}"></textarea>
+          <textarea class="input" id="importJsonText" rows="9" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12.5px" placeholder="{&quot;plans&quot;:[{&quot;date&quot;:&quot;2026-11-04&quot;,&quot;remark&quot;:&quot;练胸&quot;,&quot;warm_up&quot;:&quot;快走5分钟&quot;,&quot;items&quot;:[{&quot;exercise_name&quot;:&quot;杠铃卧推&quot;,&quot;groups&quot;:[{&quot;weight_kg&quot;:40,&quot;sets&quot;:3,&quot;reps&quot;:&quot;10&quot;},{&quot;weight_kg&quot;:45,&quot;sets&quot;:2,&quot;reps&quot;:&quot;8&quot;}],&quot;remark&quot;:&quot;最后一组需保护&quot;}]}]}"></textarea>
         </div>
-        <div class="modal-note">格式：{&quot;plans&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;start_time&quot;:&quot;可选，ISO 时间&quot;,&quot;end_time&quot;:&quot;可选，ISO 时间&quot;,&quot;remark&quot;:&quot;可选&quot;,&quot;warm_up&quot;:&quot;热身动作，可选&quot;,&quot;avg_heart_rate&quot;:&quot;可选，1~300&quot;,&quot;max_heart_rate&quot;:&quot;可选，1~300&quot;,&quot;calories&quot;:&quot;可选，≥0&quot;,&quot;items&quot;:[{&quot;exercise_name&quot;:&quot;必填&quot;,&quot;weight_kg&quot;:&quot;可选&quot;,&quot;sets&quot;:&quot;可选&quot;,&quot;reps&quot;:&quot;可选&quot;,&quot;remark&quot;:&quot;动作备注，可选&quot;}]}]}，最多 200 个计划。</div>
+        <div class="modal-note">格式：{&quot;plans&quot;:[{&quot;date&quot;:&quot;YYYY-MM-DD&quot;,&quot;start_time&quot;:&quot;可选，ISO 时间&quot;,&quot;end_time&quot;:&quot;可选，ISO 时间&quot;,&quot;remark&quot;:&quot;可选&quot;,&quot;warm_up&quot;:&quot;热身动作，可选&quot;,&quot;avg_heart_rate&quot;:&quot;可选，1~300&quot;,&quot;max_heart_rate&quot;:&quot;可选，1~300&quot;,&quot;calories&quot;:&quot;可选，≥0&quot;,&quot;items&quot;:[{&quot;exercise_name&quot;:&quot;必填&quot;,&quot;groups&quot;:[{&quot;weight_kg&quot;:&quot;可选&quot;,&quot;sets&quot;:&quot;可选&quot;,&quot;reps&quot;:&quot;可选&quot;}],&quot;remark&quot;:&quot;动作备注，可选&quot;}]}]}；一个动作可写多行 groups，兼容旧写法（动作上直接写 weight_kg/sets/reps 视为一行负荷），最多 200 个计划。</div>
       </div>
       <div id="importAiPane" style="display:none">
         <div class="form-item">
@@ -287,9 +287,6 @@
         </div>
       </div>
       <div class="plan-form-scroll">
-      <div class="plan-form-head" style="font-size:12px;color:var(--color-text-secondary);font-weight:400">
-        <span></span><span>动作名称</span><span class="pf-weight-head">重量 kg</span><span>组数</span><span>每组个数</span><span>动作备注</span><span></span>
-      </div>
       <div id="planRows"></div>
       </div>
       <button type="button" class="btn btn-sm" id="btnAddRow">＋ 添加一行</button>
@@ -344,8 +341,8 @@ window.INIT_DATE = "{{ selected_date }}";
 window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
-<script src="/static/js/training.js?v=20261224a"></script>
-<script src="/static/js/training_mode.js?v=20261224a"></script>
+<script src="/static/js/training.js?v=20261224b"></script>
+<script src="/static/js/training_mode.js?v=20261224b"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
 (function () {

@@ -1,14 +1,16 @@
 """健身训练 JSON 导入校验（2026-11-04 新增，与 Excel 导入语义一致：失败计划跳过、不阻断其他计划）。
 
-请求格式（与前端导入弹窗 JSON 面板一致）：
+请求格式（与前端导入弹窗 JSON 面板一致；2026-12-24 起动作下用 groups 数组放多行负荷）：
     {"plans": [
         {"date": "2026-11-04", "remark": "练胸", "warm_up": "快走5分钟 + 肩袖激活2组",
          "avg_heart_rate": 132, "max_heart_rate": 168, "calories": 320,
-         "items": [{"exercise_name": "杠铃卧推", "weight_kg": 40,
-                    "sets": 3, "reps": "10+8+6",
+         "items": [{"exercise_name": "杠铃卧推",
+                    "groups": [{"weight_kg": 40, "sets": 3, "reps": "10"},
+                               {"weight_kg": 45, "sets": 2, "reps": "8"}],
                     "remark": "最后一组需保护"}]},
         ...
     ]}
+也兼容旧写法：动作上直接写 weight_kg / sets / reps 时视为只有一行负荷。
 """
 from pydantic import ValidationError
 
@@ -28,6 +30,7 @@ FIELD_CN = {
     "weight_kg": "重量 kg",
     "sets": "组数",
     "reps": "每组个数",
+    "groups": "负荷行",
     "items": "动作列表",
 }
 
@@ -81,15 +84,22 @@ def persist_valid_plans(db, user_id: int, plans: list[JsonImportPlanIn]) -> tupl
 def _map_error(loc: tuple, err: dict) -> tuple[str, str]:
     """pydantic 校验错误 → (中文列名, 中文原因)。loc 形如 ('items', 1, 'exercise_name')。"""
     if loc and loc[0] == "items":
-        # 动作列表：'items' / ('items', i) / ('items', i, field)
+        # 动作列表：'items' / ('items', i) / ('items', i, field) / ('items', i, 'groups', j, field)
         if len(loc) == 1:
             return FIELD_CN["items"], "动作列表至少需要 1 条"
         idx = loc[1] + 1
-        field = loc[2] if len(loc) > 2 else ""
-        if field == "remark":
-            column = f"动作备注（第 {idx} 个动作）"
+        if len(loc) > 2 and loc[2] == "groups":
+            if len(loc) == 3:
+                return f"负荷行（第 {idx} 个动作）", "最多 20 行负荷"
+            row_no = loc[3] + 1 if isinstance(loc[3], int) else ""
+            field = loc[4] if len(loc) > 4 else ""
+            column = FIELD_CN.get(field, field or "负荷行") + f"（第 {idx} 个动作第 {row_no} 行）"
         else:
-            column = FIELD_CN.get(field, field) + f"（第 {idx} 个动作）"
+            field = loc[2] if len(loc) > 2 else ""
+            if field == "remark":
+                column = f"动作备注（第 {idx} 个动作）"
+            else:
+                column = FIELD_CN.get(field, field) + f"（第 {idx} 个动作）"
     else:
         field = loc[0] if loc else ""
         column = FIELD_CN.get(field, field)

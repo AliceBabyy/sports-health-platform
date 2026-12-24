@@ -67,6 +67,7 @@ AI 能力分为两种运行方式：
 | V2.69 健身动作库器械类型多选筛选 | 复用 `GET /api/training-library` 的 `equipment` 查询参数（可重复传参），新增 31 类标准器械白名单与别名展开匹配，多选值之间取并集；`options` 增加 `equipment_types[]`；双端页面改为器械类型多选下拉，AI 只读工具同步支持单个或数组 | 已实现 |
 | V2.70 知识库拆分与计划动作库唯一来源 | `nutrition_basics` 拆为一般营养 3 篇 + 新库 `sports_nutrition`「运动营养与补剂」7 篇，新增分类 `sports_nutrition` 与线上清理迁移；`custom_fitness_plan` 动作唯一来源改为用户已启用的 `training_library`，不编造库外动作；健身教练提示词升 v8，通用知识走 `search_knowledge` 精准触发、计划仍走计划技能、知识库触发边界与成本控制写入文档 | 已实现 |
 | V2.71 健身动作库重构（官方全局动作/收藏/自定义/管理员配图） | 官方 1324 条动作全局一份、用户只读（可看详情/启停/收藏），状态存 `training_library_user_state`；用户可自建动作，三类视图「全部动作/收藏动作/我的自定义动作」；`/system/training-library` 与 `/api/system/training-library` 管理员增删改查官方动作并维护每动作最多 6 张图（`/media/exercises/...`）；旧每用户副本迁移去重；AI 工具加 `scope`/`favorited`，提示词升 `agent_chat.v20` | 已实现 |
+| V2.73 健身动作多行负荷 | `training_records_items` 的 `weight_kg`/`sets`/`reps` 拆到子表 `training_records_item_groups`（一个动作 1:N 多行负荷），旧数据 1:1 回填并合并相邻同名动作；接口 `items[].groups[]`（入参兼容旧平铺写法）、Excel/JSON/AI 导入（提示词升 `sport_import_training.v5`，旧 v4 删除）、Agent 写工具、双端表单/详情/总览/训练模式与文档全链路同步 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 

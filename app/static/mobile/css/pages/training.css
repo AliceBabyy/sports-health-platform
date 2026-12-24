@@ -76,49 +76,48 @@
 .import-result table.tbl { font-size: 12.5px; }
 .import-result table.tbl th { white-space: nowrap; }
 
-.plan-form-item { display: grid; grid-template-columns: 28px 1.5fr 0.8fr 0.65fr 0.9fr 1.8fr 36px; gap: 8px; margin-bottom: 8px; align-items: start; }
+/* 2026-12-24：一个动作块 = 动作名 + 多行负荷（重量/组数/每组个数）+ 动作备注 */
+.plan-form-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) 36px; gap: 6px 8px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--color-border); align-items: start; }
 .plan-form-scroll { max-width: 100%; overflow-x: auto; }
-.plan-form-scroll .plan-form-head, .plan-form-scroll .plan-form-item { min-width: 680px; }
 .plan-form-item input, .plan-form-item textarea { width: 100%; }
 .plan-form-item textarea.auto-textarea { min-height: 42px; overflow: hidden; resize: vertical; line-height: 1.5; }
-/* 单元格包装：桌面靠表头识别字段，包装层不参与布局 */
-.pf-cell { display: contents; }
+.pf-cell { display: block; min-width: 0; }
 .pf-label { display: none; }
-.plan-form-head { display: grid; grid-template-columns: 28px 1.5fr 0.8fr 0.65fr 0.9fr 1.8fr 36px; gap: 8px; margin-bottom: 8px; }
+.pf-name { grid-column: 2; grid-row: 1; }
+.pf-del { grid-column: 3; grid-row: 1; }
+.pf-del.btn { padding: 4px 8px; }
+.pf-groups { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pf-group { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1fr) 28px; gap: 6px; align-items: end; }
+.pf-gdel { border: 0; background: transparent; color: var(--color-text-muted); width: 28px; height: 36px; padding: 0; font-size: 12px; line-height: 1; cursor: pointer; }
+.pf-gdel:hover { color: var(--state-danger); }
+.pf-gadd { align-self: flex-start; border: 1px dashed var(--color-border-strong); background: transparent; color: var(--color-text-secondary); border-radius: 6px; height: 28px; padding: 0 10px; font-size: 12px; line-height: 26px; cursor: pointer; }
+.pf-gadd:hover { color: var(--color-primary); border-color: var(--color-primary); }
+.pf-remark { grid-column: 2 / 4; }
 .plan-form-item .drag-handle {
-  cursor: grab; color: var(--color-text-secondary); display: inline-flex; align-items: center;
-  justify-content: center; height: 100%; padding: 6px 0; user-select: none; -webkit-user-select: none;
+  grid-column: 1; grid-row: 1; cursor: grab; color: var(--color-text-secondary); display: inline-flex; align-items: center;
+  justify-content: center; height: 34px; padding: 0; user-select: none; -webkit-user-select: none;
 }
 .plan-form-item .drag-handle:active { cursor: grabbing; }
 .plan-form-item .drag-handle:hover { color: var(--color-accent); }
 .plan-form-item.dragging { opacity: .45; background: var(--bg-card); border: 1px dashed var(--color-accent); border-radius: 6px; }
 .plan-form-item.drag-over-before { box-shadow: 0 -2px 0 0 var(--color-accent); }
 .plan-form-item.drag-over-after { box-shadow: 0 2px 0 0 var(--color-accent); }
+.pc-load-line { line-height: 1.55; }
 
 /* ==================== 移动端（≤768px）（2026-12-12，2026-12-13 动作明细改卡片） ==================== */
 @media (max-width: 768px) {
-  /* 动作明细：九列表格改竖向卡片。输入框会吞掉横向拖拽手势，手机上横滑不可靠，这里干脆不横滑 */
-  .plan-form-head { display: none; }
+  /* 动作明细卡片（2026-12-24 多行负荷）：动作名一行，负荷行每行三格 + 删除，备注整行 */
   .plan-form-scroll { overflow: visible; }
-  .plan-form-scroll .plan-form-item {
+  .plan-form-item {
     min-width: 0;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 24px minmax(0, 1fr) 32px;
     gap: 8px;
     align-items: center;
-    padding: 12px 38px 12px 28px;
-    margin-bottom: 10px;
-    border: 1px solid var(--color-border);
-    border-radius: 10px;
-    background: var(--bg-section);
-    position: relative;
+    padding: 12px 0;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--color-border);
   }
-  .plan-form-item .drag-handle {
-    position: absolute;
-    left: 4px;
-    top: 12px;
-    height: auto;
-    padding: 0;
-  }
+  .plan-form-item .drag-handle { height: 36px; }
   .pf-cell { display: block; min-width: 0; }
   .pf-cell-full { grid-column: 1 / -1; }
   .pf-label {
@@ -129,12 +128,10 @@
     margin-bottom: 3px;
   }
   .plan-form-item label { margin: 0; }
-  .plan-form-item > button {
-    position: absolute;
-    right: 6px;
-    top: 8px;
-    padding: 4px 8px;
-  }
+  .pf-groups { grid-column: 1 / -1; }
+  .pf-remark { grid-column: 1 / -1; }
+  .pf-group { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1.1fr) 26px; gap: 6px; }
+  .pf-gdel { width: 26px; height: 38px; }
   .plan-form-item input { min-height: 38px; }
 
   /* 计划动作明细改竖向卡片（2026-12-18）：手机上不再横滑，避免同一天多张计划卡片互相撑宽页面 */

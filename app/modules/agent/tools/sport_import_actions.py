@@ -15,11 +15,12 @@ from typing import Literal
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from app.core.constants import today_local
 from app.core.exceptions import AppError
+from app.modules.agent.tools.training_actions import TrainingPlanGroupIn
 from app.modules.dance.ai_profile import PROFILE as DANCE_PROFILE
 from app.modules.electronic_trainer.ai_import import ImportProfile
 from app.modules.swim.ai_profile import PROFILE as SWIM_PROFILE
@@ -61,13 +62,23 @@ class SportImportItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercise_name: str = Field(min_length=1, max_length=128, description="动作名称，如 杠铃卧推")
-    weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
-                                    description="负重 kg，可空")
-    sets: int | None = Field(default=None, ge=1, le=99, description="组数，可空")
-    reps: str | None = Field(default=None, max_length=32,
-                             description="每组次数，可空，如 8 或 10+8+6")
+    groups: list[TrainingPlanGroupIn] = Field(
+        default_factory=list, max_length=20,
+        description="该动作的负荷行：每行 weight_kg / sets / reps，可多行；徒手/拉伸可留空",
+    )
     remark: str | None = Field(default=None, max_length=255,
                                description="该动作的一句话备注，可空")
+    # 兼容旧写法：只传单行负荷时的平铺字段；groups 已有内容时忽略
+    weight_kg: float | None = Field(default=None, allow_inf_nan=False, ge=0, le=1000,
+                                    description="兼容旧写法，通常不传，请用 groups")
+    sets: int | None = Field(default=None, ge=1, le=99, description="兼容旧写法，通常不传，请用 groups")
+    reps: str | None = Field(default=None, max_length=32, description="兼容旧写法，通常不传，请用 groups")
+
+    @model_validator(mode="after")
+    def _fold_legacy_single_group(self):
+        if not self.groups and (self.weight_kg is not None or self.sets is not None or self.reps):
+            self.groups = [TrainingPlanGroupIn(weight_kg=self.weight_kg, sets=self.sets, reps=self.reps)]
+        return self
 
 
 class SportImportRecordIn(BaseModel):
@@ -260,7 +271,7 @@ import_sport_records = StructuredTool.from_function(
         "把用户在对话中明确要求导入的、已经完成的健身/游泳/舞蹈记录写入平台（recorded）。"
         "只在用户说“记一下 / 导入 / 保存到运动记录”时调用；只是分享、询问或假设计划时不要调用。"
         "一次只选一种运动，可批量传多条记录；不要传 user_id、status、表名或 SQL。"
-        "健身填 warm_up（热身动作，可空）与 items[]（exercise_name 必填，可带 weight_kg/sets/reps/remark，remark 是该动作的一句话备注，可多行）；"
+        "健身填 warm_up（热身动作，可空）与 items[]（exercise_name 必填，groups 是负荷行数组，每行 weight_kg/sets/reps，可多行；remark 是该动作的一句话备注，可多行）；"
         "游泳填 distance_m（必填），可带 duration_min/main_stroke/total_strokes/laps/avg_stroke_rate/practice_plan；"
         "舞蹈填 dance_type/stars/teacher/style/duration_s；只知道分钟时用 duration_min。"
         "日期可空（默认今天），支持今天/昨天/前天或 YYYY-MM-DD；起止时间用 HH:MM 或完整 ISO。"

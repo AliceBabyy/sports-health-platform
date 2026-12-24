@@ -39,9 +39,10 @@ def test_parse_fenced_json_converts_units_and_blank_fields():
         "calories": "",
         "items": [{
           "exercise_name": "坐式腹部训练机",
-          "weight_kg": "22.5磅",
-          "sets": "3",
-          "reps": 12,
+          "groups": [
+            {"weight_kg": "22.5磅", "sets": "3", "reps": 12},
+            {"weight_kg": "25", "sets": 2, "reps": 10}
+          ],
           "remark": "最后一组需保护"
         }]
       }],
@@ -53,9 +54,11 @@ def test_parse_fenced_json_converts_units_and_blank_fields():
     assert out.plans[0].start_time is None
     assert out.plans[0].avg_heart_rate is None
     assert out.plans[0].calories is None
-    assert item.weight_kg == 10.21
-    assert item.sets == 3
-    assert item.reps == "12"
+    g0 = item.groups[0]
+    assert g0.weight_kg == 10.21
+    assert g0.sets == 3
+    assert g0.reps == "12"
+    assert item.groups[1].weight_kg == 25.0
     assert item.remark == "最后一组需保护"
 
 
@@ -74,8 +77,36 @@ def test_normalize_converts_weight_strings_directly():
         "warnings": [],
     }
     payload, warnings = normalize(raw, date(2026, 12, 4))
-    assert payload["plans"][0]["items"][0]["weight_kg"] == 4.54
-    assert payload["plans"][0]["items"][0]["remark"] == "左肩有点紧"
+    item = payload["plans"][0]["items"][0]
+    # 旧平铺写法被折叠成一行负荷；重量字符串同样换算
+    assert item["groups"][0]["weight_kg"] == 4.54
+    assert item["groups"][0]["sets"] == 3
+    assert item["remark"] == "左肩有点紧"
+    assert warnings == []
+
+
+def test_normalize_multiple_groups_and_drops_blank():
+    raw = {
+        "plans": [{
+            "date": "2026-12-04",
+            "items": [{
+                "exercise_name": "杠铃卧推",
+                "groups": [
+                    {"weight_kg": "60kg", "sets": 3, "reps": 10},
+                    {"weight_kg": None, "sets": None, "reps": None},
+                    {"weight_kg": "10磅", "sets": "2", "reps": "8-10"},
+                ],
+                "remark": "最后一组需保护",
+            }],
+        }],
+        "warnings": [],
+    }
+    payload, warnings = normalize(raw, date(2026, 12, 4))
+    groups = payload["plans"][0]["items"][0]["groups"]
+    assert groups[0] == {"weight_kg": 60.0, "sets": 3, "reps": "10"}
+    # 全空行在 normalize 阶段丢弃，不进入 payload
+    assert len(groups) == 2
+    assert groups[1]["weight_kg"] == 4.54 and groups[1]["reps"] == "8-10"
     assert warnings == []
 
 

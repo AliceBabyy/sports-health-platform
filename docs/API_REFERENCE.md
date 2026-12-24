@@ -107,14 +107,14 @@
 | `GET /training` | Query | `date`（可选，默认今天，作为选中日）、`records`（可选；手机端为 `1` 时仅显示全部记录归档） | HTML 页面 | 健身页：周视图常驻在上，下方为选中日详情（含健身档案）；桌面端忽略 `records` |
 | `GET /api/training/daily` | Query | `date`（必填） | `{date, list:[训练对象]}` | 某日全部计划与记录，按 id 升序 |
 | `GET /api/training/week` | Query | `date`（必填，锚点日） | 周视图包（A.25），`days[].list` 为训练对象（A.4） | 锚点日所在 ISO 周（周一~周日）七日逐日计划与记录，含日/周汇总 |
-| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、weight_kg、sets(1~99)、reps、remark(≤255，动作备注)}`（至少 1 条；禁止额外字段）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条；旧动作字段 `body_part` / `target_weight_kg` 已删除，传入返回 422 |
+| `POST /api/training` | JSON | `date`、`status`（`planned`/`recorded`，默认 `planned`）、`items[]{exercise_name(必填)、groups[]{weight_kg、sets(1~99)、reps(≤32)}（最多 20 行，三项全空的行忽略）、remark(≤255，动作备注)}`（至少 1 条动作；兼容旧平铺写法：未传 `groups` 时动作上的 `weight_kg`/`sets`/`reps` 折叠为一行负荷；禁止额外字段）、`remark`（≤255）、`warm_up`（≤255，热身动作）、`start_time`、`end_time`、`duration_s`（0~86400）、`avg_heart_rate`（1~300）、`max_heart_rate`（1~300）、`calories`（≥0） | 训练对象（A.4） | 新建计划或记录，一日可多条；旧动作字段 `body_part` / `target_weight_kg` 已删除，传入返回 422 |
 | `POST /api/training/batch-delete` | JSON | `ids[]`（1~200） | `{deleted:[int], skipped:[int]}` | 批量删除计划/记录 |
 | `GET /api/training/template` | 无 | 无 | xlsx 文件流（`training_plan_import_template.xlsx`） | 下载导入模板（每行一个动作，含「动作备注」「热身动作」列 + 填写说明） |
-| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；备注与热身动作取组内首个非空值，每行动作备注随动作落库；失败行不阻断 |
-| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、warm_up、avg_heart_rate、max_heart_rate、calories、items[]{同新建动作字段，含动作 remark}}`（1~200 个，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
-| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含热身动作与动作备注）并落库，复用 JSON 导入的校验与写入 |
-| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注、热身动作与每个动作备注） |
-| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `remark` 动作备注）、`remark`、`warm_up`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作（含动作备注）、整条备注、热身动作、起止与时长 |
+| `POST /api/training/import` | Multipart | `file`（.xlsx，≤20MB） | 批量导入结果（A.13，健身版） | 按（日期, 训练组编号）合并为记录，统一 `recorded`；备注与热身动作取组内首个非空值；组内相邻且同名的动作行合并为一个动作的多行 `groups`，动作备注取首个非空值；失败行不阻断 |
+| `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、warm_up、avg_heart_rate、max_heart_rate、calories、items[]{exercise_name、groups[]{weight_kg、sets、reps}、remark}}`（`items[]` 同新建，兼容旧平铺写法；1~200 个计划，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
+| `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含热身动作、动作备注与多行 `groups` 负荷）并落库，复用 JSON 导入的校验与写入 |
+| `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注、热身动作、每个动作备注与多行负荷） |
+| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `groups[]` 多行负荷与 `remark` 动作备注，兼容旧平铺写法）、`remark`、`warm_up`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作与多行负荷、整条备注、热身动作、起止与时长 |
 | `DELETE /api/training/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除计划/记录（级联删动作与心得）；不存在 404 |
 | `POST /api/training/{record_id}/complete` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键完成训练：`planned` → `recorded` 并写 `end_time`；已是记录 400 |
 | `GET /api/training/{record_id}/note` | 路径参数 | 路径 `record_id` | `{note: {id, rating, best_movement, notes, next_steps} 或 null}` | 读取练后心得 |
@@ -511,8 +511,8 @@
 | `id`、`date`、`status`、`remark`、`warm_up` | 主键、日期、两态、备注、热身动作（≤255，可空） |
 | `start_time`、`end_time`、`duration_s` | 起止时间、时长（秒） |
 | `avg_heart_rate`、`max_heart_rate`、`calories` | 平均/最大心率、热量 |
-| `item_count`、`total_sets`、`total_volume` | 动作数、总组数、总容量 |
-| `items[]` | `{id, sort, exercise_name, weight_kg, sets, reps, remark}`；`remark` 为动作级一句话备注，可空；不含已删除的部位/目标重量 |
+| `item_count`、`total_sets`、`total_volume` | 动作数、总组数（Σ 各行 `sets`）、总容量（Σ 各行 重量 × 组数 × 每组个数首段数字） |
+| `items[]` | `{id, sort, exercise_name, remark, groups[]{id, sort, weight_kg, sets, reps}}`；`remark` 为动作级一句话备注，可空；`groups` 为多行负荷（每项字段均可空，按 `sort` 升序）；出参不再返回平铺 `weight_kg`/`sets`/`reps`，也不含已删除的部位/目标重量 |
 | `note` | `{id, rating, best_movement, notes, next_steps, status_text}` 或 `null`；`status_text` 为旧版自由文本，仅历史数据 |
 
 ### A.5 游泳对象 SwimRecord

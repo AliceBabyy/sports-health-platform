@@ -202,13 +202,20 @@
           ['组数', (row.total_sets != null ? row.total_sets : 0) + ' 组'],
           ['动作数', row.item_count + ' 个'],
         );
+        const self = this;
         const items = (row.items || []).map(function (it) {
-          const w = it.weight_kg != null ? this.weightText(it.weight_kg) : '—';
-          const s = it.sets != null ? it.sets : '—';
-          const r = it.reps != null ? it.reps : '—';
+          // 2026-12-24：一个动作可有多行负荷，单元格内逐行对齐展示
+          const groups = it.groups || [];
+          const cell = function (fn) {
+            if (!groups.length) return '—';
+            return groups.map(function (g) { return '<div class="dl-load-line">' + esc(fn(g)) + '</div>'; }).join('');
+          };
+          const w = cell(function (g) { return g.weight_kg != null ? self.weightText(g.weight_kg) : '—'; });
+          const s = cell(function (g) { return g.sets != null ? String(g.sets) : '—'; });
+          const r = cell(function (g) { return g.reps != null ? g.reps : '—'; });
           const rm = it.remark ? '<div class="dl-item-remark">' + esc(it.remark) + '</div>' : '';
           return '<tr><td>' + esc(it.exercise_name) + rm + '</td>' +
-            '<td class="num">' + esc(w) + '</td><td class="num">' + esc(s) + '</td><td class="num">' + esc(r) + '</td></tr>';
+            '<td class="num">' + w + '</td><td class="num">' + s + '</td><td class="num">' + r + '</td></tr>';
         }).join('');
         let html = kvRows(kv);
         if (row.remark) html += '<div class="dl-remark">' + esc(row.remark) + '</div>';

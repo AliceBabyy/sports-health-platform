@@ -107,14 +107,18 @@ def test_import_groups_rows_by_date_and_group(db):
     created = []
     for (day, _group), rows in groups.items():
         remark = next((r["remark"] for r in rows if r["remark"]), None)
-        items = [
-            PlanItemIn(
-                exercise_name=r["exercise_name"],
-                weight_kg=r["weight_kg"], sets=r["sets"], reps=r["reps"],
-                remark=r["item_remark"],
-            )
-            for r in rows
-        ]
+        items = []
+        for r in rows:
+            groups = ([] if (r["weight_kg"] is None and r["sets"] is None and not r["reps"])
+                      else [{"weight_kg": r["weight_kg"], "sets": r["sets"], "reps": r["reps"]}])
+            # 相邻同名动作合并为同一动作的多行负荷（与 router_api Excel 导入规则一致）
+            if items and items[-1].exercise_name == r["exercise_name"]:
+                items[-1].groups.extend(groups)
+                if not items[-1].remark and r["item_remark"]:
+                    items[-1].remark = r["item_remark"]
+            else:
+                items.append(PlanItemIn(exercise_name=r["exercise_name"], remark=r["item_remark"],
+                                        groups=groups))
         created.append(service.create_plan(db, USER, day, items, remark=remark, status=TR_STATUS_RECORDED))
 
     p1, p_mid, p2 = created
@@ -124,7 +128,7 @@ def test_import_groups_rows_by_date_and_group(db):
     assert [i.sort for i in p1.items] == [1, 2, 3]
     assert p_mid.date == p1.date and p_mid.id != p1.id and p_mid.items[0].exercise_name == "慢跑"
     assert p2.date == date(2026, 11, 6) and p2.remark == "练胸"
-    assert p2.items[0].reps == "10+8+6" and p2.items[0].weight_kg == 40
+    assert p2.items[0].groups[0].reps == "10+8+6" and float(p2.items[0].groups[0].weight_kg) == 40
     assert p1.items[0].remark == "腰带"
     assert p2.items[0].remark == "最后一组需保护"
     # 同日期多计划：再导一次会再建一条，不覆盖
@@ -260,6 +264,46 @@ def test_import_api_groups_metrics_by_training_group(db):
             assert plan.duration_s == 3600
             assert plan.warm_up == "快走5分钟 + 髋部激活"
             assert [item.remark for item in plan.items] == [None, "保护腰"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_import_api_merges_adjacent_same_exercise_rows(db):
+    """2026-12-24：同一训练组内相邻同名动作行合并为同一动作的多行负荷；隔着别的动作则不合并。"""
+    from fastapi.testclient import TestClient
+
+    from app.core.deps import get_current_user
+    from app.modules.auth.models import User
+    from database import get_db
+    from main import app
+
+    user = User(id=10, username="xlsx2", password_hash="unused", display_name="Xlsx2")
+    db.add(user)
+    db.commit()
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with TestClient(app) as client:
+            content = _make_workbook([
+                ['2026-11-08', 'A', '练胸', None, '杠铃卧推', '需保护', 60, 3, '10'],
+                ['2026-11-08', 'A', None, None, '杠铃卧推', '后行备注', 70, 2, '8'],
+                ['2026-11-08', 'A', None, None, '哑铃飞鸟', None, 15, 3, '12'],
+                ['2026-11-08', 'A', None, None, '杠铃卧推', None, 65, 2, '10'],
+            ], has_warm_up=True)
+            resp = client.post("/api/training/import",
+                               files={"file": ("plan.xlsx", content,
+                                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["imported"] == 1 and data["items_imported"] == 3
+            plan = service.get_plan(db, user.id, data["created_ids"][0])
+            assert [i.exercise_name for i in plan.items] == ["杠铃卧推", "哑铃飞鸟", "杠铃卧推"]
+            first = plan.items[0]
+            assert [float(g.weight_kg) for g in first.groups] == [60.0, 70.0]
+            assert [g.sets for g in first.groups] == [3, 2]
+            assert [g.reps for g in first.groups] == ["10", "8"]
+            assert first.remark == "需保护"           # 动作备注取首个非空
+            assert len(plan.items[2].groups) == 1     # 被其他动作隔开，不合并
     finally:
         app.dependency_overrides.clear()
 

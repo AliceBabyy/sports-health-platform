@@ -61,7 +61,7 @@ def test_training_normalize_cleans_noise_and_persists(db):
     assert plan["warm_up"] == "快走5分钟"
     assert plan["calories"] == 320.0 and plan["avg_heart_rate"] == 132
     item = plan["items"][0]
-    assert item["weight_kg"] == 40.0 and item["sets"] == 3 and item["reps"] == "10"
+    assert item["groups"][0] == {"weight_kg": 40.0, "sets": 3, "reps": "10"}
     assert item["remark"] == "最后一组需保护"
     assert "日期可能笔误" in warnings
 

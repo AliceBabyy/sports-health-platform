@@ -28,7 +28,11 @@
     const m = String(reps).match(/\d+/);
     return m ? parseInt(m[0], 10) : 0;
   }
-  function sumSets(items) { return items.reduce(function (a, it) { return a + (it.sets || 0); }, 0); }
+  function sumSets(items) {
+    return items.reduce(function (a, it) {
+      return a + (it.groups || []).reduce(function (b, g) { return b + (g.sets || 0); }, 0);
+    }, 0);
+  }
   function partsSummary(items) {
     const names = items.map(i => i.exercise_name).filter(Boolean);
     return names.length ? names.slice(0, 3).join(' + ') + (names.length > 3 ? ' 等' : '') : '训练';
@@ -118,11 +122,23 @@
     const remark = it.remark
       ? '<div class="pc-item-remark">' + App.escapeHtml(it.remark) + '</div>'
       : '';
+    // 2026-12-24：一个动作可有多行负荷（同一列内逐行对齐展示）
+    const groups = it.groups || [];
+    const weightHtml = groups.length
+      ? groups.map(function (g) {
+          return '<div class="pc-load-line">' + (g.weight_kg != null ? App.weightText(g.weight_kg) : '—') + '</div>';
+        }).join('')
+      : '—';
+    const setsHtml = groups.length
+      ? groups.map(function (g) {
+          return '<div class="pc-load-line">' + (g.sets != null ? g.sets : '—') + ' × ' + App.escapeHtml(g.reps != null ? g.reps : '—') + '</div>';
+        }).join('')
+      : '—';
     return '<tr>' +
       '<td class="num pc-c-idx" data-label="">' + (i + 1) + '</td>' +
       '<td class="pc-c-name" data-label="动作">' + App.escapeHtml(it.exercise_name || '—') + remark + '</td>' +
-      '<td class="num pc-c-weight" data-label="重量 ' + unit + '">' + (it.weight_kg != null ? App.weightText(it.weight_kg) : '—') + '</td>' +
-      '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + (it.sets != null ? it.sets : '—') + ' × ' + App.escapeHtml(it.reps != null ? it.reps : '—') + '</td></tr>';
+      '<td class="num pc-c-weight" data-label="重量 ' + unit + '">' + weightHtml + '</td>' +
+      '<td class="num pc-c-sets" data-label="组数 × 每组个数">' + setsHtml + '</td></tr>';
   }
 
   /* ---------- 周视图（常驻在上）：ISO 周七日条带，选中的日期在下方当日卡片展示 ---------- */
@@ -356,11 +372,26 @@
     App.openModal('modalPlan');
     requestAnimationFrame(function () { fitTextareas(form); });
   }
+  /* 单个负荷行（重量 / 组数 / 每组个数）；一行 = 同一重量下的若干组 */
+  function planGroupRowHtml(g) {
+    g = g || {};
+    const unit = App.weightUnitLabel();
+    return '<div class="pf-group">' +
+      '<label class="pf-cell"><span class="pf-label">重量 ' + unit + '</span>' +
+        '<input class="input num" type="number" step="0.01" min="0" name="weight_kg" placeholder="重量 ' + unit + '" value="' + App.escapeHtml(App.weightInputText(g.weight_kg)) + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">组数</span>' +
+        '<input class="input num" type="number" min="1" max="99" step="1" name="sets" placeholder="组数" value="' + (g.sets != null ? g.sets : '') + '"></label>' +
+      '<label class="pf-cell"><span class="pf-label">每组个数</span>' +
+        '<input class="input" name="reps" maxlength="32" placeholder="每组个数" value="' + App.escapeHtml(g.reps != null ? g.reps : '') + '"></label>' +
+      '<button type="button" class="pf-gdel" title="删除这行" aria-label="删除这行">✕</button>' +
+    '</div>';
+  }
   function addPlanRow(it) {
     it = it || {};
     const wrap = document.getElementById('planRows');
     const div = document.createElement('div');
     div.className = 'plan-form-item';
+    const groups = (it.groups && it.groups.length) ? it.groups : [{}];
     div.innerHTML =
       '<span class="drag-handle" draggable="true" title="拖动排序">' +
         '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">' +
@@ -368,19 +399,36 @@
           '<circle cx="8" cy="12" r="1.4"/><circle cx="16" cy="12" r="1.4"/>' +
           '<circle cx="8" cy="18" r="1.4"/><circle cx="16" cy="18" r="1.4"/>' +
         '</svg></span>' +
-      '<label class="pf-cell pf-cell-full"><span class="pf-label">动作</span>' +
-        '<input class="input" name="exercise_name" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">重量 ' + App.weightUnitLabel() + '</span>' +
-        '<input class="input num" type="number" step="0.01" name="weight_kg" placeholder="重量 ' + App.weightUnitLabel() + '" value="' + App.escapeHtml(App.weightInputText(it.weight_kg)) + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">组数</span>' +
-        '<input class="input num" type="number" min="1" name="sets" placeholder="组数" value="' + (it.sets != null ? it.sets : '') + '"></label>' +
-      '<label class="pf-cell"><span class="pf-label">次数</span>' +
-        '<input class="input" name="reps" placeholder="次数 如 10+8+6" value="' + App.escapeHtml(it.reps != null ? it.reps : '') + '"></label>' +
-      '<label class="pf-cell pf-cell-full"><span class="pf-label">备注</span>' +
-        '<textarea class="input auto-textarea" name="item_remark" rows="2" maxlength="255" placeholder="动作备注（可换行）">' + App.escapeHtml(it.remark || '') + '</textarea></label>' +
-      '<button type="button" class="btn btn-sm btn-danger" title="删除行">✕</button>';    div.querySelector('button').addEventListener('click', function () {
-      App.confirmDialog({ title: '删除动作行', message: '删除该行动作？' })
+      '<label class="pf-cell pf-name"><span class="pf-label">动作</span>' +
+        '<input class="input" name="exercise_name" maxlength="128" placeholder="动作名称" value="' + App.escapeHtml(it.exercise_name || '') + '"></label>' +
+      '<button type="button" class="btn btn-sm btn-danger pf-del" title="删除动作">✕</button>' +
+      '<div class="pf-groups">' +
+        groups.map(planGroupRowHtml).join('') +
+        '<button type="button" class="pf-gadd">＋ 加一行</button>' +
+      '</div>' +
+      '<label class="pf-cell pf-remark"><span class="pf-label">备注</span>' +
+        '<textarea class="input auto-textarea" name="item_remark" rows="2" maxlength="255" placeholder="动作备注（可换行）">' + App.escapeHtml(it.remark || '') + '</textarea></label>';
+    // 删除整个动作
+    div.querySelector('.pf-del').addEventListener('click', function () {
+      App.confirmDialog({ title: '删除动作', message: '删除该动作及其全部负荷行？' })
         .then(function (ok) { if (ok) div.remove(); });
+    });
+    // 加一行负荷
+    div.querySelector('.pf-gadd').addEventListener('click', function (e) {
+      e.currentTarget.insertAdjacentHTML('beforebegin', planGroupRowHtml({}));
+      fitTextareas(div);
+    });
+    // 删除负荷行：只剩一行时改为清空内容，保持至少一行可填
+    div.querySelector('.pf-groups').addEventListener('click', function (e) {
+      const del = e.target.closest('.pf-gdel');
+      if (!del) return;
+      const grp = del.closest('.pf-group');
+      const all = div.querySelectorAll('.pf-group');
+      if (all.length <= 1) {
+        grp.querySelectorAll('input').forEach(function (inp) { inp.value = ''; });
+      } else {
+        grp.remove();
+      }
     });
     // 拖拽排序：手柄拖动，dragover 定位插入点，drop 按新顺序重排 DOM（保存按 DOM 顺序提交）
     const handle = div.querySelector('.drag-handle');
@@ -461,16 +509,25 @@
     Array.prototype.forEach.call(form.querySelectorAll('.plan-form-item'), function (row) {
       const name = row.querySelector('[name=exercise_name]').value.trim();
       if (!name) return;
-      const weightRaw = row.querySelector('[name=weight_kg]').value;
-      const setsRaw = row.querySelector('[name=sets]').value;
-      const repsRaw = row.querySelector('[name=reps]').value.trim();
       const itemRemark = row.querySelector('[name=item_remark]').value.trim();
-      // 当前重量单位：保存时把输入值按当前单位换算回 kg 落库（数据始终以 kg 存储）
+      // 一个动作可有多行负荷；三项全空的行不提交，当前重量单位换算回 kg 落库
+      const groups = [];
+      Array.prototype.forEach.call(row.querySelectorAll('.pf-group'), function (grp) {
+        const weightRaw = grp.querySelector('[name=weight_kg]').value;
+        const setsRaw = grp.querySelector('[name=sets]').value;
+        const repsRaw = grp.querySelector('[name=reps]').value.trim();
+        const weight = App.weightInputToKg(weightRaw);
+        const sets = setsRaw === '' ? null : parseInt(setsRaw, 10);
+        if (weight == null && sets == null && repsRaw === '') return;
+        groups.push({
+          weight_kg: weight,
+          sets: sets,
+          reps: repsRaw === '' ? null : repsRaw,
+        });
+      });
       items.push({
         exercise_name: name,
-        weight_kg: App.weightInputToKg(weightRaw),
-        sets: setsRaw === '' ? null : parseInt(setsRaw, 10),
-        reps: repsRaw === '' ? null : repsRaw,
+        groups: groups,
         remark: itemRemark || null,
       });
     });

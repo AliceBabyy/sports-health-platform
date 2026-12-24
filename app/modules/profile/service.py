@@ -20,7 +20,7 @@ from app.modules.profile import questionnaire
 from app.modules.profile.aspect_skills import PROFILE_SKILL_MAP, skill_name
 from app.modules.profile.models import HealthProfile
 from app.modules.swim.models import SwimNote, SwimRecord
-from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem
+from app.modules.training.models import TrainingNote, TrainingRecord, TrainingRecordItem, TrainingRecordItemGroup
 from app.modules.training_library.models import TrainingLibraryItem, TrainingLibraryUserState
 
 GENDERS = ("男", "女")
@@ -84,6 +84,11 @@ def delete_account(db: Session, user: User, mode: str, current_password: str) ->
         if mode == "retain":
             user.status = "停用"
         else:
+            _training_ids = db.query(TrainingRecord.id).filter(TrainingRecord.user_id == user.id)
+            _item_ids = db.query(TrainingRecordItem.id).filter(TrainingRecordItem.training_id.in_(_training_ids))
+            db.query(TrainingRecordItemGroup).filter(
+                TrainingRecordItemGroup.item_id.in_(_item_ids)
+            ).delete(synchronize_session=False)
             for parent, child, key in (
                 (TrainingRecord, TrainingRecordItem, "training_id"),
                 (TrainingRecord, TrainingNote, "training_id"),

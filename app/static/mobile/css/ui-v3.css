@@ -3392,7 +3392,7 @@ body.mobile-view .body-metrics-actions {
   min-width: 0;
   padding: 0 0 12px;
 }
-body.mobile-view .girth-grid .body-metrics-actions { padding: 14px 0 10px; }
+body.mobile-view .girth-grid .body-metrics-actions { padding: 14px 0 10px; justify-content: flex-start !important; }
 body.mobile-view .body-metrics-actions .btn,
 body.mobile-view .body-metrics-actions .btn.btn,
 body.mobile-view .body-metrics-actions .btn.btn-primary {

@@ -19,10 +19,11 @@ def list_records(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
     type: str | None = Query(default=None),
+    exclude: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    return service.list_records(db, user.id, page, page_size, type)
+    return service.list_records(db, user.id, page, page_size, type, exclude)
 
 
 @router.get("/daily")

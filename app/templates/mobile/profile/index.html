@@ -1,94 +1,89 @@
 {% extends "mobile/base.html" %}
 {% block title %}账号资料 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/profile.css?v=20261230a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/profile.css?v=20261224c">{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head profile-page-head">
   <h1>账号资料</h1>
-  <div class="page-desc">昵称、性别、年龄、登录密码与账号注销。</div>
 </div>
 
-<div class="profile-wrap">
-  <!-- 左栏：账号概览（只读） -->
-  <aside class="card profile-aside">
-    <div class="card-title">账号信息 <span class="sub">只读</span></div>
-    <div class="profile-identity">
-      <div class="profile-avatar" id="profileAvatar" data-avatar-url="{{ user.avatar_url }}">{% if user.avatar_url %}<img src="{{ user.avatar_url }}" alt="头像">{% else %}{{ (user.display_name or user.username)[:1] }}{% endif %}</div>
-      <div class="profile-id">
-        <div class="profile-name" id="profileName">{{ user.display_name or user.username }}</div>
-        <div class="profile-username">@{{ user.username }}</div>
-      </div>
-    </div>
-    <div class="kv">
-      <div class="kv-row"><span>注册时间</span><b class="num">{{ created_at }}</b></div>
-      <div class="kv-row"><span>最近更新</span><b class="num">{{ updated_at }}</b></div>
-    </div>
+<section class="profile-hero" aria-label="账号概览">
+  <div class="profile-avatar-xl" id="profileAvatar" data-avatar-url="{{ user.avatar_url }}">{% if user.avatar_url %}<img src="{{ user.avatar_url }}" alt="头像">{% else %}{{ (user.display_name or user.username)[:1] }}{% endif %}</div>
+  <div class="profile-hero-main">
+    <div class="profile-name" id="profileName">{{ user.display_name or user.username }}</div>
+    <div class="profile-username">@{{ user.username }}</div>
     <div class="profile-avatar-actions">
-      <button class="btn btn-sm" type="button" id="avatarUploadBtn">更换头像</button>
-      <button class="btn btn-sm" type="button" id="avatarRemoveBtn"{% if not user.avatar_url %} hidden{% endif %}>移除头像</button>
+      <button class="profile-link-btn" type="button" id="avatarUploadBtn" title="支持 JPG / PNG / WebP，最大 {{ avatar_max_mb }}MB">更换头像</button>
+      <button class="profile-link-btn profile-link-danger" type="button" id="avatarRemoveBtn"{% if not user.avatar_url %} hidden{% endif %}>移除头像</button>
       <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" data-max-mb="{{ avatar_max_mb }}" hidden>
     </div>
-    <div class="profile-hint">支持 JPG / PNG / WebP，最大 {{ avatar_max_mb }}MB；上传后自动压缩去 EXIF，并同步到顶栏与「我的」页。未上传时显示昵称首字。</div>
-  </aside>
-
-  <!-- 右栏：可编辑资料 -->
-  <div class="profile-main">
-    <!-- 基本资料（可编辑） -->
-    <section class="card">
-      <div class="card-title">基本资料 <span class="sub">保存后立即生效</span></div>
-      <form id="formProfile" autocomplete="off">
-        <div class="form-grid">
-          <div class="form-item full">
-            <label class="field-label" for="pfDisplayName">昵称</label>
-            <input class="input" id="pfDisplayName" name="display_name" value="{{ user.display_name }}" maxlength="32" placeholder="页面右上角展示的名字" required>
-          </div>
-          <div class="form-item">
-            <label class="field-label" for="pfGender">性别</label>
-            <select class="input select" id="pfGender" name="gender">
-              <option value="">未填写</option>
-              <option value="男" {% if user.gender == '男' %}selected{% endif %}>男</option>
-              <option value="女" {% if user.gender == '女' %}selected{% endif %}>女</option>
-            </select>
-          </div>
-          <div class="form-item">
-            <label class="field-label" for="pfAge">年龄</label>
-            <input class="input" type="number" id="pfAge" name="age" value="{{ user.age or '' }}" min="1" max="120" placeholder="岁">
-          </div>
-        </div>
-        <div class="form-foot">
-          <button type="submit" class="btn btn-primary">保存资料</button>
-        </div>
-      </form>
-    </section>
-
-    <!-- 修改密码 -->
-    <section class="card">
-      <div class="card-title">修改密码 <span class="sub">新密码至少 6 位</span></div>
-      <form id="formPassword" autocomplete="off">
-        <div class="form-grid">
-          <div class="form-item full">
-            <label class="field-label" for="pwCurrent">当前密码</label>
-            <input class="input" type="password" id="pwCurrent" name="current_password" autocomplete="current-password" required>
-          </div>
-          <div class="form-item">
-            <label class="field-label" for="pwNew">新密码</label>
-            <input class="input" type="password" id="pwNew" name="new_password" minlength="6" autocomplete="new-password" required>
-          </div>
-          <div class="form-item">
-            <label class="field-label" for="pwConfirm">确认新密码</label>
-            <input class="input" type="password" id="pwConfirm" name="confirm_password" minlength="6" autocomplete="new-password" required>
-          </div>
-        </div>
-        <div class="form-foot">
-          <button type="submit" class="btn btn-primary">更新密码</button>
-        </div>
-      </form>
-    </section>
-    <div class="account-actions">
-      <a class="btn" href="/logout">退出登录</a>
-      <button class="btn account-delete" type="button" id="openAccountDelete">注销账号</button>
-    </div>
   </div>
+</section>
+<div class="profile-meta-line">
+  <span>注册 <b class="num">{{ created_at }}</b></span>
+  <span>最近更新 <b class="num">{{ updated_at }}</b></span>
 </div>
+
+<section class="profile-section" aria-labelledby="profileBasicTitle">
+  <div class="profile-section-head">
+    <span id="profileBasicTitle">基本资料</span>
+    <small>保存后立即生效</small>
+  </div>
+  <form id="formProfile" class="profile-form" autocomplete="off">
+    <label class="profile-field" for="pfDisplayName">
+      <span>昵称</span>
+      <input class="input" id="pfDisplayName" name="display_name" value="{{ user.display_name }}" maxlength="32" placeholder="展示在首页与我的页面" required>
+    </label>
+    <div class="profile-field-row">
+      <label class="profile-field" for="pfGender">
+        <span>性别</span>
+        <select class="input select" id="pfGender" name="gender">
+          <option value="">未填写</option>
+          <option value="男" {% if user.gender == '男' %}selected{% endif %}>男</option>
+          <option value="女" {% if user.gender == '女' %}selected{% endif %}>女</option>
+        </select>
+      </label>
+      <label class="profile-field" for="pfAge">
+        <span>年龄</span>
+        <input class="input" type="number" id="pfAge" name="age" value="{{ user.age or '' }}" min="1" max="120" placeholder="如 28">
+      </label>
+    </div>
+    <div class="profile-form-foot">
+      <button type="submit" class="btn btn-primary profile-submit">保存资料</button>
+    </div>
+  </form>
+</section>
+
+<section class="profile-section" aria-labelledby="profilePasswordTitle">
+  <div class="profile-section-head">
+    <span id="profilePasswordTitle">修改密码</span>
+    <small>新密码至少 6 位</small>
+  </div>
+  <form id="formPassword" class="profile-form" autocomplete="off">
+    <label class="profile-field" for="pwCurrent">
+      <span>当前密码</span>
+      <input class="input" type="password" id="pwCurrent" name="current_password" autocomplete="current-password" placeholder="输入当前密码" required>
+    </label>
+    <div class="profile-field-row">
+      <label class="profile-field" for="pwNew">
+        <span>新密码</span>
+        <input class="input" type="password" id="pwNew" name="new_password" minlength="6" autocomplete="new-password" placeholder="至少 6 位" required>
+      </label>
+      <label class="profile-field" for="pwConfirm">
+        <span>确认新密码</span>
+        <input class="input" type="password" id="pwConfirm" name="confirm_password" minlength="6" autocomplete="new-password" placeholder="再次输入" required>
+      </label>
+    </div>
+    <div class="profile-form-foot">
+      <button type="submit" class="btn btn-primary profile-submit">更新密码</button>
+    </div>
+  </form>
+</section>
+
+<div class="profile-account-links">
+  <a class="profile-account-link" href="/logout">退出登录</a>
+  <button class="profile-account-link profile-account-danger" type="button" id="openAccountDelete">注销账号</button>
+</div>
+
 <div class="modal-mask" id="modalAccountDelete">
   <div class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountDeleteTitle">
     <div class="modal-title" id="accountDeleteTitle">注销账号</div>

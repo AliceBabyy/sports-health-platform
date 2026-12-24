@@ -316,52 +316,42 @@
       if (h > 0) return h + ' 小时';
       return Math.round(s / 60) + ' 分钟';
     },
-    /* ---------- 重量单位（2026-12-24）：数据统一以 kg 落库，展示/输入按本机偏好换算；默认 kg，可切磅 ---------- */
-    WEIGHT_LB_PER_KG: 2.2046226218,
-    weightUnit() {
-      try { return localStorage.getItem('sh_weight_unit') === 'lb' ? 'lb' : 'kg'; } catch (e) { return 'kg'; }
-    },
-    weightUnitLabel(u) { return (u || this.weightUnit()) === 'lb' ? '磅' : 'kg'; },
-    setWeightUnit(u) {
-      try { localStorage.setItem('sh_weight_unit', u === 'lb' ? 'lb' : 'kg'); } catch (e) { /* 隐私模式：仅本次不落盘 */ }
-    },
-    kgToUnit(kg, u) {
+    /* ---------- 重量单位（2026-12-24 整改）：手机端取消单位换算，统一 kg 展示与落库 ---------- */
+    weightUnit() { return 'kg'; },
+    weightUnitLabel() { return 'kg'; },
+    setWeightUnit() { /* 手机端统一 kg，不再支持切换 */ },
+    kgToUnit(kg) {
       const n = Number(kg);
-      if (kg === '' || kg == null || !isFinite(n)) return null;
-      return (u || this.weightUnit()) === 'lb' ? n * this.WEIGHT_LB_PER_KG : n;
+      return (kg === '' || kg == null || !isFinite(n)) ? null : n;
     },
-    /* kg → 当前单位的数值文本（不带单位）；kg 保留最多 2 位小数，磅保留 1 位 */
-    weightText(kg, u) {
-      const unit = u || this.weightUnit();
-      const v = this.kgToUnit(kg, unit);
+    /* kg → 展示数值文本（保留最多 2 位小数） */
+    weightText(kg) {
+      const v = this.kgToUnit(kg);
       if (v == null) return '—';
-      const r = unit === 'lb' ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
-      return String(r);
+      return String(Math.round(v * 100) / 100);
     },
-    fmtWeight(kg, u) {
-      const t = this.weightText(kg, u);
-      return t === '—' ? t : t + ' ' + this.weightUnitLabel(u);
+    fmtWeight(kg) {
+      const t = this.weightText(kg);
+      return t === '—' ? t : t + ' kg';
     },
-    /* 总容量（kg·次数）→ 当前单位文本（整数 + 单位） */
-    fmtVolume(kg, u) {
-      const unit = u || this.weightUnit();
+    /* 总容量（kg·次数）→ 整数 + kg */
+    fmtVolume(kg) {
       const n = Number(kg);
-      const v = isFinite(n) ? (unit === 'lb' ? n * this.WEIGHT_LB_PER_KG : n) : 0;
-      return Math.round(v).toLocaleString('en-US') + ' ' + this.weightUnitLabel(unit);
+      const v = isFinite(n) ? Math.max(0, n) : 0;
+      return Math.round(v).toLocaleString('en-US') + ' kg';
     },
-    /* 输入框文本（当前单位）→ kg 落库值（保留 2 位小数），非法/为空返回 null */
-    weightInputToKg(text, u) {
+    /* 输入框文本 → kg 落库值（保留 2 位小数），非法/为空返回 null */
+    weightInputToKg(text) {
       const s = String(text == null ? '' : text).trim();
       if (s === '') return null;
       const n = parseFloat(s);
       if (!isFinite(n)) return null;
-      const kg = (u || this.weightUnit()) === 'lb' ? n / this.WEIGHT_LB_PER_KG : n;
-      return Math.round(kg * 100) / 100;
+      return Math.round(n * 100) / 100;
     },
-    /* kg 落库值 → 输入框展示文本（当前单位）；空值返回 '' */
-    weightInputText(kg, u) {
+    /* kg 落库值 → 输入框展示文本 */
+    weightInputText(kg) {
       if (kg == null || String(kg).trim() === '') return '';
-      const t = this.weightText(kg, u);
+      const t = this.weightText(kg);
       return t === '—' ? '' : t;
     },
     todayStr() {

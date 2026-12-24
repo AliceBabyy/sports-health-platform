@@ -29,6 +29,8 @@ def state_record_page(
     user: User = Depends(get_current_user),
 ):
     today = date.today()
+    # 手机端食欲 / 心情 / 肌肉疼痛已迁到饮食、首页与健身训练页，状态记录页只展示炎症与恢复。
+    mobile_state_types = [t for t in STATE_TYPES if t not in ("appetite", "mood", "myalgia")]
     mobile = is_mobile_request(request)
     selected = selected_date if mobile and selected_date else today
     calendar_data = service.calendar_with_records(db, user, selected.year, selected.month)
@@ -49,7 +51,7 @@ def state_record_page(
             "today_str": today.isoformat(),
             "selected_str": selected.isoformat(),
             "show_cycle": is_female(user.gender),
-            "state_types": STATE_TYPES,
+            "state_types": mobile_state_types if mobile else STATE_TYPES,
             "state_type_labels": STATE_TYPE_LABELS,
             "mood_states": [
                 {"key": key, "label": label, "hint": MOOD_STATE_HINTS[key]}

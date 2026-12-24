@@ -458,7 +458,8 @@
   /* ---------- 全部记录列表 ---------- */
   function loadList(page) {
     state.page = page || 1;
-    const qs = 'page=' + state.page + '&page_size=10' + (state.filterType ? '&type=' + state.filterType : '');
+    const qs = 'page=' + state.page + '&page_size=10' + (state.filterType ? '&type=' + state.filterType : '') +
+      (document.body.classList.contains('mobile-view') ? '&exclude=' + MOBILE_EXTERNAL_TYPES.join(',') : '');
     App.api('/api/state-record?' + qs).then(function (res) {
       if (!res.list.length && res.page > 1 && res.total > 0) { loadList(res.page - 1); return; }
       const tbody = document.getElementById('recordBody');

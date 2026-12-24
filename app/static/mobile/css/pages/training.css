@@ -248,3 +248,233 @@ body.mobile-view .page-head.tr-head .page-head-actions > .btn:not(#btnExportExce
 }
 body.mobile-view .page-head.tr-head .page-head-actions > #btnImportAi { padding-right: 2px !important; color: #128f69 !important; }
 body.mobile-view .page-head.tr-head .page-head-actions > .btn:active { background: #f0f6f3 !important; }
+
+/* ==================== V2.70 手机端健身训练：计划 / 记录编辑弹窗重设计（2026-12-24） ==================== */
+body.mobile-view #modalPlan .modal {
+  padding: 14px 18px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+}
+body.mobile-view #modalPlan .modal-title {
+  margin: 0 0 10px !important;
+  color: #3c4541 !important;
+  font-size: 20px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.35;
+}
+body.mobile-view #modalPlanDesc { display: none !important; }
+body.mobile-view #formPlan > div { margin-bottom: 14px !important; }
+body.mobile-view #formPlan .field-label {
+  display: block;
+  margin: 0 0 6px !important;
+  color: #929a96 !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  line-height: 1.3 !important;
+}
+body.mobile-view #modalPlan .input {
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: #f7f8f7 !important;
+  color: #414844 !important;
+  font-size: 13.5px !important;
+  line-height: 1.5 !important;
+  box-shadow: none !important;
+}
+body.mobile-view #modalPlan .input::placeholder { color: #b5bbb7 !important; }
+body.mobile-view #modalPlan .input:focus {
+  border-color: #9fdcc6 !important;
+  background: #ffffff !important;
+  outline: none !important;
+}
+body.mobile-view #modalPlan input.input:not([type="hidden"]) {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 12px !important;
+}
+body.mobile-view #modalPlan textarea.input {
+  display: block;
+  min-height: 44px !important;
+  padding: 10px 12px !important;
+  resize: none !important;
+  line-height: 1.55 !important;
+}
+body.mobile-view #formPlan [name="date"] { width: 100% !important; }
+body.mobile-view #modalPlan .plan-time-row { gap: 8px !important; }
+body.mobile-view #modalPlan .plan-time-cell > span { color: #9aa19e; font-size: 11px; }
+body.mobile-view #modalPlan .plan-time-row .input { padding: 0 10px !important; text-align: center; }
+body.mobile-view #modalPlan .plan-time-sep { padding-bottom: 12px; color: #b5bbb7; }
+body.mobile-view #modalPlan .plan-duration-row { gap: 10px !important; }
+body.mobile-view #modalPlan .plan-duration-row .input {
+  width: 108px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+}
+body.mobile-view #modalPlan .plan-duration-hint { color: #9aa19e; font-size: 11px; line-height: 1.45; }
+body.mobile-view #planMetricsRow > div {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px !important;
+}
+body.mobile-view #planMetricsRow .input { width: 100% !important; }
+body.mobile-view #planCalories { grid-column: 1 / -1; }
+
+body.mobile-view #modalPlan .plan-form-scroll {
+  max-width: 100% !important;
+  margin-top: 18px;
+  overflow: visible !important;
+}
+body.mobile-view #planRows { display: flex; flex-direction: column; }
+body.mobile-view #modalPlan .plan-form-item {
+  display: grid !important;
+  grid-template-columns: 18px minmax(0, 1fr) 26px !important;
+  align-items: start !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 14px 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f0f1f0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+body.mobile-view #modalPlan .plan-form-item .drag-handle {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  align-self: center !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 18px !important;
+  height: 42px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #c2c7c4 !important;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-name { grid-column: 2 !important; grid-row: 1 !important; }
+body.mobile-view #modalPlan .plan-form-item .pf-name .input { font-weight: 500; }
+body.mobile-view #modalPlan .plan-form-item .pf-del {
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+  align-self: center !important;
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: #f7f5f5 !important;
+  color: #b5908a !important;
+  font-size: 11px !important;
+  line-height: 26px !important;
+  text-align: center;
+  box-shadow: none !important;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-label { display: none !important; }
+body.mobile-view #modalPlan .plan-form-item .pf-groups {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  flex-direction: column;
+  gap: 8px !important;
+  margin-top: 2px;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-group {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, .82fr) minmax(0, 1.06fr) 22px !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-group .pf-cell { display: block; min-width: 0; margin: 0 !important; }
+body.mobile-view #modalPlan .plan-form-item .pf-group .input {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 6px !important;
+  font-size: 12.5px !important;
+  text-align: center !important;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-group .input::placeholder { font-size: 11px; }
+body.mobile-view #modalPlan .pf-gdel {
+  width: 22px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #c0c5c2 !important;
+  font-size: 11px !important;
+  line-height: 40px !important;
+  text-align: center;
+}
+body.mobile-view #modalPlan .pf-gadd {
+  align-self: flex-start !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  margin: 0 !important;
+  padding: 0 11px !important;
+  border: 1px dashed #cfe9dc !important;
+  border-radius: 999px !important;
+  background: #f7fbf9 !important;
+  color: var(--m-accent-deep) !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}
+body.mobile-view #modalPlan .plan-form-item .pf-remark { grid-column: 1 / -1 !important; margin-top: 2px; }
+body.mobile-view #modalPlan .plan-form-item .pf-remark .input {
+  min-height: 40px !important;
+  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+}
+body.mobile-view #modalPlan #btnAddRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  margin: 12px 0 0 !important;
+  padding: 0 12px !important;
+  border: 1px dashed #cfe9dc !important;
+  border-radius: 10px !important;
+  background: #f7fbf9 !important;
+  color: var(--m-accent-deep) !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+body.mobile-view #planEditNoteSection {
+  margin-top: 18px !important;
+  padding-top: 16px !important;
+  border-top: 1px solid #f0f1f0 !important;
+}
+body.mobile-view #planEditNoteSection > div:first-child {
+  margin-bottom: 12px !important;
+  color: #9aa19e !important;
+  font-size: 12px !important;
+}
+body.mobile-view #modalPlan .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 16px -18px 0 !important;
+  padding: 12px 18px 0 !important;
+  border-top: 1px solid #f0f1f0 !important;
+  background: #ffffff !important;
+}
+body.mobile-view #modalPlan .modal-actions .btn {
+  height: 44px !important;
+  min-height: 44px !important;
+  border-radius: 11px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+body.mobile-view #modalPlan .modal-actions .btn:not(.btn-primary) {
+  border: 0 !important;
+  background: #f6f7f6 !important;
+  color: #69736e !important;
+}
+body.mobile-view #modalPlan .modal-actions .btn-primary {
+  border: 0 !important;
+  background: #2cc58f !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}

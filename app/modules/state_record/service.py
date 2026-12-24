@@ -80,13 +80,28 @@ def to_dict(row, type_key: str) -> dict:
     }
 
 
-def list_records(db: Session, user_id: int, page: int = 1, page_size: int = 10, type_filter: str | None = None) -> dict:
-    """跨表合并分页：日期倒序、id 倒序。"""
+def list_records(
+    db: Session,
+    user_id: int,
+    page: int = 1,
+    page_size: int = 10,
+    type_filter: str | None = None,
+    exclude_types: str | None = None,
+) -> dict:
+    """跨表合并分页：日期倒序、id 倒序；exclude 为逗号分隔的记录类型白名单排除项。"""
     page = max(1, int(page))
     page_size = max(1, min(100, int(page_size)))
     if type_filter and type_filter not in STATE_MODELS:
         raise AppError(400, "记录类型不合法")
-    types = [type_filter] if type_filter else list(STATE_TYPES)
+    excluded: set[str] = set()
+    if exclude_types:
+        excluded = {t.strip() for t in exclude_types.split(",") if t.strip()}
+        if any(t not in STATE_MODELS for t in excluded):
+            raise AppError(400, "排除的记录类型不合法")
+    if type_filter:
+        types = [] if type_filter in excluded else [type_filter]
+    else:
+        types = [t for t in STATE_TYPES if t not in excluded]
     rows = []
     for t in types:
         rows.extend(db.query(STATE_MODELS[t]).filter(STATE_MODELS[t].user_id == user_id).all())

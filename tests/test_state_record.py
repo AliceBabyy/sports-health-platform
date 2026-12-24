@@ -66,6 +66,23 @@ def test_list_merges_state_tables_and_sorts(db):
     assert exc.value.status == 400
 
 
+def test_list_records_exclude_types_for_mobile(db):
+    service.create_record(db, U1, _payload("2026-11-08", "appetite", level="normal"))
+    service.create_record(db, U1, _payload("2026-11-09", "mood", state=["positive_high"]))
+    service.create_record(db, U1, _payload("2026-11-10", "myalgia", 2))
+    service.create_record(db, U1, _payload("2026-11-11", "inflammation", 4))
+    service.create_record(db, U1, _payload("2026-11-12", "recovery", 3))
+
+    res = service.list_records(db, U1, exclude_types="appetite,mood,myalgia")
+    assert res["total"] == 2
+    assert [r["type"] for r in res["list"]] == ["recovery", "inflammation"]
+    # 指定类型被排除时返回空；排除参数非法抛 400
+    assert service.list_records(db, U1, type_filter="mood", exclude_types="mood")["total"] == 0
+    with pytest.raises(AppError) as exc:
+        service.list_records(db, U1, exclude_types="unknown")
+    assert exc.value.status == 400
+
+
 def test_list_pagination(db):
     for i in range(12):
         levels = ("none", "low", "normal", "slightly_high", "high")

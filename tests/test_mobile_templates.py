@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261224l" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261224m" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -310,6 +310,46 @@ def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
     for marker in ("V2.68", ".quick-state-btn", ".home-entry-row", ".diet-meal-add.btn",
                    ".diet-step-back", ".qs-mood-grid", ".qs-stars"):
         assert marker in css
+
+
+def test_mobile_v270_refinements_body_state_training_profile():
+    """V2.70：首页围度左对齐、状态记录过滤已迁移项、健身 kg-only 与弹窗重设计、账号资料页重设计。"""
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    static = root.parent / "static"
+
+    body_home = (mobile / "body" / "index.html").read_text(encoding="utf-8")
+    assert "stat_card('身高'" not in body_home
+    assert "身高体重与身材维度的连续记录" not in body_home
+    ui = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    assert ".girth-grid .body-metrics-actions" in ui
+
+    router_pages = (root.parent / "modules" / "state_record" / "router_pages.py").read_text(encoding="utf-8")
+    assert '("appetite", "mood", "myalgia")' in router_pages
+    router_api = (root.parent / "modules" / "state_record" / "router_api.py").read_text(encoding="utf-8")
+    assert "exclude" in router_api
+    state_js = (static / "js" / "state_record.js").read_text(encoding="utf-8")
+    assert "MOBILE_EXTERNAL_TYPES" in state_js and "'&exclude=' + MOBILE_EXTERNAL_TYPES.join(',')" in state_js
+    state_tpl = (mobile / "state_record" / "index.html").read_text(encoding="utf-8")
+    assert "state_record.js?v=20261224d" in state_tpl
+
+    training_tpl = (mobile / "training" / "index.html").read_text(encoding="utf-8")
+    assert "<span>肌肉疼痛状况</span>" in training_tpl
+    assert "weight-unit-switch" not in training_tpl
+    assert "training.css?v=20261224f" in training_tpl
+    app_js = (static / "mobile" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "sh_weight_unit" not in app_js
+    training_css = (static / "mobile" / "css" / "pages" / "training.css").read_text(encoding="utf-8")
+    for marker in ("V2.70", "#modalPlan"):
+        assert marker in training_css
+    assert "tm-head-spacer" in training_tpl
+
+    profile_tpl = (mobile / "profile" / "index.html").read_text(encoding="utf-8")
+    for marker in ("profile-hero", "profile-avatar", "profile-section", "profile-account-links",
+                   'id="formProfile"', 'id="formPassword"', 'id="modalAccountDelete"'):
+        assert marker in profile_tpl
+    assert 'id="profileName"' in profile_tpl and 'id="profileAvatar"' in profile_tpl
+    assert "profile-aside" not in profile_tpl
 
 
 def test_mobile_back_navigation_contract_covers_all_non_root_pages():

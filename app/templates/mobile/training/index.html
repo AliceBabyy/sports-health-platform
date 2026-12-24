@@ -1,7 +1,7 @@
 {% extends "mobile/base.html" %}
 {% block title %}健身训练 · 体序{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224d">
+<link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224f">
 <link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
 <link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261224e">
 {% endblock %}
@@ -60,7 +60,7 @@
         {% if request.query_params.get('records') != '1' %}
         <button type="button" class="quick-state-btn" id="trainingPainBtn" data-quick-state="myalgia" data-date="{{ selected_date.isoformat() }}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.8 5.8 13.2h4.6L9.5 20.2 18.2 10h-4.9z"/></svg>
-          <span>肌肉疼痛</span>
+          <span>肌肉疼痛状况</span>
         </button>
         {% endif %}
       </div>
@@ -71,9 +71,7 @@
 
     <!-- 健身档案：本周/本月累计训练次数与时长（2026-11-04，仿舞蹈档案） -->
     <div class="card archive-card">
-      <div class="card-title archive-title">健身档案
-        <span class="weight-unit-switch" role="group" aria-label="重量单位"><button type="button" data-unit="kg">kg</button><button type="button" data-unit="lb">磅</button></span>
-      </div>
+      <div class="card-title archive-title">健身档案</div>
       <div class="archive-grid">
         <div class="archive-item">
           <div class="archive-label">本周训练</div>
@@ -126,7 +124,7 @@
 <div class="tm-overlay" id="tmOverlay" hidden role="dialog" aria-modal="true" aria-label="训练工作台">
   <div class="tm-head">
     <button type="button" class="tm-hbtn" id="tmLeave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>暂离</button>
-    <span class="weight-unit-switch tm-unit-switch" role="group" aria-label="重量单位"><button type="button" data-unit="kg">kg</button><button type="button" data-unit="lb">磅</button></span>
+    <span class="tm-head-spacer" aria-hidden="true"></span>
     <button type="button" class="tm-hbtn danger" id="tmAbandon">放弃</button>
   </div>
   <div class="tm-title-wrap">
@@ -282,7 +280,7 @@
       </div>
       <div style="margin-bottom:12px">
         <label class="field-label">热身动作</label>
-        <textarea class="input" name="warm_up" rows="2" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组（可换行填写）" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
+        <textarea class="input" name="warm_up" rows="2" maxlength="255" placeholder="如：快走5分钟 + 肩袖激活2组" style="width:100%;min-height:64px;resize:vertical;line-height:1.5"></textarea>
       </div>
       <div id="planMetricsRow" style="margin-bottom:12px">
         <label class="field-label">心率与热量（仅训练记录，可空）</label>
@@ -295,7 +293,7 @@
       <div class="plan-form-scroll">
       <div id="planRows"></div>
       </div>
-      <button type="button" class="btn btn-sm" id="btnAddRow">＋ 添加一行</button>
+      <button type="button" class="btn btn-sm" id="btnAddRow">＋ 添加训练动作</button>
       <div id="planEditNoteSection" style="display:none;border-top:1px dashed var(--color-border);margin-top:14px;padding-top:12px">
         <div style="font-size:12px;color:var(--color-text-secondary);margin-bottom:10px">练后心得（仅记录态可编辑，保存记录时一并保存）</div>
         <div class="form-item" style="margin-bottom:10px"><label class="field-label">自我评估</label><div class="note-star-row"><span id="trEditStars"></span></div></div>

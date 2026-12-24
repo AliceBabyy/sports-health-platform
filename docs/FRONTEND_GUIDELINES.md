@@ -136,6 +136,13 @@
 - 页头与入口精修（2026-12-24）：手机健身页 `.page-head.tr-head` 改为 flex 换行布局——注入的 `.mobile-back`（或归档页 `.archive-back`）独占第一行，`h1` 与 `.page-head-actions` 同行两端对齐（390/360/320px 均不换行、标题 `22px/1.3` 不截断，操作按钮 32px 高细描边胶囊，AI 导入为绿色文字按钮）；`#tmEntry` 两枚等宽胶囊（`flex: 1 1 0; max-width: 172px; height: 48px`）配 24px 图标圆徽：自由训练为薄荷绿渐变+白图标+柔和绿阴影，按计划训练为白到浅薄荷渐变+1px `#cdece1` 描边+浅绿图标底，按压轻微缩放。相关规则需用 `body.mobile-view .page-head.tr-head ...` 提高优先级（`ui-v3.css` 在 `training.css` 之后加载）。
 - 验证（2026-12-24）：390×844 / 360×740 真实浏览器 + CDP 全流程实测（入口居中 195/390、0 横向溢出、周历卡无「本周训练」且边框 1px、记录卡编辑心得弹窗、自由训练常驻热身/备注、切磅 100磅×3×10 存 45.36kg、完成抽屉「总容量 3,000 磅」单行、暂离二次确认后 dock `top=0 h=46` 且刷新保持、按计划抽屉列计划、工作台重量 38.6 磅 ↔ 17.5 kg、桌面端无训练概览且计划卡含「完成训练」）0 脚本错误；本地只读库未写入。静态版本 `training.js?v=20261224a`、`training_mode.js?v=20261224a`、`training_mode.css?v=20261224e`、`training.css?v=20261224d`（手机）、桌面 `training.css?v=20261224a`。
 
+**V2.70 手机端围度按钮 / 状态迁移彻底隐藏 / 健身输入与弹窗 / 账号资料页（2026-12-24，仅手机端，桌面端零改动）**：
+- 首页 `/body`：围度网格上方 `.girth-grid .body-metrics-actions` 改为左对齐（`justify-content: flex-start`），与上方基础记录/期望指标左缘对齐；移除身高卡片后页头说明改为「体重、BMI、体脂率与六项围度的最近记录。」。
+- 状态记录手机端彻底排除已迁移项：`state_record/router_pages.py` 向手机模板传入 `state_types` 仅含 `inflammation`、`recovery`；`js/state_record.js` 手机端 `loadList` 固定追加 `exclude=appetite,mood,myalgia`；`GET /api/state-record` 新增可选 `exclude` 参数（非法 400），筛选 chips、记录弹窗类型下拉与全部记录列表均不再出现食欲/心情/肌肉疼痛；桌面端保持五类不变。手机模板脚本版本升至 `state_record.js?v=20261224d`。
+- 健身训练手机端：`#trainingPainBtn` 文案改为「肌肉疼痛状况」；移除手机模板两个 `.weight-unit-switch`（工作台顶部改 `.tm-head-spacer` 占位），`mobile/js/app.js` 重量单位助手固定 kg（不再读写 `localStorage.sh_weight_unit`，`setWeightUnit` 空操作），桌面端 `common.js` 与桌面模板仍保留 kg/磅切换。`mobile/css/pages/training.css` V2.70 段重做 `#modalPlan`：隐藏 `#modalPlanDesc`，标题 20px/500，标签 11.5px 灰，输入 42px/`#f7f8f7` 浅灰底/10px 圆角，训练动作改为发丝分割行（拖拽手柄 + 动作名 + 26px 浅粉删除圆钮，负荷四列：重量/组数/每组个数/删除），文字域 auto-grow 且不设固定高度（`textarea.input` 只保留 `min-height:44px`，480 等窄屏可完整换行展示热身/备注），添加动作改全宽薄荷虚线胶囊，操作栏 sticky 底部 44px 按钮；`#btnAddRow` 文案改为「＋ 添加训练动作」。
+- 账号资料页 `/profile` 手机重设计（`mobile/profile/index.html` + `mobile/css/pages/profile.css?v=20261224c`）：移除旧两栏卡片与冗余说明，改为 `page-head` → `.profile-hero`（68px 浅薄荷圆形头像 + 昵称 + `@username` + 更换头像 / 移除头像胶囊）→ 注册/最近更新元信息 → 基本资料 / 修改密码两段发丝分割白底表单（浅灰 42px 输入框、灰色细标签、右对齐 40px 薄荷主按钮）→ 底部居中「退出登录 / 注销账号」发丝操作行（注销低饱和红）；原有 `profile.js` 依赖的全部 id/name 与 `#modalAccountDelete` 注销弹窗保留。
+- 验证与资源：390/320 真实浏览器实测 0 横向溢出、0 脚本错误，状态 chips/下拉/分组仅炎症/恢复、API `exclude` 仅返回炎症/恢复，训练页 `.weight-unit-switch` 为 0、单位为 kg，计划弹窗 timing/metrics/desc 均隐藏、记录弹窗时间紧邻所属日期，资料页高 1001/999、字段高 62、主按钮 40；静态版本 `ui-v3.css?v=20261224m`、`mobile/js/app.js?v=20261224f`、`training.css?v=20261224f`、`profile.css?v=20261224c`，SW 缓存 `sh-static-v30`。
+
 **V2.69 手机端首页 / 数据分析 / 饮食 / 状态入口整改（2026-12-24，仅手机端，桌面端零改动）**：
 - 首页 `/body`：移除身高卡片；`基础记录 / 期望指标` 移到当前体重卡上方（左对齐成组，保持主题色 / 中性色细描边），`围度记录 / 目标围度` 留在围度网格上方；趋势折线图、身材维度剪影、达成成就整体拆到独立页 `/body/analysis`（手机模板 `mobile/body/analysis.html`，标题「数据分析」，页头自动注入返回 `/body`；桌面请求 `GET /body/analysis` 303 → `/body`）。首页底部新增 `.home-entry-row`，以统一浅薄荷图标卡片并排放置「数据分析 `/body/analysis`」与（女性账号）「生理周期 `/cycle`」；首页标题行右侧工具区 `.body-head-tools` 放 `#homeMoodBtn`（心情记录快捷弹窗）与导出 Excel。
 - 饮食页 `/diet`：修复 `.mobile-view .card` 覆盖餐次卡片内边距导致的文字贴边问题——餐卡改白底细边圆角 18 + 14px 内边距，餐名左侧加餐次色点，空态为浅灰底圆角提示；食物项改浅底圆角子卡（名称/副信息左，热量右上、编辑/删除右下）；卡片「＋ 添加」改细描边胶囊（主题色文字，覆盖通用灰按钮规则）；饮食记录弹窗的 `#dietPortionBack` / `#dietCustomBack` 返回按钮统一 34px 高浅灰绿胶囊样式，关闭按钮保持 34px 圆形。页头 `.diet-head-actions` 在「每日目标」前新增 `#dietAppetiteBtn`（`.quick-state-btn` 风格）打开食欲快捷弹窗，`window.getDietSelectedDate()` 返回当前选中日期。
@@ -153,7 +160,7 @@
 **V2.57 手机端 Quiet Precision 精修（2026-12-19）**（只作用于手机模板与 `body.mobile-view`）：
 - 视觉重心：沿用白底、薄荷绿和中性浅灰，不换色系；首页当前体重为唯一 34px 主数据，其余基础指标改三列，围度保持三列；页头 26px/300（细体字栈），区块标题 15px/500，工具按钮 400，数字统一 `tabular-nums`。
 - 操作层级：首页和三运动页的前两项新建任务为主/次主按钮，目标设置和导入导出使用低强调文字工具；总览新增 `.ov-report-links` 仅作布局分组，周报/月报与周期导航同一行，原 URL 与业务行为不变。
-- 控件与表单：七日轨道、状态/周期日历选中日使用 `#edf8f3` 浅底和深薄荷文字；食欲选项使用中性浅灰填充；账号资料页输入框为透明底下划线，弹窗输入仍为浅灰填充且字号 ≥16px。
+- 控件与表单：七日轨道、状态/周期日历选中日使用 `#edf8f3` 浅底和深薄荷文字；食欲选项使用中性浅灰填充；手机账号资料页（2026-12-24 V2.70 重设计）为白底发丝分割表单，输入框浅灰底 `#f7f8f7`、42px 高、10px 圆角、16px 字号，主按钮右对齐 40px 薄荷圆角；弹窗输入仍为浅灰填充且字号 ≥16px。
 - 列表与覆盖层：随记、技能、健康档案减少重字重、重复分割线和亮色顶条；AI 输入区为一块整体 `#f5f5f5` 灰面，内部工具透明；AI 会话抽屉是不透明覆盖层，必须保持白底，不能沿用内容卡的透明规则，会话列表使用发丝分割。
 - 壳层：V2.57.3 起 `.m-topbar` 整条隐藏且不占布局高度，不再显示“体序”、日期与头像；普通内容页以 `env(safe-area-inset-top) + 12px` 保留安全区，AI 工作台不再扣顶栏高度，只扣底部导航与上下安全区。底部主导航及“我的”内的账号入口保留。
 - 首屏标题：V2.57.4 起统一为 26px / 1.35 行高，内容顶部安全区外留白 18px、页头上边距 12px、下边距 24px，标题到操作区约 18px；V2.57.5 起字重改为 300 并使用 `--m-title-font` 细体字栈（苹方、鸿蒙、小米、思源、雅黑的细体字面优先，字距 0.02em），无细体字面的设备回退常规体，不打包字体文件；不得为强调而恢复粗黑字重。

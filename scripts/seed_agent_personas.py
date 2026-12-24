@@ -1,4 +1,4 @@
-"""平台内置角色种子（幂等）：营养师、电子私教、健康档案测试、健身教练。
+"""平台内置角色种子（幂等）：营养师、电子私教、健康档案测试、健身教练（含行动版/问答版）。
 
 用法：
     python scripts/seed_agent_personas.py
@@ -61,6 +61,34 @@ TRAINING_COACH_TOOLS = [
     "delete_training_library_item",
 ]
 
+# 健身教练·问答版：全部只读工具 + 交互工具 ask_user，不含任何写入工具与平台技能
+COACH_QA_TOOLS = [
+    "ask_user",
+    "get_profile_info",
+    "get_body_measurements",
+    "get_workout_summary",
+    "get_fitness_records",
+    "get_swim_records",
+    "get_dance_records",
+    "get_state_records",
+    "get_cycle_records",
+    "get_notes",
+    "get_note_chunks",
+    "search_knowledge",
+    "get_knowledge_chunks",
+    "search_skill_knowledge",
+    "get_skill_chunks",
+    "get_training_library",
+]
+
+# 健身教练·问答版：勾选全部内置知识库（不勾选任何写工具与平台技能）
+COACH_QA_KNOWLEDGE = [
+    "fitness_principles",
+    "nutrition_basics",
+    "sex_differences",
+    "sports_nutrition",
+]
+
 PLATFORM_PERSONAS = [
     {
         "key": "nutrition",
@@ -84,6 +112,26 @@ PLATFORM_PERSONAS = [
         "sort_order": 4,
         "tool_grants": TRAINING_COACH_TOOLS,
         "skill_grants": ["custom_fitness_plan", "profile_fitness", "tanchengyi_fitness"],
+    },
+    {
+        "key": "training_coach_action",
+        "name": "健身教练·行动版",
+        "description": "围绕健身计划落地：定制与调整训练计划、维护动作库与训练记录",
+        "prompt_id": "persona_training_coach_action.v1",
+        "sort_order": 6,
+        "tool_grants": TRAINING_COACH_TOOLS,
+        "skill_grants": ["custom_fitness_plan", "profile_fitness", "tanchengyi_fitness"],
+        "knowledge_grants": [],
+    },
+    {
+        "key": "training_coach_qa",
+        "name": "健身教练·问答版",
+        "description": "只读健身数据与知识库，解答训练原理、动作要点与营养恢复问题",
+        "prompt_id": "persona_training_coach_qa.v1",
+        "sort_order": 7,
+        "tool_grants": COACH_QA_TOOLS,
+        "skill_grants": [],
+        "knowledge_grants": COACH_QA_KNOWLEDGE,
     },
     {
         "key": "health_profile_test",

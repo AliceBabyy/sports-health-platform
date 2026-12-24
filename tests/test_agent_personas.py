@@ -333,6 +333,8 @@ def test_platform_persona_prompts_fit_definition_limit():
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
         "persona_training_coach.v8",
+        "persona_training_coach_action.v1",
+        "persona_training_coach_qa.v1",
         "persona_health_profile_test.v3",
     ):
         errors, _ = validate_definition(
@@ -365,6 +367,62 @@ def test_training_coach_prompt_routes_plan_writes_to_skill():
     assert "只问个人训练记录" in prompt
     for leaked in ("exercise_name", "warm_up"):
         assert leaked not in prompt
+
+
+def test_training_coach_action_prompt_and_grants():
+    """行动版：不配知识库，计划仍只走定制健身计划技能，工具与技能沿用健身教练现有勾选。"""
+    from scripts.seed_agent_personas import PLATFORM_PERSONAS
+
+    prompt = load_system_prompt("persona_training_coach_action.v1")
+    assert "skill_custom_fitness_plan" in prompt
+    assert "角色层不自己排版计划" in prompt
+    assert "最近 2–4 周" in prompt
+    assert "最临近的 2 次同部位" in prompt
+    assert "相邻 2–3 次同部位" in prompt
+    assert "不配置内置知识库" in prompt
+    assert "不要调用 search_knowledge" in prompt
+    assert "skill_tanchengyi_fitness" in prompt
+    for leaked in ("exercise_name", "warm_up"):
+        assert leaked not in prompt
+
+    by_key = {item["key"]: item for item in PLATFORM_PERSONAS}
+    base, action, qa = by_key["training_coach"], by_key["training_coach_action"], by_key["training_coach_qa"]
+    assert action["prompt_id"] == "persona_training_coach_action.v1"
+    assert action["tool_grants"] == base["tool_grants"]
+    assert action["skill_grants"] == base["skill_grants"]
+    assert action["knowledge_grants"] == []
+
+    assert qa["prompt_id"] == "persona_training_coach_qa.v1"
+    assert qa["skill_grants"] == []
+
+
+def test_training_coach_qa_prompt_and_grants():
+    """问答版：全部只读/交互工具 + 全部内置知识库，不含写入工具与平台技能。"""
+    from app.modules.agent.tools.catalog import tool_options
+    from scripts.seed_agent_personas import COACH_QA_KNOWLEDGE, COACH_QA_TOOLS, PLATFORM_PERSONAS
+
+    prompt = load_system_prompt("persona_training_coach_qa.v1")
+    assert "只负责答疑" in prompt
+    assert "search_knowledge" in prompt
+    assert "get_knowledge_chunks" in prompt
+    assert "search_skill_knowledge" in prompt
+    assert "tanchengyi_fitness" in prompt
+    assert "get_training_library" in prompt
+    assert "最早一条健身记录" in prompt
+    assert "skill_custom_fitness_plan" not in prompt
+    assert "create_training_plans" not in prompt
+
+    kinds = {item["name"]: item["kind"] for item in tool_options()}
+    qa = next(item for item in PLATFORM_PERSONAS if item["key"] == "training_coach_qa")
+    read_and_interaction = {name for name, kind in kinds.items() if kind in ("read", "interaction")}
+    write_tools = {name for name, kind in kinds.items() if kind == "write"}
+    assert set(qa["tool_grants"]) == read_and_interaction
+    assert set(COACH_QA_TOOLS) == read_and_interaction
+    assert not (set(qa["tool_grants"]) & write_tools)
+    assert qa["knowledge_grants"] == sorted(COACH_QA_KNOWLEDGE)
+    assert set(qa["knowledge_grants"]) == {
+        "fitness_principles", "nutrition_basics", "sex_differences", "sports_nutrition",
+    }
 
 
 def test_prompt_v18_persona_block_and_older_removed():

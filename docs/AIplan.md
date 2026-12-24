@@ -68,6 +68,7 @@ AI 能力分为两种运行方式：
 | V2.70 知识库拆分与计划动作库唯一来源 | `nutrition_basics` 拆为一般营养 3 篇 + 新库 `sports_nutrition`「运动营养与补剂」7 篇，新增分类 `sports_nutrition` 与线上清理迁移；`custom_fitness_plan` 动作唯一来源改为用户已启用的 `training_library`，不编造库外动作；健身教练提示词升 v8，通用知识走 `search_knowledge` 精准触发、计划仍走计划技能、知识库触发边界与成本控制写入文档 | 已实现 |
 | V2.71 健身动作库重构（官方全局动作/收藏/自定义/管理员配图） | 官方 1324 条动作全局一份、用户只读（可看详情/启停/收藏），状态存 `training_library_user_state`；用户可自建动作，三类视图「全部动作/收藏动作/我的自定义动作」；`/system/training-library` 与 `/api/system/training-library` 管理员增删改查官方动作并维护每动作最多 6 张图（`/media/exercises/...`）；旧每用户副本迁移去重；AI 工具加 `scope`/`favorited`，提示词升 `agent_chat.v20` | 已实现 |
 | V2.73 健身动作多行负荷 | `training_records_items` 的 `weight_kg`/`sets`/`reps` 拆到子表 `training_records_item_groups`（一个动作 1:N 多行负荷），旧数据 1:1 回填并合并相邻同名动作；接口 `items[].groups[]`（入参兼容旧平铺写法）、Excel/JSON/AI 导入（提示词升 `sport_import_training.v5`，旧 v4 删除）、Agent 写工具、双端表单/详情/总览/训练模式与文档全链路同步 | 已实现 |
+| V2.86 健身教练行动版与问答版 | 新增两个独立内置角色：`training_coach_action`（健身教练·行动版，沿用健身教练的读写工具与技能勾选、不勾选任何知识库，专注定计划与落地）与 `training_coach_qa`（健身教练·问答版，全部只读工具 + `ask_user` + 全部内置知识库，不选任何写工具与技能，专注健身答疑）；提示词 `persona_training_coach_action.v1` / `persona_training_coach_qa.v1`，种子与测试同步 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1102,6 +1103,17 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 管理员侧：`GET /system/training-library` 页面与 `/api/system/training-library` 6 个接口（列表/新建/上传图片/详情/更新/删除），`Depends(get_admin_user)` + 前缀门禁；图片复用 `normalize_image` 转 WebP 主图 + 缩略图写 `media/exercises/`，公开只读路由 `GET /media/exercises/{filename}`；替换/删除时清理孤儿文件；`docker-compose.yml` 挂载 `./media`，备份脚本同步打包 `sh-media-*.tar`。
 4. AI：`get_training_library` 新增 `scope`，`update_training_library_item` 新增 `favorited`，官方动作只读、新建进入「我的自定义动作」；`agent_chat.v20`（删除 v19）更新动作库章节，`loader.py`/`graph.py`/`tests/test_agent_personas.py` 同步。
 5. 测试与文档：`tests/test_training_library.py` 重写为 12 项，全量 `653 passed`；SW 缓存升 `sh-static-v18`；同步更新 README、ARCHITECTURE、API_REFERENCE、数据库建表设计、AI_ARCHITECTURE、FRONTEND_GUIDELINES 与本节。
+
+## V2.86 健身教练行动版与问答版（已实现，2026-12-24）
+
+**目标**：把健身教练拆成两个职责清晰的独立内置角色——行动版负责把训练目标落成可执行的计划（读写数据、排计划、改计划、维护动作库与记录），问答版只做健身知识答疑（只读数据与知识库，不写库、不调技能）。
+
+### 实现要点
+
+1. 行动版 `training_coach_action`（健身教练·行动版，排序 6）：`tool_grants` 与 `skill_grants` 完全沿用 `training_coach` 当前勾选（27 个读写/交互工具；技能 `custom_fitness_plan`、`profile_fitness`、`tanchengyi_fitness`），`knowledge_grants=[]` 不勾选任何内置知识库；提示词 `persona_training_coach_action.v1` 聚焦定计划与改计划：计划相关请求仍只路由 `skill_custom_fitness_plan`（角色层不排版、不查动作库、不直接调计划写工具），保留分化连续性与动作库唯一来源要求，明确不调用 `search_knowledge` / `get_knowledge_chunks`，动作细节走「谭成义健身」技能与动作库要点，其余读写工具只在用户明确要求时按平台规则使用。
+2. 问答版 `training_coach_qa`（健身教练·问答版，排序 7）：`tool_grants` 为全部 15 个只读工具 + 交互工具 `ask_user`（不含任何写入工具），`skill_grants=[]`，`knowledge_grants` 显式勾选全部 4 个内置知识库（`fitness_principles`、`nutrition_basics`、`sex_differences`、`sports_nutrition`）；提示词 `persona_training_coach_qa.v1` 定位纯答疑，明确没有写工具和平台技能、用户要排计划或改计划时引导切到「健身教练」或「健身教练·行动版」；原理与常识先 `search_knowledge`（必要时 `get_knowledge_chunks`，一次回答最多 1–2 次），动作细节走 `search_skill_knowledge` / `get_skill_chunks`（`skill="tanchengyi_fitness"`）与 `get_training_library`，整体分析沿用“最早一条健身记录到今天”口径。
+3. 提示词与种子：`loader.py` 注册 `persona_training_coach_action.v1` / `persona_training_coach_qa.v1`；`scripts/seed_agent_personas.py` 新增 `COACH_QA_TOOLS` / `COACH_QA_KNOWLEDGE` 与两个角色条目，沿用幂等写入，部署后在生产执行种子脚本生效。
+4. 测试与文档：`tests/test_agent_personas.py` 新增两条用例，校验两个提示词的关键路由与禁用项、行动版工具/技能与健身教练一致且知识库为空、问答版工具恰为全部只读+交互工具且不含写工具、知识库为全部 4 个库；同步 `AI_ARCHITECTURE.md`、`README.md` 与本节。
 
 ## 拓展功能设想
 

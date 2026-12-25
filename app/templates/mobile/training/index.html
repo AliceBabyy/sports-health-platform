@@ -3,7 +3,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224f">
 <link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
-<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261224e">
+<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261225a">
 {% endblock %}
 {% block content %}
 <div class="page-head tr-head">
@@ -134,7 +134,10 @@
   <div class="tm-timer-block">
     <div class="tm-timer" id="tmTimer">00:00:00</div>
     <div class="tm-timer-sub"><span class="tm-dot" id="tmDot"></span><span id="tmStatus">进行中</span></div>
-    <button type="button" class="tm-pause-btn" id="tmPause" data-state="running">暂停</button>
+    <div class="tm-timer-actions">
+      <button type="button" class="tm-pause-btn" id="tmPause" data-state="running">暂停</button>
+      <button type="button" class="tm-reset-btn" id="tmReset" aria-label="重置训练时间"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5V9H9"/></svg>重置时间</button>
+    </div>
   </div>
   <div class="tm-body" id="tmBody">
     <div class="tm-sec"><b>训练动作</b><span id="tmSecMeta">0 个 · 已自动保存</span></div>
@@ -346,7 +349,7 @@ window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
 <script src="/static/js/training.js?v=20261224b"></script>
-<script src="/static/js/training_mode.js?v=20261224b"></script>
+<script src="/static/js/training_mode.js?v=20261225a"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261224a"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */

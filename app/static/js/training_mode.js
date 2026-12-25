@@ -1,7 +1,8 @@
 /* 手机端健身「训练模式」（2026-12-23）：仅手机端生效，桌面端不加载。
    两种入口：自由训练（从空白开始、开始即计时、动作边练边填）、按计划训练（预填已有计划，全部字段可改）。
    计时 / 草稿存本机 localStorage（key: sh_training_session_v1）；暂离不清空，回来继续。
-   结束时调用现有 POST /api/training（status=recorded）另存一条当日训练记录，原计划保持不动；后端零改动。 */
+   自由训练结束时 POST /api/training（status=recorded）新建记录；按计划训练结束时 PUT /api/training/{planId}
+   把原计划随内容一并更新为 recorded（2026-12-25，原计划不再保留为 planned）。训练中可随时重置计时。 */
 (function () {
   const App = window.App;
   if (!App || !document.body.classList.contains('mobile-view')) return;
@@ -213,7 +214,7 @@
     document.body.classList.add('tm-open');
     el('tmTitle').textContent = session.mode === 'plan' ? '按计划训练' : '自由训练';
     el('tmMeta').innerHTML = session.mode === 'plan'
-      ? '来源「' + App.escapeHtml(session.planName) + '」<br>内容可直接修改'
+      ? '来源「' + App.escapeHtml(session.planName) + '」<br>完成后转为训练记录'
       : dateLabel(session.date).replace(' · ', ' ') + '<br>' + hhmm(session.startedAt) + ' 开始';
     // 热身 / 备注常驻输入框（2026-12-24 起不再折叠）
     const warmInput = el('tmWarmInput');
@@ -445,6 +446,39 @@
     updateDockTimer();
   });
 
+  // 重置时间（2026-12-25）：计时归零并从当前时刻重新开始，保留已填内容与当前运行/暂停状态
+  el('tmReset').addEventListener('click', function () {
+    if (!session) return;
+    App.confirmDialog({
+      title: '重置训练时间？',
+      message: '计时将归零并从现在重新开始，已填写的动作和备注不会丢失。',
+      confirmText: '重置',
+      cancelText: '取消',
+      danger: false,
+    }).then(function (ok) {
+      if (!ok || !session) return;
+      const now = Date.now();
+      session.accumulatedMs = 0;
+      session.pausedAccumMs = 0;
+      session.startedAt = now;
+      if (session.running) {
+        session.runningSince = now;
+        session.pausedSince = null;
+      } else {
+        session.runningSince = null;
+        session.pausedSince = now;
+      }
+      persist();
+      updateTimerUi();
+      updateDockTimer();
+      const meta = el('tmMeta');
+      if (meta && session.mode !== 'plan') {
+        meta.innerHTML = dateLabel(session.date).replace(' · ', ' ') + '<br>' + hhmm(session.startedAt) + ' 开始';
+      }
+      App.toast('训练时间已重置');
+    });
+  });
+
   // 暂离（2026-12-24 加二次确认）/ 放弃
   el('tmLeave').addEventListener('click', function () {
     if (!session) return;
@@ -550,7 +584,9 @@
     const volUnit = el('tmfVolUnit');
     if (volUnit) volUnit.textContent = App.weightUnitLabel(unit);
     el('tmfRange').textContent = hhmm(session.startedAt) + ' — ' + hhmm(now);
-    el('tmfSaveTo').textContent = shortDate(session.date) + ' · 训练记录';
+    el('tmfSaveTo').textContent = (session.mode === 'plan' && session.planId)
+      ? shortDate(session.date) + ' · 原计划更新为训练记录'
+      : shortDate(session.date) + ' · 训练记录';
     const p = pausedMs();
     el('tmfPaused').textContent = p >= 1000 ? fmtClockShort(p) + '（不计入时长）' : '无';
     const okBtn = el('tmfConfirm');
@@ -563,6 +599,28 @@
   el('tmFinish').addEventListener('click', openFinishModal);
   el('tmfCancel').addEventListener('click', function () { App.closeModal('modalFinishTraining'); });
 
+  function finishTrainingSaved(resp, toastText) {
+    const savedId = resp && resp.id;
+    const savedNote = resp ? resp.note : null;
+    session = null;
+    stopTick();
+    persist();
+    overlay.hidden = true;
+    document.body.classList.remove('tm-open');
+    App.closeModal('modalFinishTraining');
+    refreshChrome();
+    App.toast(toastText);
+    if (savedId && window.TrainingPage && window.TrainingPage.openTrainingNote) {
+      App.celebrate({
+        showNote: true,
+        onNote: function () { window.TrainingPage.openTrainingNote(savedId, savedNote || null); },
+        onClose: function () { location.reload(); },
+      });
+    } else {
+      setTimeout(function () { location.reload(); }, 500);
+    }
+  }
+
   el('tmfConfirm').addEventListener('click', function () {
     if (!session || saving) return;
     const built = buildPayload();
@@ -571,31 +629,28 @@
     const okBtn = el('tmfConfirm');
     okBtn.disabled = true;
     okBtn.textContent = '保存中…';
-    App.api('/api/training', { method: 'POST', body: built.body }).then(function (resp) {
-      const savedId = resp && resp.id;
-      const savedNote = resp ? resp.note : null;
-      session = null;
-      stopTick();
-      persist();
-      overlay.hidden = true;
-      document.body.classList.remove('tm-open');
-      App.closeModal('modalFinishTraining');
-      refreshChrome();
-      App.toast('训练记录已保存');
-      if (savedId && window.TrainingPage && window.TrainingPage.openTrainingNote) {
-        App.celebrate({
-          showNote: true,
-          onNote: function () { window.TrainingPage.openTrainingNote(savedId, savedNote || null); },
-          onClose: function () { location.reload(); },
-        });
-      } else {
-        setTimeout(function () { location.reload(); }, 500);
-      }
-    }).catch(function (err) {
+    function failed(err) {
       saving = false;
       okBtn.disabled = false;
       okBtn.textContent = '完成并保存';
       App.toast(err.message, true);
+    }
+    // 按计划训练：随内容编辑原计划并转为记录态；自由训练：新建一条记录
+    const updatePlan = session.mode === 'plan' && session.planId;
+    const saveReq = updatePlan
+      ? App.api('/api/training/' + session.planId, { method: 'PUT', body: built.body })
+      : App.api('/api/training', { method: 'POST', body: built.body });
+    saveReq.then(function (resp) {
+      finishTrainingSaved(resp, updatePlan ? '计划已更新为训练记录' : '训练记录已保存');
+    }).catch(function (err) {
+      // 原计划在训练期间被删除：不丢失本次内容，自动另存为新的训练记录
+      if (updatePlan && err && err.status === 404) {
+        App.api('/api/training', { method: 'POST', body: built.body }).then(function (resp) {
+          finishTrainingSaved(resp, '原计划不存在，已另存为训练记录');
+        }).catch(failed);
+        return;
+      }
+      failed(err);
     });
   });
 

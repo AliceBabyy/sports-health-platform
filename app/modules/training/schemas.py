@@ -51,8 +51,10 @@ class PlanSaveIn(BaseModel):
     """编辑计划/记录（2026-11-04 起可改归属日期：计划挪期、记录补录/改期均支持）。
 
     起止时间与训练时长计划态/记录态均可填（均可空）；填了起止时间且未手填时长时，后端自动推导时长。
+    2026-12-25 起可选 status：训练模式按计划完成时随内容一并把原计划更新为 recorded（已记录不可改回 planned）。
     """
     date: date
+    status: Literal["planned", "recorded"] | None = None
     items: list[PlanItemIn] = Field(default_factory=list)
     remark: str | None = Field(default=None, max_length=255)  # 备注（计划/记录均可填）
     warm_up: str | None = Field(default=None, max_length=255)  # 热身动作（计划/记录均可填）

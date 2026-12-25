@@ -352,6 +352,36 @@ def test_mobile_v270_refinements_body_state_training_profile():
     assert "profile-aside" not in profile_tpl
 
 
+def test_mobile_v271_training_mode_plan_save_and_reset():
+    """V2.71：按计划训练保存时更新原计划为记录态；训练工作台新增时间重置（含二次确认）。"""
+    root = Path(templates.env.loader.searchpath[0])
+    mobile = root / "mobile"
+    static = root.parent / "static"
+
+    training_tpl = (mobile / "training" / "index.html").read_text(encoding="utf-8")
+    assert 'id="tmReset"' in training_tpl and 'id="tmPause"' in training_tpl
+    assert "training_mode.js?v=20261225a" in training_tpl
+    assert "training_mode.css?v=20261225a" in training_tpl
+
+    mode_js = (static / "js" / "training_mode.js").read_text(encoding="utf-8")
+    assert "App.api('/api/training/' + session.planId, { method: 'PUT', body: built.body })" in mode_js
+    assert "finishTrainingSaved" in mode_js
+    assert "计划已更新为训练记录" in mode_js
+    assert "原计划更新为训练记录" in mode_js
+    assert "el('tmReset').addEventListener" in mode_js
+    assert "重置训练时间？" in mode_js and "session.accumulatedMs = 0" in mode_js
+    assert "err.status === 404" in mode_js
+
+    mode_css = (static / "mobile" / "css" / "pages" / "training_mode.css").read_text(encoding="utf-8")
+    for marker in (".tm-timer-actions", ".tm-reset-btn"):
+        assert marker in mode_css
+
+    schema = (root.parent / "modules" / "training" / "schemas.py").read_text(encoding="utf-8")
+    assert 'status: Literal["planned", "recorded"] | None = None' in schema
+    service = (root.parent / "modules" / "training" / "service.py").read_text(encoding="utf-8")
+    assert "训练记录不能改回计划" in service
+
+
 def test_mobile_back_navigation_contract_covers_all_non_root_pages():
     root = Path(templates.env.loader.searchpath[0])
     mobile = root / "mobile"

@@ -145,6 +145,31 @@ def test_update_recorded_allowed_replaces_items(db):
     assert data["date"] == _today().isoformat()   # 改期不丢失（此处日期未变）
 
 
+def test_update_plan_can_transition_planned_to_recorded(db):
+    """2026-12-25：按计划训练结束保存时，编辑原计划并随内容转为 recorded；记录不可改回计划。"""
+    plan = service.create_plan(db, USER, date(2026, 12, 25), [ITEM], remark="胸部计划")
+    start = datetime(2026, 12, 25, 9, 0, 0)
+    end = datetime(2026, 12, 25, 9, 45, 0)
+    saved = service.update_plan(
+        db, USER, plan.id, date(2026, 12, 25), [ITEM_MIX], remark="实际完成",
+        warm_up="快走5分钟", start_time=start, end_time=end, duration_s=2700,
+        status=TR_STATUS_RECORDED,
+    )
+    assert saved.id == plan.id
+    assert saved.status == TR_STATUS_RECORDED
+    data = service.plan_to_dict(saved)
+    assert data["remark"] == "实际完成" and data["warm_up"] == "快走5分钟"
+    assert data["duration_s"] == 2700
+    assert data["item_count"] == 1 and data["items"][0]["exercise_name"] == "杠铃卧推"
+    # 不带 status 的编辑不改变记录态
+    edited = service.update_plan(db, USER, plan.id, date(2026, 12, 25), [ITEM])
+    assert edited.status == TR_STATUS_RECORDED
+    # 已记录不可改回计划
+    with pytest.raises(AppError) as exc:
+        service.update_plan(db, USER, plan.id, date(2026, 12, 25), [ITEM], status=TR_STATUS_PLANNED)
+    assert exc.value.status == 400
+
+
 def test_complete_plan_flow(db):
     """完成训练：planned → recorded，写 end_time（不强制写 start_time/时长）；重复完成拒绝；2026-11-04 起不限当日。"""
     plan = service.create_plan(db, USER, _today(), [ITEM])

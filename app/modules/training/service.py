@@ -246,18 +246,28 @@ def update_plan(
     avg_heart_rate: int | None = None,
     max_heart_rate: int | None = None,
     calories=None,
+    status: str | None = None,
 ) -> TrainingRecord:
     """编辑计划/记录（TR-03，含页面内「+ 追加一行」的落库路径）。
 
     2026-11-04 起放开 recorded 锁定：训练历史中的记录数据允许编辑（改动作明细/备注/归属日期）。
+    2026-12-25 起可选 status：按计划训练结束时随编辑一并把 planned 更新为 recorded（记录态不可改回计划）。
     """
     plan = get_plan_or_404(db, user_id, training_id)
+    if status is not None:
+        if status not in (TR_STATUS_PLANNED, TR_STATUS_RECORDED):
+            raise AppError(400, "训练状态不合法")
+        if plan.status == TR_STATUS_RECORDED and status == TR_STATUS_PLANNED:
+            raise AppError(400, "训练记录不能改回计划")
+        plan.status = status
     plan.date = date
     plan.remark = remark or None
     plan.warm_up = warm_up or None
     plan.start_time = start_time
     plan.end_time = end_time
-    plan.duration_s = _derive_duration_s(start_time, end_time, duration_s)
+    if plan.status == TR_STATUS_RECORDED and plan.end_time is None:
+        plan.end_time = datetime.now()
+    plan.duration_s = _derive_duration_s(start_time, plan.end_time, duration_s)
     # 心率与热量计划态/记录态均可编辑（均可空，2026-11-10 起前端可填）
     plan.avg_heart_rate = avg_heart_rate
     plan.max_heart_rate = max_heart_rate

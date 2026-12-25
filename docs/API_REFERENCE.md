@@ -115,7 +115,7 @@
 | `POST /api/training/import-json` | JSON | `plans[]{date、start_time、end_time、remark、warm_up、avg_heart_rate、max_heart_rate、calories、items[]{exercise_name、groups[]{weight_kg、sets、reps}、remark}}`（`items[]` 同新建，兼容旧平铺写法；1~200 个计划，每个至少 1 动作） | 批量导入结果（A.13，健身版） | JSON 导入，逐计划校验后落 `recorded`；失败计划跳过 |
 | `POST /api/training/ai-import` | Multipart | `prompt`（≤2000 字）、`images[]`（可选，≤3 张） | AI 导入结果（A.12，健身版） | 文字/图片识别为结构化计划（含热身动作、动作备注与多行 `groups` 负荷）并落库，复用 JSON 导入的校验与写入 |
 | `POST /api/training/{record_id}/copy-to-today` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键复用历史计划/记录，在今日新建 `planned` 计划（保留整条备注、热身动作、每个动作备注与多行负荷） |
-| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`items[]`（含 `groups[]` 多行负荷与 `remark` 动作备注，兼容旧平铺写法）、`remark`、`warm_up`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories`（不含 `status`） | 训练对象（A.4） | 编辑计划/记录：改日期、动作与多行负荷、整条备注、热身动作、起止与时长 |
+| `PUT /api/training/{record_id}` | 路径参数 + JSON | 路径 `record_id`；体 `date`、`status`（可选，`planned`/`recorded`；训练模式按计划完成时传 `recorded` 随编辑一并转记录态，已记录不可改回 `planned`）、`items[]`（含 `groups[]` 多行负荷与 `remark` 动作备注，兼容旧平铺写法）、`remark`、`warm_up`、`start_time`、`end_time`、`duration_s`、`avg_heart_rate`、`max_heart_rate`、`calories` | 训练对象（A.4） | 编辑计划/记录：改日期、动作与多行负荷、整条备注、热身动作、起止与时长；可选 `status` 更新状态（`recorded→planned` 400） |
 | `DELETE /api/training/{record_id}` | 路径参数 | 路径 `record_id` | `{ok}` | 删除计划/记录（级联删动作与心得）；不存在 404 |
 | `POST /api/training/{record_id}/complete` | 路径参数 | 路径 `record_id` | `{plan: 训练对象}` | 一键完成训练：`planned` → `recorded` 并写 `end_time`；已是记录 400 |
 | `GET /api/training/{record_id}/note` | 路径参数 | 路径 `record_id` | `{note: {id, rating, best_movement, notes, next_steps} 或 null}` | 读取练后心得 |

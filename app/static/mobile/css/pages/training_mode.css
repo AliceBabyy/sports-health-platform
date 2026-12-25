@@ -188,8 +188,12 @@ body.mobile-view .tm-timer-sub {
   font-size: 12px; color: #a0a0a0;
   font-variant-numeric: tabular-nums;
 }
-body.mobile-view .tm-pause-btn {
+body.mobile-view .tm-timer-actions {
   margin-top: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+body.mobile-view .tm-pause-btn {
+  margin-top: 0;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px !important; min-height: 34px !important;
   padding: 0 20px !important;
@@ -207,6 +211,22 @@ body.mobile-view .tm-pause-btn.fill {
   font-weight: 500;
 }
 body.mobile-view .tm-pause-btn svg { flex: none; }
+body.mobile-view .tm-reset-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 34px !important; min-height: 34px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e7eaea !important;
+  background: #fff !important;
+  color: #8c9391 !important;
+  font-size: 12.5px; font-weight: 400;
+  box-shadow: none !important;
+}
+body.mobile-view .tm-reset-btn svg {
+  width: 13px; height: 13px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+body.mobile-view .tm-pause-btn:active, body.mobile-view .tm-reset-btn:active { transform: scale(.97); }
 
 body.mobile-view .tm-body {
   flex: 1; min-height: 0;

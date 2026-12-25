@@ -224,7 +224,7 @@ def update_plan(
         raise AppError(400, "计划至少包含一条训练动作")
     plan = service.update_plan(
         db, user.id, record_id, payload.date, payload.items, remark=payload.remark,
-        warm_up=payload.warm_up,
+        warm_up=payload.warm_up, status=payload.status,
         start_time=payload.start_time, end_time=payload.end_time, duration_s=payload.duration_s,
         avg_heart_rate=payload.avg_heart_rate, max_heart_rate=payload.max_heart_rate, calories=payload.calories,
     )

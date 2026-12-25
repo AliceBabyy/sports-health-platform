@@ -25,6 +25,11 @@
   let saving = false;
   let planMap = {};          // 开始抽屉里的计划 id → 计划对象（今日 + 其他日期）
   let otherPlansLoaded = false;
+  let introRunning = false;  // 训练开始过渡（准备 → 开始）进行中
+  let introTimers = [];
+  let introOnStart = null;
+  let introMode = null;
+  let introPlan = null;
 
   /* ---------- 小工具 ---------- */
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -686,12 +691,15 @@
     App.openModal('modalStartTraining');
   }
 
-  // 周历下方入口：自由训练（直接开练）/ 按计划训练（弹出计划选择）
+  // 周历下方入口：自由训练（准备 → 开始后开练）/ 按计划训练（弹出计划选择）
   function startFreeTraining() {
     if (session) { openWorkspace(); return; }
-    session = makeSession('free', null);
-    persist();
-    openWorkspace();
+    if (introRunning) return;
+    runTrainingIntro('free', null, function () {
+      session = makeSession('free', null);
+      persist();
+      openWorkspace();
+    });
   }
   if (freeEntryBtn) freeEntryBtn.addEventListener('click', startFreeTraining);
   if (planEntryBtn) planEntryBtn.addEventListener('click', openStartSheet);
@@ -744,15 +752,117 @@
     startPlanNow(plan);
   }
   function startPlanNow(plan) {
+    if (!plan || introRunning) return;
     stopTick();
-    session = makeSession('plan', plan);
-    persist();
+    if (session) { session = null; persist(); refreshChrome(); }
     App.closeModal('modalStartTraining');
-    openWorkspace();
+    runTrainingIntro('plan', plan, function () {
+      session = makeSession('plan', plan);
+      persist();
+      openWorkspace();
+    });
   }
 
   // 供 training.js 的计划卡「开始训练」按钮调用
   window.TrainingMode = { startFromPlan: startFromPlan };
+
+  /* ---------- 训练开始过渡（2026-12-25）：准备（3 秒倒计时，可跳过）→ 开始 → 创建会话进入工作台 ---------- */
+  function prepDescHtml(mode, plan) {
+    if (mode === 'plan' && plan) {
+      const items = Array.isArray(plan.items) ? plan.items : [];
+      let count = 0, sets = 0;
+      items.forEach(function (it) {
+        if (str(it && it.exercise_name).trim()) count += 1;
+        (Array.isArray(it && it.groups) ? it.groups : []).forEach(function (g) {
+          const n = parseInt(str(g && g.sets), 10);
+          if (isFinite(n) && n > 0) sets += n;
+        });
+      });
+      return (count || items.length) + ' 个动作' + (sets > 0 ? ' · ' + sets + ' 组' : '') +
+        '<br>训练内容可在工作台中随时调整';
+    }
+    return '自由训练 · 边练边记<br>开始后计时，动作与重量可随时添加';
+  }
+  function clearIntroTimers() {
+    introTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+    introTimers = [];
+  }
+  function setIntroDots(isStart) {
+    const d1 = el('tmPrepDot1'), d2 = el('tmPrepDot2');
+    if (d1) d1.classList.toggle('on', !isStart);
+    if (d2) d2.classList.toggle('on', isStart);
+  }
+  function showIntroStart() {
+    clearIntroTimers();
+    const node = el('tmPrep');
+    if (!node) { finishTrainingIntro(); return; }
+    node.classList.remove('is-prepare');
+    node.classList.add('is-start');
+    el('tmPrepKicker').textContent = '准备就绪';
+    el('tmPrepWord').textContent = '开始';
+    el('tmPrepIna').textContent = '进入训练';
+    el('tmPrepTitle').textContent = '开始今天的训练';
+    el('tmPrepDesc').innerHTML = prepDescHtml(introMode, introPlan);
+    el('tmPrepFootMain').textContent = '开始训练';
+    el('tmPrepFootExtra').textContent = ' · 即将进入训练工作台';
+    setIntroDots(true);
+    introTimers.push(setTimeout(finishTrainingIntro, 900));
+  }
+  function finishTrainingIntro() {
+    clearIntroTimers();
+    const node = el('tmPrep');
+    if (node) {
+      node.hidden = true;
+      node.classList.remove('is-prepare', 'is-start');
+    }
+    document.body.classList.remove('tm-prep-open');
+    introRunning = false;
+    const cb = introOnStart;
+    introOnStart = null;
+    introMode = null;
+    introPlan = null;
+    if (typeof cb === 'function') cb();
+  }
+  function runTrainingIntro(mode, plan, onStart) {
+    if (introRunning) return;
+    const node = el('tmPrep');
+    if (!node) { if (typeof onStart === 'function') onStart(); return; }
+    introRunning = true;
+    introOnStart = onStart;
+    introMode = mode;
+    introPlan = plan;
+    clearIntroTimers();
+    node.hidden = false;
+    node.classList.remove('is-start');
+    node.classList.remove('is-prepare');
+    void node.offsetWidth;   // 重启倒计时圆环动画
+    node.classList.add('is-prepare');
+    document.body.classList.add('tm-prep-open');
+    el('tmPrepCtx').textContent = mode === 'plan'
+      ? '按计划 · ' + ((plan && plan.remark) || '未命名计划')
+      : '自由训练';
+    el('tmPrepKicker').textContent = '训练准备';
+    el('tmPrepWord').textContent = '准备';
+    el('tmPrepIna').textContent = '调整呼吸';
+    el('tmPrepTitle').textContent = '准备进入训练状态';
+    el('tmPrepDesc').innerHTML = '放松肩颈，活动关节，调整呼吸<br>跟随节奏慢慢进入状态';
+    el('tmPrepFootMain').textContent = '3 秒后自动开始';
+    el('tmPrepFootExtra').textContent = ' · 可点击右上角跳过';
+    setIntroDots(false);
+    let remain = 3;
+    introTimers.push(setTimeout(showIntroStart, 3000));
+    introTimers.push(setInterval(function () {
+      remain -= 1;
+      const main = el('tmPrepFootMain');
+      if (remain > 0 && main) main.textContent = remain + ' 秒后自动开始';
+    }, 1000));
+  }
+  const introSkip = el('tmPrepSkip');
+  if (introSkip) introSkip.addEventListener('click', function () {
+    if (!introRunning) return;
+    const node = el('tmPrep');
+    if (node && node.classList.contains('is-prepare')) showIntroStart();
+  });
 
   // 停靠条「返回 ›」：回到训练工作台
   const dockGo = el('tmDockGo');

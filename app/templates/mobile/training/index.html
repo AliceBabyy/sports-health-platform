@@ -3,7 +3,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="/static/mobile/css/pages/training.css?v=20261224f">
 <link rel="stylesheet" href="/static/mobile/css/pages/sport_week.css?v=20261219e">
-<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261225a">
+<link rel="stylesheet" href="/static/mobile/css/pages/training_mode.css?v=20261225b">
 {% endblock %}
 {% block content %}
 <div class="page-head tr-head">
@@ -118,6 +118,35 @@
   <div class="tm-dock-tx" id="tmDockTx"></div>
   <span class="tm-dock-tm" id="tmDockTimer">00:00:00</span>
   <button type="button" class="tm-dock-go" id="tmDockGo">返回 ›</button>
+</div>
+
+<!-- 训练开始过渡层（2026-12-25）：依次展示「准备」（约 3 秒倒计时，可跳过）与「开始」后进入工作台 -->
+<div class="tm-prep" id="tmPrep" hidden role="dialog" aria-modal="true" aria-label="训练准备">
+  <div class="tm-prep-bg" aria-hidden="true"></div>
+  <div class="tm-prep-top">
+    <span class="tm-prep-ctx" id="tmPrepCtx">自由训练</span>
+    <button type="button" class="tm-prep-skip" id="tmPrepSkip">跳过 ›</button>
+  </div>
+  <div class="tm-prep-center">
+    <div class="tm-prep-orbit">
+      <div class="tm-prep-halo" aria-hidden="true"></div>
+      <svg class="tm-prep-ring" viewBox="0 0 246 246" aria-hidden="true">
+        <circle class="track" cx="123" cy="123" r="112"></circle>
+        <circle class="arc" id="tmPrepArc" cx="123" cy="123" r="112" stroke-dasharray="703.7" stroke-dashoffset="703.7" transform="rotate(-90 123 123)"></circle>
+      </svg>
+      <div class="tm-prep-core">
+        <div class="tm-prep-kicker" id="tmPrepKicker">训练准备</div>
+        <div class="tm-prep-word" id="tmPrepWord">准备</div>
+        <div class="tm-prep-ina" id="tmPrepIna">调整呼吸</div>
+      </div>
+    </div>
+    <div class="tm-prep-title" id="tmPrepTitle">准备进入训练状态</div>
+    <div class="tm-prep-desc" id="tmPrepDesc">放松肩颈，活动关节，调整呼吸<br>跟随节奏慢慢进入状态</div>
+  </div>
+  <div class="tm-prep-bottom">
+    <div class="tm-prep-dots" aria-hidden="true"><i class="on" id="tmPrepDot1"></i><i id="tmPrepDot2"></i></div>
+    <div class="tm-prep-foot"><b id="tmPrepFootMain">3 秒后自动开始</b><span id="tmPrepFootExtra"> · 可点击右上角跳过</span></div>
+  </div>
 </div>
 
 <!-- 训练工作台（全屏）：自由训练 / 按计划训练 共用，计时 + 动作卡可编辑 -->
@@ -349,7 +378,7 @@ window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 </script>
 <script src="/static/js/sport_week.js?v=20261219e"></script>
 <script src="/static/js/training.js?v=20261224b"></script>
-<script src="/static/js/training_mode.js?v=20261225a"></script>
+<script src="/static/js/training_mode.js?v=20261225b"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261224a"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */

@@ -360,8 +360,10 @@ def test_mobile_v271_training_mode_plan_save_and_reset():
 
     training_tpl = (mobile / "training" / "index.html").read_text(encoding="utf-8")
     assert 'id="tmReset"' in training_tpl and 'id="tmPause"' in training_tpl
-    assert "training_mode.js?v=20261225a" in training_tpl
-    assert "training_mode.css?v=20261225a" in training_tpl
+    assert "training_mode.js?v=20261225b" in training_tpl
+    assert "training_mode.css?v=20261225b" in training_tpl
+    assert 'id="tmPrep"' in training_tpl and 'id="tmPrepSkip"' in training_tpl
+    assert 'id="tmPrepWord"' in training_tpl and "tm-prep-ring" in training_tpl
 
     mode_js = (static / "js" / "training_mode.js").read_text(encoding="utf-8")
     assert "App.api('/api/training/' + session.planId, { method: 'PUT', body: built.body })" in mode_js
@@ -371,9 +373,15 @@ def test_mobile_v271_training_mode_plan_save_and_reset():
     assert "el('tmReset').addEventListener" in mode_js
     assert "重置训练时间？" in mode_js and "session.accumulatedMs = 0" in mode_js
     assert "err.status === 404" in mode_js
+    # 训练开始过渡：准备 3 秒（可跳至开始）→ 开始 900ms → 创建会话进入工作台
+    assert "function runTrainingIntro(mode, plan, onStart)" in mode_js
+    assert "setTimeout(showIntroStart, 3000)" in mode_js
+    assert "setTimeout(finishTrainingIntro, 900)" in mode_js
+    assert "el('tmPrepSkip').addEventListener" in mode_js or "introSkip.addEventListener" in mode_js
+    assert "runTrainingIntro('free', null" in mode_js and "runTrainingIntro('plan', plan" in mode_js
 
     mode_css = (static / "mobile" / "css" / "pages" / "training_mode.css").read_text(encoding="utf-8")
-    for marker in (".tm-timer-actions", ".tm-reset-btn"):
+    for marker in (".tm-timer-actions", ".tm-reset-btn", ".tm-prep-orbit", ".tm-prep-core", "@keyframes tmPrepArc"):
         assert marker in mode_css
 
     schema = (root.parent / "modules" / "training" / "schemas.py").read_text(encoding="utf-8")

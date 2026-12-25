@@ -521,6 +521,22 @@ body.mobile-view .tm-prep-halo {
   background: radial-gradient(circle, rgba(44, 197, 143, .20) 0%, rgba(44, 197, 143, .08) 46%, rgba(44, 197, 143, 0) 70%);
   transition: transform .45s ease;
 }
+body.mobile-view .tm-prep-count {
+  position: absolute; left: 50%; top: -16px; transform: translateX(-50%);
+  z-index: 3;
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid #d9f0e6;
+  box-shadow: 0 4px 12px rgba(38, 122, 94, .10);
+  color: #188a65;
+  font-size: 16px; font-weight: 600; line-height: 1; letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  transition: background-color .3s ease, color .3s ease, border-color .3s ease, box-shadow .3s ease;
+}
+body.mobile-view #tmPrep.is-start .tm-prep-count {
+  background: #2cc58f; border-color: #2cc58f; color: #fff;
+  box-shadow: 0 6px 16px rgba(36, 184, 132, .26);
+}
 body.mobile-view .tm-prep-halo::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle, rgba(44, 197, 143, .28) 0%, rgba(44, 197, 143, .10) 48%, rgba(44, 197, 143, 0) 71%);
@@ -540,7 +556,7 @@ body.mobile-view .tm-prep-ring .arc {
   fill: none; stroke: #2cc58f; stroke-width: 2.6; stroke-linecap: round;
   stroke-dasharray: 703.7; stroke-dashoffset: 0;
 }
-body.mobile-view #tmPrep.is-prepare .tm-prep-ring .arc { animation: tmPrepArc 3s linear forwards; }
+body.mobile-view #tmPrep.is-prepare .tm-prep-ring .arc { animation: tmPrepArc 1s linear forwards; }
 @keyframes tmPrepArc {
   from { stroke-dashoffset: 0; }
   to { stroke-dashoffset: 703.7; }
@@ -560,8 +576,8 @@ body.mobile-view .tm-prep-core::before {
   opacity: 0; transition: opacity .4s ease;
 }
 body.mobile-view .tm-prep-core > * { position: relative; z-index: 1; }
-body.mobile-view #tmPrep.is-prepare .tm-prep-core { animation: tmPrepBreath 3s ease-in-out infinite; }
-body.mobile-view #tmPrep.is-prepare .tm-prep-halo { animation: tmPrepHalo 3s ease-in-out infinite; }
+body.mobile-view #tmPrep.is-prepare .tm-prep-core { animation: tmPrepBreath 1s ease-in-out infinite; }
+body.mobile-view #tmPrep.is-prepare .tm-prep-halo { animation: tmPrepHalo 1s ease-in-out infinite; }
 @keyframes tmPrepBreath {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.035); }

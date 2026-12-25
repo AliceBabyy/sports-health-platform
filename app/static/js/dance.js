@@ -14,6 +14,7 @@
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';
   const dailyWrap = document.getElementById('danceDaily');
+  const mobileView = document.body.classList.contains('mobile-view');
   const historyBatch = App.bindBatchDelete('danceBody', 'danceSelectAll', 'danceBatchDelete', '/api/dance-records', () => load(currentPage));
 
   const STAR_TEXT = ['', '★', '★★', '★★★', '★★★★', '★★★★★'];
@@ -33,15 +34,44 @@
     return '—';
   }
 
-  /* ---------- 当日视图（表格化：计划/记录分块，列对齐） ---------- */
-  function danceDailyButtons(r) {
+  /* ---------- 当日视图（桌面表格 + 手机端卡片；手机端不再横向滚动） ---------- */
+  function danceDailyActionButtons(r) {
     const rowAttr = 'data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'';
     const del = '<button class="btn btn-sm btn-danger" data-daily="del" data-id="' + r.id + '">删除</button>';
     const edit = '<button class="btn btn-sm" data-daily="edit" data-id="' + r.id + '" ' + rowAttr + '>编辑</button>';
     if (r.status === 'planned') {
-      return '<td class="row-actions"><button class="btn btn-sm btn-primary" data-daily="todo" data-id="' + r.id + '" ' + rowAttr + '>去记录</button>' + edit + del + '</td>';
+      return '<button class="btn btn-sm btn-primary" data-daily="todo" data-id="' + r.id + '" ' + rowAttr + '>去记录</button>' + edit + del;
     }
-    return '<td class="row-actions">' + edit + del + '</td>';
+    return edit + del;
+  }
+  function danceDailyButtons(r) {
+    return '<td class="row-actions">' + danceDailyActionButtons(r) + '</td>';
+  }
+  function danceMetric(label, value) {
+    if (value == null || value === '') return '';
+    return '<span class="di-metric"><span class="di-k">' + label + '</span><span class="di-v num">' + value + '</span></span>';
+  }
+  function danceDayCard(r) {
+    const isPlan = r.status === 'planned';
+    const title = '<span class="di-title is-text">' + App.escapeHtml(r.dance_type || (isPlan ? '舞蹈计划' : '舞蹈记录')) + '</span>';
+    const stars = r.stars != null ? '<span class="di-stars" title="' + r.stars + ' 星">' + STAR_TEXT[r.stars] + '</span>' : '';
+    let metrics = '';
+    if (r.start_time) metrics += danceMetric('上课时间', timeRange(r));
+    if (!isPlan) {
+      if (r.duration_s != null) metrics += danceMetric('时长', fmtDur(r.duration_s));
+      if (r.style) metrics += danceMetric('风格', App.escapeHtml(r.style));
+      if (r.calories != null) metrics += danceMetric('热量', r.calories + ' kcal');
+    }
+    const notes = r.remark
+      ? '<div class="di-notes"><div class="di-note"><span class="di-k">备注</span><div class="di-note-v di-note-remark">' + App.escapeHtml(r.remark) + '</div></div></div>'
+      : '';
+    return '<div class="daily-mcard dance-mcard">' +
+      '<div class="di-head">' +
+        '<div class="di-title-wrap">' + title + '</div>' + stars + '</div>' +
+      (metrics ? '<div class="di-metrics">' + metrics + '</div>' : '') +
+      notes +
+      '<div class="di-actions">' + danceDailyActionButtons(r) + '</div>' +
+      '</div>';
   }
   function starsHtml(r) {
     return r.stars != null ? '<span class="stars" title="' + r.stars + ' 星">' + STAR_TEXT[r.stars] + '</span>' : '—';
@@ -59,7 +89,7 @@
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
-            '<div class="table-wrap"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap daily-tables"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th>备注</th><th></th></tr></thead><tbody>' +
             plans.map(function (r) {
               return '<tr>' +
                 '<td>' + App.escapeHtml(r.dance_type || '舞蹈计划') + '</td>' +
@@ -67,11 +97,12 @@
                 '<td class="num">' + (r.start_time ? timeRange(r) : '—') + '</td>' +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 danceDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div></div>';
+            }).join('') + '</tbody></table></div>' +
+            (mobileView ? '<div class="daily-mcards dance-mcards">' + plans.map(danceDayCard).join('') + '</div>' : '') + '</div>';
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<div class="table-wrap"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th class="num">时长</th><th>风格</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap daily-tables"><table class="tbl"><thead><tr><th>舞种</th><th>星级</th><th>上课时间</th><th class="num">时长</th><th>风格</th><th class="num">热量</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td>' + App.escapeHtml(r.dance_type || '—') + '</td>' +
@@ -82,7 +113,8 @@
                 '<td class="num">' + (r.calories != null ? r.calories + ' kcal' : '—') + '</td>' +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 danceDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div></div>';
+            }).join('') + '</tbody></table></div>' +
+            (mobileView ? '<div class="daily-mcards dance-mcards">' + records.map(danceDayCard).join('') + '</div>' : '') + '</div>';
         }
       }
       dailyWrap.innerHTML = html;

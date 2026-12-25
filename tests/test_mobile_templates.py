@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261224m" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261225a" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -360,10 +360,11 @@ def test_mobile_v271_training_mode_plan_save_and_reset():
 
     training_tpl = (mobile / "training" / "index.html").read_text(encoding="utf-8")
     assert 'id="tmReset"' in training_tpl and 'id="tmPause"' in training_tpl
-    assert "training_mode.js?v=20261225b" in training_tpl
-    assert "training_mode.css?v=20261225b" in training_tpl
+    assert "training_mode.js?v=20261225c" in training_tpl
+    assert "training_mode.css?v=20261225c" in training_tpl
     assert 'id="tmPrep"' in training_tpl and 'id="tmPrepSkip"' in training_tpl
     assert 'id="tmPrepWord"' in training_tpl and "tm-prep-ring" in training_tpl
+    assert 'id="tmPrepCount"' in training_tpl
 
     mode_js = (static / "js" / "training_mode.js").read_text(encoding="utf-8")
     assert "App.api('/api/training/' + session.planId, { method: 'PUT', body: built.body })" in mode_js
@@ -373,10 +374,11 @@ def test_mobile_v271_training_mode_plan_save_and_reset():
     assert "el('tmReset').addEventListener" in mode_js
     assert "重置训练时间？" in mode_js and "session.accumulatedMs = 0" in mode_js
     assert "err.status === 404" in mode_js
-    # 训练开始过渡：准备 3 秒（可跳至开始）→ 开始 900ms → 创建会话进入工作台
+    # 训练开始过渡：准备 1 秒（顶部数字 2，可跳至开始）→ 开始 1 秒（数字 1）→ 创建会话进入工作台
     assert "function runTrainingIntro(mode, plan, onStart)" in mode_js
-    assert "setTimeout(showIntroStart, 3000)" in mode_js
-    assert "setTimeout(finishTrainingIntro, 900)" in mode_js
+    assert "setTimeout(showIntroStart, 1000)" in mode_js
+    assert "setTimeout(finishTrainingIntro, 1000)" in mode_js
+    assert "el('tmPrepCount').textContent = '2'" in mode_js and "el('tmPrepCount').textContent = '1'" in mode_js
     assert "el('tmPrepSkip').addEventListener" in mode_js or "introSkip.addEventListener" in mode_js
     assert "runTrainingIntro('free', null" in mode_js and "runTrainingIntro('plan', plan" in mode_js
 
@@ -451,3 +453,41 @@ def test_mobile_back_navigation_contract_covers_all_non_root_pages():
     # 官方动作库返回键独占一行，避免把 flex 页头标题/新增按钮挤坏
     css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
     assert "body.mobile-view .stl-page .stl-head > .mobile-back" in css
+
+
+def test_mobile_swim_dance_daily_cards_replace_horizontal_tables():
+    root = Path(templates.env.loader.searchpath[0])
+    static = root.parent / "static"
+    swim_js = (static / "js" / "swim.js").read_text(encoding="utf-8")
+    dance_js = (static / "js" / "dance.js").read_text(encoding="utf-8")
+    css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+
+    # 手机端当日计划/记录渲染卡片，桌面端保留原表格
+    assert "const mobileView = document.body.classList.contains('mobile-view');" in swim_js
+    assert "const mobileView = document.body.classList.contains('mobile-view');" in dance_js
+    for js in (swim_js, dance_js):
+        assert "daily-tables" in js and "daily-mcards" in js
+        assert "mobileView ? '<div class=\"daily-mcards" in js
+    assert "function swimDayCard(r)" in swim_js and "function danceDayCard(r)" in dance_js
+    # 泳姿/舞蹈类型、指标、备注与卡片操作均保留
+    assert "App.previewText(r.practice_plan, 15)" in swim_js
+    assert "data-daily=\"todo\"" in swim_js and "data-daily=\"edit\"" in swim_js
+    assert "dance_type" in dance_js and "STAR_TEXT[r.stars]" in dance_js
+    assert "data-daily=\"todo\"" in dance_js and "data-daily=\"edit\"" in dance_js
+
+    # 手机端样式：隐藏裸表，卡片自适应，不再出现横向滚动条
+    for marker in (
+        "body.mobile-view .daily-tables { display: none !important; }",
+        "body.mobile-view .daily-mcards {",
+        "body.mobile-view .daily-mcard {",
+        "body.mobile-view .daily-mcard .di-metrics {",
+        "body.mobile-view .daily-mcard .di-actions .btn {",
+        "body.mobile-view .swim-mcard .di-chip { background: #eef5ff; color: #3679c4; }",
+        "@media (max-width: 360px) {",
+    ):
+        assert marker in css
+
+    swim_tpl = (root / "mobile" / "swim" / "index.html").read_text(encoding="utf-8")
+    dance_tpl = (root / "mobile" / "dance" / "index.html").read_text(encoding="utf-8")
+    assert "/static/js/swim.js?v=20261225a" in swim_tpl
+    assert "/static/js/dance.js?v=20261225a" in dance_tpl

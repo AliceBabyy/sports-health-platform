@@ -15,6 +15,7 @@
   const qs = new URLSearchParams(location.search);
   const fromOv = qs.get('fromov') === '1';               // 是否从总览点日期格「＋ 计划」过来
   const dailyWrap = document.getElementById('swimDaily');
+  const mobileView = document.body.classList.contains('mobile-view');
   const historyBatch = App.bindBatchDelete('swimBody', 'swimSelectAll', 'swimBatchDelete', '/api/swim-records', () => load(currentPage));
 
   function fmtDur(sec) { return sec != null ? App.fmtClock(sec) : '—'; }
@@ -25,15 +26,45 @@
       : '—') + '</td>';
   }
 
-  /* ---------- 当日视图（表格化：计划/记录分块，列对齐） ---------- */
-  function swimDailyButtons(r) {
+  /* ---------- 当日视图（桌面表格 + 手机端卡片；同一批 data-daily 操作，手机端不再横向滚动） ---------- */
+  function swimDailyActionButtons(r) {
     const rowAttr = 'data-row=\'' + JSON.stringify(r).replace(/'/g, "&#39;") + '\'';
     const del = '<button class="btn btn-sm btn-danger" data-daily="del" data-id="' + r.id + '">删除</button>';
     const edit = '<button class="btn btn-sm" data-daily="edit" data-id="' + r.id + '" ' + rowAttr + '>编辑</button>';
     if (r.status === 'planned') {
-      return '<td class="row-actions"><button class="btn btn-sm btn-primary" data-daily="todo" data-id="' + r.id + '" ' + rowAttr + '>去记录</button>' + edit + del + '</td>';
+      return '<button class="btn btn-sm btn-primary" data-daily="todo" data-id="' + r.id + '" ' + rowAttr + '>去记录</button>' + edit + del;
     }
-    return '<td class="row-actions">' + edit + del + '</td>';
+    return edit + del;
+  }
+  function swimDailyButtons(r) {
+    return '<td class="row-actions">' + swimDailyActionButtons(r) + '</td>';
+  }
+  function swimMetric(label, value) {
+    if (value == null || value === '') return '';
+    return '<span class="di-metric"><span class="di-k">' + label + '</span><span class="di-v num">' + value + '</span></span>';
+  }
+  function swimDayCard(r) {
+    const isPlan = r.status === 'planned';
+    const title = r.distance_m != null
+      ? '<span class="di-title num">' + r.distance_m + '<small> m</small></span>'
+      : '<span class="di-title is-text">' + (isPlan ? '游泳计划' : '游泳记录') + '</span>';
+    const chip = r.main_stroke_label ? '<span class="di-chip">' + App.escapeHtml(r.main_stroke_label) + '</span>' : '';
+    let metrics = '';
+    if (r.duration_s != null) metrics += swimMetric('时长', fmtDur(r.duration_s));
+    if (!isPlan) {
+      if (r.pace != null) metrics += swimMetric('配速', r.pace + ' min/100m');
+      if (r.max_heart_rate != null) metrics += swimMetric('最高心率', r.max_heart_rate);
+      if (r.calories != null) metrics += swimMetric('热量', r.calories + ' kcal');
+    }
+    let notes = '';
+    if (r.practice_plan) notes += '<div class="di-note"><span class="di-k">练习计划</span><div class="di-note-v di-note-plan">' + App.escapeHtml(App.previewText(r.practice_plan, 15)) + '</div></div>';
+    if (r.remark) notes += '<div class="di-note"><span class="di-k">备注</span><div class="di-note-v di-note-remark">' + App.escapeHtml(r.remark) + '</div></div>';
+    return '<div class="daily-mcard swim-mcard">' +
+      '<div class="di-head"><div class="di-title-wrap">' + title + chip + '</div></div>' +
+      (metrics ? '<div class="di-metrics">' + metrics + '</div>' : '') +
+      (notes ? '<div class="di-notes">' + notes + '</div>' : '') +
+      '<div class="di-actions">' + swimDailyActionButtons(r) + '</div>' +
+      '</div>';
   }
   function loadDaily(day) {
     const target = day || viewDate;
@@ -48,7 +79,7 @@
       } else {
         if (plans.length) {
           html += '<div class="daily-block"><div class="daily-block-title">计划 <span class="num">' + plans.length + '</span></div>' +
-            '<div class="table-wrap"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap daily-tables"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th>主泳姿</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             plans.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
@@ -57,11 +88,12 @@
                 planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div></div>';
+            }).join('') + '</tbody></table></div>' +
+            (mobileView ? '<div class="daily-mcards swim-mcards">' + plans.map(swimDayCard).join('') + '</div>' : '') + '</div>';
         }
         if (records.length) {
           html += '<div class="daily-block"><div class="daily-block-title">记录 <span class="num">' + records.length + '</span></div>' +
-            '<div class="table-wrap"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
+            '<div class="table-wrap daily-tables"><table class="tbl"><thead><tr><th>距离</th><th class="num">时长</th><th class="num">配速</th><th>主泳姿</th><th class="num">最高心率</th><th class="num">热量</th><th>练习计划</th><th>备注</th><th></th></tr></thead><tbody>' +
             records.map(function (r) {
               return '<tr>' +
                 '<td class="num">' + (r.distance_m != null ? r.distance_m + ' m' : '—') + '</td>' +
@@ -73,7 +105,8 @@
                 planCell(r) +
                 '<td class="cell-remark">' + (r.remark ? '<span class="row-remark">' + App.escapeHtml(r.remark) + '</span>' : '—') + '</td>' +
                 swimDailyButtons(r) + '</tr>';
-            }).join('') + '</tbody></table></div></div>';
+            }).join('') + '</tbody></table></div>' +
+            (mobileView ? '<div class="daily-mcards swim-mcards">' + records.map(swimDayCard).join('') + '</div>' : '') + '</div>';
         }
       }
       dailyWrap.innerHTML = html;

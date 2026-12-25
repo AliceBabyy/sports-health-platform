@@ -803,10 +803,11 @@
     el('tmPrepIna').textContent = '进入训练';
     el('tmPrepTitle').textContent = '开始今天的训练';
     el('tmPrepDesc').innerHTML = prepDescHtml(introMode, introPlan);
+    el('tmPrepCount').textContent = '1';
     el('tmPrepFootMain').textContent = '开始训练';
     el('tmPrepFootExtra').textContent = ' · 即将进入训练工作台';
     setIntroDots(true);
-    introTimers.push(setTimeout(finishTrainingIntro, 900));
+    introTimers.push(setTimeout(finishTrainingIntro, 1000));
   }
   function finishTrainingIntro() {
     clearIntroTimers();
@@ -846,16 +847,11 @@
     el('tmPrepIna').textContent = '调整呼吸';
     el('tmPrepTitle').textContent = '准备进入训练状态';
     el('tmPrepDesc').innerHTML = '放松肩颈，活动关节，调整呼吸<br>跟随节奏慢慢进入状态';
-    el('tmPrepFootMain').textContent = '3 秒后自动开始';
+    el('tmPrepCount').textContent = '2';
+    el('tmPrepFootMain').textContent = '即将开始';
     el('tmPrepFootExtra').textContent = ' · 可点击右上角跳过';
     setIntroDots(false);
-    let remain = 3;
-    introTimers.push(setTimeout(showIntroStart, 3000));
-    introTimers.push(setInterval(function () {
-      remain -= 1;
-      const main = el('tmPrepFootMain');
-      if (remain > 0 && main) main.textContent = remain + ' 秒后自动开始';
-    }, 1000));
+    introTimers.push(setTimeout(showIntroStart, 1000));
   }
   const introSkip = el('tmPrepSkip');
   if (introSkip) introSkip.addEventListener('click', function () {

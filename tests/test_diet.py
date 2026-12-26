@@ -1033,6 +1033,10 @@ def test_templates_navigation_and_static_assets():
     assert "智能推荐" in desktop and "智能推荐" in mobile
     assert "自动推荐" not in desktop and "自动推荐" not in mobile
     assert "问问 AI" in desktop and "问问 AI" in mobile
+    # 问问 AI 输入框为可换行、随内容自动增高的多行文本框
+    ai_textarea = '<textarea class="input diet-ai-input" id="dietAiInput" rows="1"'
+    assert ai_textarea in desktop and ai_textarea in mobile
+    assert '<input class="input" id="dietAiInput"' not in desktop and '<input class="input" id="dietAiInput"' not in mobile
     # 自动推荐不再选活动水平：模板与脚本里都不再有活动水平下拉；旧的一段式弹窗结构（模式单选）已移除
     assert 'id="dietGoalActivity"' not in desktop and 'id="dietGoalActivity"' not in mobile
     assert 'name="mode"' not in desktop and 'name="mode"' not in mobile
@@ -1051,6 +1055,7 @@ def test_templates_navigation_and_static_assets():
                    "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
                    "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物",
+                   "fitAiInput", "compositionend", "e.ctrlKey", "resetAiInputBox",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
@@ -1060,9 +1065,15 @@ def test_templates_navigation_and_static_assets():
     for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
                      ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
-                     ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
+                     ".diet-ai-input", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑
+    mobile_css = (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    assert "width: clamp(156px, 48vw, 184px)" in mobile_css
+    assert ".mobile-view .diet-ring-wrap::before" in mobile_css
+    assert ".mobile-view .diet-kcal-rem:empty { display: none; }" in mobile_css
+    assert "font-size: clamp(30px, 9.4vw, 38px)" in mobile_css
     # 桌面端饮食页专属变量补齐：--mint 未定义会让蛋白质进度条填充色失效（变透明）
     desktop_css = (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
     assert "--mint: #17b3a6" in desktop_css and "background: var(--mint, #17b3a6)" in desktop_css
@@ -1226,6 +1237,9 @@ def test_official_food_and_favorites_migration_and_templates():
         'id="sdFormCat2"', 'id="sdPager"', 'id="sdPrev"', 'id="sdNext"', "问问 AI",
     ):
         assert marker in desktop and marker in mobile
+    admin_ai_textarea = '<textarea class="input sd-ai-input" id="sdAiInput" rows="1"'
+    assert admin_ai_textarea in desktop and admin_ai_textarea in mobile
+    assert '<input class="input" id="sdAiInput"' not in desktop and '<input class="input" id="sdAiInput"' not in mobile
     for field in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg"):
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in desktop
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in mobile
@@ -1238,10 +1252,11 @@ def test_official_food_and_favorites_migration_and_templates():
     js_text = (ROOT / "app" / "static" / "js" / "system_diet.js").read_text(encoding="utf-8")
     for marker in (
         "/api/system/diet/foods", "/ai", "sdAiToggle", "sdAiResult", "保存该食物", "data-ai-action",
+        "fitAiInput", "compositionend", "e.ctrlKey",
         "confirmDialog", "dec1", "category_l1", "category_l2", "App.openModal", "App.closeModal",
     ):
         assert marker in js_text
-    for selector in (".sd-modal", ".sd-form-grid", ".sd-ai-toggle", ".sd-ai-panel", ".sd-ai-preview", ".sd-ai-grid"):
+    for selector in (".sd-modal", ".sd-form-grid", ".sd-ai-toggle", ".sd-ai-panel", ".sd-ai-preview", ".sd-ai-grid", ".sd-ai-input"):
         assert selector in (ROOT / "app/static/css/pages/system_diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/system_diet.css").read_text(encoding="utf-8")
 

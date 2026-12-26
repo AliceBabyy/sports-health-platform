@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}官方食物库 · 系统设置 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/system_diet.css?v=20261226a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/system_diet.css?v=20261226b">{% endblock %}
 {% block content %}
 <div id="sdApp" class="sd-page" data-view="mobile">
   <div class="page-head sd-head">
@@ -42,7 +42,7 @@
         <button type="button" class="btn btn-sm sd-ai-toggle" id="sdAiToggle" aria-expanded="false">✦ 问问 AI</button>
         <div class="sd-ai-panel" id="sdAiPanel" hidden>
           <div class="sd-ai-row">
-            <input class="input" id="sdAiInput" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：一杯无糖豆浆 / 100g 鸡胸肉">
+            <textarea class="input sd-ai-input" id="sdAiInput" rows="1" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：一杯无糖豆浆 / 100g 鸡胸肉"></textarea>
             <button type="button" class="btn btn-sm btn-primary" id="sdAiAsk">询问</button>
           </div>
           <div class="sd-ai-hint">输入想要定义的食物，AI 会估算每 100g 营养与常用份量，确认后自动填入下方表单。</div>
@@ -108,5 +108,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/system_diet.js?v=20261226a"></script>
+<script src="/static/js/system_diet.js?v=20261226b"></script>
 {% endblock %}

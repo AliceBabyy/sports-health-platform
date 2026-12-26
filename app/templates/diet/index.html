@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261226d">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261226e">{% endblock %}
 {% block content %}
 <div id="dietApp" class="diet-page" data-view="desktop">
   <div class="page-head diet-head">
@@ -104,7 +104,7 @@
         <button type="button" class="diet-ai-toggle" id="dietAiToggle" aria-expanded="false" aria-controls="dietAiPanel">✦ 问问 AI</button>
         <div class="diet-ai-panel" id="dietAiPanel" hidden>
           <div class="diet-ai-row">
-            <input class="input" id="dietAiInput" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：公司食堂番茄炒蛋一份约300g">
+            <textarea class="input diet-ai-input" id="dietAiInput" rows="1" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：公司食堂番茄炒蛋一份约300g"></textarea>
             <button type="button" class="btn btn-sm btn-primary diet-ai-ask" id="dietAiAsk">询问</button>
           </div>
           <div class="diet-ai-hint">点一次「询问」调用一次 AI，结果确认后会填入下方表单，不会直接保存。</div>
@@ -258,5 +258,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261226d"></script>
+<script src="/static/js/diet.js?v=20261226e"></script>
 {% endblock %}

@@ -256,8 +256,10 @@
 .diet-ai-toggle:hover, .diet-ai-toggle[aria-expanded="true"] { background: #e4f7ef; border-color: #a6e0ca; }
 .diet-ai-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid #e1f0e9; border-radius: 12px; background: #f8fcfa; }
 .diet-ai-panel[hidden], .diet-ai-result[hidden] { display: none !important; }
-.diet-ai-row { display: flex; align-items: center; gap: 8px; }
+.diet-ai-row { display: flex; align-items: flex-end; gap: 8px; }
 .diet-ai-row .input { flex: 1; min-width: 0; }
+.diet-ai-row .diet-ai-input { resize: none; overflow-y: auto; min-height: 40px; max-height: 132px; line-height: 1.55; padding: 8px 11px; }
+.diet-ai-row .diet-ai-ask { flex: none; align-self: flex-end; white-space: nowrap; }
 .diet-ai-ask { flex: none; white-space: nowrap; }
 .diet-ai-hint { margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
 .diet-ai-result { margin-top: 10px; }

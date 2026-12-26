@@ -611,6 +611,23 @@
   }
 
   // ---------- 自定义食物：问问 AI ----------
+  function fitAiInput() {
+    var input = $('dietAiInput');
+    if (!input) return;
+    input.style.height = 'auto';
+    var maxH = parseFloat(window.getComputedStyle(input).maxHeight);
+    var target = input.scrollHeight;
+    if (maxH > 0) target = Math.min(target, maxH);
+    input.style.height = Math.max(target, 0) + 'px';
+  }
+
+  function resetAiInputBox() {
+    var input = $('dietAiInput');
+    if (!input) return;
+    input.value = '';
+    input.style.height = '';
+  }
+
   function resetAiFood() {
     state.aiFood.seq += 1;
     state.aiFood.loading = false;
@@ -620,8 +637,7 @@
     if (panel) panel.hidden = true;
     var toggle = $('dietAiToggle');
     if (toggle) toggle.setAttribute('aria-expanded', 'false');
-    var input = $('dietAiInput');
-    if (input) input.value = '';
+    resetAiInputBox();
     var ask = $('dietAiAsk');
     if (ask) { ask.disabled = false; ask.textContent = '询问'; }
     var box = $('dietAiResult');
@@ -1528,8 +1544,15 @@
       if (willOpen) $('dietAiInput').focus();
     });
     $('dietAiAsk').addEventListener('click', askFoodAi);
+    $('dietAiInput').addEventListener('input', function (e) {
+      if (!e.isComposing) fitAiInput();
+    });
+    $('dietAiInput').addEventListener('compositionend', fitAiInput);
     $('dietAiInput').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); askFoodAi(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+        e.preventDefault();
+        askFoodAi();
+      }
     });
     $('dietAiResult').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-ai-action]');

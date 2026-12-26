@@ -19,25 +19,38 @@
 .mobile-view .diet-today-link { border: 0; background: none; padding: 4px 7px; font-size: 12px; color: var(--m-accent-deep); cursor: pointer; }
 
 /* 当日汇总 */
-.mobile-view .diet-summary { padding: 6px 2px 16px; margin-bottom: 4px; border-bottom: 1px solid var(--m-line); }
-.mobile-view .diet-summary-main { display: flex; flex-direction: column; gap: 14px; }
-.mobile-view .diet-kcal { display: flex; flex-direction: column; align-items: center; }
-.mobile-view .diet-ring-wrap { position: relative; width: 124px; height: 124px; display: flex; align-items: center; justify-content: center; }
-.mobile-view .diet-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.mobile-view .diet-ring-track { fill: none; stroke: #edf2f1; stroke-width: 8; }
+.mobile-view .diet-summary { padding: 14px 2px 20px; margin-bottom: 4px; border-bottom: 1px solid var(--m-line); }
+.mobile-view .diet-summary-main { display: flex; flex-direction: column; gap: 20px; }
+.mobile-view .diet-kcal { display: flex; flex-direction: column; align-items: center; padding-top: 2px; }
+.mobile-view .diet-ring-wrap {
+  position: relative; width: clamp(156px, 48vw, 184px); aspect-ratio: 1 / 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.mobile-view .diet-ring-wrap::before {
+  content: ''; position: absolute; inset: 9%; border-radius: 50%;
+  background: radial-gradient(circle at 50% 36%, #ffffff 0%, #f7fcfa 66%, #edf8f4 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 8px 20px rgba(43, 185, 133, .10);
+}
+.mobile-view .diet-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); z-index: 1; }
+.mobile-view .diet-ring-track { fill: none; stroke: #eaf2f0; stroke-width: 8.5; }
 .mobile-view .diet-ring-fill {
-  fill: none; stroke: var(--m-accent-strong, #2bb985); stroke-width: 8; stroke-linecap: round;
+  fill: none; stroke: var(--m-accent-strong, #2bb985); stroke-width: 8.5; stroke-linecap: round;
   transition: stroke-dashoffset .55s cubic-bezier(.4, 0, .2, 1), stroke .2s ease;
 }
 .mobile-view .diet-kcal.is-over .diet-ring-fill { stroke: #e07a5f; }
 .mobile-view .diet-kcal.is-empty .diet-ring-fill { stroke: transparent; }
-.mobile-view .diet-ring-center { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 14px; max-width: 100%; }
-.mobile-view .diet-kcal-label { font-size: 11.5px; color: #9aa1a4; }
-.mobile-view .diet-kcal-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 0; }
-.mobile-view .diet-kcal-num strong { font-size: 28px; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em; color: #2f3639; font-variant-numeric: tabular-nums; }
-.mobile-view .diet-kcal-target { margin-top: 2px; font-size: 11px; color: #9aa1a4; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mobile-view .diet-kcal-rem { margin-top: 6px; font-size: 12.5px; color: var(--m-accent-deep); }
-.mobile-view .diet-kcal-rem.is-over { color: #c9553f; }
+.mobile-view .diet-ring-center { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 22px; max-width: 100%; }
+.mobile-view .diet-kcal-label { font-size: 12.5px; letter-spacing: .04em; color: #89958f; }
+.mobile-view .diet-kcal-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 4px; }
+.mobile-view .diet-kcal-num strong { font-size: clamp(30px, 9.4vw, 38px); line-height: 1.02; font-weight: 600; letter-spacing: -0.03em; color: #24302d; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-kcal-target { margin-top: 5px; font-size: 12px; color: #8c9894; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-kcal-rem {
+  margin-top: 10px; padding: 5px 13px; border-radius: 999px;
+  background: rgba(43, 185, 133, .09); font-size: 12.5px; line-height: 1.4; color: var(--m-accent-deep);
+}
+.mobile-view .diet-kcal-rem:empty { display: none; }
+.mobile-view .diet-kcal.is-empty .diet-kcal-rem { background: #f2f5f4; color: #84908c; }
+.mobile-view .diet-kcal-rem.is-over { color: #c9553f; background: rgba(224, 122, 95, .11); }
 
 .mobile-view .diet-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .mobile-view .diet-macro-top { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -305,9 +318,10 @@ body.mobile-view .modal.diet-goal-ask::before { display: none !important; }
 .mobile-view .diet-ai-toggle[aria-expanded="true"] { background: #e2f6ee; border-color: #a6e0ca; }
 .mobile-view .diet-ai-panel { margin-top: 8px; padding: 10px; border: 1px solid #e1f0e9; border-radius: 14px; background: #f8fcfa; }
 .mobile-view .diet-ai-panel[hidden], .mobile-view .diet-ai-result[hidden] { display: none !important; }
-.mobile-view .diet-ai-row { display: flex; align-items: center; gap: 8px; }
+.mobile-view .diet-ai-row { display: flex; align-items: flex-end; gap: 8px; }
 .mobile-view .diet-ai-row .input { flex: 1; min-width: 0; min-height: 40px; font-size: 14px; }
-.mobile-view .diet-ai-ask { flex: none; min-height: 40px; padding: 0 14px; border: 0 !important; border-radius: 12px !important; background: linear-gradient(135deg, #39c995, #2bb985) !important; color: #fff !important; font-size: 13px !important; white-space: nowrap; }
+.mobile-view .diet-ai-row .diet-ai-input { min-height: 44px; max-height: min(132px, 28vh); line-height: 1.55; padding: 10px 12px; resize: none; overflow-y: auto; }
+.mobile-view .diet-ai-ask { flex: none; align-self: flex-end; min-height: 40px; padding: 0 14px; border: 0 !important; border-radius: 12px !important; background: linear-gradient(135deg, #39c995, #2bb985) !important; color: #fff !important; font-size: 13px !important; white-space: nowrap; }
 .mobile-view .diet-ai-hint { margin-top: 6px; color: #93a099; font-size: 11.5px; line-height: 1.6; }
 .mobile-view .diet-ai-result { margin-top: 10px; }
 .mobile-view .diet-ai-loading { display: flex; align-items: center; padding: 6px 2px; color: #1f8f68; font-size: 12.5px; }

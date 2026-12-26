@@ -202,6 +202,16 @@
   }
 
   // ---------- AI 估算 ----------
+  function fitAiInput() {
+    var input = $('sdAiInput');
+    if (!input) return;
+    input.style.height = 'auto';
+    var maxH = parseFloat(window.getComputedStyle(input).maxHeight);
+    var target = input.scrollHeight;
+    if (maxH > 0) target = Math.min(target, maxH);
+    input.style.height = Math.max(target, 0) + 'px';
+  }
+
   function setAiOpen(open) {
     state.ai.open = !!open;
     var toggle = $('sdAiToggle');
@@ -220,7 +230,7 @@
     var ask = $('sdAiAsk');
     if (ask) { ask.disabled = false; ask.textContent = '询问'; }
     var input = $('sdAiInput');
-    if (input) input.value = '';
+    if (input) { input.value = ''; input.style.height = ''; }
     setAiOpen(false);
   }
 
@@ -517,8 +527,12 @@
     $('sdForm').addEventListener('submit', submitForm);
     $('sdAiToggle').addEventListener('click', function () { setAiOpen(!state.ai.open); });
     $('sdAiAsk').addEventListener('click', askAi);
+    $('sdAiInput').addEventListener('input', function (e) {
+      if (!e.isComposing) fitAiInput();
+    });
+    $('sdAiInput').addEventListener('compositionend', fitAiInput);
     $('sdAiInput').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
         e.preventDefault();
         askAi();
       }

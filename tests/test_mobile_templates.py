@@ -270,7 +270,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261226e" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226f" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -562,6 +562,27 @@ def test_mobile_quick_state_prompt_and_date_picker():
     assert "color: var(--m-accent-deep);" in css
     assert "body.mobile-view .qs-date-pick {" in css
     assert "body.mobile-view .qs-date-input {" in css
+
+
+def test_system_save_success_uses_centered_alert_dialog():
+    """V2.95：内置角色/技能/知识库/AI 配置保存成功改用居中结果弹窗，不再用底部 toast。"""
+    root = Path(__file__).resolve().parents[1]
+    for app_js in (root / "app/static/js/common.js", root / "app/static/mobile/js/app.js"):
+        text = app_js.read_text(encoding="utf-8")
+        for marker in ("alertDialog(opts = {})", "id = 'alertMask'", "alert-mask", "alert-modal",
+                       'role="alertdialog"', "App.openModal('alertMask')"):
+            assert marker in text
+    for name in ("system_personas.js", "system_skills.js", "system_knowledge.js", "system_ai.js"):
+        js = (root / "app/static/js" / name).read_text(encoding="utf-8")
+        assert "App.alertDialog(" in js
+    assert 'App.toast("来源已保存，已生效")' not in (root / "app/static/js/system_ai.js").read_text(encoding="utf-8")
+    assert 'App.toast("已保存")' not in (root / "app/static/js/system_skills.js").read_text(encoding="utf-8")
+    assert 'App.toast("知识库已保存")' not in (root / "app/static/js/system_knowledge.js").read_text(encoding="utf-8")
+    desktop_css = (root / "app/static/css/base.css").read_text(encoding="utf-8")
+    mobile_css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
+    assert ".modal-mask.alert-mask { z-index: 130; align-items: center; justify-content: center; }" in desktop_css
+    assert "body.mobile-view .modal-mask.alert-mask { align-items: center; justify-content: center; }" in mobile_css
+    assert "body.mobile-view .modal.alert-modal" in mobile_css
 
 
 def test_mobile_swim_dance_header_actions_share_title_row():

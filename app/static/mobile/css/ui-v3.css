@@ -953,6 +953,28 @@ body[data-active="agent_chat"] .content { padding: 0; max-width: none; backgroun
 .mobile-view .modal-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--m-ink); }
 .mobile-view .modal-desc { font-size: 12.5px; line-height: 1.65; color: var(--m-muted); }
 .mobile-view .modal-actions { border-top-color: var(--m-line); background: #fff; }
+/* 结果提示弹窗：始终居中轻卡片，不跟随底部抽屉 */
+body.mobile-view .modal-mask.alert-mask { align-items: center; justify-content: center; }
+body.mobile-view .modal.alert-modal {
+  width: min(340px, calc(100vw - 40px)) !important;
+  max-width: calc(100vw - 40px) !important;
+  max-height: calc(var(--app-vvh, 100dvh) - 40px);
+  padding: 22px 20px 18px;
+  border-radius: 18px;
+  box-shadow: 0 14px 40px rgba(18, 28, 24, 0.18);
+  transform: translateY(8px);
+  transition: transform .18s;
+}
+body.mobile-view .modal.alert-modal::before { display: none; }
+body.mobile-view .modal-mask.open .modal.alert-modal { transform: translateY(0); }
+body.mobile-view .alert-modal .alert-icon { width: 42px; height: 42px; margin: 0 auto 12px; background: #e8f7f0; color: var(--m-accent-deep); }
+body.mobile-view .alert-modal .confirm-title { margin-bottom: 6px; font-size: 16px !important; font-weight: 600 !important; text-align: center; }
+body.mobile-view .alert-modal .confirm-msg { text-align: center; }
+body.mobile-view .alert-modal .modal-actions {
+  position: static; margin: 18px 0 0; padding: 0;
+  border-top: 0; background: transparent; justify-content: center;
+}
+body.mobile-view .alert-modal .alert-ok { width: 100%; flex: none; }
 .mobile-view .sheet-menu-title { font-size: 18px; font-weight: 700; color: var(--m-ink); }
 .mobile-view .sheet-close { width: 38px; height: 38px; border-radius: 50%; background: var(--m-surface-soft); color: var(--m-muted); }
 .mobile-view .sport-sheet-modal { padding-top: 10px; }

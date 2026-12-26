@@ -203,10 +203,10 @@
       let saved;
       if (isNew) {
         saved = await App.api("/api/knowledge/kbs", { method: "POST", body: body });
-        App.toast("知识库已创建");
+        App.alertDialog({ title: "创建成功", message: "知识库已创建" });
       } else {
         saved = await App.api("/api/knowledge/kbs/" + S.current.id, { method: "PUT", body: body });
-        App.toast("知识库已保存");
+        App.alertDialog({ title: "保存成功", message: "知识库已保存，已生效" });
       }
       S.isNewKb = false;
       S.current = saved;
@@ -335,7 +335,10 @@
       els.fDocContent.value = saved.content || content;
       els.docHint.textContent = (saved.reindexed ? "已重建切块：" : "切块未变：") +
         (saved.chunk_count || 0) + " 块 · 更新于 " + fmtDate(saved.updated_at);
-      App.toast(saved.chunk_count + " 个知识块" + (saved.reindexed ? "，已重建" : ""));
+      App.alertDialog({
+        title: "保存成功",
+        message: saved.chunk_count + " 个知识块" + (saved.reindexed ? "，已重建并生效" : "，已生效"),
+      });
       await loadDocs();
       await refreshCurrentKb();
       if (S.chunksFor === saved.id) loadChunks(saved.id, saved.title);
@@ -390,7 +393,10 @@
       if (!res.ok) {
         throw new Error((data && data.error) || ("上传失败（" + res.status + "）"));
       }
-      App.toast("已上传：" + data.title + "（" + (data.chunk_count || 0) + " 块）");
+      App.alertDialog({
+        title: "上传成功",
+        message: "已上传：" + data.title + "（" + (data.chunk_count || 0) + " 块）",
+      });
       await loadDocs();
       await refreshCurrentKb();
     } catch (err) {
@@ -434,8 +440,11 @@
     els.btnReindex.disabled = true;
     try {
       const data = await App.api("/api/knowledge/kbs/" + S.current.id + "/reindex", { method: "POST" });
-      App.toast("已重建：" + data.documents + " 篇文档 / " + data.chunks + " 块" +
-        (data.embedding_scheduled ? "，向量化已排队" : ""));
+      App.alertDialog({
+        title: "重建完成",
+        message: "已重建：" + data.documents + " 篇文档 / " + data.chunks + " 块" +
+          (data.embedding_scheduled ? "，向量化已排队" : ""),
+      });
       await loadDocs();
       await refreshCurrentKb();
       if (S.chunksFor) {

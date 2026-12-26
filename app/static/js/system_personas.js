@@ -399,8 +399,12 @@
         });
         S.defaultChat = saved;
         selectDefaultChat();
-        showErrors({ ok: true, summary: "通用对话已保存：工具 " + saved.tool_count +
-          " 个、技能 " + saved.skill_count + " 个、知识库 " + (saved.knowledge_count || 0) + " 个" }, false);
+        clearResult();
+        App.alertDialog({
+          title: "保存成功",
+          message: "通用对话已保存：工具 " + saved.tool_count +
+            " 个、技能 " + saved.skill_count + " 个、知识库 " + (saved.knowledge_count || 0) + " 个",
+        });
         return;
       }
       if (S.current) {
@@ -408,15 +412,23 @@
           method: "PUT", body: collected.body,
         });
         await refresh(saved.id);
-        showErrors({ ok: true, summary: "已保存：v" + (saved.version_no || "") +
-          "，工具 " + saved.tool_count + " 个、技能 " + saved.skill_count +
-          " 个、知识库 " + (saved.knowledge_count || 0) + " 个" }, false);
+        clearResult();
+        App.alertDialog({
+          title: "保存成功",
+          message: "已保存：v" + (saved.version_no || "") +
+            "，工具 " + saved.tool_count + " 个、技能 " + saved.skill_count +
+            " 个、知识库 " + (saved.knowledge_count || 0) + " 个",
+        });
       } else {
         const created = await App.api("/api/system/system-personas", {
           method: "POST", body: collected.body,
         });
         await refresh(created.id);
-        showErrors({ ok: true, summary: "内置角色已创建：v" + (created.version_no || 1) }, false);
+        clearResult();
+        App.alertDialog({
+          title: "创建成功",
+          message: "内置角色已创建：v" + (created.version_no || 1),
+        });
       }
     } catch (err) {
       showErrors({ errors: err.errors || [], summary: err.message }, true);

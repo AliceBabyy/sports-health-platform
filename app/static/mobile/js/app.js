@@ -495,6 +495,52 @@
       });
     },
 
+    /* 统一结果提示弹窗（保存并生效等成功结果居中弹出，替代底部 toast）→ Promise<void> */
+    alertDialog(opts = {}) {
+      const o = {
+        title: opts.title || '操作成功',
+        message: opts.message || '',
+        confirmText: opts.confirmText || '知道了',
+        ok: opts.ok !== false,
+      };
+      return new Promise(function (resolve) {
+        let mask = document.getElementById('alertMask');
+        const finish = function () {
+          const r = mask._resolve;
+          mask._resolve = null;
+          App.closeModal(mask.id);
+          if (r) r();
+        };
+        if (!mask) {
+          mask = document.createElement('div');
+          mask.id = 'alertMask';
+          mask.className = 'modal-mask confirm-mask alert-mask';
+          mask.innerHTML =
+            '<div class="modal confirm-modal alert-modal" role="alertdialog" aria-modal="true">' +
+            '<div class="alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
+            '<div class="modal-title confirm-title"></div>' +
+            '<div class="modal-desc confirm-msg"></div>' +
+            '<div class="modal-actions">' +
+            '<button type="button" class="btn btn-primary alert-ok"></button>' +
+            '</div></div>';
+          document.body.appendChild(mask);
+          mask.addEventListener('click', function (e) {
+            if (e.target === mask) { finish(); return; }
+            if (e.target.closest('.alert-ok')) finish();
+          });
+          document.addEventListener('keydown', function (e) {
+            if ((e.key === 'Escape' || e.key === 'Esc') && mask.classList.contains('open')) finish();
+          });
+        }
+        mask.querySelector('.alert-icon').classList.toggle('error', !o.ok);
+        mask.querySelector('.confirm-title').textContent = o.title;
+        mask.querySelector('.confirm-msg').textContent = o.message;
+        mask.querySelector('.alert-ok').textContent = o.confirmText;
+        mask._resolve = resolve;
+        App.openModal('alertMask');
+      });
+    },
+
     /* 窄屏上下堆叠的工作台（技能/角色/AI 配置）：点击左栏条目或新建后，若编辑区还在屏幕下方就滚到它 */
     revealStacked(el) {
       if (!el) return;

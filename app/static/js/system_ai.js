@@ -355,19 +355,19 @@
         const saved = S.id
           ? await App.api(API + "/providers/" + S.id, { method: "PUT", body: payload })
           : await App.api(API + "/providers", { method: "POST", body: payload });
-        App.toast("来源已保存，已生效");
+        App.alertDialog({ title: "保存成功", message: "来源已保存，已生效" });
         await refresh("provider", saved.id);
       } else if (S.kind === "model") {
         const payload = modelPayload();
         const saved = S.id
           ? await App.api(API + "/models/" + S.id, { method: "PUT", body: payload })
           : await App.api(API + "/models", { method: "POST", body: payload });
-        App.toast("模型已保存，已生效");
+        App.alertDialog({ title: "保存成功", message: "模型已保存，已生效" });
         await refresh("model", saved.id);
       } else if (S.kind === "route") {
         const payload = routePayload();
         await App.api(API + "/routes/" + encodeURIComponent(S.feature), { method: "PUT", body: payload });
-        App.toast("路由已保存，已生效");
+        App.alertDialog({ title: "保存成功", message: "路由已保存，已生效" });
         await refresh("route", S.feature);
       }
     } catch (err) {
@@ -424,7 +424,10 @@
     els.btnApply.disabled = true;
     try {
       const result = await App.api(API + "/apply", { method: "POST" });
-      App.toast("配置已应用：来源 " + result.providers + " · 模型 " + result.models + " · 启用路由 " + result.routes);
+      App.alertDialog({
+        title: "应用成功",
+        message: "配置已应用：来源 " + result.providers + " · 模型 " + result.models + " · 启用路由 " + result.routes,
+      });
       els.snapshotStatus.textContent = "快照来源：" + (result.source === "db" ? "数据库三表" : ".env 回落");
     } catch (err) {
       App.toast(err.message, true);

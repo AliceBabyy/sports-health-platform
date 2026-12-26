@@ -349,8 +349,11 @@
           method: "PUT", body: collected.body,
         });
         await refresh(saved.id);
-        showResult({ ok: true, summary: "已保存名称、描述、分类、别名与状态，立即生效" }, false);
-        App.toast("信息已保存");
+        clearResult();
+        App.alertDialog({
+          title: "保存成功",
+          message: "已保存名称、描述、分类、别名与状态，立即生效",
+        });
       } catch (err) {
         showResult({ errors: err.errors || [], summary: err.message }, true);
       }
@@ -364,15 +367,21 @@
           method: "PUT", body: collected.body,
         });
         await refresh(saved.id);
-        showResult({ ok: true, summary: "已保存：v" + (saved.version_no || "—") + "，内容已生效" }, false);
-        App.toast("已保存");
+        clearResult();
+        App.alertDialog({
+          title: "保存成功",
+          message: "已保存：v" + (saved.version_no || "—") + "，内容已生效",
+        });
       } else {
         const created = await App.api("/api/system/system-skills", {
           method: "POST", body: collected.body,
         });
         await refresh(created.id);
-        showResult({ ok: true, summary: "内置技能已创建：v" + (created.version_no || 1) + "，已立即生效" }, false);
-        App.toast("内置技能已创建");
+        clearResult();
+        App.alertDialog({
+          title: "创建成功",
+          message: "内置技能已创建：v" + (created.version_no || 1) + "，已立即生效",
+        });
       }
     } catch (err) {
       showResult({ errors: err.errors || [], summary: err.message }, true);

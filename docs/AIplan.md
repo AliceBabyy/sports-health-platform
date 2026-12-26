@@ -69,6 +69,7 @@ AI 能力分为两种运行方式：
 | V2.71 健身动作库重构（官方全局动作/收藏/自定义/管理员配图） | 官方 1324 条动作全局一份、用户只读（可看详情/启停/收藏），状态存 `training_library_user_state`；用户可自建动作，三类视图「全部动作/收藏动作/我的自定义动作」；`/system/training-library` 与 `/api/system/training-library` 管理员增删改查官方动作并维护每动作最多 6 张图（`/media/exercises/...`）；旧每用户副本迁移去重；AI 工具加 `scope`/`favorited`，提示词升 `agent_chat.v20` | 已实现 |
 | V2.73 健身动作多行负荷 | `training_records_items` 的 `weight_kg`/`sets`/`reps` 拆到子表 `training_records_item_groups`（一个动作 1:N 多行负荷），旧数据 1:1 回填并合并相邻同名动作；接口 `items[].groups[]`（入参兼容旧平铺写法）、Excel/JSON/AI 导入（提示词升 `sport_import_training.v5`，旧 v4 删除）、Agent 写工具、双端表单/详情/总览/训练模式与文档全链路同步 | 已实现 |
 | V2.86 健身教练行动版与问答版 | 新增两个独立内置角色：`training_coach_action`（健身教练·行动版，沿用健身教练的读写工具与技能勾选、不勾选任何知识库，专注定计划与落地）与 `training_coach_qa`（健身教练·问答版，全部只读工具 + `ask_user` + 全部内置知识库，不选任何写工具与技能，专注健身答疑）；提示词 `persona_training_coach_action.v1` / `persona_training_coach_qa.v1`，种子与测试同步 | 已实现 |
+| V2.87 职责拆分与维护入口收口 | 行动版角色提示词只留职责路由（计划连续性、动作来源、同部位回看、动作轮换等计划细则统一由 `custom_fitness_plan` 技能承担）；计划技能统一取数窗口为最近 2–4 周（最长 2 个月）、补分化兜底与无 `search_knowledge` 时跳过；角色/提示词技能种子改为仅初始化缺失项，数据库（`/system/personas`、`/system/skills`）成为唯一真源 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -963,7 +964,7 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 4. `scripts/seed_agent_skills.py` 改为扫描独立技能包写入 `kind=prompt` 版本（正文哈希不变不升版本），不再依赖 `prompt_skills.py`（已删除）；新增 `tanchengyi_fitness`（谭成义健身知识库，6 份参考文档）。
 5. 只读工具新增 `read_skill_reference`，登记 `ALL_TOOLS`、工具目录与 SSE 标签「技能参考文档」；`app/ai/prompts/loader.py` 删除 11 个技能提示词 ID 与两个旧文件（V2.48 起该工具由 `search_skill_knowledge` / `get_skill_chunks` 取代）。
 
-**未做**：技能包不从页面新建/编辑（管理页仍只维护数据库中的名称/描述/分类/别名/启停与提示词版本）；正文以文件为准，重跑种子会覆盖页面改过的提示词正文；包被删除后数据库中的旧技能行不会自动停用，需要管理员手动停用。
+**未做**：技能包不从页面新建/编辑（管理页仍只维护数据库中的名称/描述/分类/别名/启停与提示词版本）；包被删除后数据库中的旧技能行不会自动停用，需要管理员手动停用。（原“正文以文件为准，重跑种子会覆盖页面提示词正文”已在 V2.87 收口：已存在的提示词技能种子不再覆盖，以数据库 `/system/skills` 为准。）
 
 ## V2.48 技能知识库块级 RAG（已实现，2026-12-09）
 
@@ -1103,6 +1104,17 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 管理员侧：`GET /system/training-library` 页面与 `/api/system/training-library` 6 个接口（列表/新建/上传图片/详情/更新/删除），`Depends(get_admin_user)` + 前缀门禁；图片复用 `normalize_image` 转 WebP 主图 + 缩略图写 `media/exercises/`，公开只读路由 `GET /media/exercises/{filename}`；替换/删除时清理孤儿文件；`docker-compose.yml` 挂载 `./media`，备份脚本同步打包 `sh-media-*.tar`。
 4. AI：`get_training_library` 新增 `scope`，`update_training_library_item` 新增 `favorited`，官方动作只读、新建进入「我的自定义动作」；`agent_chat.v20`（删除 v19）更新动作库章节，`loader.py`/`graph.py`/`tests/test_agent_personas.py` 同步。
 5. 测试与文档：`tests/test_training_library.py` 重写为 12 项，全量 `653 passed`；SW 缓存升 `sh-static-v18`；同步更新 README、ARCHITECTURE、API_REFERENCE、数据库建表设计、AI_ARCHITECTURE、FRONTEND_GUIDELINES 与本节。
+
+## V2.87 职责拆分与提示词维护入口收口（已实现，2026-12-26）
+
+**目标**：角色提示词只承担角色职责与路由，健身计划细则统一由 `custom_fitness_plan` 技能承担；提示词维护统一收口到管理员页面，数据库成为唯一真源。
+
+### 实现要点
+
+1. 行动版角色提示词（生产库 v3，模板 `persona_training_coach_action_v2.txt`，删除旧 v1 文件与映射）：基于管理员在 `/system/personas` 调整后的 v2，删除「计划连续性」整节与“动作来源固定为动作库”的展开描述，改为职责路由——动作来源、分化判断、同部位回看、动作轮换等计划细则由「定制健身计划」技能承担，角色层不重复展开、不排版、不查动作库选动作、不直接调计划写工具；保留“只拉最近 2 个月”“触发情形”“续调”“确认落库”等角色层规则。
+2. 计划技能 `custom_fitness_plan`（生产库 v8，`SKILL.md` 模板同步）：承担全部计划细则；取数窗口统一为“最近 2–4 周（最长 2 个月）”（原第二步“最近 10 天”与第三/四步“2–4 周”不一致）；分化补充“数据不足再看档案里的频率与偏好，仍判断不了再问一句或补最久没练的部位”；`search_knowledge` 标注“无该工具时跳过”（行动版已不勾选知识库检索工具）。
+3. 单一维护入口：数据库（`/system/personas`、`/system/skills`）为唯一真源。`scripts/seed_agent_personas.py` 改为仅对缺失角色按模板建 v1，已存在角色一律跳过（不覆盖提示词、名称/描述/排序/状态与授权）；`scripts/seed_agent_skills.py` 对已存在的提示词技能一律跳过（正文与元数据以数据库为准），代码技能仍只同步 `kind` 与代码版本；`persona_*.txt` / `SKILL.md` 仅作首次初始化模板。种子内两个健身教练模板配置同步为页面当前配置（`COACH_ACTION_TOOLS` / `COACH_ACTION_SKILLS`、`COACH_QA_TOOLS` / `COACH_QA_SKILLS`，名称“健身教练_行动版 / 健身教练_问答版”）。
+4. 测试与文档：`tests/test_agent_personas.py` 更新行动版/问答版断言并新增 `test_seed_personas_only_initializes_missing`；`tests/test_system_skills.py` 新增 `test_seed_does_not_overwrite_existing_prompt_skill`；同步 `AI_ARCHITECTURE.md`、`README.md` 与本节。
 
 ## V2.86 健身教练行动版与问答版（已实现，2026-12-24）
 

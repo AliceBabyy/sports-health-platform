@@ -333,7 +333,7 @@ def test_platform_persona_prompts_fit_definition_limit():
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
         "persona_training_coach.v8",
-        "persona_training_coach_action.v1",
+        "persona_training_coach_action.v2",
         "persona_training_coach_qa.v1",
         "persona_health_profile_test.v3",
     ):
@@ -370,36 +370,38 @@ def test_training_coach_prompt_routes_plan_writes_to_skill():
 
 
 def test_training_coach_action_prompt_and_grants():
-    """行动版：不配知识库，计划仍只走定制健身计划技能，工具与技能沿用健身教练现有勾选。"""
-    from scripts.seed_agent_personas import PLATFORM_PERSONAS
+    """行动版：角色层只做路由，计划细则全部交给定制健身计划技能；模板配置与页面当前配置一致。"""
+    from scripts.seed_agent_personas import (
+        COACH_ACTION_SKILLS, COACH_ACTION_TOOLS, PLATFORM_PERSONAS,
+    )
 
-    prompt = load_system_prompt("persona_training_coach_action.v1")
+    prompt = load_system_prompt("persona_training_coach_action.v2")
     assert "skill_custom_fitness_plan" in prompt
     assert "角色层不自己排版计划" in prompt
-    assert "最近 2–4 周" in prompt
-    assert "最临近的 2 次同部位" in prompt
-    assert "相邻 2–3 次同部位" in prompt
-    assert "不配置内置知识库" in prompt
-    assert "不要调用 search_knowledge" in prompt
+    assert "统一由「定制健身计划」技能承担" in prompt
+    assert "最近2个月" in prompt
     assert "skill_tanchengyi_fitness" in prompt
+    # 计划连续性等细则归计划技能，角色提示词不重复承载
+    for detail in ("最近 2–4 周", "最临近的 2 次同部位", "相邻 2–3 次同部位", "计划连续性"):
+        assert detail not in prompt
     for leaked in ("exercise_name", "warm_up"):
         assert leaked not in prompt
 
     by_key = {item["key"]: item for item in PLATFORM_PERSONAS}
-    base, action, qa = by_key["training_coach"], by_key["training_coach_action"], by_key["training_coach_qa"]
-    assert action["prompt_id"] == "persona_training_coach_action.v1"
-    assert action["tool_grants"] == base["tool_grants"]
-    assert action["skill_grants"] == base["skill_grants"]
+    action, qa = by_key["training_coach_action"], by_key["training_coach_qa"]
+    assert action["prompt_id"] == "persona_training_coach_action.v2"
+    assert action["tool_grants"] == COACH_ACTION_TOOLS
+    assert action["skill_grants"] == COACH_ACTION_SKILLS
     assert action["knowledge_grants"] == []
 
     assert qa["prompt_id"] == "persona_training_coach_qa.v1"
-    assert qa["skill_grants"] == []
+    assert qa["skill_grants"] == ["tanchengyi_fitness"]
 
 
 def test_training_coach_qa_prompt_and_grants():
-    """问答版：全部只读/交互工具 + 全部内置知识库，不含写入工具与平台技能。"""
+    """问答版：只读/交互工具 + 知识库，不含任何写入工具。"""
     from app.modules.agent.tools.catalog import tool_options
-    from scripts.seed_agent_personas import COACH_QA_KNOWLEDGE, COACH_QA_TOOLS, PLATFORM_PERSONAS
+    from scripts.seed_agent_personas import COACH_QA_KNOWLEDGE, COACH_QA_SKILLS, COACH_QA_TOOLS, PLATFORM_PERSONAS
 
     prompt = load_system_prompt("persona_training_coach_qa.v1")
     assert "只负责答疑" in prompt
@@ -414,15 +416,58 @@ def test_training_coach_qa_prompt_and_grants():
 
     kinds = {item["name"]: item["kind"] for item in tool_options()}
     qa = next(item for item in PLATFORM_PERSONAS if item["key"] == "training_coach_qa")
-    read_and_interaction = {name for name, kind in kinds.items() if kind in ("read", "interaction")}
     write_tools = {name for name, kind in kinds.items() if kind == "write"}
-    assert set(qa["tool_grants"]) == read_and_interaction
-    assert set(COACH_QA_TOOLS) == read_and_interaction
+    assert set(qa["tool_grants"]) == set(COACH_QA_TOOLS)
+    assert set(qa["tool_grants"]) == {
+        "ask_user", "get_body_measurements", "get_cycle_records", "get_fitness_records",
+        "get_knowledge_chunks", "get_note_chunks", "get_notes", "get_profile_info",
+        "get_skill_chunks", "get_state_records", "get_training_library",
+        "get_workout_summary", "search_knowledge", "search_skill_knowledge",
+    }
     assert not (set(qa["tool_grants"]) & write_tools)
+    assert qa["skill_grants"] == COACH_QA_SKILLS
     assert qa["knowledge_grants"] == sorted(COACH_QA_KNOWLEDGE)
     assert set(qa["knowledge_grants"]) == {
         "fitness_principles", "nutrition_basics", "sex_differences", "sports_nutrition",
     }
+
+
+def test_seed_personas_only_initializes_missing(db):
+    """数据库是唯一维护入口：种子对已存在的角色一律跳过，不覆盖页面改过的提示词/授权/状态。"""
+    from datetime import datetime
+
+    from app.modules.agent.models import AgentPersona, AgentPersonaVersion
+    from scripts.seed_agent_personas import seed as seed_personas
+
+    persona = AgentPersona(
+        scope="system", owner_user_id=None, persona_key="nutrition",
+        name="管理员改过的营养师", description="页面上的定位", status="disabled",
+        sort_order=99, current_version_no=5, tool_grants=["ask_user"],
+        skill_grants=[], knowledge_grants=[],
+    )
+    db.add(persona)
+    db.flush()
+    db.add(AgentPersonaVersion(
+        persona_id=persona.id, version_no=5,
+        definition={"schema_version": 1, "prompt": "管理员在页面改过的提示词"},
+        definition_hash="custom-hash", created_by=None, published_at=datetime.now(),
+    ))
+    db.commit()
+
+    seed_personas(db)
+    db.expire_all()
+
+    kept = db.query(AgentPersona).filter_by(scope="system", persona_key="nutrition").one()
+    assert kept.name == "管理员改过的营养师"
+    assert kept.description == "页面上的定位"
+    assert kept.status == "disabled"
+    assert kept.sort_order == 99
+    assert kept.current_version_no == 5
+    assert kept.tool_grants == ["ask_user"]
+    assert db.query(AgentPersonaVersion).filter_by(persona_id=kept.id).count() == 1
+    # 缺失的内置角色仍会按模板补建
+    created = db.query(AgentPersona).filter_by(scope="system", persona_key="training_coach_action").one()
+    assert created.current_version_no == 1
 
 
 def test_prompt_v18_persona_block_and_older_removed():

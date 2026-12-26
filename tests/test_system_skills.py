@@ -207,6 +207,43 @@ def test_seed_does_not_overwrite_code_metadata(db):
     assert row.current_version_no == 1
 
 
+def test_seed_does_not_overwrite_existing_prompt_skill(db):
+    """数据库是唯一维护入口：已存在的提示词技能种子不再用文件正文覆盖。"""
+    payload = {
+        "key": "custom_fitness_plan",
+        "name": "定制健身计划",
+        "slash_alias": "定制健身计划",
+        "description": "管理员自定义描述",
+        "category": "fitness",
+        "kind": "prompt",
+        "status": "disabled",
+        "definition": {"schema_version": 1, "prompt": "管理员第一次改的提示词"},
+    }
+    created = service.create_system_skill(db, payload, None)
+    service.save_system_skill(db, created["id"], {
+        **payload, "definition": {"schema_version": 1, "prompt": "管理员在页面改后的提示词"},
+    }, None)
+
+    seed_agent_skills(db)
+    db.expire_all()
+
+    row = db.query(AgentSkill).filter(
+        AgentSkill.scope == "system", AgentSkill.skill_key == "custom_fitness_plan"
+    ).one()
+    assert row.name == "定制健身计划"
+    assert row.description == "管理员自定义描述"
+    assert row.status == "disabled"
+    assert row.current_version_no == 2
+    versions = (
+        db.query(AgentSkillVersion)
+        .filter(AgentSkillVersion.skill_id == row.id)
+        .order_by(AgentSkillVersion.version_no.asc())
+        .all()
+    )
+    assert [v.version_no for v in versions] == [1, 2]
+    assert versions[-1].definition["prompt"] == "管理员在页面改后的提示词"
+
+
 def test_delete_rejects_persona_reference(db):
     created = service.create_system_skill(db, _payload(), None)
     db.add(AgentPersona(

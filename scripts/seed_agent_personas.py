@@ -1,4 +1,8 @@
-"""平台内置角色种子（幂等）：营养师、电子私教、健康档案测试、健身教练（含行动版/问答版）。
+"""平台内置角色种子（仅初始化缺失项）：营养师、电子私教、健康档案测试、健身教练（含行动版/问答版）。
+
+数据库（管理员页面 /system/personas）是唯一维护入口：已存在的内置角色一律跳过，
+不覆盖提示词、名称/描述/排序/状态，也不覆盖工具/技能/知识库授权。
+这里只在下发新库/空库时按提示词模板创建缺失的角色及 v1。
 
 用法：
     python scripts/seed_agent_personas.py
@@ -61,27 +65,49 @@ TRAINING_COACH_TOOLS = [
     "delete_training_library_item",
 ]
 
-# 健身教练·问答版：全部只读工具 + 交互工具 ask_user，不含任何写入工具与平台技能
-COACH_QA_TOOLS = [
+# 健身教练·行动版：定计划与落地所需的读写工具 + 两个技能，不勾选任何知识库
+COACH_ACTION_TOOLS = [
     "ask_user",
-    "get_profile_info",
+    "create_training_library_item",
+    "create_training_plans",
+    "delete_training_library_item",
+    "delete_training_plans",
     "get_body_measurements",
-    "get_workout_summary",
-    "get_fitness_records",
-    "get_swim_records",
-    "get_dance_records",
-    "get_state_records",
     "get_cycle_records",
-    "get_notes",
-    "get_note_chunks",
-    "search_knowledge",
-    "get_knowledge_chunks",
-    "search_skill_knowledge",
-    "get_skill_chunks",
+    "get_fitness_records",
+    "get_profile_info",
+    "get_state_records",
     "get_training_library",
+    "get_workout_summary",
+    "import_sport_records",
+    "update_training_library_item",
+    "update_training_plans",
+    "update_training_records",
 ]
 
-# 健身教练·问答版：勾选全部内置知识库（不勾选任何写工具与平台技能）
+COACH_ACTION_SKILLS = ["custom_fitness_plan", "tanchengyi_fitness"]
+
+# 健身教练·问答版：只读工具 + 交互工具 ask_user，不勾选任何写入工具
+COACH_QA_TOOLS = [
+    "ask_user",
+    "get_body_measurements",
+    "get_cycle_records",
+    "get_fitness_records",
+    "get_knowledge_chunks",
+    "get_note_chunks",
+    "get_notes",
+    "get_profile_info",
+    "get_skill_chunks",
+    "get_state_records",
+    "get_training_library",
+    "get_workout_summary",
+    "search_knowledge",
+    "search_skill_knowledge",
+]
+
+COACH_QA_SKILLS = ["tanchengyi_fitness"]
+
+# 健身教练·问答版：勾选全部内置知识库
 COACH_QA_KNOWLEDGE = [
     "fitness_principles",
     "nutrition_basics",
@@ -115,22 +141,22 @@ PLATFORM_PERSONAS = [
     },
     {
         "key": "training_coach_action",
-        "name": "健身教练·行动版",
+        "name": "健身教练_行动版",
         "description": "围绕健身计划落地：定制与调整训练计划、维护动作库与训练记录",
-        "prompt_id": "persona_training_coach_action.v1",
+        "prompt_id": "persona_training_coach_action.v2",
         "sort_order": 6,
-        "tool_grants": TRAINING_COACH_TOOLS,
-        "skill_grants": ["custom_fitness_plan", "profile_fitness", "tanchengyi_fitness"],
+        "tool_grants": COACH_ACTION_TOOLS,
+        "skill_grants": COACH_ACTION_SKILLS,
         "knowledge_grants": [],
     },
     {
         "key": "training_coach_qa",
-        "name": "健身教练·问答版",
+        "name": "健身教练_问答版",
         "description": "只读健身数据与知识库，解答训练原理、动作要点与营养恢复问题",
         "prompt_id": "persona_training_coach_qa.v1",
         "sort_order": 7,
         "tool_grants": COACH_QA_TOOLS,
-        "skill_grants": [],
+        "skill_grants": COACH_QA_SKILLS,
         "knowledge_grants": COACH_QA_KNOWLEDGE,
     },
     {
@@ -150,60 +176,46 @@ def _hash(definition: dict) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def seed(db) -> None:
+    for item in PLATFORM_PERSONAS:
+        persona = (
+            db.query(AgentPersona)
+            .filter(AgentPersona.scope == "system", AgentPersona.persona_key == item["key"])
+            .first()
+        )
+        if persona is not None:
+            # 已存在的内置角色以数据库（/system/personas 页面维护）为准，种子不再覆盖。
+            print(f"已存在，跳过：{persona.name}（{item['key']}，v{persona.current_version_no}）")
+            continue
+
+        definition = {"schema_version": 1, "prompt": load_system_prompt(item["prompt_id"])}
+        errors, _ = validate_definition(definition)
+        if errors:
+            raise RuntimeError(
+                f"内置角色提示词不合法（{item['key']} / {item['prompt_id']}）：{errors}"
+            )
+        persona = AgentPersona(
+            scope="system", owner_user_id=None, persona_key=item["key"],
+            name=item["name"], description=item["description"],
+            status="active", sort_order=item["sort_order"], current_version_no=1,
+            tool_grants=item.get("tool_grants"),
+            skill_grants=item.get("skill_grants"),
+            knowledge_grants=item.get("knowledge_grants"),
+        )
+        db.add(persona)
+        db.flush()
+        db.add(AgentPersonaVersion(
+            persona_id=persona.id, version_no=1, definition=definition,
+            definition_hash=_hash(definition), created_by=None, published_at=datetime.now(),
+        ))
+        db.commit()
+        print(f"已创建：{persona.name}（{item['key']}，v1）")
+
+
 def main() -> None:
     db = SessionLocal()
     try:
-        for item in PLATFORM_PERSONAS:
-            definition = {"schema_version": 1, "prompt": load_system_prompt(item["prompt_id"])}
-            errors, _ = validate_definition(definition)
-            if errors:
-                raise RuntimeError(
-                    f"内置角色提示词不合法（{item['key']} / {item['prompt_id']}）：{errors}"
-                )
-            new_hash = _hash(definition)
-            persona = (
-                db.query(AgentPersona)
-                .filter(AgentPersona.scope == "system", AgentPersona.persona_key == item["key"])
-                .first()
-            )
-            if persona is None:
-                persona = AgentPersona(
-                    scope="system", owner_user_id=None, persona_key=item["key"],
-                    name=item["name"], description=item["description"],
-                    status="active", sort_order=item["sort_order"], current_version_no=None,
-                )
-                db.add(persona)
-                db.flush()
-            else:
-                persona.name = item["name"]
-                persona.description = item["description"]
-                persona.status = "active"
-                persona.sort_order = item["sort_order"]
-
-            if "tool_grants" in item:
-                persona.tool_grants = item["tool_grants"]
-            if "skill_grants" in item:
-                persona.skill_grants = item["skill_grants"]
-            if "knowledge_grants" in item:
-                persona.knowledge_grants = item["knowledge_grants"]
-
-            latest = db.query(AgentPersonaVersion).filter(
-                AgentPersonaVersion.persona_id == persona.id
-            ).order_by(AgentPersonaVersion.version_no.desc()).first()
-            if latest is not None and latest.definition_hash == new_hash:
-                latest.definition = definition
-                latest.published_at = latest.published_at or datetime.now()
-                persona.current_version_no = latest.version_no
-            else:
-                next_no = (latest.version_no + 1) if latest else 1
-                version = AgentPersonaVersion(
-                    persona_id=persona.id, version_no=next_no, definition=definition,
-                    definition_hash=new_hash, created_by=None, published_at=datetime.now(),
-                )
-                db.add(version)
-                persona.current_version_no = next_no
-            db.commit()
-            print(f"已就绪：{item['name']}（{item['key']}，v{persona.current_version_no}）")
+        seed(db)
     finally:
         db.close()
 

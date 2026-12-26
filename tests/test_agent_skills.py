@@ -296,6 +296,9 @@ def test_custom_fitness_plan_prompt_skill_definition():
     assert "最临近的 2 次同部位" in prompt
     assert "相邻 2 次同部位" in prompt
     assert "用户明确确认才调用一次" in prompt
+    # 技能正文按纯 txt 文本渲染：不使用 Markdown 标题、加粗、行内代码、表格或链接语法
+    for md_token in ("`", "**", "# ", "| ---", "]("):
+        assert md_token not in prompt
 
 
 def test_prompt_skill_create_publish_and_execute(db):

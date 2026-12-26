@@ -70,6 +70,7 @@ AI 能力分为两种运行方式：
 | V2.73 健身动作多行负荷 | `training_records_items` 的 `weight_kg`/`sets`/`reps` 拆到子表 `training_records_item_groups`（一个动作 1:N 多行负荷），旧数据 1:1 回填并合并相邻同名动作；接口 `items[].groups[]`（入参兼容旧平铺写法）、Excel/JSON/AI 导入（提示词升 `sport_import_training.v5`，旧 v4 删除）、Agent 写工具、双端表单/详情/总览/训练模式与文档全链路同步 | 已实现 |
 | V2.86 健身教练行动版与问答版 | 新增两个独立内置角色：`training_coach_action`（健身教练·行动版，沿用健身教练的读写工具与技能勾选、不勾选任何知识库，专注定计划与落地）与 `training_coach_qa`（健身教练·问答版，全部只读工具 + `ask_user` + 全部内置知识库，不选任何写工具与技能，专注健身答疑）；提示词 `persona_training_coach_action.v1` / `persona_training_coach_qa.v1`，种子与测试同步 | 已实现 |
 | V2.87 职责拆分与维护入口收口 | 行动版角色提示词只留职责路由（计划连续性、动作来源、同部位回看、动作轮换等计划细则统一由 `custom_fitness_plan` 技能承担）；计划技能统一取数窗口为最近 2–4 周（最长 2 个月）、补分化兜底与无 `search_knowledge` 时跳过；角色/提示词技能种子改为仅初始化缺失项，数据库（`/system/personas`、`/system/skills`）成为唯一真源 | 已实现 |
+| V2.88 custom_fitness_plan 提示词优化 | 重写计划技能提示词为纯 txt 分节文本（去掉 Markdown 表格/反引号/加粗，恢复正常换行并修正 v8 被压平成单行的问题）；统一编号结构、压缩冗余、档位与目标参数改为逐条说明，规则与工具字段保持不变 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1104,6 +1105,17 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 管理员侧：`GET /system/training-library` 页面与 `/api/system/training-library` 6 个接口（列表/新建/上传图片/详情/更新/删除），`Depends(get_admin_user)` + 前缀门禁；图片复用 `normalize_image` 转 WebP 主图 + 缩略图写 `media/exercises/`，公开只读路由 `GET /media/exercises/{filename}`；替换/删除时清理孤儿文件；`docker-compose.yml` 挂载 `./media`，备份脚本同步打包 `sh-media-*.tar`。
 4. AI：`get_training_library` 新增 `scope`，`update_training_library_item` 新增 `favorited`，官方动作只读、新建进入「我的自定义动作」；`agent_chat.v20`（删除 v19）更新动作库章节，`loader.py`/`graph.py`/`tests/test_agent_personas.py` 同步。
 5. 测试与文档：`tests/test_training_library.py` 重写为 12 项，全量 `653 passed`；SW 缓存升 `sh-static-v18`；同步更新 README、ARCHITECTURE、API_REFERENCE、数据库建表设计、AI_ARCHITECTURE、FRONTEND_GUIDELINES 与本节。
+
+## V2.88 custom_fitness_plan 提示词优化（已实现，2026-12-26）
+
+**目标**：技能正文按纯 txt 文本渲染，不使用 Markdown 或富文本语法；同时优化结构、可读性与规则一致性。
+
+### 实现要点
+
+1. 格式：去掉全部 Markdown 语法（标题、表格竖线与分隔行、行内反引号、加粗、链接），改为「【小节名】+ 数字编号/（1）（2）」的纯文本结构，保留正常换行；修正 V2.87 同步时换行被压平成单行的问题。
+2. 优化：档位、目标次数/RPE、时长与动作数、工具路由均改为逐条可读的纯文本说明；统一术语（训练目标、可用时长、动作模式），压缩重复表述，正文控制在 4000 字上限以内（当前约 3926 字）。
+3. 规则保持不变：动作来源硬规则、唯一动作库、最近 2–4 周（最长 2 个月）取数窗口、分化/缺口/难度/顺序/限制、动作轮换、渐进、输出格式、保存前自检、工具路由、写库规则、补问边界。
+4. 测试与文档：`tests/test_agent_skills.py` 增加“技能正文不含 Markdown 语法”断言；同步 `SKILL.md` 模板与本节；生产库计划技能升至 v9 并重启 app 刷新系统技能图缓存。
 
 ## V2.87 职责拆分与提示词维护入口收口（已实现，2026-12-26）
 

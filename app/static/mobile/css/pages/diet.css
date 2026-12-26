@@ -115,6 +115,7 @@
 .mobile-view .diet-category-chips { display: flex; flex-wrap: nowrap; gap: 8px; margin: 10px 0 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .mobile-view .diet-category-chips::-webkit-scrollbar { display: none; }
 .mobile-view .diet-chip-custom { border-style: dashed; flex: none; }
+.mobile-view .diet-chip-favorite { border-style: dashed; flex: none; }
 .mobile-view .diet-subcategory-chips[hidden] { display: none !important; }
 .mobile-view .diet-subcategory-chips {
   margin-top: -2px; padding: 2px 0 2px 8px; border-left: 2px solid #e6ebec;
@@ -132,6 +133,9 @@
 .mobile-view .diet-result-sub { font-size: 12px; color: #9aa1a4; }
 .mobile-view .diet-result-kcal { font-size: 13px; color: #41474a; }
 .mobile-view .diet-result-add { width: 34px; height: 34px; background: var(--m-accent-soft); color: var(--m-accent-deep); font-size: 20px; }
+.mobile-view .diet-result-fav { width: 34px; height: 34px; font-size: 20px; }
+.mobile-view .diet-result-fav:hover { background: transparent; color: #b6bfc2; }
+.mobile-view .diet-result-fav.is-fav { background: #fff6e0; color: #e5a11c; }
 .mobile-view .diet-results-empty { padding: 28px 14px; font-size: 13px; }
 .mobile-view .diet-add-foot { margin-top: 12px; }
 .mobile-view .diet-add-foot .btn { min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13px; }

@@ -29,6 +29,8 @@
     browseSubCategory: '',
     categories: [],
     customCount: 0,
+    favoriteCount: 0,
+    favBusy: {},
     results: [],
     searchTimer: null,
     loadSeq: 0,
@@ -496,6 +498,8 @@
       '" data-scope="all">全部</button>';
     html += '<button type="button" class="diet-chip diet-chip-custom' + (state.browseScope === 'custom' ? ' is-active' : '') +
       '" data-scope="custom">我的自定义' + (state.customCount ? ' ' + state.customCount : '') + '</button>';
+    html += '<button type="button" class="diet-chip diet-chip-favorite' + (state.browseScope === 'favorite' ? ' is-active' : '') +
+      '" data-scope="favorite">我的收藏' + (state.favoriteCount ? ' ' + state.favoriteCount : '') + '</button>';
     var activeCategory = null;
     state.categories.forEach(function (c) {
       var active = state.browseScope === 'all' && state.browseCategory === c.name;
@@ -533,11 +537,13 @@
     if (food.is_custom) subParts.push('自定义');
     if (matchedBy) subParts.push('命中' + matchedBy);
     var kcal = food.energy_kcal == null ? '—' : fmtInt(food.energy_kcal);
+    var fav = !!food.is_favorited;
     return '<div class="diet-result" data-pick="' + food.id + '">' +
       '<div class="diet-result-main"><div class="diet-result-name">' + esc(food.name) + '</div>' +
       '<div class="diet-result-sub">' + esc(subParts.join(' · ') || '—') + '</div></div>' +
       '<div class="diet-result-kcal">' + kcal + '<span> kcal/100g</span></div>' +
-      '<button type="button" class="diet-result-add" data-pick="' + food.id + '" aria-label="选择 ' + esc(food.name) + '">＋</button></div>';
+      '<button type="button" class="diet-result-add" data-pick="' + food.id + '" aria-label="选择 ' + esc(food.name) + '">＋</button>' +
+      '<button type="button" class="diet-result-fav' + (fav ? ' is-fav' : '') + '" data-fav="' + food.id + '" aria-pressed="' + (fav ? 'true' : 'false') + '" aria-label="' + (fav ? '取消收藏 ' : '收藏 ') + esc(food.name) + '">' + (fav ? '★' : '☆') + '</button></div>';
   }
 
   function renderResults(list, emptyHtml) {
@@ -582,10 +588,13 @@
       state.results = data.list || [];
       state.categories = data.categories || [];
       state.customCount = data.custom_count || 0;
+      state.favoriteCount = data.favorite_count || 0;
       renderCategoryChips();
       if (!state.results.length) {
         if (scope === 'custom') {
           renderResults([], '还没有自定义食物<br><button type="button" class="btn btn-sm btn-primary diet-empty-create" data-create-from-q="1">＋ 新建自定义食物</button>');
+        } else if (scope === 'favorite') {
+          renderResults([], '还没有收藏食物<br>点击食物右侧的 ☆ 即可收藏');
         } else {
           renderResults([], '该分类下暂无食物');
         }
@@ -607,6 +616,44 @@
       setStep('portion');
     } catch (err) {
       App.toast(err.message || '加载食物失败', true);
+    }
+  }
+
+  async function toggleFavorite(foodId) {
+    var id = Number(foodId);
+    if (!id || state.favBusy[id]) return;
+    var food = null;
+    state.results.forEach(function (it) { if (it.id === id) food = it; });
+    if (!food) return;
+    var wasFav = !!food.is_favorited;
+    state.favBusy[id] = true;
+    var resultsEl = $('dietSearchResults');
+    var btn = resultsEl ? resultsEl.querySelector('[data-fav="' + id + '"]') : null;
+    if (btn) btn.disabled = true;
+    try {
+      var res = await App.api('/api/diet/foods/' + id + '/favorite', { method: wasFav ? 'DELETE' : 'POST' });
+      var favorited = !!(res && res.favorited);
+      food.is_favorited = favorited;
+      var currentBtn = resultsEl ? resultsEl.querySelector('[data-fav="' + id + '"]') : null;
+      if (currentBtn) {
+        currentBtn.classList.toggle('is-fav', favorited);
+        currentBtn.textContent = favorited ? '★' : '☆';
+        currentBtn.setAttribute('aria-pressed', favorited ? 'true' : 'false');
+        currentBtn.setAttribute('aria-label', (favorited ? '取消收藏 ' : '收藏 ') + (food.name || ''));
+      }
+      if (state.browseScope === 'favorite' && !state.searchQ && !favorited) {
+        await browseFoods();
+      } else {
+        if (favorited !== wasFav) state.favoriteCount = Math.max(0, state.favoriteCount + (favorited ? 1 : -1));
+        renderCategoryChips();
+      }
+      App.toast(favorited ? '已收藏' : '已取消收藏');
+    } catch (err) {
+      App.toast(err.message || '收藏操作失败', true);
+    } finally {
+      delete state.favBusy[id];
+      var doneBtn = resultsEl ? resultsEl.querySelector('[data-fav="' + id + '"]') : null;
+      if (doneBtn) doneBtn.disabled = false;
     }
   }
 
@@ -1499,6 +1546,11 @@
     }
 
     $('dietSearchResults').addEventListener('click', function (e) {
+      var favBtn = e.target.closest('[data-fav]');
+      if (favBtn) {
+        toggleFavorite(favBtn.dataset.fav);
+        return;
+      }
       var createBtn = e.target.closest('[data-create-from-q]');
       if (createBtn) {
         openCustom(state.searchQ || '', null);

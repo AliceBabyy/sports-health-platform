@@ -92,6 +92,7 @@
 .diet-search-input { width: 100%; }
 .diet-category-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
 .diet-chip-custom { border-style: dashed; }
+.diet-chip-favorite { border-style: dashed; }
 .diet-subcategory-chips { margin-top: -2px; padding: 2px 0 2px 8px; border-left: 2px solid var(--line-soft); }
 .diet-subcategory-chips[hidden] { display: none !important; }
 .diet-subcategory-chips .diet-chip { font-size: 12px; padding: 4px 10px; background: #f7f8f8; }
@@ -111,6 +112,15 @@
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
 }
 .diet-result-add:hover { background: var(--mint); color: #fff; }
+.diet-result-fav {
+  flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%;
+  background: transparent; color: #b6bfc2; font-size: 18px; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: color .12s, background .12s;
+}
+.diet-result-fav:hover { background: #fff6e0; color: #e5a11c; }
+.diet-result-fav.is-fav { background: #fff6e0; color: #e5a11c; }
+.diet-result-fav:disabled { opacity: .55; cursor: default; }
 .diet-results-empty { padding: 26px 16px; text-align: center; font-size: 13px; line-height: 1.8; color: var(--muted); }
 .diet-empty-create { margin-top: 8px; }
 

@@ -1078,6 +1078,8 @@ def test_templates_navigation_and_static_assets():
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
                    "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物",
                    "fitAiInput", "compositionend", "e.ctrlKey", "resetAiInputBox",
+                   "toggleFavorite", "favoriteCount", "data-fav", "diet-result-fav",
+                   'data-scope="favorite"', "我的收藏", "/favorite",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
@@ -1087,7 +1089,7 @@ def test_templates_navigation_and_static_assets():
     for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
                      ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
-                     ".diet-ai-input", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
+                     ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑

@@ -123,7 +123,7 @@
       var sourceLabel = SOURCE_LABELS[food.source] || food.source || '未知';
       var sourceTag = '<span class="sd-tag' + (food.source === 'official' ? ' sd-tag-official' : '') + '">' + esc(sourceLabel) + '</span>';
       var catText = (food.category_l1 || '未分类') + (food.category_l2 ? ' · ' + food.category_l2 : '');
-      var aliasHtml = aliasText ? '<div class="sd-alias">' + (food.english_name ? esc(food.english_name) : '') + (food.english_name && food.category_l2 ? ' · ' : '') + (food.category_l2 ? '二级：' + esc(food.category_l2) : '') + '</div>' : '';
+      var aliasHtml = food.english_name ? '<div class="sd-alias">' + esc(food.english_name) + '</div>' : '';
       if (isMobile) {
         rowsHtml += '<div class="sd-item">' +
           '<div class="sd-item-top">' +

@@ -1256,6 +1256,7 @@ def test_official_food_and_favorites_migration_and_templates():
         "confirmDialog", "dec1", "category_l1", "category_l2", "App.openModal", "App.closeModal",
     ):
         assert marker in js_text
+    assert "aliasText" not in js_text
     for selector in (".sd-modal", ".sd-form-grid", ".sd-ai-toggle", ".sd-ai-panel", ".sd-ai-preview", ".sd-ai-grid", ".sd-ai-input"):
         assert selector in (ROOT / "app/static/css/pages/system_diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/system_diet.css").read_text(encoding="utf-8")

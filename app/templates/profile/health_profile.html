@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}健康档案 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/health_profile.css?v=20261219e">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/health_profile.css?v=20261226a">{% endblock %}
 {% block content %}
 <div class="page-head hp-page-head">
   <div class="hp-page-title">
     <h1>健康档案</h1>
-    <div class="page-desc">每个专项分开记录；点「新增/编辑」打开弹窗，修改或删除问题与回答，也可自定义添加新问题。</div>
+    <div class="page-desc">每个专项分开记录；空档案可点「测试并填写」让 AI 逐题测试，也可以手动填写；已建立的档案可编辑或重新测试。</div>
   </div>
   {% if filled %}
   <button class="btn btn-sm hp-clear" id="hpClear" type="button">清空档案</button>
@@ -51,9 +51,9 @@
         </div>
       </div>
       <span class="hp-status{% if c.filled %} is-filled{% endif %}">{{ "已建立" if c.filled else "待建立" }}</span>
-      <button class="btn btn-sm hp-edit" type="button" data-action="open">
-        <span class="hp-btn-plus" aria-hidden="true">+</span>新增/编辑
-      </button>
+      {% if c.filled %}
+      <button class="btn btn-sm hp-edit" type="button" data-action="open">编辑</button>
+      {% endif %}
     </div>
 
     {% if c.filled %}
@@ -67,8 +67,14 @@
     </div>
     {% else %}
     <div class="hp-empty-card">
-      <p>还没有这个专项的记录。可以从空白开始提问，也可以直接写下自己的问题和回答。</p>
-      <div class="hp-empty-tip">题数不限；保存后显示在卡片里，可随时继续追加</div>
+      <p>还没有这个专项的记录。可以让 AI 按这个专项逐题测试，答完自动写入档案；也可以直接手动填写。</p>
+      <div class="hp-empty-actions">
+        <button class="btn btn-primary hp-test-btn" type="button" data-action="test">
+          <svg class="hp-test-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/></svg>
+          测试并填写
+        </button>
+        <button class="btn hp-manual-btn" type="button" data-action="open">手动填写</button>
+      </div>
     </div>
     {% endif %}
   </section>
@@ -84,7 +90,13 @@
     </div>
     <div class="hp-modal-body" id="hpModalBody"></div>
     <div class="hp-modal-foot">
-      <span class="hp-modal-count" id="hpModalCount"></span>
+      <div class="hp-foot-left">
+        <span class="hp-modal-count" id="hpModalCount"></span>
+        <button class="hp-retest" type="button" id="hpRetest" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.1"/><path d="M20 4.5V11h-6.2"/></svg>
+          重新测试
+        </button>
+      </div>
       <div class="hp-modal-actions">
         <button class="btn" type="button" data-close="hpModal">取消</button>
         <button class="btn btn-primary" type="button" id="hpSave">保存</button>
@@ -97,5 +109,5 @@
 <script>
   window.INIT_HP_CARDS = {{ cards | tojson }};
 </script>
-<script src="/static/js/health_profile.js?v=20261219e"></script>
+<script src="/static/js/health_profile.js?v=20261226a"></script>
 {% endblock %}

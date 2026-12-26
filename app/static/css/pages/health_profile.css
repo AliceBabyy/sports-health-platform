@@ -391,3 +391,53 @@
 @media (max-width: 768px) {
   .hp-modal-close { top: 4px; right: 6px; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
+
+/* 空档案：测试并填写 / 手动填写；弹窗底部：小号「重新测试」 */
+.hp-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.hp-empty-actions .btn { min-height: 34px; }
+.hp-test-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.hp-test-ico { width: 14px; height: 14px; flex: none; }
+.hp-manual-btn { font-size: 12.5px; }
+
+.hp-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.hp-retest {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hp-retest[hidden] { display: none; }
+.hp-retest svg { width: 12px; height: 12px; flex: none; }
+.hp-retest:hover { color: var(--color-accent-strong); }
+
+@media (max-width: 720px) {
+  .hp-foot-left { width: 100%; justify-content: space-between; }
+  .hp-retest { min-height: 32px; padding: 4px 2px; }
+  .hp-empty-actions .btn { min-height: 38px; }
+  .hp-test-btn { flex: 1; justify-content: center; }
+}

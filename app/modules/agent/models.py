@@ -26,6 +26,8 @@ from database import Base
 DEFAULT_TITLE = "新会话"
 TITLE_MAX_CHARS = 64
 AUTO_TITLE_LEN = 12
+CONVERSATION_SOURCES = ("chat", "profile_test")
+PROFILE_TEST_MODES = ("create", "retest")
 
 
 class AgentConversation(Base):
@@ -34,6 +36,16 @@ class AgentConversation(Base):
         CheckConstraint(
             "((persona_id IS NULL) = (persona_version_no IS NULL))",
             name="ck_agent_conversations_persona",
+        ),
+        CheckConstraint(
+            "source IN ('chat', 'profile_test')",
+            name="ck_agent_conversations_source",
+        ),
+        CheckConstraint(
+            "(source = 'chat' AND profile_skill_key IS NULL AND profile_test_mode IS NULL) "
+            "OR (source = 'profile_test' AND profile_skill_key IS NOT NULL "
+            "AND profile_test_mode IN ('create', 'retest'))",
+            name="ck_agent_conversations_profile_test",
         ),
         Index("ix_agent_conversations_user_last", "user_id", text("last_message_at DESC")),
         Index(
@@ -64,6 +76,18 @@ class AgentConversation(Base):
     )
     thread_id: Mapped[UUID] = mapped_column(
         Uuid, nullable=False, unique=True, comment="LangGraph 线程 ID（checkpointer 键）",
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="chat", server_default="chat",
+        comment="会话来源：chat=普通/角色会话，profile_test=健康档案专项测试会话",
+    )
+    profile_skill_key: Mapped[str | None] = mapped_column(
+        String(48), nullable=True,
+        comment="档案测试会话绑定的专项 skill_key（仅 source=profile_test 有值）",
+    )
+    profile_test_mode: Mapped[str | None] = mapped_column(
+        String(16), nullable=True,
+        comment="档案测试模式：create=首次测试填写，retest=重新测试并整体替换旧档案",
     )
     last_message_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, comment="最近消息时间（列表排序冗余）",

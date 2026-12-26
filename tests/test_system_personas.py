@@ -35,7 +35,7 @@ def _user(db, username="admin"):
     return row
 
 
-def test_system_persona_allows_profile_grants_on_any_role(db):
+def test_system_persona_rejects_hidden_profile_skill_grants(db):
     from app.modules.agent.models import AgentSkill, AgentSkillVersion
 
     row = AgentSkill(
@@ -51,13 +51,12 @@ def test_system_persona_allows_profile_grants_on_any_role(db):
     ))
     db.commit()
 
-    created = service.create_system_persona(db, _payload(
-        key="nutrition_test", name="营养测试",
-        tool_grants=["save_health_profile_aspect"],
-        skill_grants=["profile_goal"],
-    ), None)
-    assert created["effective_tools"] == ["save_health_profile_aspect"]
-    assert created["effective_skills"] == ["profile_goal"]
+    with pytest.raises(service.PersonaValidationError):
+        service.create_system_persona(db, _payload(
+            key="nutrition_test", name="营养测试",
+            tool_grants=["save_health_profile_aspect"],
+            skill_grants=["profile_goal"],
+        ), None)
 
 
 def test_create_and_list_system_persona(db):
@@ -132,8 +131,9 @@ def test_delete_system_persona_rejects_used_role(db):
     assert exc.value.status == 409
 
 
-def test_system_persona_can_grant_profile_skill_to_named_role(db):
+def test_profile_skill_only_visible_in_profile_test_scope(db):
     from app.modules.agent.models import AgentSkill, AgentSkillVersion
+    from app.modules.agent.skills.registry import available_skills
 
     row = AgentSkill(
         scope="system", skill_key="profile_goal", name="测试-目标档案",
@@ -148,33 +148,9 @@ def test_system_persona_can_grant_profile_skill_to_named_role(db):
     ))
     db.commit()
 
-    created = service.create_system_persona(db, _payload(
-        key="health_profile_test", name="档案测试",
-        tool_grants=["get_profile_info", "save_health_profile_aspect"],
-        skill_grants=["profile_goal"],
-    ), None)
-    assert created["effective_tools"] == [
-        "get_profile_info", "save_health_profile_aspect",
-    ]
-    assert created["effective_skills"] == ["profile_goal"]
+    assert available_skills(db, 0, "health_profile_test", skill_grants=frozenset({"profile_goal"})) == []
+    assert available_skills(db, 0, "nutrition", skill_grants=frozenset({"profile_goal"})) == []
+    keys = [item.key for item in available_skills(db, 0, "profile_test", skill_grants=frozenset({"profile_goal"}))]
+    assert keys == ["profile_goal"]
 
-    tools = [
-        SimpleNamespace(name="get_profile_info"),
-        SimpleNamespace(name="save_health_profile_aspect"),
-        SimpleNamespace(name="skill_demo"),
-    ]
-    persona = SimpleNamespace(
-        key="nutrition",
-        tool_grants=frozenset({"get_profile_info"}),
-        skill_grants=frozenset({"demo"}),
-    )
-    assert [tool.name for tool in tools_for_persona(tools, persona)] == [
-        "get_profile_info", "skill_demo",
-    ]
-    assert persona_graph_fingerprint(persona).startswith("nutrition:g")
 
-    empty = SimpleNamespace(
-        key="nutrition", tool_grants=frozenset(), skill_grants=frozenset(),
-    )
-    assert tools_for_persona(tools, empty) == []
-    assert persona_graph_fingerprint(empty).startswith("nutrition:g")

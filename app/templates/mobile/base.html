@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="/static/mobile/css/base.css?v=20261226b">
 <link rel="stylesheet" href="/static/mobile/css/layout.css?v=20261219e">
 {% block extra_css %}{% endblock %}
-<link rel="stylesheet" href="/static/mobile/css/ui-v3.css?v=20261226f">
+<link rel="stylesheet" href="/static/mobile/css/ui-v3.css?v=20261226h">
 </head>
 <body class="mobile-view{{ ' records-focus' if request.query_params.get('records') == '1' else '' }}" data-active="{{ active|default('') }}">
 {% if user is defined and user %}
@@ -46,7 +46,7 @@
 </div>
 
 <!-- 手机端壳层脚本：独立于桌面 common.js；业务页面脚本暂共用 /static/js -->
-<script src="/static/mobile/js/app.js?v=20261226a"></script>
+<script src="/static/mobile/js/app.js?v=20261226b"></script>
 <script src="/static/mobile/js/advice.js?v=20261226a"></script>
 {% block extra_js %}{% endblock %}
 <script>

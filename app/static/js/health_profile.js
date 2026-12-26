@@ -6,6 +6,7 @@
   const sub = document.getElementById('hpModalSub');
   const count = document.getElementById('hpModalCount');
   const saveBtn = document.getElementById('hpSave');
+  const retestBtn = document.getElementById('hpRetest');
   const clearBtn = document.getElementById('hpClear');
   const cards = Array.isArray(window.INIT_HP_CARDS) ? window.INIT_HP_CARDS : [];
   const CARD_BY_KEY = new Map(cards.map(function (card) { return [card.skill_key, card]; }));
@@ -133,6 +134,7 @@
       aspects: data.aspects || [],
       questions: questionFromCard(data),
     };
+    if (retestBtn) retestBtn.hidden = !state.setId;
     title.textContent = (state.setId ? '编辑档案 · ' : '新增档案 · ') + state.skillName;
     sub.textContent = state.setId
       ? '已有 ' + state.questions.length + ' 题；可修改、删除问题与回答，也可以在末尾继续添加。'
@@ -194,11 +196,49 @@
     }
   }
 
+  /* 开启一次专项测试会话（create=空档案测试并填写，retest=清空整套重新测试），随后进入答题页 */
+  async function startTest(skillKey, skillName, mode, triggerBtn) {
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+      const res = await App.api('/api/profile/health-profile/test-sessions', {
+        method: 'POST',
+        body: { skill_key: skillKey, mode: mode },
+      });
+      if (res && res.url) {
+        location.href = res.url;
+        return;
+      }
+      App.toast('未能开启测试', true);
+    } catch (err) {
+      App.toast(err.message, true);
+    } finally {
+      if (triggerBtn) triggerBtn.disabled = false;
+    }
+  }
+
+  async function retestCurrent() {
+    if (!state) return;
+    const ok = await App.confirmDialog({
+      title: '重新测试 · ' + state.skillName,
+      message: '会清空「' + state.skillName + '」现有的全部问题与回答，由 AI 重新逐题测试，保存后整体替换旧档案，不可找回。',
+      confirmText: '重新测试',
+    });
+    if (!ok) return;
+    App.closeModal('hpModal');
+    await startTest(state.skillKey, state.skillName, 'retest', retestBtn);
+  }
+
   document.getElementById('hpGrid')?.addEventListener('click', function (e) {
+    const card = e.target.closest('.hp-card');
+    if (!card) return;
+    const testBtn = e.target.closest('[data-action="test"]');
+    if (testBtn) {
+      const data = CARD_BY_KEY.get(card.dataset.skillKey);
+      if (data) startTest(data.skill_key, data.name, 'create', testBtn);
+      return;
+    }
     const btn = e.target.closest('[data-action="open"]');
-    if (!btn) return;
-    const card = btn.closest('.hp-card');
-    if (card) openCard(card);
+    if (btn) openCard(card);
   });
 
   body?.addEventListener('click', function (e) {
@@ -215,6 +255,7 @@
     if (e.key === 'Escape' && modal?.classList.contains('open')) App.closeModal('hpModal');
   });
   saveBtn?.addEventListener('click', save);
+  retestBtn?.addEventListener('click', retestCurrent);
 
   clearBtn?.addEventListener('click', async function () {
     const ok = await App.confirmDialog({

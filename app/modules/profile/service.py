@@ -453,13 +453,14 @@ def save_health_profile_aspect(
     skill_key: str,
     questions: list[dict],
     answers: dict[str, str],
+    replace: bool = False,
 ) -> dict:
-    """健康档案测试专用：把一批 3~10 题合并进该专项当前档案。
+    """健康档案测试专用：把一批 3~10 题写入该专项当前档案。
 
-    单批仍按 3~10 题校验；已有档案时不再新建一套，而是：
-    - 标题一致的问题覆盖字段与答案（用户本次留空则保留原答案）；
-    - 新标题追加到末尾，题号顺延为 qN+1；
-    - 因此保存后的总题数可以超过 10，页面展示同一套持续累积的档案。
+    - replace=False（首次测试/补齐/更新）：已有档案时合并——
+      标题一致的问题覆盖字段与答案（用户本次留空则保留原答案）；新标题追加到末尾，
+      题号顺延为 qN+1；保存后的总题数可以超过 10。
+    - replace=True（重新测试）：先删掉该专项全部旧行，再用新一套问答整体替换，status=replaced。
     """
     skill = PROFILE_SKILL_MAP.get(skill_key)
     if skill is None:
@@ -477,14 +478,22 @@ def save_health_profile_aspect(
     except ValueError as exc:
         raise AppError(400, str(exc)) from exc
 
-    entries = _entries(db, user_id)
-    all_sets = questionnaire.sets_from_entries(entries)
+    if replace:
+        db.query(HealthProfile).filter(
+            HealthProfile.user_id == user_id,
+            HealthProfile.skill_key == skill_key,
+        ).delete(synchronize_session=False)
+        entries: list[HealthProfile] = []
+        all_sets: list[dict] = []
+    else:
+        entries = _entries(db, user_id)
+        all_sets = questionnaire.sets_from_entries(entries)
     latest = questionnaire.latest_set(all_sets, skill_key)
     generated_at = datetime.now()
 
     if latest is None:
         set_id = questionnaire.new_set_id()
-        status = "created"
+        status = "replaced" if replace else "created"
         for question in normalized:
             db.add(HealthProfile(
                 user_id=user_id,

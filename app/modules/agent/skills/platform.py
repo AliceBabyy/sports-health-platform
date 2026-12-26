@@ -49,13 +49,13 @@ class RecentSwimIn(BaseModel):
 
 
 class ProfileAspectIn(BaseModel):
-    """档案专项 skill 参数：只决定补缺口还是复核更新，不接收题目内容。"""
+    """档案专项 skill 参数：只决定补缺口、复核更新还是清空重测，不接收题目内容。"""
 
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["补齐", "更新"] = Field(
+    mode: Literal["补齐", "更新", "重新测试"] = Field(
         default="补齐",
-        description="补齐=只问未答或不足的题；更新=逐题复核已有答案，只问需要修正或新增的题",
+        description="补齐=只问未答或不足的题；更新=逐题复核已有答案；重新测试=清空整套重来，不参考旧答案，保存时整体替换旧档案",
     )
 
 

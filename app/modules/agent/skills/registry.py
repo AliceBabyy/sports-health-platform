@@ -10,8 +10,10 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.modules.agent.models import AgentSkill, AgentSkillVersion
+from app.modules.agent.profile_test import PROFILE_TEST_SCOPE_KEY
 from app.modules.agent.skills.definition import DefinitionInvalid, parse_definition
 from app.modules.agent.skills.platform import CODE_SKILLS
+from app.modules.profile.aspect_skills import PROFILE_SKILL_KEYS
 
 
 @dataclass(frozen=True)
@@ -72,8 +74,9 @@ def available_skills(
     """当前用户可用技能；角色显式 skill_grants 非空时按白名单过滤。
 
     skill_grants 为 NULL 时全部平台技能 + 当前用户自己的提示词技能都可用；
-    显式空数组表示该角色不使用任何技能。工具与技能不再按角色做硬限制。
-    ``include_restricted`` 仅保留为旧调用兼容参数，当前不影响结果。
+    显式空数组表示该角色不使用任何技能。
+    10 个健康档案专项技能只在健康档案测试会话（scope=profile_test）中可见，
+    普通/角色会话一律隐藏，避免绕过答题测试页调用。
     """
     rows = (
         db.query(AgentSkill)
@@ -91,6 +94,8 @@ def available_skills(
     for row in rows:
         skill = resolve_row(db, row)
         if skill is None:
+            continue
+        if skill.key in PROFILE_SKILL_KEYS and persona_key != PROFILE_TEST_SCOPE_KEY:
             continue
         if skill_grants is not None and skill.key not in skill_grants:
             continue

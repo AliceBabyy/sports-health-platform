@@ -18,6 +18,7 @@ PROMPTS = {
     "persona_training_coach_qa.v1": "persona_training_coach_qa_v1.txt",
     "persona_health_profile_test.v3": "persona_health_profile_test_v3.txt",
     "persona_health_profile_test_guard.v3": "persona_health_profile_test_guard_v3.txt",
+    "health_profile_test.v1": "health_profile_test_v1.txt",
     "skill_arg_parse.v1": "skill_arg_parse_v1.txt",
     "weekly_report.v1": "weekly_report_v1.txt",
     "monthly_report.v1": "monthly_report_v1.txt",

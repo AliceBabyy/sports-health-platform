@@ -6,13 +6,14 @@ from app.core.access import is_female
 from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
-from app.modules.profile import service
+from app.modules.profile import service, test_sessions
 from config import settings
-from app.modules.profile.aspect_skills import skill_name
+from app.modules.profile.aspect_skills import PROFILE_SKILL_MAP, skill_name
 from app.modules.profile.schemas import (
     AccountDeleteIn,
     HealthProfileIn,
     HealthProfileSetIn,
+    HealthProfileTestIn,
     PasswordChangeIn,
     ProfileUpdateIn,
 )
@@ -160,6 +161,26 @@ def update_health_profile_set(
     """页面编辑专项档案：可修改问题与答案，并在末尾追加新题。"""
     service.update_health_profile_page_set(db, user, set_id, payload.questions, payload.skill_key)
     return _health_profile_payload(db, user)
+
+
+@router.post("/health-profile/test-sessions")
+def create_health_profile_test_session(
+    payload: HealthProfileTestIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """开启一次健康档案专项测试会话：返回会话 id 与测试页地址，页面随后跳转答题页。"""
+    row = test_sessions.create_test_conversation(db, user, payload.skill_key, payload.mode)
+    skill = PROFILE_SKILL_MAP[row.profile_skill_key]
+    return {
+        "ok": True,
+        "conversation_id": row.id,
+        "skill_key": row.profile_skill_key,
+        "mode": row.profile_test_mode,
+        "title": test_sessions.test_page_title(row.profile_skill_key),
+        "slash_alias": skill["slash_alias"],
+        "url": f"/profile/health-profile/test/{row.id}",
+    }
 
 
 @router.delete("/health-profile")

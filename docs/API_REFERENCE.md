@@ -43,7 +43,7 @@
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
 | 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 8 | 9 |
 | 随记 notes | `/notes`、`/api/notes` | 1 | 8 | 9 |
-| 个人信息 profile | `/profile`、`/api/profile` | 2 | 10 | 12 |
+| 个人信息 profile | `/profile`、`/api/profile` | 3 | 11 | 14 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
@@ -224,8 +224,9 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /profile` | Query | `home`（可选；手机端为 `1` 时显示“我的”聚合页） | HTML 页面 | 默认账号资料页（基本资料、密码、注销；显示账号创建/更新时间）；手机端 `home=1` 显示健康档案、运动报告、全部记录与系统设置入口，桌面端忽略 |
-| `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套，未建立显示新增入口；点「新增/编辑」打开弹窗，可改问题、删除问题、改回答并追加新题 |
+| `GET /profile` | Query | `home`（可选；手机端为 `1` 时显示“我的”聚合页） | HTML 页面 | 默认账号资料页（基本资料、密码、注销；显示账号创建/更新时间）；手机端 `home=1` 显示运动报告、全部记录与系统设置入口（健康档案入口已迁至手机首页底部），桌面端忽略 |
+| `GET /profile/health-profile` | 无 | 无 | HTML 页面 | 健康档案页：固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）；已建立显示最近一套与「编辑」按钮，编辑弹窗底部带小号「重新测试」（清空整套重测）；未建立卡提供「测试并填写」「手动填写」两个入口 |
+| `GET /profile/health-profile/test/{conversation_id}` | 路径参数 | 路径 `conversation_id` | HTML 页面 | 健康档案专项测试答题页：一次 `source=profile_test` 会话的答题视图，只渲染 `ask_user` 问题卡片，无底部聊天输入框；校验会话归属、来源与生理期专项性别，不存在或越权 404 |
 | `POST /api/profile` | JSON | `display_name`（≤32，必填）、`gender`（`男`/`女`/空）、`age`（字符串，空或 1~120） | `{ok, display_name, gender, age, avatar_file_id, avatar_url}` | 更新基本资料，返回最新值供顶栏同步；`avatar_file_id` 可空，`avatar_url` 为头像缩略图地址或 null |
 | `POST /api/profile/avatar` | Multipart | `file`（JPG/PNG/WebP 单张，≤5MB） | `{ok, avatar_file_id, avatar_url}` | 上传并设置头像：复用 `/file` 的校验、去 EXIF、转 WebP 与缩略图；替换时删除旧头像记录与文件；`avatar_url` 固定为 `/file/{id}/thumb` |
 | `DELETE /api/profile/avatar` | 无 | 无 | `{ok, avatar_file_id, avatar_url}` | 移除头像并清理头像文件，界面回退为昵称首字；未设置头像时幂等成功，`avatar_file_id=null`、`avatar_url=null` |
@@ -236,6 +237,7 @@
 | `POST /api/profile/health-profile/sets` | JSON | `skill_key`、`questions[]{local_key(q1、q2...，≤64), aspect, label(≤48), hint(≤120), placeholder(≤120), max_length(50~255), answer(≤255)}`（至少 1 题，不设上限） | 同 GET | 页面新增专项：无该专项时建一套；已有最近一套时直接编辑；题号须从 q1 连续，aspect 须属于该专项，题目总数不设上限；题目重复/超限 400 |
 | `PUT /api/profile/health-profile/sets/{set_id}` | 路径参数 + JSON | 路径 `set_id`；体 `skill_key`（可空，必须与套一致）、`questions[]`（字段同上，可为空数组） | 同 GET | 页面编辑专项：提交的 q1..qN 整体覆盖该套（改问题与答案、追加），未出现在本次提交中的旧题行会被删除；`questions=[]` 时删除整套；不创建新套；`set_id` 不存在或越权 400 |
 | `DELETE /api/profile/health-profile` | 无 | 无 | `{ok}` | 清空该用户全部专项档案行，页面回到空态 |
+| `POST /api/profile/health-profile/test-sessions` | JSON | `skill_key`（10 个专项之一）、`mode`（`create` 空档案测试并填写 / `retest` 清空整套重新测试） | `{ok, conversation_id, skill_key, mode, title, slash_alias, url}` | 开启一次专项测试会话（`agent_conversations.source=profile_test`，不出现在会话列表）；同专项同模式未发过消息的空会话直接复用；生理期专项非女性 403，未知专项或非法模式 400；`url` 即答题页地址 `/profile/health-profile/test/{id}` |
 
 ## 11. 总览 overview
 

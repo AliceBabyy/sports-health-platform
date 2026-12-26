@@ -62,6 +62,10 @@ def _user_id(config: RunnableConfig | None) -> int:
     return uid
 
 
+def _config_value(config: RunnableConfig | None, key: str):
+    return (config or {}).get("configurable", {}).get(key)
+
+
 async def _save_health_profile_aspect(
     skill_key: str,
     questions: list[AspectQuestionIn],
@@ -69,13 +73,17 @@ async def _save_health_profile_aspect(
     config: RunnableConfig = None,
 ) -> dict:
     user_id = _user_id(config)
+    fixed_skill = _config_value(config, "profile_test_skill_key")
+    if fixed_skill and skill_key != fixed_skill:
+        raise AppError(400, "本次测试只能保存当前专项的档案")
+    replace = _config_value(config, "profile_test_mode") == "retest"
     payload = [
         q.model_dump() if hasattr(q, "model_dump") else dict(q)
         for q in questions
     ]
     with SessionLocal() as db:
         return profile_service.save_health_profile_aspect(
-            db, user_id, skill_key, payload, answers
+            db, user_id, skill_key, payload, answers, replace=replace
         )
 
 
@@ -88,6 +96,7 @@ save_health_profile_aspect = StructuredTool.from_function(
         "每题 aspect 必须属于 skill_key 对应的专项（不能自造），不要混入其他专项；"
         "answers 的 key 必须与 questions 对应，只填用户实际说出的答案，至少 1 题，"
         "不要推断或补写。已有该专项档案时，标题相同的问题覆盖旧题，新标题追加到末尾；"
+        "重新测试会话会在保存时整体替换该专项旧档案。"
         "单次仍只生成 3~10 题，但保存后的总题数可以超过 10。"
         "不要传 user_id、日期、set_id 或表名。"
     ),

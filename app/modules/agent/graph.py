@@ -67,7 +67,7 @@ def _should_continue(state: MessagesState) -> str:
 
 
 PROFILE_SAVE_TOOL = "save_health_profile_aspect"
-PROFILE_SAVE_STATUSES = {"created", "updated", "already_exists"}
+PROFILE_SAVE_STATUSES = {"created", "updated", "replaced", "already_exists"}
 
 
 def _profile_save_payload(message: ToolMessage) -> dict | None:
@@ -104,6 +104,7 @@ def _finalize_profile_save(state: MessagesState) -> dict:
     status_text = {
         "created": f"已新增一套{skill_name}专项问答",
         "updated": f"已更新{skill_name}专项问答",
+        "replaced": f"已重新测试并替换{skill_name}专项问答",
         "already_exists": f"{skill_name}专项问答已是最新，未重复写入",
     }.get(status, f"已写入{skill_name}")
     detail = []

@@ -37,7 +37,7 @@ from app.modules.agent.skills.management import (
 )
 from app.modules.agent.skills.registry import available_skills
 from app.modules.auth.models import User
-from app.modules.profile.aspect_skills import skill_female_only
+from app.modules.profile.aspect_skills import PROFILE_SKILL_KEYS, skill_female_only
 from database import get_db
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
@@ -262,7 +262,8 @@ def list_skills_api(
     return {"list": [
         _skill_dict(row, version, user.id)
         for row, version in list_skills(db, user.id)
-        if is_female(user.gender) or not skill_female_only(row.skill_key)
+        if row.skill_key not in PROFILE_SKILL_KEYS
+        and (is_female(user.gender) or not skill_female_only(row.skill_key))
     ]}
 
 

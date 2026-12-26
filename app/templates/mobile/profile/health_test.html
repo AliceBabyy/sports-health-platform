@@ -1,0 +1,27 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ test_title }} · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/health_test.css?v=20261226a">{% endblock %}
+{% block content %}
+<div class="quiz-page" id="quizApp"
+     data-conversation-id="{{ test_conversation_id }}"
+     data-skill-key="{{ test_skill_key }}"
+     data-mode="{{ test_mode }}"
+     data-slash-alias="{{ test_slash_alias }}"
+     data-title="{{ test_title }}">
+  <div class="quiz-shell">
+    <header class="quiz-topbar">
+      <a class="quiz-back" href="/profile/health-profile"><b>‹</b>健康档案</a>
+      <div class="quiz-topbar-title">{{ test_title }}</div>
+      <a class="quiz-exit" href="/profile/health-profile">退出</a>
+    </header>
+    <div class="quiz-head">
+      <h1>{{ test_title }}</h1>
+      <span class="quiz-head-meta">已答 <b id="quizAnswered">0</b> 题</span>
+    </div>
+    <main class="quiz-body" id="quizBody"></main>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/health_test.js?v=20261226a"></script>
+{% endblock %}

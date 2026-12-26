@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.modules.agent.models import AgentConversation, AgentPersona, AgentPersonaVersion
 from app.modules.agent.personas.definition import PersonaInvalid, validate_definition
+from app.modules.agent.personas.runtime import HEALTH_PROFILE_TEST_KEY
 from config import settings
 
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
@@ -197,6 +198,8 @@ def bindable_persona(db: Session, user_id: int, persona_id: int) -> AgentPersona
         raise AppError(404, "角色不存在")
     if persona.scope == "user" and persona.owner_user_id != user_id:
         raise AppError(403, "无权使用该角色")
+    if persona.persona_key == HEALTH_PROFILE_TEST_KEY:
+        raise AppError(400, "健康档案测试角色已在会话中下线，请从健康档案页进入专项测试")
     if persona.status != "active":
         raise AppError(400, "角色已停用，不能新建角色会话")
     version = current_version(db, persona)
@@ -206,8 +209,10 @@ def bindable_persona(db: Session, user_id: int, persona_id: int) -> AgentPersona
 
 
 def list_personas(db: Session, user_id: int) -> list[tuple[AgentPersona, AgentPersonaVersion | None]]:
+    """用户可见的角色列表；健康档案测试角色已下线，不再参与普通会话/角色列表。"""
     rows = (
         db.query(AgentPersona)
+        .filter(AgentPersona.persona_key != HEALTH_PROFILE_TEST_KEY)
         .filter(or_(
             AgentPersona.scope == "system",
             (AgentPersona.scope == "user") & (AgentPersona.owner_user_id == user_id),

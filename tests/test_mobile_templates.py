@@ -270,7 +270,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261226f" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226h" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -413,7 +413,7 @@ def test_mobile_back_navigation_contract_covers_all_non_root_pages():
         "/training": "/overview", "/swim": "/overview", "/dance": "/overview",
         "/state-record": "/overview", "/cycle": "/body", "/body/analysis": "/body",
         "/training-library": "/profile?home=1", "/reports": "/profile?home=1",
-        "/profile": "/profile?home=1", "/profile/health-profile": "/profile?home=1",
+        "/profile": "/profile?home=1", "/profile/health-profile": "/body",
         "/agent/skills": "/agent", "/agent/personas": "/agent",
         "/system/users-management": "/profile?home=1", "/system/scheduler": "/profile?home=1",
         "/system/personas": "/profile?home=1", "/system/skills": "/profile?home=1",

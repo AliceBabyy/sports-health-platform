@@ -1,4 +1,6 @@
 """个人信息 schemas：基本资料更新 / 修改密码 / 健康档案逐题保存请求体。"""
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -64,3 +66,15 @@ class HealthProfileSetIn(BaseModel):
 
     skill_key: str = Field(default="", max_length=64, description="专项 key；编辑已有套时可空")
     questions: list[HealthProfileQuestionIn] = Field(default_factory=list)
+
+
+class HealthProfileTestIn(BaseModel):
+    """开启一次档案专项测试会话：skill_key 指定专项，mode 指定首次测试或清空重测。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    skill_key: str = Field(min_length=1, max_length=64, description="专项 skill_key")
+    mode: Literal["create", "retest"] = Field(
+        default="create",
+        description="create=空档案首次测试填写；retest=清空整套重新测试",
+    )

@@ -97,7 +97,7 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 提示词技能折叠区只显示指令已加载。
 
 **V2.4 多角色（2026-11-18）**：对话页「新建会话」旁新增「新建角色会话」，点击弹出角色选择弹窗（显示名称、来源与定位），从启用且已发布的角色中
-选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`、健康档案测试 `health_profile_test`，以及用户自定义角色）。角色会话创建时把
+选择（平台内置营养师 `nutrition`、电子私教 `e_trainer`、健身教练 `training_coach`，以及用户自定义角色；`health_profile_test` 已从普通会话下线，只在健康档案专项测试会话中使用，见下文）。角色会话创建时把
 `persona_id + persona_version_no` 一并落库，整段会话固定该角色、不提供切换；侧栏显示角色名徽标，
 历史消息与 SSE `done` 均携带角色快照。角色定义只提供提示词（`agent_chat.v20` 末尾「角色设定」+
 「规则优先级（最高）」）；所有已注册工具与平台技能默认全部开放，管理员可在
@@ -127,11 +127,11 @@ SSE 工具事件新增 `label/kind/origin/version/skill`；技能轨迹与输出
 `health_profile` 已重置为“一套专项问题多行、一行一道题”：字段为
 `set_id / skill_key / aspect / local_key(q1、q2...) / label / hint / placeholder / max_length / answer / sort_order / set_generated_at`，
 唯一约束 `(user_id,set_id,local_key)`；同一专项持续累积一套，不再新建或截断历史套。页面 `/profile/health-profile`
-固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）：已建立卡默认只读展示全部问答，未建立卡显示新增入口；卡头按钮统一「新增/编辑」，
+固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）：已建立卡默认只读展示全部问答，未建立卡提供「测试并填写」（跳转答题页）与「手动填写」；卡头小按钮改为「编辑」，弹窗底部左侧另有小号低调的「重新测试」（清空整套重测），
 点击打开弹窗，问题文字与回答均可修改，末尾「+ 添加一个问题」可自定义追加，题数不设上限。页面手工保存走
 `POST /api/profile/health-profile/sets`（无套新建/已有套直接编辑）与 `PUT /api/profile/health-profile/sets/{set_id}`
 （改题与追加），旧逐题 PUT 保留兼容；空串清空该题，DELETE 清空全部。`get_profile_info` 返回 10 个专项的最近一套与兼容保留的历史（最多 3 套）。
-10 个专项 skill 与保存工具默认全部角色可见（V2.22 起取消“只授权给 `health_profile_test`”的硬边界），管理员可在任意角色中自由勾选；`NULL` 表示全量，显式白名单才裁剪。重置迁移
+健康档案专项测试（2026-12-26）：测试场景原先放在普通 AI 会话里的 `health_profile_test` 角色已下线——用户可见角色列表不展示，新建该角色会话返回 400，10 个 `profile_*` 专项 skill 在普通/角色会话、`/api/agent/skills`、`/agent/skills` 与角色/通用对话可选清单中一律隐藏（`include_restricted` 也不返回），`health_profile_test` 角色行与角色提示词仅保留给管理员维护。专项测试改为健康档案页专属的答题流程：空卡点「测试并填写」或已填卡点「重新测试」→ `POST /api/profile/health-profile/test-sessions` 创建/复用一条 `agent_conversations.source=profile_test` 的测试会话（不绑定角色，不在 AI 会话列表出现，同专项同模式未发消息的空会话复用）→ 打开答题页 `/profile/health-profile/test/{conversation_id}`（桌面 `profile/health_test.html`、手机 `mobile/profile/health_test.html`，共用 `static/js/health_test.js`）：首次进入自动发送 `/专项别名` 调起对应专项 skill，页面只渲染 `ask_user` 问题卡片（最多 4 个选项、可多选、已答折叠可修改、跳过这题/发送），没有底部聊天输入框；保存工具成功后切换完成态（展示本次题数/作答题数/问答列表，返回健康档案或重新测试）。`重新测试` 会在保存时先删该专项全部旧行再写入新套（`replace=True`，`status=replaced`），`create` 模式仍按标题合并。测试会话运行时只装配 `ask_user`、`save_health_profile_aspect` 与当前专项 skill，不挂内置知识库；提示词 `app/ai/prompts/health_profile_test_v1.txt`（ID `health_profile_test.v1`，变量 `{skill_name}`、`{mode_label}`）；斜杠 `mode` 由代码强制为「补齐」/「重新测试」；迁移 `scripts/migrations/20261236_agent_profile_test_sessions.sql`（会话表增加 `source`、`profile_skill_key`、`profile_test_mode` 及 CHECK）。手机端健康档案入口从「我的」迁到首页底部整行按钮，`/profile/health-profile` 的返回 fallback 改为 `/body`；桌面端与手机端答题页同步上线。保存工具 `save_health_profile_aspect` 仍按显式工具/技能白名单装配，`NULL` 表示全量。重置迁移
 `python scripts/migrate_health_profile_aspects.py`（仅允许在原表 0 行时执行）；已有数据的库补 `sport` 约束运行
 `python scripts/migrate_health_profile_sport.py`（只改 CHECK，不删数据）；曾建过四个临时健身专项的库运行
 `python scripts/migrate_profile_fitness_merge.py` 清理旧技能；种子
@@ -408,7 +408,7 @@ SSR 单体应用：**FastAPI + Jinja2 + SQLAlchemy + PostgreSQL**，端口 **801
 
 V1 范围：注册/登录认证 + 模块（身材数据 BD / 状态记录 SR / 健身训练 TR / 游泳 SW / 舞蹈 DA / 生理周期 MC / 个人信息 PR）。
 
-健康档案（2026-11-26 专项化重构，2026-11-27 视图优化）：侧栏「个人信息」分组新增子页 `/profile/health-profile`，固定可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期），已建立卡默认只读展示题目与答案全文（未答显示「—」），卡头「新增/编辑」打开弹窗，弹窗内可改问题文字和回答、逐题点「删除」移除问题（保存后题号重排），全部删空并确认保存则删除该专项档案；末尾「+ 添加一个问题」可自定义追加，题数不设上限。页头展示已建立专项/累计问题/已填写回答/最近更新四项概况；题目由「健康档案测试」角色按 10 个专项（展示名统一 `测试-` 前缀：测试-目标档案/测试-饮食档案/测试-运动档案/测试-健身档案/测试-睡眠档案/测试-生活方式/测试-生理期档案/测试-形体矫正/测试-伤病档案/测试-档案补充）在对话中生成，每套 3~10 题（健身档案 6~10 题）；`health_profile` 按 `set_id` 分套、一行一道题，字段 `set_id / skill_key / aspect / local_key(q1、q2...) / label / hint / placeholder / max_length / answer / sort_order / set_generated_at`，唯一约束 `(user_id,set_id,local_key)`；AI 单批仍只生成 3~10 题，已有专项时同标题覆盖、新标题追加，保存后的总题数可超过 10，同一专项持续累积一套，旧套兼容保留但不自动删除。文本不做结构化解析，只作 AI 每日建议与 Agent 只读工具的参考，不参与代码硬约束。现有库运行 `python scripts/migrate_health_profile_aspects.py`（仅原表 0 行时执行）；已有数据的库补 `sport` aspect 运行 `python scripts/migrate_health_profile_sport.py`（只改 CHECK，不删数据）；曾建过四个临时健身专项的库运行 `python scripts/migrate_profile_fitness_merge.py` 清理旧技能（保留既有档案答案）；支持超过 10 题前运行 `python scripts/migrate_health_profile_local_key.py` 放宽题号字段。
+健康档案（2026-11-26 专项化重构，2026-11-27 视图优化，2026-12-26 独立测试答题页）：侧栏「个人信息」分组下的 `/profile/health-profile` 固定展示可用专项卡（女性 10 个；男性与未填性别 9 个，不含生理期）：已建立卡只读展示题目与答案全文（未答显示「—」），卡头「编辑」打开弹窗（可改问题文字和回答、逐题删除、末尾「+ 添加一个问题」自定义追加，全部删空并确认保存则删除该专项档案），弹窗底部左侧带小号低调的「重新测试」（确认后清空整套重新测试）；未建立卡显示「测试并填写」与「手动填写」两个按钮。页头展示已建立专项/累计问题/已填写回答/最近更新四项概况；健康档案测试已从普通 AI 会话角色下线，改为独立答题页 `/profile/health-profile/test/{conversation_id}`（桌面/手机两套模板共用 `health_test.js`，手机端隐藏常规顶栏与底栏）：每次测试是一条 `agent_conversations.source=profile_test` 会话（由 `POST /api/profile/health-profile/test-sessions` 创建/复用空会话），首次进入自动发送 `/专项别名` 调起对应专项 skill，页面只渲染 `ask_user` 题卡（无底部聊天输入框，已答题可折叠回改，保存成功后展示完成态）；`retest` 模式保存时整体替换旧档案（`status=replaced`）；手机端入口移到首页底部整行按钮（从「我的」移除），`/profile/health-profile` 返回 fallback 改为 `/body`；相关迁移 `scripts/migrations/20261236_agent_profile_test_sessions.sql`。题目由专项 skill 每次按专项提示词生成 3~10 题（健身档案 6~10 题），`health_profile` 按 `set_id` 分套、一行一道题，字段 `set_id / skill_key / aspect / local_key(q1、q2...) / label / hint / placeholder / max_length / answer / sort_order / set_generated_at`，唯一约束 `(user_id,set_id,local_key)`；AI 单批仍只生成 3~10 题，已有专项时同标题覆盖、新标题追加，保存后的总题数可超过 10，同一专项持续累积一套，旧套兼容保留但不自动删除。文本不做结构化解析，只作 AI 每日建议与 Agent 只读工具的参考，不参与代码硬约束。现有库运行 `python scripts/migrate_health_profile_aspects.py`（仅原表 0 行时执行）；已有数据的库补 `sport` aspect 运行 `python scripts/migrate_health_profile_sport.py`（只改 CHECK，不删数据）；曾建过四个临时健身专项的库运行 `python scripts/migrate_profile_fitness_merge.py` 清理旧技能（保留既有档案答案）；支持超过 10 题前运行 `python scripts/migrate_health_profile_local_key.py` 放宽题号字段。
 
 账号注销：个人信息页可退出登录，或在输入当前密码后选择“注销但保留数据”（users.status=停用，禁止登录）和“注销并清除所有数据”（删除用户及所有关联记录）。停用账号可在注册页勾选恢复并凭同名账号、原密码恢复原 user_id 和数据。管理员角色已用于 `/system` 管理区（定时任务、内置角色、内置技能、内置知识库）；停用账号的恢复与清除仍通过受控数据库操作。现有库运行 `python scripts/migrate_user_status.py` 增加状态列。
 严格按《个人健康管理平台开发需求文档》V1 + UI 设计图 + 技术栈实现。

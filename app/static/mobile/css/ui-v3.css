@@ -4708,3 +4708,61 @@ body.mobile-view .quick-state-dot {
   box-shadow: 0 1px 4px rgba(45, 133, 103, 0.32);
   pointer-events: none;
 }
+
+/* ==========================================================================
+ 手机首页底部：健康档案入口（单列整行，从「我的」迁入）与「我的」快捷工具单列
+ ========================================================================== */
+body.mobile-view .home-entry-row.health-entry-row {
+  grid-template-columns: 1fr;
+  margin: 10px 0 8px;
+}
+body.mobile-view .health-entry-row .home-entry-btn {
+  min-height: 60px;
+  gap: 11px;
+  padding: 11px 12px;
+}
+body.mobile-view .health-entry-row .home-entry-main small {
+  display: block;
+  font-size: 11px;
+  color: #8e9993;
+}
+body.mobile-view .me-quick.is-single { grid-template-columns: 1fr; }
+
+/* 手机健康档案：空档案「测试并填写 / 手动填写」与已填「编辑」小按钮（覆盖通用 .btn 规则） */
+body.mobile-view .hp-empty-card { padding: 12px 13px 13px; }
+body.mobile-view .hp-empty-card p { font-size: 12px; line-height: 1.65; color: #7c8782; }
+body.mobile-view .hp-empty-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  margin-top: 11px;
+}
+body.mobile-view .hp-test-btn.btn {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: var(--m-accent) !important;
+  color: #fff !important;
+  font-size: 13px;
+  font-weight: 500 !important;
+  gap: 5px;
+}
+body.mobile-view .hp-test-btn .hp-test-ico { width: 15px; height: 15px; flex: none; }
+body.mobile-view .hp-manual-btn.btn:not(.btn-primary):not(.btn-danger) {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: #eef2f1 !important;
+  color: #5f6f68 !important;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+body.mobile-view .hp-edit.btn:not(.btn-primary):not(.btn-danger) {
+  background: var(--m-accent-soft) !important;
+  color: var(--m-accent-deep) !important;
+  border-radius: 999px !important;
+}
+body.mobile-view .hp-foot-left { width: 100%; justify-content: space-between; }
+body.mobile-view .hp-retest { min-height: 32px; padding: 4px 2px; font-size: 11.5px; }

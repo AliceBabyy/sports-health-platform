@@ -37,11 +37,18 @@ from app.modules.agent.personas.runtime import (
     render_persona_block,
     resolve_for_conversation,
 )
+from app.modules.agent.profile_test import (
+    PROFILE_TEST_SOURCE,
+    ProfileTestScope,
+    profile_test_scope,
+    render_profile_test_block,
+)
 from app.modules.agent.runtime import graph_for_user
 from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.interaction import ASK_TOOL_NAME
 from app.modules.agent.tools.policy import tool_allowed_for_scope
 from app.modules.knowledge import service as knowledge_service
+from app.modules.profile.aspect_skills import PROFILE_SKILL_KEYS
 from app.modules.agent.skills.management import resolved_from_version
 from app.modules.agent.skills.parser import build_question, parse_skill_args
 from app.modules.agent.skills.pending import PendingSkill, pending_store
@@ -87,6 +94,7 @@ def conversation_to_dict(row: AgentConversation, persona: AgentPersona | None = 
         "persona_version_no": row.persona_version_no,
         "last_message_at": row.last_message_at.isoformat() if row.last_message_at else None,
         "pinned": bool(row.pinned),
+        "source": getattr(row, "source", "chat"),
         "created_at": row.created_at.isoformat(),
     }
 
@@ -94,7 +102,10 @@ def conversation_to_dict(row: AgentConversation, persona: AgentPersona | None = 
 def list_conversations(db: Session, user_id: int) -> list[dict]:
     rows = (
         db.query(AgentConversation)
-        .filter(AgentConversation.user_id == user_id)
+        .filter(
+            AgentConversation.user_id == user_id,
+            AgentConversation.source == "chat",
+        )
         .order_by(
             AgentConversation.pinned.desc(),
             AgentConversation.last_message_at.desc().nullslast(),
@@ -417,7 +428,13 @@ def build_turns(
 
 
 def _resolve_chat_scopes(db: Session, row: AgentConversation, user_id: int):
-    """返回 (角色人设, 工具/技能 scope)；普通会话的 scope 来自通用对话配置。"""
+    """返回 (角色人设, 工具/技能 scope)。
+
+    - 健康档案测试会话（source=profile_test）：不绑定任何角色，使用固定测试 scope；
+    - 普通会话：scope 来自通用对话配置；角色会话：scope 来自角色授权。
+    """
+    if getattr(row, "source", "chat") == PROFILE_TEST_SOURCE and getattr(row, "profile_skill_key", None):
+        return None, profile_test_scope(row.profile_skill_key, getattr(row, "profile_test_mode", None))
     persona = resolve_for_conversation(db, row, user_id)
     scope = persona if persona is not None else default_chat_scope(db)
     return persona, scope
@@ -1059,7 +1076,13 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
             "conversation_id": row.id,
             "persona_id": persona.id if persona else None,
             "persona_version_no": persona.version_no if persona else None,
-            "persona_block": render_persona_block(persona),
+            "persona_block": (
+                render_profile_test_block(scope)
+                if isinstance(scope, ProfileTestScope)
+                else render_persona_block(persona)
+            ),
+            "profile_test_mode": getattr(row, "profile_test_mode", None) if getattr(row, "source", "chat") == PROFILE_TEST_SOURCE else None,
+            "profile_test_skill_key": scope.skill_key if isinstance(scope, ProfileTestScope) else None,
             "run_mode": RUN_MODE_NORMAL,
             # 联网开关只作用于本轮生成，默认关闭；由前端每次请求显式传入
             "web_search": bool(getattr(payload, "web_search", False)),
@@ -1152,6 +1175,11 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
                         yield _sse("delta", {"content": reply})
                     else:
                         parse = await parse_skill_args(skill, rest, today)
+                        # 健康档案测试会话：测试模式由会话固定决定，不依赖模型抽参
+                        if getattr(row, "source", "chat") == PROFILE_TEST_SOURCE and skill.key in PROFILE_SKILL_KEYS:
+                            parse.args["mode"] = (
+                                "重新测试" if getattr(row, "profile_test_mode", None) == "retest" else "补齐"
+                            )
                         if parse.should_ask:
                             pending_store.set(PendingSkill(
                                 conversation_id=row.id, user_id=row.user_id, skill_id=skill.id,

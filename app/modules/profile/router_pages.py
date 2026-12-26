@@ -4,10 +4,11 @@ from sqlalchemy.orm import Session
 
 from app.core.access import is_female
 from app.core.deps import get_current_user
+from app.core.exceptions import AppError
 from app.core.templating import is_mobile_request, render_page
 from app.modules.auth.models import User
-from app.modules.profile import service
-from app.modules.profile.aspect_skills import ASPECT_SKILLS, skill_name
+from app.modules.profile import service, test_sessions
+from app.modules.profile.aspect_skills import ASPECT_SKILLS, PROFILE_SKILL_MAP, skill_name
 from app.modules.profile.questionnaire import answered_count, question_count
 from config import settings
 from database import get_db
@@ -100,5 +101,35 @@ def health_profile_page(
             "total_questions": total_questions,
             "total_answers": total_answers,
             "latest_at": latest_at,
+        },
+    )
+
+
+@router.get("/profile/health-profile/test/{conversation_id}")
+def health_profile_test_page(
+    conversation_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """健康档案专项测试页：一次测试会话的答题视图（只在 ask_user 卡片中作答，无底部输入框）。"""
+    row = test_sessions.get_test_conversation(db, user.id, conversation_id)
+    skill_key = row.profile_skill_key
+    skill = PROFILE_SKILL_MAP.get(skill_key)
+    if skill is None:
+        raise AppError(404, "档案专项不存在")
+    if skill.get("female_only") and not is_female(user.gender):
+        raise AppError(403, "生理期档案仅适用于女性用户")
+    return render_page(
+        request,
+        "profile/health_test.html",
+        {
+            "active": "health_profile_test",
+            "test_conversation_id": row.id,
+            "test_skill_key": skill_key,
+            "test_mode": row.profile_test_mode or "create",
+            "test_title": test_sessions.test_page_title(skill_key),
+            "test_slash_alias": skill["slash_alias"],
+            "test_started": row.last_message_at is not None,
         },
     )

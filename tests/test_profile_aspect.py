@@ -469,7 +469,7 @@ def test_profile_skill_executes_prompt_and_existing_context(db):
     _skill_row(db, key="profile_goal", name="测试-目标档案", alias="目标档案")
     db.commit()
     resolved = available_skills(
-        db, user.id, "health_profile_test", skill_grants=frozenset({"profile_goal"}),
+        db, user.id, "profile_test", skill_grants=frozenset({"profile_goal"}),
     )[0]
     result = execute_skill(db, user.id, resolved, {"mode": "补齐"}, trigger="slash")
     assert result["ok"] is True
@@ -522,22 +522,25 @@ def test_profile_skills_and_save_tool_are_free_for_all_roles():
     assert persona_graph_fingerprint(type("P", (), {"key": "health_profile_test"})) == ""
 
 
-def test_available_skills_filters_profile_skills_only_by_explicit_grants(db):
+def test_available_skills_hides_profile_skills_outside_profile_test(db):
     for item in ASPECT_SKILLS:
         _skill_row(db, key=item["key"], name=item["name"], alias=item["slash_alias"])
     db.commit()
-    keys = sorted(item.key for item in available_skills(db, 0, "nutrition"))
+    # 普通会话 / 角色会话一律看不到专项技能（即使显式勾选或 include_restricted）
+    assert available_skills(db, 0, "nutrition") == []
+    assert available_skills(
+        db, 0, "nutrition", skill_grants=frozenset({"profile_goal"}),
+    ) == []
+    assert available_skills(db, 0, include_restricted=True) == []
+    # 健康档案测试会话（scope=profile_test）才可见，且仍受显式 grant 过滤
+    keys = sorted(item.key for item in available_skills(
+        db, 0, "profile_test", skill_grants=PROFILE_SKILL_KEYS,
+    ))
     assert keys == sorted(PROFILE_SKILL_KEYS)
     keys = sorted(item.key for item in available_skills(
-        db, 0, "nutrition", skill_grants=frozenset({"profile_goal"}),
+        db, 0, "profile_test", skill_grants=frozenset({"profile_goal"}),
     ))
     assert keys == ["profile_goal"]
-    keys = sorted(item.key for item in available_skills(
-        db, 0, "health_profile_test", skill_grants=PROFILE_SKILL_KEYS,
-    ))
-    assert keys == sorted(PROFILE_SKILL_KEYS)
-    keys = sorted(item.key for item in available_skills(db, 0, include_restricted=True))
-    assert keys == sorted(PROFILE_SKILL_KEYS)
 
 
 def test_profile_save_finalizes_and_blocks_new_round():

@@ -62,7 +62,7 @@
         <button type="button" class="quick-state-btn{% if myalgia_prompt %} has-unread{% endif %}" id="trainingPainBtn" data-quick-state="myalgia" data-date="{{ selected_date.isoformat() }}" data-quick-prompt="{{ '1' if myalgia_prompt else '0' }}"{% if myalgia_prompt %} aria-label="肌肉疼痛状况（今日未记录）"{% endif %}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.8 5.8 13.2h4.6L9.5 20.2 18.2 10h-4.9z"/></svg>
           <span>肌肉疼痛状况</span>
-          {% if myalgia_prompt %}<span class="quick-state-dot" aria-hidden="true">!</span>{% endif %}
+          {% if myalgia_prompt %}<span class="quick-state-dot" aria-hidden="true"></span>{% endif %}
         </button>
         {% endif %}
       </div>
@@ -382,7 +382,7 @@ window.INIT_IS_TODAY = {{ 'true' if is_today else 'false' }};
 <script src="/static/js/sport_week.js?v=20261219e"></script>
 <script src="/static/js/training.js?v=20261226a"></script>
 <script src="/static/js/training_mode.js?v=20261225c"></script>
-<script src="/static/mobile/js/quick-state.js?v=20261226a"></script>
+<script src="/static/mobile/js/quick-state.js?v=20261226b"></script>
 <script>
 /* 手机端训练时间不跨天：起止日期隐藏并始终跟随「所属日期」，用户只填时间。 */
 (function () {

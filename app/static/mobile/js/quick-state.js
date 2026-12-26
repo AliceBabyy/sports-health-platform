@@ -65,7 +65,6 @@
         dot = document.createElement('span');
         dot.className = 'quick-state-dot';
         dot.setAttribute('aria-hidden', 'true');
-        dot.textContent = '!';
         btn.appendChild(dot);
       }
       btn.setAttribute('aria-label', (PROMPT_LABELS[type] || '') + '（今日未记录）');

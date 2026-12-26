@@ -11,7 +11,7 @@
         <button type="button" class="quick-state-btn{% if appetite_prompt %} has-unread{% endif %}" id="dietAppetiteBtn" data-quick-state="appetite" data-quick-prompt="{{ '1' if appetite_prompt else '0' }}"{% if appetite_prompt %} aria-label="食欲状况（今日未记录）"{% endif %}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.8v7.2a2.5 2.5 0 0 0 5 0V3.8"/><path d="M9 3.8v16.4"/><path d="M17.8 3.8c-1.7 1.5-2.6 3.4-2.6 5.6 0 1.6.9 2.7 2.6 3.1v7.7"/></svg>
           <span>食欲状况</span>
-          {% if appetite_prompt %}<span class="quick-state-dot" aria-hidden="true">!</span>{% endif %}
+          {% if appetite_prompt %}<span class="quick-state-dot" aria-hidden="true"></span>{% endif %}
         </button>
         <button type="button" class="btn btn-sm" id="dietGoalBtn">每日目标</button>
         <button type="button" class="btn btn-sm btn-primary" id="dietAddBtn">＋ 记录</button>
@@ -218,5 +218,5 @@
 {% endblock %}
 {% block extra_js %}
 <script src="/static/js/diet.js?v=20261224a"></script>
-<script src="/static/mobile/js/quick-state.js?v=20261226a"></script>
+<script src="/static/mobile/js/quick-state.js?v=20261226b"></script>
 {% endblock %}

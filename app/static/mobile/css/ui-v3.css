@@ -441,20 +441,14 @@ body[data-active="body"] .page-head + .stat-grid .stat-card:first-child .sub { c
 .mobile-view .advice-badge { overflow: visible; }
 .mobile-view .advice-unread {
   position: absolute;
-  top: -4px;
-  right: -3px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
+  top: -3px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   border: 1.5px solid #fff;
-  background: #ff7763;
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(255, 119, 99, 0.38);
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
+  background: var(--m-accent-deep);
+  box-shadow: 0 1px 4px rgba(45, 133, 103, 0.32);
   pointer-events: none;
 }
 .mobile-view .advice-pop-mask { background: rgba(18, 28, 24, 0.32); }
@@ -4661,25 +4655,19 @@ body.mobile-view .page-head.sport-head .page-head-actions {
 
 /* ==========================================================================
    V2.90（2026-12-26）：手机端状态快捷入口（食欲 / 心情 / 肌肉疼痛）今日未填未点开提示
-   同「每日建议」未读小标：珊瑚色圆形小感叹号，白色细描边 + 轻阴影，不拦截点击。
-   点开弹窗即写入 state_quick_view 并清除；已有当天记录或已点开则不显示。
+   V2.91 改版：去掉红色感叹号，统一为与「每日建议」文字同色系（--m-accent-deep）的小圆点，
+   白色细描边 + 轻阴影，不拦截点击；点开弹窗即写入 state_quick_view 并清除。
    ========================================================================== */
 body.mobile-view .quick-state-btn { position: relative; overflow: visible; }
 body.mobile-view .quick-state-dot {
   position: absolute;
   top: -3px;
-  right: -3px;
-  width: 15px;
-  height: 15px;
-  display: grid;
-  place-items: center;
+  right: -2px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   border: 1.5px solid #fff;
-  background: #ff7763;
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(255, 119, 99, 0.38);
-  font-size: 9.5px;
-  font-weight: 800;
-  line-height: 1;
+  background: var(--m-accent-deep);
+  box-shadow: 0 1px 4px rgba(45, 133, 103, 0.32);
   pointer-events: none;
 }

@@ -659,4 +659,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/system_training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v37" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v38" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

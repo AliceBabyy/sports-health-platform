@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261226c" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226d" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -498,13 +498,15 @@ def test_mobile_overview_advice_unread_marker():
     templates_dir = Path(templates.env.loader.searchpath[0])
     overview = (templates_dir / "mobile" / "overview" / "index.html").read_text(encoding="utf-8")
     assert "advice.get('unread')" in overview
-    assert 'class="advice-unread"' in overview
+    assert 'class="advice-unread" aria-hidden="true"></span>' in overview
+    assert 'class="advice-unread" aria-hidden="true">!</span>' not in overview
     advice_js = (root / "app/static/mobile/js/advice.js").read_text(encoding="utf-8")
     assert "clearAdviceUnread" in advice_js
     assert "/api/daily-advice/viewed" in advice_js
     css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
     assert ".mobile-view .advice-unread {" in css
-    assert "background: #ff7763;" in css
+    assert "background: var(--m-accent-deep);" in css
+    assert "background: #ff7763;" not in css
 
 
 def test_mobile_quick_state_unread_prompt_markup():
@@ -519,18 +521,21 @@ def test_mobile_quick_state_unread_prompt_markup():
     for path, type_key, label in checks:
         html = path.read_text(encoding="utf-8")
         assert f"get('{type_key}')" in html
-        assert 'class="quick-state-dot"' in html
+        assert 'class="quick-state-dot" aria-hidden="true"></span>' in html
+        assert 'class="quick-state-dot" aria-hidden="true">!</span>' not in html
         assert "data-quick-prompt=" in html
-        assert "quick-state.js?v=20261226a" in html
+        assert "quick-state.js?v=20261226b" in html
     quick_js = (root / "app/static/mobile/js/quick-state.js").read_text(encoding="utf-8")
     for marker in ("syncPrompt", "dataset.quickPrompt", "quick-state-dot",
                    "/api/state-record/quick-viewed", "window.QuickState"):
         assert marker in quick_js
+    assert "dot.textContent = '!'" not in quick_js
     training_js = (root / "app/static/js/training.js").read_text(encoding="utf-8")
     assert "dataset.date = day" in training_js and "QuickState.sync" in training_js
     css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
     assert "body.mobile-view .quick-state-dot {" in css
-    assert "background: #ff7763;" in css
+    assert "background: var(--m-accent-deep);" in css
+    assert "background: #ff7763;" not in css
     templating = (root / "app/core/templating.py").read_text(encoding="utf-8")
     assert "quick_state_prompts" in templating and "quick_prompts" in templating
     router = (root / "app/modules/state_record/router_api.py").read_text(encoding="utf-8")

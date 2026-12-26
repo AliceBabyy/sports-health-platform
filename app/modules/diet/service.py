@@ -9,20 +9,33 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
 from app.modules.body import service as body_service
+from app.modules.diet.activity import activity_stats
 from app.modules.diet.constants import (
-    ACTIVITY_FACTORS,
-    ACTIVITY_LABELS,
+    ACTIVITY_MAX_SESSIONS,
+    ACTIVITY_MAX_MINUTES,
+    ACTIVITY_MIN_SESSIONS,
+    ACTIVITY_MIN_MINUTES,
+    AEROBIC_KCAL_PER_KG_MIN,
+    AUTO_BASE_ACTIVITY_FACTOR,
+    AUTO_MAX_ACTIVITY_FACTOR,
+    AUTO_MAX_WEEKLY_MINUTES,
+    BODY_FAT_FRESH_DAYS,
     FAT_ENERGY_RATIO,
     GAIN_SURPLUS_KCAL,
     GOAL_TYPE_LABELS,
     KCAL_FLOOR_FEMALE,
     KCAL_FLOOR_MALE,
+    KATCH_MCARDLE_BASE,
+    KATCH_MCARDLE_PER_KG,
     LOSE_DEFICIT_KCAL,
     MEAL_LABELS,
     MEAL_ORDER,
     PROTEIN_PER_KG,
     SOURCE_CUSTOM,
+    STRENGTH_KCAL_PER_KG_MIN,
+    WEIGHT_FRESH_DAYS,
 )
+from app.modules.diet.constants import ACTIVITY_LABELS
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodPortion,
@@ -421,37 +434,155 @@ def list_records(db: Session, user_id: int, *, record_date: date | None = None, 
 # 每日目标与自动推荐
 # ---------------------------------------------------------------------------
 
-def _auto_targets(db: Session, user: User, activity_level: str, goal_type: str) -> tuple[dict | None, str | None]:
+def _basic_info(db: Session, user: User, today: date) -> dict:
+    """自动推荐的基础数据：账号性别/年龄 + 身材快照身高/体重/体脂（含新鲜度）。"""
     snap = body_service.latest_snapshot(db, user.id)
-    weight = snap["weight"]["value"]
-    height = snap["height"]["value"]
     gender = (user.gender or "").strip()
-    age = user.age
-    missing: list[str] = []
     if gender not in ("男", "女"):
-        missing.append("性别")
-    if age is None or not (1 <= int(age) <= 120):
-        missing.append("年龄")
-    if weight is None:
-        missing.append("体重")
-    if height is None:
-        missing.append("身高")
-    if missing:
-        return None, "需先完善" + "、".join(missing) + "（账号资料 / 身材数据）后才能生成推荐目标"
+        gender = None
+    age = int(user.age) if user.age is not None and 1 <= int(user.age) <= 120 else None
+    height = snap["height"]["value"]
+    height_date = snap["height"]["record_date"]
+    weight = snap["weight"]["value"]
+    weight_date = snap["weight"]["record_date"]
+    body_fat = snap["body_fat"]["value"]
+    body_fat_date = snap["body_fat"]["record_date"]
+    weight_stale = bool(
+        weight is not None
+        and weight_date
+        and (today - date.fromisoformat(weight_date)).days > WEIGHT_FRESH_DAYS
+    )
+    body_fat_fresh = bool(
+        body_fat is not None
+        and body_fat_date
+        and (today - date.fromisoformat(body_fat_date)).days <= BODY_FAT_FRESH_DAYS
+    )
+    return {
+        "gender": gender,
+        "age": age,
+        "height_cm": round(float(height), 1) if height is not None else None,
+        "height_date": height_date,
+        "weight_kg": round(float(weight), 1) if weight is not None else None,
+        "weight_date": weight_date,
+        "weight_stale": weight_stale,
+        "body_fat_pct": round(float(body_fat), 1) if body_fat_fresh else None,
+        "body_fat_date": body_fat_date if body_fat_fresh else None,
+        "body_fat_raw": round(float(body_fat), 1) if body_fat is not None else None,
+        "body_fat_raw_date": body_fat_date,
+    }
 
-    weight = float(weight)
-    height = float(height)
-    age = int(age)
-    if gender == "男":
+
+def _missing_required(basic: dict) -> list[dict]:
+    missing: list[dict] = []
+    if basic["gender"] is None:
+        missing.append({"key": "gender", "label": "性别", "kind": "select", "options": ["男", "女"]})
+    if basic["age"] is None:
+        missing.append({"key": "age", "label": "年龄", "unit": "岁", "min": 1, "max": 120})
+    if basic["height_cm"] is None:
+        missing.append({"key": "height_cm", "label": "身高", "unit": "cm", "min": 80, "max": 250})
+    if basic["weight_kg"] is None or basic["weight_stale"]:
+        item = {"key": "weight_kg", "label": "体重", "unit": "kg", "min": 20, "max": 300}
+        if basic["weight_kg"] is not None:
+            item["value"] = basic["weight_kg"]
+            item["stale_date"] = basic["weight_date"]
+        missing.append(item)
+    return missing
+
+
+def _optional_missing(basic: dict) -> list[dict]:
+    if basic["body_fat_pct"] is not None:
+        return []
+    item = {"key": "body_fat_pct", "label": "体脂率", "unit": "%", "min": 3, "max": 60}
+    if basic["body_fat_raw"] is not None:
+        item["value"] = basic["body_fat_raw"]
+        item["stale_date"] = basic["body_fat_raw_date"]
+    return [item]
+
+
+def _basics_payload(basic: dict) -> dict:
+    return {
+        "gender": basic["gender"],
+        "age": basic["age"],
+        "height_cm": basic["height_cm"],
+        "weight_kg": basic["weight_kg"],
+        "weight_date": basic["weight_date"],
+        "weight_stale": basic["weight_stale"],
+        "body_fat_pct": basic["body_fat_pct"],
+        "body_fat_date": basic["body_fat_date"],
+    }
+
+
+def _stats_to_activity(stats: dict) -> dict:
+    return {
+        "strength_sessions": float(stats["strength"]["sessions_per_week"]),
+        "strength_minutes": float(stats["strength"]["minutes_per_session"]),
+        "aerobic_sessions": float(stats["aerobic"]["sessions_per_week"]),
+        "aerobic_minutes": float(stats["aerobic"]["minutes_per_session"]),
+    }
+
+
+def _clamp_activity(activity: dict) -> dict:
+    def pair(sessions_key: str, minutes_key: str) -> tuple[float, float]:
+        sessions = min(max(float(activity[sessions_key]), ACTIVITY_MIN_SESSIONS), ACTIVITY_MAX_SESSIONS)
+        minutes = float(activity[minutes_key])
+        if sessions > 0:
+            minutes = min(max(minutes, ACTIVITY_MIN_MINUTES), ACTIVITY_MAX_MINUTES)
+        else:
+            minutes = 0.0
+        return sessions, minutes
+
+    s_sessions, s_minutes = pair("strength_sessions", "strength_minutes")
+    a_sessions, a_minutes = pair("aerobic_sessions", "aerobic_minutes")
+    return {
+        "strength_sessions": s_sessions,
+        "strength_minutes": s_minutes,
+        "aerobic_sessions": a_sessions,
+        "aerobic_minutes": a_minutes,
+    }
+
+
+def _compute_auto(basic: dict, goal_type: str, activity: dict) -> dict:
+    """公式 v2：BMR（Katch-McArdle/Mifflin）+ BMR×1.25 + 运动消耗加成 → 目标热量 → 宏量。"""
+    weight = float(basic["weight_kg"])
+    height = float(basic["height_cm"])
+    age = int(basic["age"])
+    gender = basic["gender"]
+    body_fat = basic.get("body_fat_pct")
+    if body_fat is not None and 0 < float(body_fat) < 75:
+        lean_mass = weight * (1 - float(body_fat) / 100.0)
+        bmr = KATCH_MCARDLE_BASE + KATCH_MCARDLE_PER_KG * lean_mass
+        bmr_formula = "katch_mcardle"
+    elif gender == "男":
         bmr = 10 * weight + 6.25 * height - 5 * age + 5
-        floor_kcal = KCAL_FLOOR_MALE
+        bmr_formula = "mifflin"
     else:
         bmr = 10 * weight + 6.25 * height - 5 * age - 161
-        floor_kcal = KCAL_FLOOR_FEMALE
-    factor = ACTIVITY_FACTORS.get(activity_level, ACTIVITY_FACTORS["light"])
-    tdee = bmr * factor
+        bmr_formula = "mifflin"
+    floor_kcal = float(KCAL_FLOOR_MALE if gender == "男" else KCAL_FLOOR_FEMALE)
+
+    used = _clamp_activity(activity)
+    weekly_minutes = (
+        used["strength_sessions"] * used["strength_minutes"]
+        + used["aerobic_sessions"] * used["aerobic_minutes"]
+    )
+    weekly_kcal = weight * (
+        used["strength_sessions"] * used["strength_minutes"] * STRENGTH_KCAL_PER_KG_MIN
+        + used["aerobic_sessions"] * used["aerobic_minutes"] * AEROBIC_KCAL_PER_KG_MIN
+    )
+    capped = False
+    if weekly_minutes > AUTO_MAX_WEEKLY_MINUTES:
+        weekly_kcal *= AUTO_MAX_WEEKLY_MINUTES / weekly_minutes
+        capped = True
+    extra_daily = weekly_kcal / 7.0
+    base_tdee = bmr * AUTO_BASE_ACTIVITY_FACTOR
+    tdee = base_tdee + extra_daily
+    if tdee / bmr > AUTO_MAX_ACTIVITY_FACTOR:
+        tdee = bmr * AUTO_MAX_ACTIVITY_FACTOR
+        extra_daily = tdee - base_tdee
+        capped = True
+
     if goal_type == "lose":
-        target = max(tdee - LOSE_DEFICIT_KCAL, min(float(floor_kcal), tdee))
+        target = max(tdee - LOSE_DEFICIT_KCAL, min(floor_kcal, tdee))
     elif goal_type == "gain":
         target = tdee + GAIN_SURPLUS_KCAL
     else:
@@ -463,12 +594,175 @@ def _auto_targets(db: Session, user: User, activity_level: str, goal_type: str) 
     return {
         "bmr_kcal": round(bmr),
         "tdee_kcal": round(tdee),
-        "activity_factor": factor,
+        "activity_factor": round(tdee / bmr, 2),
+        "extra_kcal": round(extra_daily),
         "target_kcal": target_kcal,
         "protein_g": protein_g,
         "fat_g": fat_g,
         "carb_g": carb_g,
-    }, None
+        "bmr_formula": bmr_formula,
+        "capped": capped,
+    }
+
+
+def _activity_text(activity: dict) -> str:
+    return (
+        f"抗阻每周 {activity['strength_sessions']:g} 次 × {activity['strength_minutes']:g} 分钟，"
+        f"有氧每周 {activity['aerobic_sessions']:g} 次 × {activity['aerobic_minutes']:g} 分钟"
+    )
+
+
+def _auto_sources(basic: dict, activity_source: str, activity: dict, result: dict, stats: dict | None) -> list[str]:
+    sources = [
+        f"体重 {basic['weight_kg']:g} kg（{basic['weight_date'] or '—'}）· 身高 {basic['height_cm']:g} cm · {basic['age']} 岁 · {basic['gender']}",
+    ]
+    if result["bmr_formula"] == "katch_mcardle":
+        sources.append(
+            f"体脂率 {basic['body_fat_pct']:g}%（{basic['body_fat_date']}），基础代谢按 Katch-McArdle 公式"
+        )
+    else:
+        sources.append("基础代谢按 Mifflin-St Jeor 公式")
+    if activity_source == "stats" and stats:
+        sources.append(
+            f"运动量按 {stats['window_start']} 至 {stats['window_end']} 的记录统计：{_activity_text(activity)}"
+        )
+    else:
+        sources.append(f"运动量按本次填写：{_activity_text(activity)}（仅本次计算）")
+    if result["capped"]:
+        sources.append("运动量较大，已按上限估算（等效活动系数 1.9 / 每周 600 分钟）")
+    return sources
+
+
+def _auto_targets(
+    db: Session,
+    user: User,
+    goal_type: str,
+    *,
+    activity: dict | None = None,
+    today: date | None = None,
+) -> tuple[dict | None, str | None]:
+    """自动推荐（公式 v2）；缺失基础数据或运动记录不足 14 天且未自填时返回原因。"""
+    today = today or date.today()
+    if goal_type not in GOAL_TYPE_LABELS:
+        goal_type = "maintain"
+    basic = _basic_info(db, user, today)
+    missing = _missing_required(basic)
+    if missing:
+        return None, "需先完善" + "、".join(item["label"] for item in missing) + "后才能生成推荐目标"
+    stats = None
+    if activity is not None:
+        used = {k: float(activity[k]) for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")}
+        source = "manual"
+    else:
+        stats = activity_stats(db, user.id, today)
+        if stats["status"] != "ready":
+            return None, stats["reason"]
+        used = _stats_to_activity(stats)
+        source = "stats"
+    result = _compute_auto(basic, goal_type, used)
+    result["activity_source"] = source
+    result["sources"] = _auto_sources(basic, source, used, result, stats)
+    return result, None
+
+
+def auto_preview(
+    db: Session,
+    user: User,
+    *,
+    goal_type: str | None = None,
+    activity: dict | None = None,
+    today: date | None = None,
+) -> dict:
+    """自动推荐预览：缺什么基础数据、运动统计与确认、可算则给推荐结果。"""
+    today = today or date.today()
+    goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else "maintain"
+    basic = _basic_info(db, user, today)
+    missing = _missing_required(basic)
+    stats = activity_stats(db, user.id, today)
+
+    activity_status = "insufficient"
+    source: str | None = None
+    used: dict | None = None
+    if activity is not None:
+        used = {k: float(activity[k]) for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")}
+        activity_status = "manual"
+        source = "manual"
+    elif stats["status"] == "ready":
+        used = _stats_to_activity(stats)
+        activity_status = "stats"
+        source = "stats"
+
+    result = None
+    reason = None
+    if missing:
+        reason = "需先完善" + "、".join(item["label"] for item in missing) + "后才能生成推荐目标"
+    elif used is None:
+        reason = stats["reason"]
+    else:
+        result = _compute_auto(basic, goal_type, used)
+        result["activity_source"] = source
+        result["sources"] = _auto_sources(basic, source, used, result, stats if source == "stats" else None)
+
+    return {
+        "goal_type": goal_type,
+        "basics": _basics_payload(basic),
+        "missing": missing,
+        "optional_missing": _optional_missing(basic),
+        "activity": {
+            "status": activity_status,
+            "window_start": stats["window_start"],
+            "window_end": stats["window_end"],
+            "window_days": stats["window_days"],
+            "earliest_date": stats.get("earliest_date"),
+            "record_days": stats.get("record_days", 0),
+            "strength": stats["strength"],
+            "aerobic": stats["aerobic"],
+            "manual": {k: used[k] for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")} if source == "manual" else None,
+            "reason": stats.get("reason"),
+        },
+        "result": result,
+        "auto_reason": reason,
+    }
+
+
+def save_auto_basics(db: Session, user: User, payload, today: date | None = None) -> dict:
+    """补全自动推荐缺失的基础数据：账号性别/年龄写回 users，身高/体重/体脂写回今日身材快照。"""
+    today = today or date.today()
+    messages: list[str] = []
+    if payload.gender is not None:
+        user.gender = payload.gender
+        messages.append(f"性别已更新为{payload.gender}")
+    if payload.age is not None:
+        user.age = payload.age
+        messages.append(f"年龄已更新为 {payload.age} 岁")
+    body_values: dict[str, float] = {}
+    if payload.height_cm is not None:
+        body_values["height"] = payload.height_cm
+        messages.append(f"身高已更新为 {payload.height_cm:g} cm")
+    if payload.weight_kg is not None:
+        body_values["weight"] = payload.weight_kg
+        messages.append(f"今日体重已更新为 {payload.weight_kg:g} kg")
+    if payload.body_fat_pct is not None:
+        body_values["body_fat"] = payload.body_fat_pct
+        messages.append(f"今日体脂率已更新为 {payload.body_fat_pct:g}%")
+    if body_values:
+        body_service.upsert_group(db, user.id, "basic", today, body_values)
+    else:
+        db.commit()
+    return {"ok": True, "messages": messages, "basics": _basics_payload(_basic_info(db, user, today))}
+
+
+def _stored_goal(row: DietGoal | None) -> dict | None:
+    if row is None:
+        return None
+    if None in (row.target_kcal, row.protein_g, row.fat_g, row.carb_g):
+        return None
+    return {
+        "target_kcal": _num(row.target_kcal, 1),
+        "protein_g": _num(row.protein_g, 1),
+        "fat_g": _num(row.fat_g, 1),
+        "carb_g": _num(row.carb_g, 1),
+    }
 
 
 def goal_info(
@@ -477,29 +771,20 @@ def goal_info(
     *,
     activity_level: str | None = None,
     goal_type: str | None = None,
+    today: date | None = None,
 ) -> dict:
-    """读取目标设置；传入 activity_level / goal_type 时按预览参数计算自动推荐。"""
+    """读取目标设置；auto 的 effective 取已保存的确认值，没有时回落实时推荐。"""
     row = db.get(DietGoal, user.id)
     mode = row.mode if row else "auto"
     saved_activity = row.activity_level if row else "light"
     saved_goal_type = row.goal_type if row else "maintain"
-    if activity_level not in ACTIVITY_FACTORS:
-        activity_level = saved_activity
-    if goal_type not in GOAL_TYPE_LABELS:
-        goal_type = saved_goal_type
-    auto, reason = _auto_targets(db, user, activity_level, goal_type)
-    saved = None
-    if row is not None and row.mode == "manual":
-        saved = {
-            "target_kcal": _num(row.target_kcal, 1),
-            "protein_g": _num(row.protein_g, 1),
-            "fat_g": _num(row.fat_g, 1),
-            "carb_g": _num(row.carb_g, 1),
-        }
-    if mode == "manual" and saved is not None:
-        effective = dict(saved)
+    preview_goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else saved_goal_type
+    auto, reason = _auto_targets(db, user, preview_goal_type, today=today)
+    stored = _stored_goal(row)
+    if mode == "manual":
+        effective = dict(stored) if stored else None
     elif mode == "auto":
-        effective = (
+        effective = dict(stored) if stored else (
             {k: auto[k] for k in ("target_kcal", "protein_g", "fat_g", "carb_g")} if auto else None
         )
     else:
@@ -510,38 +795,53 @@ def goal_info(
         "activity_label": ACTIVITY_LABELS.get(saved_activity, saved_activity),
         "goal_type": saved_goal_type,
         "goal_type_label": GOAL_TYPE_LABELS.get(saved_goal_type, saved_goal_type),
-        "saved": saved,
+        "saved": stored,
         "auto": auto,
         "auto_reason": reason,
         "effective": effective,
     }
 
 
-def save_goal(db: Session, user: User, payload: DietGoalUpdate) -> dict:
-    if payload.mode == "manual":
-        values = (payload.target_kcal, payload.protein_g, payload.fat_g, payload.carb_g)
-        if any(value is None for value in values):
-            raise AppError(400, "手动模式需填写完整的热量、蛋白质、脂肪与碳水目标")
+def save_goal(db: Session, user: User, payload: DietGoalUpdate, today: date | None = None) -> dict:
+    today = today or date.today()
     row = db.get(DietGoal, user.id)
     if row is None:
         row = DietGoal(user_id=user.id)
         db.add(row)
+    if payload.mode == "manual":
+        values = (payload.target_kcal, payload.protein_g, payload.fat_g, payload.carb_g)
+        if any(value is None for value in values):
+            raise AppError(400, "手动模式需填写完整的热量、蛋白质、脂肪与碳水目标")
+        targets = {
+            "target_kcal": payload.target_kcal,
+            "protein_g": payload.protein_g,
+            "fat_g": payload.fat_g,
+            "carb_g": payload.carb_g,
+        }
+    else:
+        basic = _basic_info(db, user, today)
+        missing = _missing_required(basic)
+        if missing:
+            raise AppError(400, "需先完善" + "、".join(item["label"] for item in missing) + "后才能保存自动推荐目标")
+        if payload.activity is not None:
+            used = payload.activity.model_dump()
+        else:
+            stats = activity_stats(db, user.id, today)
+            if stats["status"] != "ready":
+                raise AppError(400, stats["reason"] or "运动记录不足 2 周，请填写每周运动情况")
+            used = _stats_to_activity(stats)
+        result = _compute_auto(basic, payload.goal_type, used)
+        targets = {k: result[k] for k in ("target_kcal", "protein_g", "fat_g", "carb_g")}
     row.mode = payload.mode
     row.activity_level = payload.activity_level
     row.goal_type = payload.goal_type
-    if payload.mode == "manual":
-        row.target_kcal = _dec(payload.target_kcal, 1)
-        row.protein_g = _dec(payload.protein_g, 1)
-        row.fat_g = _dec(payload.fat_g, 1)
-        row.carb_g = _dec(payload.carb_g, 1)
-    else:
-        row.target_kcal = None
-        row.protein_g = None
-        row.fat_g = None
-        row.carb_g = None
+    row.target_kcal = _dec(targets["target_kcal"], 1)
+    row.protein_g = _dec(targets["protein_g"], 1)
+    row.fat_g = _dec(targets["fat_g"], 1)
+    row.carb_g = _dec(targets["carb_g"], 1)
     db.commit()
     db.refresh(row)
-    return goal_info(db, user)
+    return goal_info(db, user, today=today)
 
 
 def daily_summary(db: Session, user: User, target_date: date) -> dict:

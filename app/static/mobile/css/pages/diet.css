@@ -167,3 +167,30 @@
   .mobile-view .diet-auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
   .mobile-view .diet-custom-form { grid-template-columns: 1fr; }
 }
+/* 每日目标：自动推荐流程（缺基础数据表单 / 运动统计确认 / 自填 / 结果来源） */
+.mobile-view .diet-goal-auto-top { grid-template-columns: minmax(0, 1fr); }
+.mobile-view .diet-auto-loading { font-size: 12.5px; color: #9aa1a4; padding: 4px 0; }
+.mobile-view .diet-auto-form-title, .mobile-view .diet-activity-form-title { font-size: 13px; font-weight: 600; color: #2f3639; margin-bottom: 8px; }
+.mobile-view .diet-auto-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mobile-view .diet-auto-actions .btn { min-height: 38px; }
+.mobile-view .diet-activity-card { border: 1px solid var(--m-line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.mobile-view .diet-activity-card + .diet-activity-card, .mobile-view .diet-activity-card + .diet-activity-form { margin-top: 10px; }
+.mobile-view .diet-activity-title { font-size: 12.5px; line-height: 1.6; color: #9aa1a4; margin-bottom: 8px; }
+.mobile-view .diet-activity-rows { display: flex; flex-direction: column; gap: 8px; }
+.mobile-view .diet-activity-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.mobile-view .diet-activity-type { font-size: 12.5px; color: #9aa1a4; min-width: 56px; }
+.mobile-view .diet-activity-row strong { font-size: 14px; font-weight: 600; color: #2f3639; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-activity-question { margin-top: 10px; font-size: 13px; color: #2f3639; }
+.mobile-view .diet-activity-form { margin-top: 10px; }
+.mobile-view .diet-activity-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; font-size: 12.5px; color: #2f3639; }
+.mobile-view .diet-activity-line label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mobile-view .diet-activity-num { width: 62px; min-width: 0; padding: 5px 6px; text-align: center; min-height: 36px; }
+.mobile-view .diet-activity-used { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; font-size: 12px; line-height: 1.6; color: #9aa1a4; }
+.mobile-view .diet-activity-used .diet-link { flex: none; padding: 0; font-size: 12px; }
+.mobile-view .diet-auto-result { margin-top: 2px; }
+.mobile-view .diet-auto-sources { margin: 8px 0 0; padding: 0 0 0 16px; list-style: disc; font-size: 11.5px; line-height: 1.7; color: #9aa1a4; }
+.mobile-view .diet-auto-optional { margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--m-line); background: #fff; }
+.mobile-view .diet-auto-optional-text { font-size: 12px; line-height: 1.6; color: #9aa1a4; margin-bottom: 6px; }
+.mobile-view .diet-auto-optional-row { display: flex; align-items: center; gap: 6px; }
+.mobile-view .diet-auto-optional-row .input { width: 96px; min-height: 36px; }
+.mobile-view .diet-auto-optional-unit { font-size: 12px; color: #9aa1a4; }

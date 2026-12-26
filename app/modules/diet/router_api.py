@@ -2,17 +2,21 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
+from app.core.exceptions import AppError
 from app.modules.auth.models import User
 from app.modules.diet import search, service
 from app.modules.diet.schemas import (
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
+    DietGoalBasicsUpdate,
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
+    GoalActivityInput,
 )
 from database import get_db
 
@@ -153,8 +157,46 @@ def get_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """读取每日目标：保存的设置、自动推荐值与当前生效目标；可传活动水平/目标类型预览自动推荐。"""
+    """读取每日目标：保存设置、自动推荐值与当前生效目标；可传 goal_type 预览推荐。"""
     return service.goal_info(db, user, activity_level=activity_level, goal_type=goal_type)
+
+
+@router.get("/goal/auto")
+def preview_auto_goal(
+    goal_type: str = Query("maintain", pattern="^(lose|maintain|gain)$"),
+    strength_sessions: float | None = Query(None, ge=0, le=14),
+    strength_minutes: float | None = Query(None, ge=0, le=300),
+    aerobic_sessions: float | None = Query(None, ge=0, le=14),
+    aerobic_minutes: float | None = Query(None, ge=0, le=300),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """自动推荐预览：缺失基础数据、近 30 天运动统计与确认、可选本次自填运动量后的推荐结果（不落库）。"""
+    activity = None
+    values = (strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes)
+    if any(value is not None for value in values):
+        if any(value is None for value in values):
+            raise AppError(400, "自填运动量需同时提供抗阻/有氧的每周次数与单次时长")
+        try:
+            activity = GoalActivityInput(
+                strength_sessions=strength_sessions,
+                strength_minutes=strength_minutes,
+                aerobic_sessions=aerobic_sessions,
+                aerobic_minutes=aerobic_minutes,
+            ).model_dump()
+        except ValidationError as exc:
+            raise AppError(400, "运动量填写有误：每周次数 0~14，有次数时单次时长 5~300 分钟") from exc
+    return service.auto_preview(db, user, goal_type=goal_type, activity=activity)
+
+
+@router.post("/goal/auto/basics")
+def save_auto_goal_basics(
+    payload: DietGoalBasicsUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """补全自动推荐缺失的基础数据（写回账号性别/年龄与今日身材快照，返回更新提示）。"""
+    return service.save_auto_basics(db, user, payload)
 
 
 @router.put("/goal")
@@ -163,5 +205,5 @@ def save_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """保存每日目标（自动推荐或手动填写）。"""
+    """保存每日目标（auto 保存本次确认的推荐值；manual 保存手填四项）。"""
     return service.save_goal(db, user, payload)

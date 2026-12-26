@@ -132,6 +132,46 @@ class DietFoodCustomUpdate(BaseModel):
         return self
 
 
+class GoalActivityInput(BaseModel):
+    """自动推荐的运动量输入（用户在确认卡选「自己填」时一次性提交，不落库）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strength_sessions: float = Field(ge=0, le=14)
+    strength_minutes: float = Field(ge=0, le=300)
+    aerobic_sessions: float = Field(ge=0, le=14)
+    aerobic_minutes: float = Field(ge=0, le=300)
+
+    @model_validator(mode="after")
+    def _check_pairs(self):
+        for prefix, label in (("strength", "抗阻"), ("aerobic", "有氧")):
+            sessions = getattr(self, f"{prefix}_sessions")
+            minutes = getattr(self, f"{prefix}_minutes")
+            if sessions > 0 and not (5 <= minutes <= 300):
+                raise ValueError(f"{label}训练有次数时单次时长需在 5~300 分钟")
+            if sessions == 0 and minutes != 0:
+                raise ValueError(f"{label}训练次数为 0 时时长需为 0")
+        return self
+
+
+class DietGoalBasicsUpdate(BaseModel):
+    """自动推荐缺失的基础数据补全（必填四项不可跳过；体脂率可选）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gender: Literal["男", "女"] | None = None
+    age: int | None = Field(default=None, ge=1, le=120)
+    height_cm: float | None = Field(default=None, ge=80, le=250)
+    weight_kg: float | None = Field(default=None, ge=20, le=300)
+    body_fat_pct: float | None = Field(default=None, ge=3, le=60)
+
+    @model_validator(mode="after")
+    def _at_least_one(self):
+        if not self.model_fields_set:
+            raise ValueError("至少填写一项")
+        return self
+
+
 class DietGoalUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -142,3 +182,4 @@ class DietGoalUpdate(BaseModel):
     protein_g: float | None = Field(default=None, ge=0, le=1000)
     fat_g: float | None = Field(default=None, ge=0, le=1000)
     carb_g: float | None = Field(default=None, ge=0, le=1000)
+    activity: GoalActivityInput | None = None

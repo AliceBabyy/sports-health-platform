@@ -26,7 +26,7 @@ TAXONOMY: tuple[tuple[str, tuple[str, ...]], ...] = (
         "零食甜点",
         ("烘焙糕点", "饼干膨化", "糖果巧克力", "蜜饯果冻", "糖与蜂蜜", "冰品甜点"),
     ),
-    ("速食快餐", ("速冻米面", "方便速食", "中西快餐", "熟食小吃")),
+    ("中西餐/快餐", ("速冻米面", "方便速食", "中餐", "西餐", "熟食小吃")),
     ("饮料酒水", ("软饮料", "酒类")),
     ("其他", ("婴幼儿食品", "其他")),
 )
@@ -116,6 +116,34 @@ _TRADITIONAL_PASTRY_NAMES: tuple[str, ...] = (
     "油茶",
 )
 _QUICK_FROZEN_KEYWORDS: tuple[str, ...] = ("水饺", "包子", "馄饨", "汤圆", "春卷", "韭菜合子", "粽子")
+# 快餐食品按名称区分中餐 / 西餐：命中中式快餐关键词归「中餐」，其余归「西餐」
+_FASTFOOD_CHINESE_KEYWORDS: tuple[str, ...] = (
+    "拉面",
+    "汤面",
+    "拌面",
+    "炒面",
+    "牛肉面",
+    "米线",
+    "米粉",
+    "炒饭",
+    "盖饭",
+    "米饭",
+    "粥",
+    "包子",
+    "馒头",
+    "饺子",
+    "馄饨",
+    "煎饼",
+    "肉夹馍",
+    "麻辣烫",
+    "串串",
+    "冒菜",
+    "黄焖鸡",
+)
+
+
+def _fastfood_l2(name: str) -> str:
+    return "中餐" if any(key in name for key in _FASTFOOD_CHINESE_KEYWORDS) else "西餐"
 
 
 def _result(l1: str, l2: str) -> tuple[str, str]:
@@ -130,6 +158,12 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
     l1 = (category_l1 or "").strip()
     l2 = (category_l2 or "").strip()
     nm = (name or "").strip()
+
+    # 旧分类名兼容：速食快餐 → 中西餐/快餐，旧小类中西快餐按名称拆分中餐/西餐
+    if l1 == "速食快餐":
+        l1 = "中西餐/快餐"
+    if l1 == "中西餐/快餐" and l2 == "中西快餐":
+        l2 = _fastfood_l2(nm)
 
     # 官方参考来源直接使用本体系的两级分类名
     if (l1, l2) in _L2_ORDER:
@@ -180,20 +214,20 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
             return _result("零食甜点", "烘焙糕点")
         if any(key in nm for key in _TRADITIONAL_PASTRY_NAMES):
             return _result("零食甜点", "烘焙糕点")
-        return _result("速食快餐", "熟食小吃")
+        return _result("中西餐/快餐", "熟食小吃")
     if l1 == "速食食品":
         if l2 == "快餐食品":
-            return _result("速食快餐", "中西快餐")
+            return _result("中西餐/快餐", _fastfood_l2(nm))
         if l2 == "休闲食品":
             return _result("零食甜点", "饼干膨化")
         # 方便食品：按名称拆分速冻米面 / 烘焙饼干 / 方便速食
         if any(key in nm for key in _QUICK_FROZEN_KEYWORDS):
-            return _result("速食快餐", "速冻米面")
+            return _result("中西餐/快餐", "速冻米面")
         if any(key in nm for key in ("饼干", "曲奇")):
             return _result("零食甜点", "饼干膨化")
         if "面包" in nm or "牛角包" in nm:
             return _result("零食甜点", "烘焙糕点")
-        return _result("速食快餐", "方便速食")
+        return _result("中西餐/快餐", "方便速食")
 
     # 未知来源：尽量按语义兜底
     if "酒" in l1 or "酒" in l2:

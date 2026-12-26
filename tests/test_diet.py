@@ -47,6 +47,7 @@ REFERENCE_MIGRATION = ROOT / "scripts" / "migrations" / "20261226_diet_foods_ref
 TAXONOMY_MERGE_MIGRATION = ROOT / "scripts" / "migrations" / "20261232_diet_taxonomy_fat_sources.sql"
 AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_route.sql"
 OFFICIAL_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261234_diet_official_foods_favorites.sql"
+FASTFOOD_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261235_diet_taxonomy_chinese_western_fastfood.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -768,19 +769,24 @@ def test_taxonomy_classification_two_level():
     fat_l2 = dict(TAXONOMY)["脂肪来源"]
     assert fat_l2 == ("树坚果", "种子", "植物油", "动物油脂", "调味品")
     assert "坚果种子" not in dict(TAXONOMY) and "油脂调味" not in dict(TAXONOMY)
+    # 速食快餐更名「中西餐/快餐」，旧小类中西快餐拆为中餐 / 西餐
+    fast_l2 = dict(TAXONOMY)["中西餐/快餐"]
+    assert fast_l2 == ("速冻米面", "方便速食", "中餐", "西餐", "熟食小吃")
+    assert "速食快餐" not in dict(TAXONOMY) and "中西快餐" not in fast_l2
     assert classify_category("坚果种子类", "树坚果", "杏仁") == ("脂肪来源", "树坚果")
     assert classify_category("坚果种子类", "种子", "花生") == ("脂肪来源", "种子")
     assert classify_category("谷类及其制品", "稻米") == ("主食谷薯", "米及米制品")
     assert classify_category("乳类及其制品", "酸奶") == ("肉蛋奶豆", "乳类及制品")
     assert classify_category("植物油", "植物油") == ("脂肪来源", "植物油")
     assert classify_category("动物油脂类", "动物油脂") == ("脂肪来源", "动物油脂")
-    assert classify_category("速食食品", "方便食品", "水饺(猪肉白菜馅)") == ("速食快餐", "速冻米面")
-    assert classify_category("速食食品", "方便食品", "方便面") == ("速食快餐", "方便速食")
+    assert classify_category("速食食品", "方便食品", "水饺(猪肉白菜馅)") == ("中西餐/快餐", "速冻米面")
+    assert classify_category("速食食品", "方便食品", "方便面") == ("中西餐/快餐", "方便速食")
     assert classify_category("速食食品", "方便食品", "面包(均值)") == ("零食甜点", "烘焙糕点")
     assert classify_category("速食食品", "方便食品", "饼干(夹心)") == ("零食甜点", "饼干膨化")
-    assert classify_category("速食食品", "快餐食品", "鸡肉汉堡(肯德基)") == ("速食快餐", "中西快餐")
+    assert classify_category("速食食品", "快餐食品", "鸡肉汉堡(肯德基)") == ("中西餐/快餐", "西餐")
+    assert classify_category("速食食品", "快餐食品", "拉面（牛肉汤面）") == ("中西餐/快餐", "中餐")
     assert classify_category("小吃、甜饼", "小吃", "驴打滚") == ("零食甜点", "烘焙糕点")
-    assert classify_category("小吃、甜饼", "小吃", "热干面") == ("速食快餐", "熟食小吃")
+    assert classify_category("小吃、甜饼", "小吃", "热干面") == ("中西餐/快餐", "熟食小吃")
     assert classify_category("饮料类", "棒冰、冰淇凌类") == ("零食甜点", "冰品甜点")
     assert classify_category("饮料类", "果汁及果汁饮料") == ("饮料酒水", "软饮料")
     assert classify_category("含酒精饮料", "发酵酒") == ("饮料酒水", "酒类")
@@ -789,10 +795,24 @@ def test_taxonomy_classification_two_level():
     assert classify_category("调味品类", "酱油") == ("脂肪来源", "调味品")
     assert classify_category("婴幼儿食品", "婴幼儿配方粉") == ("其他", "婴幼儿食品")
     assert classify_category("其它", "") == ("其他", "其他")
-    # 官方参考来源直接写本体系的两级分类名
+    # 官方参考来源直接写本体系的两级分类名；旧分类名 "速食快餐 / 中西快餐" 仍兼容拆分
     assert classify_category("主食谷薯", "面及面制品", "意大利面（水煮）") == ("主食谷薯", "面及面制品")
-    assert classify_category("速食快餐", "中西快餐", "拉面（牛肉汤面）") == ("速食快餐", "中西快餐")
+    assert classify_category("中西餐/快餐", "中餐", "拉面（牛肉汤面）") == ("中西餐/快餐", "中餐")
+    assert classify_category("速食快餐", "中西快餐", "拉面（牛肉汤面）") == ("中西餐/快餐", "中餐")
+    assert classify_category("速食快餐", "中西快餐", "焗肉酱意粉") == ("中西餐/快餐", "西餐")
     assert classify_category("饮料酒水", "软饮料", "港式奶茶") == ("饮料酒水", "软饮料")
+
+
+def test_fastfood_taxonomy_split_migration_sql():
+    sql = FASTFOOD_TAXONOMY_MIGRATION.read_text(encoding="utf-8")
+    assert "SET category_l1 = '中西餐/快餐'" in sql
+    assert "WHERE category_l1 = '速食快餐'" in sql
+    assert "WHERE category_l1 = '中西餐/快餐' AND category_l2 = '中西快餐'" in sql
+    assert "THEN '中餐'" in sql and "ELSE '西餐'" in sql
+    assert "拉面" in sql and "米线" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.category_l1" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.category_l2" in sql
+    assert "中西餐/快餐" in sql.split("COMMENT ON COLUMN", 1)[1]
 
 
 def test_fat_sources_merge_and_ai_route_migrations():
@@ -904,7 +924,7 @@ def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
     assert stats["inserted"] == 1 and stats["skipped"] == 1
     dumpling = _food_by_name(db, "水饺(猪肉白菜馅)")
     assert dumpling.source == "cn_food_composition_cdc"
-    assert dumpling.category_l1 == "速食快餐" and dumpling.category_l2 == "速冻米面"
+    assert dumpling.category_l1 == "中西餐/快餐" and dumpling.category_l2 == "速冻米面"
     assert dumpling.energy_kcal == Decimal("224.67")
     assert dumpling.extra_nutrients["iodine"] == 12.3
     assert dumpling.extra_nutrients["vitaminA"] == 0.0
@@ -942,8 +962,10 @@ def test_reference_sources_import_search_and_portions(db, seeded):
     assert portions.get("1 碗") == 200.0
 
     ramen = _food_by_name(db, "拉面（牛肉汤面）［拉面、牛肉拉面］")
-    assert ramen.source == "usda_fdc" and ramen.category_l1 == "速食快餐"
+    assert ramen.source == "usda_fdc" and (ramen.category_l1, ramen.category_l2) == ("中西餐/快餐", "中餐")
     assert ramen.energy_kcal == Decimal("137.0") and ramen.sodium_mg == Decimal("353.0")
+    spaghetti = _food_by_name(db, "焗肉酱意粉［肉酱意面、意式肉酱面］")
+    assert (spaghetti.category_l1, spaghetti.category_l2) == ("中西餐/快餐", "西餐")
     assert ramen.raw_values["detailUrl"] == "https://fdc.nal.usda.gov/food-details/2709154/nutrients"
 
     milk_tea = _food_by_name(db, "港式奶茶［奶茶］")

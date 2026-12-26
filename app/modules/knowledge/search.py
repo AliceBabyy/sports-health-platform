@@ -104,6 +104,17 @@ def _scope_bases(
     return bases
 
 
+def scope_bases(
+    db: Session,
+    kb_keys: list[str] | frozenset[str] | set[str] | None,
+    *,
+    kb_key: str | None = None,
+    include_disabled: bool = False,
+) -> list[KnowledgeBase]:
+    """解析本次检索可用的知识库（工具层预取展示名称时复用同一范围口径）。"""
+    return _scope_bases(db, kb_keys, kb_key=kb_key, include_disabled=include_disabled)
+
+
 def _scope_chunks(db: Session, kb_ids: list[int], document_id: int | None = None) -> list[dict]:
     if not kb_ids:
         return []

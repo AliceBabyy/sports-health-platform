@@ -113,6 +113,38 @@ def _call_chunks(args, kb_keys):
     ))
 
 
+def _search_with_stream(args, kb_keys):
+    """在最小 LangGraph 图内执行检索工具，收集 custom 流与工具结果。"""
+    from langchain_core.messages import AIMessage
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.graph.message import MessagesState
+
+    async def run():
+        results = []
+
+        async def search_node(state, config):
+            tool_config = {"configurable": {
+                **(config.get("configurable") or {}),
+                "knowledge_kb_keys": kb_keys,
+            }}
+            result = await knowledge_tools.search_knowledge.ainvoke(args, config=tool_config)
+            results.append(result)
+            return {"messages": [AIMessage(content="ok")]}
+
+        graph = StateGraph(MessagesState)
+        graph.add_node("search", search_node)
+        graph.add_edge(START, "search")
+        graph.add_edge("search", END)
+        app = graph.compile()
+        custom = []
+        async for mode, data in app.astream({"messages": []}, stream_mode=["custom"]):
+            if mode == "custom":
+                custom.append(data)
+        return custom, results[0]
+
+    return asyncio.run(run())
+
+
 def test_system_persona_knowledge_grants_roundtrip_validation_and_runtime(db):
     _kb(db)
     _kb(db, key="nutrition_basics", name="营养基础", category="nutrition", sort_order=1)
@@ -317,6 +349,71 @@ def test_knowledge_tools_scope_search_and_reads(db, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_rag_enabled", False)
     assert _call_search({"query": "卧推"}, None)["status"] == "disabled"
     assert _call_chunks({"chunk_ids": [chunk["chunk_id"]]}, None)["status"] == "disabled"
+
+
+def test_search_knowledge_thinking_reports_kb_names(db, monkeypatch):
+    monkeypatch.setattr(knowledge_tools, "SessionLocal", lambda: contextlib.nullcontext(db))
+    fitness = _kb(db)
+    nutrition = _kb(db, key="nutrition_basics", name="营养基础", category="nutrition", sort_order=1)
+    _doc(db, fitness["id"], title="训练原理总览", content=A_MD)
+    _doc(db, nutrition["id"], title="营养基础", content=B_MD, source="nutrition.md")
+
+    # 未指定 kb_key：先报全部授权库名，再按命中 chunk 的 kb_name 汇总
+    custom, result = _search_with_stream({"query": "卧推 肩胛"}, None)
+    thinking = [item["content"] for item in custom if item.get("type") == "thinking"]
+    assert thinking[0] == "正在检索知识库：健身原理、营养基础（共 2 个）"
+    assert result["ok"] is True and result["count"] >= 1
+    assert "已检索知识库：健身原理" in thinking[1]
+    assert "正在整理结论" in thinking[1]
+
+    # 指定 kb_key：只报这一个库
+    custom, result = _search_with_stream(
+        {"query": "蛋白质", "kb_key": "nutrition_basics"}, None,
+    )
+    thinking = [item["content"] for item in custom if item.get("type") == "thinking"]
+    assert thinking[0] == "正在检索知识库：营养基础"
+    assert result["count"] >= 1
+    assert "已检索知识库：营养基础" in thinking[1]
+    assert "健身原理" not in thinking[1]
+
+    # 授权白名单收窄：只报白名单内的库
+    custom, _result = _search_with_stream({"query": "蛋白质"}, ["nutrition_basics"])
+    thinking = [item["content"] for item in custom if item.get("type") == "thinking"]
+    assert thinking[0] == "正在检索知识库：营养基础"
+
+    # 空结果：报已检索的库名并说明未命中
+    custom, result = _search_with_stream({"query": "不存在的词汇xyz"}, None)
+    thinking = [item["content"] for item in custom if item.get("type") == "thinking"]
+    assert result["count"] == 0
+    assert "未命中内容" in thinking[1]
+
+    # 未授权 kb_key：不发检索阶段，直接说明未执行原因
+    custom, result = _search_with_stream(
+        {"query": "蛋白质", "kb_key": "nutrition_basics"}, ["fitness_principles"],
+    )
+    thinking = [item["content"] for item in custom if item.get("type") == "thinking"]
+    assert result["ok"] is False and result["status"] == "forbidden"
+    assert thinking and "未授权该知识库" in thinking[0]
+
+
+def test_agent_node_keeps_knowledge_search_thinking(monkeypatch):
+    from langchain_core.messages import ToolMessage
+    from app.modules.agent import graph
+
+    calls = []
+    monkeypatch.setattr(graph, "get_stream_writer", lambda: (lambda data: calls.append(data)))
+
+    search_state = {"messages": [ToolMessage(
+        content="{}", name="search_knowledge", tool_call_id="call_1",
+    )]}
+    graph._emit_thinking(search_state, graph.RUN_MODE_NORMAL)
+    assert calls == []
+
+    other_state = {"messages": [ToolMessage(
+        content="{}", name="get_notes", tool_call_id="call_2",
+    )]}
+    graph._emit_thinking(other_state, graph.RUN_MODE_NORMAL)
+    assert calls and calls[0]["content"] == "已拿到工具结果，正在整理结论"
 
 
 def test_knowledge_tools_registry_policy_and_capability_block(db):

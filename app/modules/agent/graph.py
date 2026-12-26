@@ -36,6 +36,11 @@ RUN_MODE_CONTINUE = "续写"
 def _emit_thinking(state: MessagesState, run_mode: str) -> None:
     """通过 custom 流推送一条阶段提示；只走 SSE，不进入 State 或 checkpointer。"""
     last_message = state["messages"][-1] if state["messages"] else None
+    if getattr(last_message, "name", None) == "search_knowledge" and isinstance(
+        last_message, ToolMessage
+    ):
+        # 知识库检索工具已通过 custom 流发送“正在检索/已检索知识库”阶段提示，保留到正文开始
+        return
     if run_mode == RUN_MODE_CONTINUE:
         content = "正在继续生成回答"
     elif isinstance(last_message, ToolMessage):

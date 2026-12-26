@@ -1106,6 +1106,16 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 4. AI：`get_training_library` 新增 `scope`，`update_training_library_item` 新增 `favorited`，官方动作只读、新建进入「我的自定义动作」；`agent_chat.v20`（删除 v19）更新动作库章节，`loader.py`/`graph.py`/`tests/test_agent_personas.py` 同步。
 5. 测试与文档：`tests/test_training_library.py` 重写为 12 项，全量 `653 passed`；SW 缓存升 `sh-static-v18`；同步更新 README、ARCHITECTURE、API_REFERENCE、数据库建表设计、AI_ARCHITECTURE、FRONTEND_GUIDELINES 与本节。
 
+## V2.98 知识库检索思考提示显示库名（已实现，2026-12-26）
+
+**目标**：检索内置知识库时，在聊天“思考过程”里显示本次检索了哪些知识库、命中情况如何。
+
+### 实现要点
+
+1. `search_knowledge` 工具执行前按 `knowledge_kb_keys` 授权范围（及可选 `kb_key`）解析知识库展示名，经 LangGraph `custom` 流发送 `thinking` 提示：`正在检索知识库：<库名…>`（多库附「共 N 个」）；执行后按返回 `chunks[].kb_name` 汇总发送 `已检索知识库：<库名 N 块…>，正在整理结论`，空结果给出「未命中内容」，参数非法/未授权给出「知识库检索未执行：<原因>」。
+2. `graph.py` 的 `agent` 节点在收到 `search_knowledge` 的 `ToolMessage` 后不再用通用「已拿到工具结果，正在整理结论」覆盖，让带库名的摘要保留到正文首个 `delta` 收起；SSE 协议与前端结构不变，复用现有 `thinking` 事件与思考框。
+3. 新增 `knowledge.search.scope_bases` 公共封装（与内部检索共用同一范围口径）；`tests/test_knowledge_tools.py` 新增图内 `custom` 流断言覆盖未指定/指定 `kb_key`、白名单、空结果、未授权与 `agent` 节点保留提示；同步 `docs/AI_ARCHITECTURE.md` 与 `README.md`。
+
 ## V2.88 custom_fitness_plan 提示词优化（已实现，2026-12-26）
 
 **目标**：技能正文按纯 txt 文本渲染，不使用 Markdown 或富文本语法；同时优化结构、可读性与规则一致性。

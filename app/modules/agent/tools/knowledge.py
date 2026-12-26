@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from langgraph.config import get_stream_writer
 
 from app.core.exceptions import AppError
 from app.modules.knowledge import search as knowledge_search
@@ -16,6 +17,43 @@ from database import SessionLocal
 
 MAX_QUERY_CHARS = 300
 MAX_CHUNK_IDS = 10
+
+
+def _emit_thinking(content: str) -> None:
+    """通过 LangGraph custom 流推送一条思考阶段提示；单测直接调用工具时静默跳过。"""
+    text = (content or "").strip()
+    if not text:
+        return
+    try:
+        get_stream_writer()({"type": "thinking", "content": text})
+    except Exception:
+        pass
+
+
+def _fail(payload: dict) -> dict:
+    _emit_thinking(f"知识库检索未执行：{payload.get('summary') or '未知原因'}")
+    return payload
+
+
+def _searching_text(names: list[str]) -> str:
+    if len(names) == 1:
+        return f"正在检索知识库：{names[0]}"
+    return f"正在检索知识库：{'、'.join(names)}（共 {len(names)} 个）"
+
+
+def _searched_text(result: dict, names: list[str]) -> str:
+    if not result.get("ok", True):
+        return f"知识库检索未完成：{result.get('summary') or '未知原因'}"
+    counts: dict[str, int] = {}
+    for chunk in result.get("chunks") or []:
+        name = chunk.get("kb_name") or chunk.get("kb_key") or "未知知识库"
+        counts[name] = counts.get(name, 0) + 1
+    if counts:
+        detail = "、".join(f"{name} {count} 块" for name, count in counts.items())
+        return f"已检索知识库：{detail}，正在整理结论"
+    if names:
+        return f"已检索知识库：{'、'.join(names)}（未命中内容），正在整理结论"
+    return "已检索知识库：当前没有可用的知识库，正在整理结论"
 
 
 def kb_scope_from_config(config: RunnableConfig | None) -> list[str] | None:
@@ -67,23 +105,29 @@ async def search_knowledge(
     检索为空（mode=empty）或返回 forbidden 时如实说明知识库没有找到，不要假装检索过。
     """
     if not bool(getattr(settings, "knowledge_rag_enabled", True)):
-        return _disabled()
+        return _fail(_disabled())
     keyword = (query or "").strip()
     if not keyword:
-        return {"ok": False, "status": "invalid", "summary": "query 不能为空"}
+        return _fail({"ok": False, "status": "invalid", "summary": "query 不能为空"})
     if len(keyword) > MAX_QUERY_CHARS:
-        return {"ok": False, "status": "invalid", "summary": f"query 最多 {MAX_QUERY_CHARS} 字"}
+        return _fail({"ok": False, "status": "invalid", "summary": f"query 最多 {MAX_QUERY_CHARS} 字"})
     scope = kb_scope_from_config(config)
     kb = _normalise_kb_key(kb_key)
     if kb and scope is not None and kb not in scope:
-        return {"ok": False, "status": "forbidden", "summary": f"当前角色未授权该知识库：{kb}"}
+        return _fail({"ok": False, "status": "forbidden", "summary": f"当前角色未授权该知识库：{kb}"})
     try:
         with SessionLocal() as db:
-            return knowledge_search.search(
+            names = [base.name for base in knowledge_search.scope_bases(db, scope, kb_key=kb)]
+            _emit_thinking(
+                _searching_text(names) if names else "正在检索知识库：当前没有可用的知识库"
+            )
+            result = knowledge_search.search(
                 db, keyword, kb_keys=scope, kb_key=kb, limit=limit,
             )
+            _emit_thinking(_searched_text(result, names))
+            return result
     except AppError as exc:
-        return _error(exc)
+        return _fail(_error(exc))
 
 
 @tool

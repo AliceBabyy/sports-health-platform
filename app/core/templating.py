@@ -116,6 +116,15 @@ def _sidebar_daily_advice(user_id: int, today: date) -> dict:
     return get_for_sidebar(user_id, today)
 
 
+def _quick_state_prompts(user_id: int, today: date) -> dict:
+    """手机端状态快捷入口（食欲/心情/肌肉疼痛）未填未点开提示标记。"""
+    from app.modules.state_record.service import quick_prompts
+    from database import SessionLocal
+
+    with SessionLocal() as db:
+        return quick_prompts(db, user_id, today)
+
+
 def render_page(request: Request, template_name: str, ctx: dict | None = None) -> object:
     """渲染业务页：自动注入登录用户、分组导航高亮、今日信息与常量。
 
@@ -145,6 +154,12 @@ def render_page(request: Request, template_name: str, ctx: dict | None = None) -
 
     ctx = dict(ctx or {})
     active = ctx.get("active", "")
+    quick_prompts = {}
+    if user is not None and active in ("body", "diet", "training") and is_mobile_request(request):
+        try:
+            quick_prompts = _quick_state_prompts(user.id, today)
+        except Exception:  # 快捷提示查询异常不阻塞页面
+            quick_prompts = {}
     nav_groups = [
         g
         for g in NAV_GROUPS
@@ -166,6 +181,7 @@ def render_page(request: Request, template_name: str, ctx: dict | None = None) -
         "page_title": ctx.get("page_title") or PAGE_TITLE.get(active, "主页"),
         "cycle_today": cycle_info,
         "daily_advice": advice_info,
+        "quick_state_prompts": quick_prompts,
         "C": C,
     }
     base.update(ctx)

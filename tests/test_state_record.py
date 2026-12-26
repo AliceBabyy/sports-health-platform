@@ -307,3 +307,45 @@ def test_calendar_marks_records_and_blank_phase_without_cycle(db):
     assert unknown_cal["cycle_enabled"] is False
     assert all(d["phase_key"] is None for d in unknown_cal["days"])
     assert cal["cycle_enabled"] is True
+
+
+def test_quick_state_prompts_and_mark_viewed(db):
+    """手机端快捷入口：当天未填且未点开才提示；已有记录或点开过即不提示；按天独立。"""
+    day = date(2026, 12, 26)
+    assert service.quick_prompts(db, U1, day) == {
+        "appetite": True, "mood": True, "myalgia": True,
+    }
+
+    # 已有当天记录 → 对应项不提示
+    service.create_record(db, U1, _payload("2026-12-26", "appetite", level="normal"))
+    assert service.quick_prompts(db, U1, day) == {
+        "appetite": False, "mood": True, "myalgia": True,
+    }
+
+    # 点开弹窗即不再提示（不论是否保存内容）
+    res = service.mark_quick_viewed(db, U1, "mood", day)
+    assert res["ok"] is True and res["type"] == "mood" and res["date"] == "2026-12-26"
+    assert service.quick_prompts(db, U1, day) == {
+        "appetite": False, "mood": False, "myalgia": True,
+    }
+
+    # 幂等重复点开
+    service.mark_quick_viewed(db, U1, "mood", day)
+    assert service.quick_prompts(db, U1, day)["mood"] is False
+
+    # 其他日期独立计算，不受今天点开影响
+    assert service.quick_prompts(db, U1, date(2026, 12, 27)) == {
+        "appetite": True, "mood": True, "myalgia": True,
+    }
+
+    # 填过当天记录后即使已点开过也不再提示；删掉记录后因点开过仍不提示
+    service.create_record(db, U1, _payload("2026-12-26", "mood", state=["positive_low"]))
+    service.mark_quick_viewed(db, U1, "myalgia", day)
+    assert service.quick_prompts(db, U1, day)["myalgia"] is False
+    mood_id = service.get_by_date(db, U1, day)["mood"]["id"]
+    service.delete_record(db, U1, "mood", mood_id)
+    assert service.quick_prompts(db, U1, day)["mood"] is False
+
+    with pytest.raises(AppError) as exc:
+        service.mark_quick_viewed(db, U1, "inflammation", day)
+    assert exc.value.status == 400

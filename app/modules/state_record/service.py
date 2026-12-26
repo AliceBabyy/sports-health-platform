@@ -9,8 +9,9 @@
   男性与未填性别账号、或无月经记录时不展示阶段（phase 置空）。
 """
 import calendar as _calendar
-from datetime import date
+from datetime import date, datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.access import is_female
@@ -19,11 +20,13 @@ from app.modules.cycle import service as cycle_service
 from app.modules.state_record.models import (
     APPETITE_LEVELS,
     MOOD_STATES,
+    QUICK_STATE_TYPES,
     STATE_MODELS,
     STATE_TYPES,
     STATE_TYPE_LABELS,
     TYPE_APPETITE,
     TYPE_MOOD,
+    StateQuickView,
     mood_state_text,
 )
 
@@ -134,6 +137,64 @@ def get_by_date(db: Session, user_id: int, day: date) -> dict:
         if row is not None:
             result[t] = to_dict(row, t)
     return result
+
+
+def quick_prompts(db: Session, user_id: int, day: date) -> dict[str, bool]:
+    """快捷入口提示标记：当天未填且未点开过 → True；已有记录或已点开 → False。
+
+    仅覆盖手机端有独立入口的三类（食欲 / 心情 / 肌肉疼痛）。
+    """
+    prompts = {}
+    for type_key in QUICK_STATE_TYPES:
+        model = STATE_MODELS[type_key]
+        has_record = db.query(model.id).filter(
+            model.user_id == user_id, model.date == day
+        ).first() is not None
+        prompts[type_key] = not has_record
+    if any(prompts.values()):
+        viewed_types = {
+            row.type
+            for row in db.query(StateQuickView.type).filter(
+                StateQuickView.user_id == user_id,
+                StateQuickView.date == day,
+                StateQuickView.type.in_(QUICK_STATE_TYPES),
+            ).all()
+        }
+        for type_key in viewed_types:
+            if type_key in prompts:
+                prompts[type_key] = False
+    return prompts
+
+
+def mark_quick_viewed(db: Session, user_id: int, type_key: str, day: date) -> dict:
+    """记录用户点开某类快捷记录弹窗（幂等）：点开即不再提示，不论是否保存填写内容。"""
+    if type_key not in QUICK_STATE_TYPES:
+        raise AppError(400, "快捷记录类型不合法")
+    now = datetime.now()
+    row = db.query(StateQuickView).filter(
+        StateQuickView.user_id == user_id,
+        StateQuickView.type == type_key,
+        StateQuickView.date == day,
+    ).first()
+    if row is not None:
+        row.viewed_at = now
+        db.commit()
+    else:
+        db.add(StateQuickView(user_id=user_id, type=type_key, date=day, viewed_at=now))
+        try:
+            db.commit()
+        except IntegrityError:
+            # 并发首次点开：唯一键冲突时回退为更新已有行
+            db.rollback()
+            row = db.query(StateQuickView).filter(
+                StateQuickView.user_id == user_id,
+                StateQuickView.type == type_key,
+                StateQuickView.date == day,
+            ).first()
+            if row is not None:
+                row.viewed_at = now
+                db.commit()
+    return {"ok": True, "type": type_key, "date": day.isoformat(), "viewed_at": now.isoformat(timespec="seconds")}
 
 
 def get_one(db: Session, user_id: int, type_key: str, record_id: int):

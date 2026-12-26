@@ -3,15 +3,18 @@
 {% block title %}{{ '全部身材记录' if request.query_params.get('records') == '1' else '健康数据' }} · 体序{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/body.css?v=20261219e">{% endblock %}
 {% block content %}
+{% set qs_quick = quick_state_prompts or {} %}
+{% set mood_prompt = qs_quick.get('mood') %}
 <div class="page-head body-head">
   {% if request.query_params.get('records') == '1' %}<a class="archive-back" href="/profile?home=1">‹ 我的</a>{% endif %}
   <div class="body-head-row">
     <h1>{{ '全部身材记录' if request.query_params.get('records') == '1' else '健康数据' }}</h1>
     <div class="body-head-tools">
       {% if request.query_params.get('records') != '1' %}
-      <button type="button" class="quick-state-btn" id="homeMoodBtn" data-quick-state="mood">
+      <button type="button" class="quick-state-btn{% if mood_prompt %} has-unread{% endif %}" id="homeMoodBtn" data-quick-state="mood" data-quick-prompt="{{ '1' if mood_prompt else '0' }}"{% if mood_prompt %} aria-label="心情记录（今日未记录）"{% endif %}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.65 12 20 12 20z"/></svg>
         <span>心情记录</span>
+        {% if mood_prompt %}<span class="quick-state-dot" aria-hidden="true">!</span>{% endif %}
       </button>
       {% endif %}
       <button class="btn" id="btnExportExcel">⇩ 导出 Excel</button>
@@ -219,5 +222,5 @@ window.BODY_USER_GENDER = {{ (user.gender if user else none) | tojson }};
 <script src="/static/js/body.js?v=20261224a"></script>
 <script src="/static/mobile/js/pages/ruler-input.js?v=20261219s"></script>
 <script src="/static/mobile/js/pages/body-ruler.js?v=20261219s"></script>
-<script src="/static/mobile/js/quick-state.js?v=20261224a"></script>
+<script src="/static/mobile/js/quick-state.js?v=20261226a"></script>
 {% endblock %}

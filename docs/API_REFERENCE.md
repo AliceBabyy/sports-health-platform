@@ -41,7 +41,7 @@
 | 游泳 swim | `/swim`、`/api/swim-records` | 1 | 14 | 15 |
 | 舞蹈 dance | `/dance`、`/api/dance-records` | 1 | 14 | 15 |
 | 生理周期 cycle | `/cycle`、`/api/cycle` | 1 | 10 | 11 |
-| 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 7 | 8 |
+| 状态记录 state_record | `/state-record`、`/api/state-record` | 1 | 8 | 9 |
 | 随记 notes | `/notes`、`/api/notes` | 1 | 8 | 9 |
 | 个人信息 profile | `/profile`、`/api/profile` | 2 | 10 | 12 |
 | 总览 overview | `/overview`、`/api/overview` | 1 | 2 | 3 |
@@ -54,7 +54,7 @@
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **31** | **216** | **247** |
+| **合计** | — | **31** | **217** | **248** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -195,6 +195,7 @@
 | `GET /state-record` | Query | `records`（可选；手机端为 `1` 时仅显示全部记录归档）；`panel`（可选；手机端 `daily` 显示当日状态填写页）；`date`（可选；仅手机端填写页使用的选中日期 `YYYY-MM-DD`） | HTML 页面 | 状态记录页：桌面为月历 + 当日五类记录；手机端默认显示记录主页（状态记录同款月历 + 状态/周期入口），`panel=daily&date=` 进入填写页 |
 | `GET /api/state-record` | Query | `page`、`page_size`、`type`（可选，`appetite`/`myalgia`/`inflammation`/`mood`/`recovery`）、`exclude`（可选，逗号分隔的记录类型，如 `appetite,mood,myalgia`；手机端列表固定排除已迁移到其他页面的三类） | 分页包（A.1），`list` 为状态记录对象（A.7） | 跨五表合并分页，日期与 id 倒序；`type` 或 `exclude` 非法 400；`type` 命中排除项时返回空列表 |
 | `GET /api/state-record/daily` | Query | `date`（必填） | `{date, records{appetite, myalgia, inflammation, mood, recovery：记录对象或 null}}` | 某日五类记录，未记录的类型为 `null` |
+| `POST /api/state-record/quick-viewed` | JSON | `type`（`appetite`/`mood`/`myalgia`）、`date`（`YYYY-MM-DD`） | `{ok, type, date, viewed_at}` | 手机端快捷入口点开标记：点开弹窗即写入 `state_quick_view`（幂等），当天未填提示据此清除；`type` 非法 422 |
 | `GET /api/state-record/calendar` | Query | `month`（`YYYY-MM`） | `{year, month, cycle_enabled, has_cycle, days:[{date, phase_key 或 null, phase_group 或 null, phase_label 或 null, has_record, record_types[]}], summary{record_days, record_count, type_counts{appetite, myalgia, inflammation, mood, recovery}, period_days}}` | 月历：复用周期阶段并归并三档（`phase_group` 取 `menses`/`foll`/`luteal`），标记当日是否有记录及五类记录类型；`cycle_enabled` 仅女性为 true，`has_cycle` 表示当月有周期记录；`summary` 为汇总统计（保留兼容调用） |
 | `POST /api/state-record` | JSON | `date`、`type`、评分字段（`type=appetite` 传 `level` 五档单选键；`type=mood` 传 `state` 键数组；其余类型传 `star`）、`remark`（≤255，可空） | 状态记录对象（A.7） | 新建；同用户同类型同一天唯一，重复 409；食欲传 `star`、非食欲传 `level`、情绪传 `star` 或非情绪传 `state` 返回 422 |
 | `POST /api/state-record/batch-delete` | JSON | `items[]{id, type}`（1~200 条） | `{deleted:[{id,type}], skipped:[{id,type}]}` | 跨表批量删除，每条自带类型定位表 |

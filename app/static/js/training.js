@@ -188,6 +188,11 @@
     if (dateLabel) dateLabel.textContent = SportWeek.dayLabel(state.week, day);
     const badge = document.getElementById('dayTodayBadge');
     if (badge) badge.hidden = day !== todayStr;
+    const painBtn = document.getElementById('trainingPainBtn');
+    if (painBtn) {
+      painBtn.dataset.date = day;
+      if (window.QuickState) window.QuickState.sync(painBtn);
+    }
     history.replaceState(null, '', location.pathname + '?date=' + day);
     const seq = ++dayRequestSeq;
     App.api('/api/training/daily?date=' + day).then(function (res) {

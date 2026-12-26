@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261226b" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226c" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -505,6 +505,38 @@ def test_mobile_overview_advice_unread_marker():
     css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
     assert ".mobile-view .advice-unread {" in css
     assert "background: #ff7763;" in css
+
+
+def test_mobile_quick_state_unread_prompt_markup():
+    """V2.90：心情/食欲/肌肉疼痛入口显示未填未点开提示，点开即清除并调用标记接口。"""
+    root = Path(__file__).resolve().parents[1]
+    templates_dir = Path(templates.env.loader.searchpath[0])
+    checks = (
+        (templates_dir / "mobile" / "body" / "index.html", "mood", "心情记录"),
+        (templates_dir / "mobile" / "diet" / "index.html", "appetite", "食欲状况"),
+        (templates_dir / "mobile" / "training" / "index.html", "myalgia", "肌肉疼痛状况"),
+    )
+    for path, type_key, label in checks:
+        html = path.read_text(encoding="utf-8")
+        assert f"get('{type_key}')" in html
+        assert 'class="quick-state-dot"' in html
+        assert "data-quick-prompt=" in html
+        assert "quick-state.js?v=20261226a" in html
+    quick_js = (root / "app/static/mobile/js/quick-state.js").read_text(encoding="utf-8")
+    for marker in ("syncPrompt", "dataset.quickPrompt", "quick-state-dot",
+                   "/api/state-record/quick-viewed", "window.QuickState"):
+        assert marker in quick_js
+    training_js = (root / "app/static/js/training.js").read_text(encoding="utf-8")
+    assert "dataset.date = day" in training_js and "QuickState.sync" in training_js
+    css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
+    assert "body.mobile-view .quick-state-dot {" in css
+    assert "background: #ff7763;" in css
+    templating = (root / "app/core/templating.py").read_text(encoding="utf-8")
+    assert "quick_state_prompts" in templating and "quick_prompts" in templating
+    router = (root / "app/modules/state_record/router_api.py").read_text(encoding="utf-8")
+    assert '"/quick-viewed"' in router
+    for tpl in ("body/index.html", "diet/index.html", "training/index.html"):
+        assert "quick_state_prompts" in (templates_dir / "mobile" / tpl).read_text(encoding="utf-8")
 
 
 def test_mobile_swim_dance_header_actions_share_title_row():

@@ -4658,3 +4658,28 @@ body.mobile-view .page-head.sport-head .page-head-actions {
   gap: 2px !important;
   margin: 0 0 0 auto !important;
 }
+
+/* ==========================================================================
+   V2.90（2026-12-26）：手机端状态快捷入口（食欲 / 心情 / 肌肉疼痛）今日未填未点开提示
+   同「每日建议」未读小标：珊瑚色圆形小感叹号，白色细描边 + 轻阴影，不拦截点击。
+   点开弹窗即写入 state_quick_view 并清除；已有当天记录或已点开则不显示。
+   ========================================================================== */
+body.mobile-view .quick-state-btn { position: relative; overflow: visible; }
+body.mobile-view .quick-state-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  background: #ff7763;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(255, 119, 99, 0.38);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}

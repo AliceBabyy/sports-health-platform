@@ -46,6 +46,40 @@
     },
   };
 
+  const PROMPT_LABELS = {
+    appetite: '食欲状况',
+    mood: '心情记录',
+    myalgia: '肌肉疼痛状况',
+  };
+
+  function syncPrompt(btn) {
+    if (!btn) return;
+    const type = btn.dataset.quickState;
+    const today = App.todayStr();
+    const date = btn.dataset.date || today;
+    const show = btn.dataset.quickPrompt === '1' && date === today;
+    let dot = btn.querySelector('.quick-state-dot');
+    if (show) {
+      btn.classList.add('has-unread');
+      if (!dot) {
+        dot = document.createElement('span');
+        dot.className = 'quick-state-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '!';
+        btn.appendChild(dot);
+      }
+      btn.setAttribute('aria-label', (PROMPT_LABELS[type] || '') + '（今日未记录）');
+    } else {
+      btn.classList.remove('has-unread');
+      if (dot) dot.remove();
+      btn.removeAttribute('aria-label');
+    }
+  }
+
+  function syncAllPrompts() {
+    document.querySelectorAll('[data-quick-state]').forEach(syncPrompt);
+  }
+
   let mask = null;
   let current = null;
   let recordId = null;
@@ -177,6 +211,15 @@
       recordDate = window.getDietSelectedDate();
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(recordDate || '')) recordDate = App.todayStr();
+    if (recordDate === App.todayStr()) {
+      // 点开即视为看过：当天未填提示立即清除（不依赖是否保存），并落库供跨页面/跨设备生效
+      btn.dataset.quickPrompt = '0';
+      syncPrompt(btn);
+      App.api('/api/state-record/quick-viewed', {
+        method: 'POST',
+        body: { type: cfg.type, date: recordDate },
+      }).catch(function () {});
+    }
     const seq = ++openSeq;
     saving = false;
 
@@ -252,4 +295,8 @@
     e.preventDefault();
     open(btn);
   });
+
+  window.QuickState = { sync: syncPrompt };
+  syncAllPrompts();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAllPrompts);
 })();

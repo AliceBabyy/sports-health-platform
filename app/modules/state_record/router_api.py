@@ -8,7 +8,11 @@ from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
 from app.modules.state_record import service
-from app.modules.state_record.schemas import StateBatchDeleteIn, StateRecordIn
+from app.modules.state_record.schemas import (
+    StateBatchDeleteIn,
+    StateQuickViewIn,
+    StateRecordIn,
+)
 from database import get_db
 
 router = APIRouter(prefix="/api/state-record", tags=["state-record"])
@@ -46,6 +50,16 @@ def calendar(
     if not 1 <= int(month_num) <= 12 or int(year) < 1:
         raise AppError(422, "月份格式无效")
     return service.calendar_with_records(db, user, int(year), int(month_num))
+
+
+@router.post("/quick-viewed")
+def mark_quick_viewed(
+    payload: StateQuickViewIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """快捷状态入口（食欲/心情/肌肉疼痛）点开标记：点开即清除当天提示，幂等。"""
+    return service.mark_quick_viewed(db, user.id, payload.type, payload.date)
 
 
 @router.post("")

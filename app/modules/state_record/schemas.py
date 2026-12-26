@@ -61,6 +61,12 @@ class StateBatchItem(BaseModel):
     type: Literal[tuple(STATE_TYPES)]  # type: ignore[valid-type]
 
 
+class StateQuickViewIn(BaseModel):
+    """快捷状态入口点开标记：类型限食欲/心情/肌肉疼痛，日期由前端传当天。"""
+    type: str = Field(pattern=r"^(appetite|mood|myalgia)$")
+    date: date
+
+
 class StateBatchDeleteIn(BaseModel):
     """跨表批量删除：每条记录自带类型定位表。"""
 

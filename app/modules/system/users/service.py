@@ -44,6 +44,7 @@ from app.modules.state_record.models import (
     MoodRecord,
     MyalgiaRecord,
     RecoveryRecord,
+    StateQuickView,
 )
 from app.modules.swim.models import SwimNote, SwimRecord
 from app.modules.system.ai_config.models import AiProvider
@@ -368,6 +369,7 @@ def _purge_user_data(db: Session, user_id: int) -> None:
     for model in (
         Report, DailyAdvice, HealthProfile,
         AppetiteRecord, InflammationRecord, MoodRecord, MyalgiaRecord, RecoveryRecord,
+        StateQuickView,
     ):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.query(TrainingLibraryItem).filter(TrainingLibraryItem.owner_user_id == user_id).delete(synchronize_session=False)

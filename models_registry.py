@@ -24,6 +24,7 @@ from app.modules.state_record.models import (  # noqa: F401
     MoodRecord,
     MyalgiaRecord,
     RecoveryRecord,
+    StateQuickView,
 )
 from app.modules.agent.models import (  # noqa: F401
     AgentChatDefault,

@@ -162,6 +162,36 @@ class RecoveryRecord(_StarStateMixin, Base):
     )
 
 
+class StateQuickView(Base):
+    """快捷记录入口查看记录（2026-12-26）：当天未填且未点开过时在入口显示提示。
+
+    仅记录「点开快捷弹窗」这一动作，不存放业务填写内容；是否已有当天记录仍以五张状态记录表为准。
+    """
+
+    __tablename__ = "state_quick_view"
+    __table_args__ = (
+        UniqueConstraint("user_id", "type", "date", name="uq_state_quick_view_user_type_date"),
+        Index("ix_state_quick_view_user_date", "user_id", "date"),
+        {"comment": "状态快捷记录入口查看记录（点开即视为已查看，不再提示当天未记录）"},
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True,
+        comment="用户 FK，删除账号时级联删除",
+    )
+    type: Mapped[str] = mapped_column(
+        String(16), nullable=False,
+        comment="快捷记录类型：appetite 食欲 / mood 心情 / myalgia 肌肉疼痛",
+    )
+    date: Mapped[date] = mapped_column(Date, nullable=False, comment="查看日期（按天，仅当天有效）")
+    viewed_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), comment="最近点开快捷记录弹窗时间"
+    )
+
+
+# 手机端有独立入口的三类快捷状态（其余两类仍在状态记录页填写）
+QUICK_STATE_TYPES = (TYPE_APPETITE, TYPE_MOOD, TYPE_MYALGIA)
+
 STATE_MODELS = {
     TYPE_APPETITE: AppetiteRecord,
     TYPE_MYALGIA: MyalgiaRecord,

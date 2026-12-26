@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="体序">
 <link rel="stylesheet" href="/static/css/tokens.css?v=20261221d">
 <link rel="stylesheet" href="/static/css/base.css?v=20261224a">
-<link rel="stylesheet" href="/static/css/layout.css?v=20261230a">
+<link rel="stylesheet" href="/static/css/layout.css?v=20261226a">
 {% block extra_css %}{% endblock %}
 </head>
 <body data-active="{{ active|default('') }}">
@@ -26,7 +26,6 @@
     {% include "layout/topbar.html" %}
     <main class="content">{% block content %}{% endblock %}</main>
   </div>
-  {% include "layout/bottom_tabs.html" %}
 </div>
 {% else %}
 {% block standalone %}{% endblock %}
@@ -45,7 +44,7 @@
   </div>
 </div>
 
-<script src="/static/js/common.js?v=20261224b"></script>
+<script src="/static/js/common.js?v=20261226c"></script>
 <script src="/static/js/sidebar_advice.js?v=20261219e"></script>
 {% block extra_js %}{% endblock %}
 <script>

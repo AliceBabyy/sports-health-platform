@@ -599,23 +599,14 @@
     sync(document);   // 首屏已有内容（如详情弹窗预填）先量一次
   })();
 
-  /* ---------- 侧边栏：仅桌面收起/展开（2026-12-12；2026-12-19 移动端移除侧栏） ---------- */
+  /* ---------- 侧边栏：桌面收起/展开（桌面模板始终使用侧栏，2026-12-26 移除窄屏隐藏分支） ---------- */
   (function sidebar() {
     const shell = document.querySelector('.app-shell');
     if (!shell) return;
     const KEY = 'sh.sidebar.collapsed';
     const btn = document.getElementById('sidebarToggle');
-    const mq = window.matchMedia('(max-width: 768px)');
-
-    function isNarrow() { return mq.matches; }
 
     function apply() {
-      if (isNarrow()) {
-        // 窄屏不显示侧栏：清掉折叠态与旧的抽屉态，主区始终满宽
-        shell.classList.remove('sidebar-collapsed', 'sidebar-open');
-        if (btn) btn.classList.remove('collapsed');
-        return;
-      }
       shell.classList.remove('sidebar-open');
       const saved = localStorage.getItem(KEY);
       const collapsed = window.innerWidth <= 1100 && saved === null ? true : saved === '1';
@@ -625,7 +616,6 @@
 
     if (btn) {
       btn.addEventListener('click', () => {
-        if (isNarrow()) return;
         const now = shell.classList.contains('sidebar-collapsed');
         localStorage.setItem(KEY, now ? '0' : '1'); // 当前收起→展开；当前展开→收起
         apply();
@@ -633,17 +623,14 @@
     }
 
     apply();
-    // 只在断点切换时重算：桌面跨 1100 仍按原逻辑自动收起，移动端地址栏伸缩不触发收起
-    let wasNarrow = isNarrow();
+    // 只在断点切换时重算：跨 1100 仍按原逻辑自动收起/展开
     let wasMid = window.innerWidth <= 1100;
     let timer;
     window.addEventListener('resize', () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const nowNarrow = isNarrow();
         const nowMid = window.innerWidth <= 1100;
-        if (nowNarrow !== wasNarrow || nowMid !== wasMid) {
-          wasNarrow = nowNarrow;
+        if (nowMid !== wasMid) {
           wasMid = nowMid;
           apply();
         }

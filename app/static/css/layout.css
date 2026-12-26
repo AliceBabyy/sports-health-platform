@@ -313,32 +313,7 @@
 .sidebar-scrim { display: none; }
 
 @media (max-width: 768px) {
-  /* 侧边栏改为左侧抽屉，主区占满屏宽 */
-  .sidebar {
-    width: min(84vw, 300px);
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform: translateX(-100%);
-    transition: transform .24s cubic-bezier(.32, .72, 0, 1);
-    box-shadow: none;
-    z-index: 80;
-    overscroll-behavior: contain;
-  }
-  .app-shell.sidebar-open .sidebar {
-    transform: none;
-    box-shadow: 0 12px 48px rgba(12, 18, 28, .3);
-  }
-  .app-shell.sidebar-open .sidebar-scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(12, 18, 28, .42);
-    z-index: 75;
-  }
-  /* 覆盖收起态的 52px 位移，主区始终满宽 */
-  .main,
-  .app-shell.sidebar-collapsed .main { margin-left: 0; width: 100%; }
-
+  /* 桌面端始终使用固定侧栏，窄窗也不切换为抽屉/底部导航 */
   /* 顶栏：只留页面名 + 头像 + 退出 */
   .topbar {
     height: calc(48px + env(safe-area-inset-top, 0px));
@@ -439,8 +414,8 @@
   .archive-divider { display: none; }
 }
 
-/* ==================== 移动端底部导航 / 底部抽屉（2026-12-19） ==================== */
-.bottom-tabs { display: none; }
+/* ==================== 底部抽屉公共样式（桌面端固定使用侧栏，不渲染底部导航 2026-12-26） ==================== */
+.bottom-tabs { display: none !important; }
 .sport-sheet-modal { width: 100%; max-width: 460px; }
 .sheet-menu-title { font-size: 15px; font-weight: var(--fw-semibold); margin: 4px 4px 10px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 8px 4px; }
@@ -554,13 +529,6 @@
 
 @media (max-width: 768px) {
   html.modal-open, html.modal-open body { overflow: hidden; }
-  /* 手机端不展示侧边栏与汉堡按钮，底部导航承担全部一级入口 */
-  .sidebar,
-  .sidebar-scrim,
-  .sidebar-toggle { display: none !important; }
-  /* 覆盖收起态的 52px 位移，主区始终满宽 */
-  .main,
-  .app-shell.sidebar-collapsed .main { margin-left: 0; width: 100%; }
 
   /* 顶栏：页面名 + 头像 + 退出；触控目标 44px */
   .topbar {
@@ -579,46 +547,12 @@
   .user-chip-name { display: none; }
   .topbar .logout { font-size: 13px; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; margin-right: 0; }
 
-  /* 内容区：留出底部导航高度 + 安全区 */
-  .content { padding: 16px 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 28px); }
+  /* 内容区：底部仅预留安全区（桌面端无底栏） */
+  .content { padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
   .page-head { margin-bottom: 20px; }
   .page-head h1 { font-size: 20px; }
   .page-head .page-desc { font-size: 13px; line-height: 1.6; }
   .page-head-actions { gap: 8px; margin-top: 12px; }
-
-  /* 底部导航（5~6 项自适应等宽，拇指热区） */
-  .bottom-tabs {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: rgba(255, 255, 255, .94);
-    -webkit-backdrop-filter: saturate(180%) blur(16px);
-    backdrop-filter: saturate(180%) blur(16px);
-    border-top: 1px solid var(--color-border-strong);
-    box-shadow: 0 -6px 20px rgba(27, 36, 52, .05);
-    transition: transform .18s ease;
-  }
-  .btab {
-    position: relative;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    min-height: var(--tabbar-h); min-width: 44px; padding: 7px 2px 5px;
-    border: 0; background: transparent; color: var(--color-text-secondary);
-    font: inherit; font-size: 11px; line-height: 1.2; letter-spacing: .02em;
-    text-decoration: none; cursor: pointer;
-  }
-  .btab:hover { text-decoration: none; }
-  .btab svg { width: 23px; height: 23px; display: block; flex: none; }
-  .btab.active { color: var(--color-accent-strong); font-weight: var(--fw-semibold); }
-  .btab.active::before {
-    content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-    width: 24px; height: 3px; border-radius: 0 0 3px 3px; background: var(--color-accent-strong);
-  }
-  .btab:active { background: var(--bg-section); }
-  /* 软键盘弹起时隐藏底部导航；AI 页保留底部导航，工作台高度在 agent.css 里扣除底栏 */
-  html.kb-open .bottom-tabs { transform: translateY(120%); }
 
   /* 运动总览页右上角「每日建议」小标与弹出卡 */
   .ov-page-head { position: relative; }

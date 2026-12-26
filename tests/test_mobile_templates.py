@@ -79,6 +79,10 @@ def test_mobile_template_tree_compiles_and_is_self_contained():
     assert "m-topbar-brand" in topbar and "breadcrumb" not in topbar
     desktop_base = (Path(templates.env.loader.searchpath[0]) / "base.html").read_text(encoding="utf-8")
     assert "ui-v3.css" not in desktop_base
+    assert "bottom_tabs.html" not in desktop_base
+    desktop_layout = (Path(templates.env.loader.searchpath[0]).parent / "static" / "css" / "layout.css").read_text(encoding="utf-8")
+    assert ".bottom-tabs { display: none !important; }" in desktop_layout
+    assert ".sidebar,\n  .sidebar-scrim,\n  .sidebar-toggle { display: none !important; }" not in desktop_layout
 
 
 def test_mobile_direct_navigation_profile_hub_and_record_archives():

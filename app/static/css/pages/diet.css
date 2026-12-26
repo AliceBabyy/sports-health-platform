@@ -230,3 +230,27 @@
 .diet-goal-ask-question { margin-top: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
 .diet-goal-ask .diet-auto-sources { max-height: 112px; overflow-y: auto; }
 .diet-goal-ask .modal-actions { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 自定义食物：问问 AI */
+.diet-ai-box { margin-top: 10px; }
+.diet-ai-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid #cdeee1; border-radius: 999px; background: #f1fbf7; color: var(--mint-deep, #0f766e); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+.diet-ai-toggle:hover, .diet-ai-toggle[aria-expanded="true"] { background: #e4f7ef; border-color: #a6e0ca; }
+.diet-ai-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid #e1f0e9; border-radius: 12px; background: #f8fcfa; }
+.diet-ai-panel[hidden], .diet-ai-result[hidden] { display: none !important; }
+.diet-ai-row { display: flex; align-items: center; gap: 8px; }
+.diet-ai-row .input { flex: 1; min-width: 0; }
+.diet-ai-ask { flex: none; white-space: nowrap; }
+.diet-ai-hint { margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+.diet-ai-result { margin-top: 10px; }
+.diet-ai-loading { display: flex; align-items: center; padding: 6px 2px; font-size: 12.5px; color: var(--mint-deep, #0f766e); }
+.diet-ai-preview { padding: 12px; border: 1px solid #d9efe5; border-radius: 12px; background: var(--bg-card, #fff); }
+.diet-ai-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.diet-ai-preview-head strong { font-size: 14.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.diet-ai-preview-head span { flex: none; font-size: 11px; color: var(--muted); }
+.diet-ai-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.diet-ai-grid > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border-radius: 9px; background: var(--bg-section); }
+.diet-ai-grid span { font-size: 10.5px; color: var(--muted); }
+.diet-ai-grid strong { font-size: 16px; line-height: 1.2; color: var(--ink); }
+.diet-ai-grid em { font-size: 10px; font-style: normal; color: var(--muted); }
+.diet-ai-extra { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.diet-ai-preview-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }

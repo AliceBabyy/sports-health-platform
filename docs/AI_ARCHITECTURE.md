@@ -22,7 +22,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - ORM 使用 psycopg2；Agent checkpointer 使用 psycopg3 异步连接。
 - **模型配置以数据库三表为唯一运行时事实源**：`ai_providers`（来源：`base_url` + 密钥来源 + 默认超时/重试/附加请求头）、`ai_models`（业务别名 → 来源 + 上游模型名 + 能力 + 结构化方式 + 模型级超时 + `extra_body`/通用参数 + 是否进对话下拉）、`ai_feature_routes`（功能键 → 单个模型别名 + 该功能超时 + `params_override`）。`.env` 不再保存模型名、地址、密钥或模型超时，只保留数据库连接、`SECRET_KEY`、导入限制、自动任务与联网搜索等运行配置；新增来源、换地址或换模型只改表。
 - 解析入口统一为 `app/ai/models/registry.py::resolve_model(feature, model_name)`：先按功能键取路由别名（显式 `model_name` 时以显式值为准），再用别名取模型与来源，最后构造 `ChatOpenAI`。数据库不可读、功能未配路由或模型别名未登记时直接报错，不再回落 `.env` 或代码内置模型清单；路由已启用但模型缺失/停用同样报错，不静默换模型。
-- 功能键是代码契约，管理页只能在这 9 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）、`embed.notes` / `embed.note_chunks`（需 `embedding`）。能力声明与路由保存都在服务端校验，页面不得绕过。
+- 功能键是代码契约，管理页只能在这 10 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily` / `diet.food_ai`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）、`embed.notes` / `embed.note_chunks`（需 `embedding`）。能力声明与路由保存都在服务端校验，页面不得绕过。
 - 别名与上游模型名分离：代码、会话 `model_name`、报告/建议元信息与前端下拉只认别名；真正发给服务商的 `model` 字段取 `upstream_name`。因此同一上游模型可在不同来源下用不同别名，或同一别名换上游名而不影响业务代码。
 - 密钥优先取 `api_key_cipher`（管理页写入时用 `SECRET_KEY` 派生 Fernet 加密，`cryptography` 依赖）；`api_key_env` 仅作为可选的进程环境变量引用，不再读取 `.env` 模型键。接口只返回 `key_state`（`db`/`env`/`missing`）与掩码，不返回明文。
 - `base_url` 按用户填写原样入库；运行时缺协议时补 `https://`，不改写库内值，也不强加 `/v1`（兼容网关根路径与 `/v1` 均可）。`extra_headers` 作为 `default_headers` 透传。
@@ -41,6 +41,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `report.weekly` | AI 周报 | `text` + `structured_output` |
 | `report.monthly` | AI 月报 | `text` + `structured_output` |
 | `advice.daily` | 每日训练建议 | `text` + `structured_output` |
+| `diet.food_ai` | 饮食自定义食物「问问 AI」估算 | `text` + `structured_output` |
 | `embed.notes` | 随记整篇语义检索 | `embedding` |
 | `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
@@ -455,7 +456,15 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 `tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`habit` 频率/类型/单次时长/一天几种与 `day_hint`、`last_session` 跨类型取最近、`last_fitness`、`recent_exercises_2d`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁）、要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
 
-## 九、AI 开发契约
+## 九、饮食自定义食物 AI 估算（V2.97）
+
+- 定位：饮食页「添加 / 自定义食物」表单里的「问问 AI」小功能，一次用户点击 = 一次 LLM 调用，单轮问答式、无会话、无 checkpointer、不落库；独立于饮食业务主流程，失败只 toast，不阻塞手动填写。
+- 入口与权限：`POST /api/diet/foods/ai`（`app/modules/diet/router_api.py`，登录即可访问，不接收 `user_id`），请求 `{question}`（1~500 字，去首尾空白，`extra=forbid`）；服务 `app/modules/diet/ai_food.py::estimate_food`。
+- 模型与提示词：功能键 `diet.food_ai`（能力要求 `text` + `structured_output`，默认路由由迁移 `20261233_diet_food_ai_route.sql` 沿用 `import.text` 的模型别名与覆盖参数，后续可在 `/system/ai` 单独调整）；提示词 `diet_food_ai.v1`（`app/ai/prompts/diet_food_ai_v1.txt`，无模板变量，用户输入经 `input_text` 传入），要求按每 100g 可食部估算、数值自洽、份量字段成对、非食物时 `name` 留空。
+- 结构化输出：解码 schema `AiCustomFoodOut`（`extra=forbid`，名称/别名/热量/蛋白质/脂肪/碳水/纤维/钠/份量名/份量克数，数值宽松接住），随后 `normalize` 收敛到表单合法范围：名称去空后为空报 400「没能识别出食物信息」；热能缺失时按 `4×蛋白 + 4×碳水 + 9×脂肪` 推导，三者与热量全缺报 400；宏量缺省 0；纤维 0~100 g、钠 0~100000 mg（保留 1 位小数）；`serving_name` 与 `serving_grams` 任一缺失则整体清空；最终经 `DietFoodCustomCreate` 再校验一次（与手动新建同口径）。`AIServiceError` → 502，`ModelConfigurationError` → 503。
+- 前端生命周期（`app/static/js/diet.js`）：自定义食物步骤标题下「✦ 问问 AI」折叠按钮展开面板（输入框 + 询问按钮），请求中禁用按钮防止重复调用，`state.aiFood.seq` 防竞态，`setStep` 离开自定义步即作废；返回后在面板内渲染预览卡（名称、四格营养、纤维/钠/别名/常用份量、「取消」「保存该食物」）。点「保存该食物」只把结果回填到下方自定义食物表单对应输入框并收起预览（不直接调 `POST /api/diet/foods`），点「取消」清空预览；一次生命周期到此结束，重新打开表单重置输入与结果。
+- 不变量：不改写任何饮食业务数据、不写入对话历史、不进入 Agent 工具清单、不新增 embedding 功能键；输出字段集合必须覆盖且仅覆盖 `DietFoodCustomCreate` 字段；`tests/test_diet.py::test_diet_ai_food_feature_prompt_and_normalize` 覆盖特征键/提示词加载、输入校验、收敛规则与单次调用参数。
+## 十、AI 开发契约
 
 1. 新增或修改 AI 功能前，必须先阅读本文件、`docs/ARCHITECTURE.md` 和 `docs/AIplan.md`。
 2. 本文件只记录已实现的 AI 架构、功能、工具、接口和开发契约；版本路线、进度和未实现设想写入 `docs/AIplan.md`。
@@ -474,7 +483,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 15. 内置知识库（`app/modules/knowledge/`）只接收 Markdown，切块必须复用 `split_source`，检索必须复用 `app/core/chunk_search.py` 的关键词口径与「关键词优先、向量补位」顺序；向量化只复用 `embed.note_chunks` → `embed.notes`，不新增功能键。知识库/文档接口只允许管理员访问（页面走 `/system` 门禁，`/api/knowledge` 必须保留 router 级 `get_admin_user`）；文档/知识库写入后必须清检索缓存，未变块在重建时保留原 id 与向量。知识库授权列 `knowledge_grants` 为 `NULL` 表示全部启用库、空数组表示不授权、非空数组为白名单，运行时只能经 `RunnableConfig` 注入，不得接受模型传入的 `user_id`/任意库范围；`search_knowledge` / `get_knowledge_chunks` 必须只读、必须从 config 失败关闭，未授权或越界的 `kb_key` / `chunk_id` 必须拒绝；删除被显式引用的知识库必须 409。内置知识库源文件统一放 `app/ai/knowledge/<kb_key>/`（`kb.json` + Markdown），只能通过 `scripts/sync_knowledge.py` 或 `scripts/import_knowledge.py` 的命令式路径入库，不在代码里硬编码知识库正文或切块。
 16. 健身动作库（`app/modules/training_library/`）是结构化的动作主数据，不得与平台知识库混用：官方动作（`owner_user_id IS NULL`）全局一份、全员可见，只能由管理员通过 `/api/system/training-library` 维护，用户侧只读（仅可改 `enabled` / `favorited`，改内容或删除 403）；用户自定义动作（`owner_user_id = user_id`）按创建者隔离，越权 404、可见范围内重名 409、删除为物理删除；用户可见范围与写操作必须带 `user_id` 过滤（官方动作除外）。`get_training_library` 只读且 `user_id` 只从 `RunnableConfig` 注入，`create_training_library_item` / `update_training_library_item` / `delete_training_library_item` 必须与只读工具分离、入参 Pydantic `extra=forbid`、不接受 `user_id/source`、复用 `training_library/service.py` 落库。官方种子只由 `scripts/seed_training_library.py --ensure` 幂等补齐，新账号不再复制种子；排健身计划前必须先查动作库启用项，库中没有合适动作时补充建议须如实说明来源；原 `exercise_library` 知识库已下线，后续动作内容统一维护在 `training_library` 官方动作或用户自定义动作中。
 
-## 十、文件索引
+## 十一、文件索引
 
 | 内容 | 文件 |
 | --- | --- |
@@ -528,7 +537,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 每日建议提示词 | `app/ai/prompts/daily_advice_v7.txt`（2026-12-16 起，替换并删除 v6；状态块食欲改为 `level` 五档；2026-12-21 改用 `recent_exercises_2d` / `last_fitness.exercises` 避免同动作重复，不再按动作部位避让） |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
 | 每日建议迁移 | `scripts/migrate_daily_advice.py`、`scripts/migrations/20261231_daily_advice_viewed_at.sql` |
-| 每日建议未读标识（手机端） | `app/templates/mobile/overview/index.html`、`app/static/mobile/js/advice.js`、`app/static/mobile/css/ui-v3.css` |
+| 饮食自定义食物 AI 估算 | `app/modules/diet/ai_food.py`、`app/ai/prompts/diet_food_ai_v1.txt`、`app/static/js/diet.js`、`scripts/migrations/20261233_diet_food_ai_route.sql` | `app/templates/mobile/overview/index.html`、`app/static/mobile/js/advice.js`、`app/static/mobile/css/ui-v3.css` |
 | 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |
 | AI 规划 | `docs/AIplan.md` |
 

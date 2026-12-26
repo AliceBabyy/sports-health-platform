@@ -1,7 +1,8 @@
 """饮食食物库两级分类体系与来源类目映射。
 
-分类口径：10 个大类（category_l1）+ 若干小类（category_l2），
+分类口径：9 个大类（category_l1）+ 若干小类（category_l2），
 前端按「先选大类、再选小类」浏览。
+坚果种子与油脂调味合并为「脂肪来源」大类（含树坚果、种子、植物油、动物油脂、调味品）。
 
 两类数据来源统一映射到本体系：
 - Sanotsu/china-food-composition-data（中国食物成分表第 6 版）：原 15 个一级类目 + 61 个二级类目；
@@ -20,8 +21,7 @@ TAXONOMY: tuple[tuple[str, tuple[str, ...]], ...] = (
         "肉蛋奶豆",
         ("畜肉", "禽肉", "鱼虾蟹贝", "蛋类", "乳类及制品", "豆类及制品"),
     ),
-    ("坚果种子", ("树坚果", "种子")),
-    ("油脂调味", ("植物油", "动物油脂", "调味品")),
+    ("脂肪来源", ("树坚果", "种子", "植物油", "动物油脂", "调味品")),
     (
         "零食甜点",
         ("烘焙糕点", "饼干膨化", "糖果巧克力", "蜜饯果冻", "糖与蜂蜜", "冰品甜点"),
@@ -159,10 +159,10 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
         return _result("其他", "其他")
     if l1 == "油脂类":
         if "动物" in l2:
-            return _result("油脂调味", "动物油脂")
-        return _result("油脂调味", "植物油")
+            return _result("脂肪来源", "动物油脂")
+        return _result("脂肪来源", "植物油")
     if l1 == "调味品类":
-        return _result("油脂调味", "调味品")
+        return _result("脂肪来源", "调味品")
     if l1 == "含酒精饮料":
         return _result("饮料酒水", "酒类")
     if l1 == "饮料类":
@@ -199,7 +199,7 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
     if "酒" in l1 or "酒" in l2:
         return _result("饮料酒水", "酒类")
     if "油" in l1 or "油" in l2:
-        return _result("油脂调味", "植物油")
+        return _result("脂肪来源", "植物油")
     return "其他", "其他"
 
 

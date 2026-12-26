@@ -16,10 +16,11 @@ from app.modules.auth.models import User
 from app.modules.body import service as body_service
 from app.modules.body.models import BodyBasicRecord
 from app.modules.dance.models import DanceRecord
-from app.modules.diet import activity, importer, search, service
+from app.modules.diet import activity, ai_food, importer, search, service
 from app.modules.diet.models import DietFoodAlias, DietFoodPortion, DietFoodsLibrary, DietRecord
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
+    DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
     DietGoalBasicsUpdate,
@@ -36,6 +37,8 @@ MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
 COMMON_ALIAS_MIGRATION = ROOT / "scripts" / "migrations" / "20261224_diet_food_common_aliases.sql"
 TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261225_diet_foods_expand_taxonomy.sql"
 REFERENCE_MIGRATION = ROOT / "scripts" / "migrations" / "20261226_diet_foods_reference_sources.sql"
+TAXONOMY_MERGE_MIGRATION = ROOT / "scripts" / "migrations" / "20261232_diet_taxonomy_fat_sources.sql"
+AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_route.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -730,13 +733,19 @@ def test_taxonomy_expand_migration_sql():
 def test_taxonomy_classification_two_level():
     from app.modules.diet.taxonomy import TAXONOMY, classify_category
 
-    assert len(TAXONOMY) == 10
+    assert len(TAXONOMY) == 9
     all_l2 = [l2 for _l1, children in TAXONOMY for l2 in children]
     assert len(all_l2) == len(set(all_l2))
+    # 坚果种子 + 油脂调味合并为「脂肪来源」，保留 5 个小类
+    fat_l2 = dict(TAXONOMY)["脂肪来源"]
+    assert fat_l2 == ("树坚果", "种子", "植物油", "动物油脂", "调味品")
+    assert "坚果种子" not in dict(TAXONOMY) and "油脂调味" not in dict(TAXONOMY)
+    assert classify_category("坚果种子类", "树坚果", "杏仁") == ("脂肪来源", "树坚果")
+    assert classify_category("坚果种子类", "种子", "花生") == ("脂肪来源", "种子")
     assert classify_category("谷类及其制品", "稻米") == ("主食谷薯", "米及米制品")
     assert classify_category("乳类及其制品", "酸奶") == ("肉蛋奶豆", "乳类及制品")
-    assert classify_category("植物油", "植物油") == ("油脂调味", "植物油")
-    assert classify_category("动物油脂类", "动物油脂") == ("油脂调味", "动物油脂")
+    assert classify_category("植物油", "植物油") == ("脂肪来源", "植物油")
+    assert classify_category("动物油脂类", "动物油脂") == ("脂肪来源", "动物油脂")
     assert classify_category("速食食品", "方便食品", "水饺(猪肉白菜馅)") == ("速食快餐", "速冻米面")
     assert classify_category("速食食品", "方便食品", "方便面") == ("速食快餐", "方便速食")
     assert classify_category("速食食品", "方便食品", "面包(均值)") == ("零食甜点", "烘焙糕点")
@@ -749,13 +758,89 @@ def test_taxonomy_classification_two_level():
     assert classify_category("含酒精饮料", "发酵酒") == ("饮料酒水", "酒类")
     assert classify_category("糖、果脯和蜜饯、蜂蜜", "糖果") == ("零食甜点", "糖果巧克力")
     assert classify_category("糖、果脯和蜜饯、蜂蜜", "蜂蜜") == ("零食甜点", "糖与蜂蜜")
-    assert classify_category("调味品类", "酱油") == ("油脂调味", "调味品")
+    assert classify_category("调味品类", "酱油") == ("脂肪来源", "调味品")
     assert classify_category("婴幼儿食品", "婴幼儿配方粉") == ("其他", "婴幼儿食品")
     assert classify_category("其它", "") == ("其他", "其他")
     # 官方参考来源直接写本体系的两级分类名
     assert classify_category("主食谷薯", "面及面制品", "意大利面（水煮）") == ("主食谷薯", "面及面制品")
     assert classify_category("速食快餐", "中西快餐", "拉面（牛肉汤面）") == ("速食快餐", "中西快餐")
     assert classify_category("饮料酒水", "软饮料", "港式奶茶") == ("饮料酒水", "软饮料")
+
+
+def test_fat_sources_merge_and_ai_route_migrations():
+    sql = TAXONOMY_MERGE_MIGRATION.read_text(encoding="utf-8")
+    assert "SET category_l1 = '脂肪来源'" in sql
+    assert "WHERE category_l1 IN ('坚果种子', '油脂调味')" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.category_l1" in sql
+    assert "9 大类" in sql
+    route_sql = AI_ROUTE_MIGRATION.read_text(encoding="utf-8")
+    assert "INSERT INTO ai_feature_routes" in route_sql and "'diet.food_ai'" in route_sql
+    assert "FROM ai_feature_routes" in route_sql and "ON CONFLICT (feature_key) DO NOTHING" in route_sql
+    assert "diet.food_ai" in route_sql.split("COMMENT ON COLUMN", 1)[1]
+
+
+def test_diet_ai_food_feature_prompt_and_normalize(monkeypatch):
+    from app.ai.models.registry import FEATURES
+    from app.ai.prompts.loader import load_prompt
+
+    assert "diet.food_ai" in FEATURES
+    assert "structured_output" in FEATURES["diet.food_ai"]["required"]
+    assert load_prompt("diet_food_ai.v1") is not None
+
+    # 请求体：去空白、非空、长度上限
+    ask = DietFoodAiAsk(question="  番茄炒蛋  ")
+    assert ask.question == "番茄炒蛋"
+    with pytest.raises(ValidationError):
+        DietFoodAiAsk(question="   ")
+
+    raw = ai_food.AiCustomFoodOut(
+        name=" 番茄炒蛋 ", alias="西红柿炒蛋", energy_kcal=86.4, protein_g=4.6, fat_g=6.2,
+        carb_g=3.4, fiber_g=0.6, sodium_mg=320, serving_name="1 盘", serving_grams=300,
+    )
+    out = ai_food.normalize(raw)
+    assert out["name"] == "番茄炒蛋" and out["alias"] == "西红柿炒蛋"
+    assert out["energy_kcal"] == 86.4 and out["protein_g"] == 4.6 and out["fat_g"] == 6.2 and out["carb_g"] == 3.4
+    assert out["fiber_g"] == 0.6 and out["sodium_mg"] == 320
+    assert out["serving_name"] == "1 盘" and out["serving_grams"] == 300
+
+    # 缺热量时由三大营养素推导；缺宏量默认 0；份量只给一半则整体清空；超界值收敛到表单范围
+    derived = ai_food.normalize({"name": "白粥", "protein_g": 1.1, "fat_g": 0.3, "carb_g": 9.9})
+    assert derived["energy_kcal"] == round(1.1 * 4 + 9.9 * 4 + 0.3 * 9, 1)
+    assert derived["fiber_g"] is None and derived["sodium_mg"] is None
+    no_energy = ai_food.normalize({"name": "苹果", "energy_kcal": 53, "serving_name": "1 个"})
+    assert no_energy["serving_name"] == "" and no_energy["serving_grams"] is None
+    assert no_energy["protein_g"] == 0 and no_energy["fat_g"] == 0 and no_energy["carb_g"] == 0
+    clamped = ai_food.normalize({"name": "坚果", "energy_kcal": 5000, "protein_g": 300, "fat_g": 200, "sodium_mg": -5})
+    assert clamped["energy_kcal"] == 1000 and clamped["protein_g"] == 100 and clamped["fat_g"] == 100 and clamped["sodium_mg"] == 0
+
+    # 完全不是食物：name 为空报 400；没有任何营养数据也报 400
+    with pytest.raises(AppError) as empty_exc:
+        ai_food.normalize({"name": "  ", "energy_kcal": 10})
+    assert empty_exc.value.status == 400
+    with pytest.raises(AppError):
+        ai_food.normalize({"name": "未知", "fiber_g": 1})
+
+    # estimate_food：一次调用带上功能键/提示词/用户输入，返回表单字段
+    calls = {}
+
+    def fake_invoke(**kwargs):
+        calls.update(kwargs)
+        return ai_food.AiCustomFoodOut(
+            name="燕麦粥", energy_kcal=68, protein_g=2.4, fat_g=1.4, carb_g=12,
+            serving_name="1 碗", serving_grams=250,
+        )
+
+    monkeypatch.setattr(ai_food, "invoke_structured", fake_invoke)
+    result = ai_food.estimate_food("  一碗燕麦粥  ")
+    assert calls["feature"] == "diet.food_ai" and calls["prompt_id"] == "diet_food_ai.v1"
+    assert calls["schema"] is ai_food.AiCustomFoodOut
+    assert calls["input_text"] == "一碗燕麦粥" and calls["variables"] == {}
+    assert result["name"] == "燕麦粥" and result["serving_name"] == "1 碗" and result["serving_grams"] == 250
+    assert set(result) == {"name", "alias", "energy_kcal", "protein_g", "fat_g", "carb_g",
+                           "fiber_g", "sodium_mg", "serving_name", "serving_grams"}
+    with pytest.raises(AppError) as blank_exc:
+        ai_food.estimate_food("   ")
+    assert blank_exc.value.status == 400
 
 
 def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
@@ -906,8 +991,12 @@ def test_templates_navigation_and_static_assets():
                    'id="dietGoalStepCurrent"', 'id="dietGoalStepChoose"', 'id="dietGoalCurrent"', 'id="dietGoalReset"',
                    'id="dietGoalManualForm"', 'id="dietGoalAutoForm"', 'id="dietGoalType"',
                    'id="dietGoalAskMask"', 'id="dietGoalAskBody"', 'id="dietGoalAskUse"', 'id="dietGoalAskEdit"',
-                   'data-goal-choice="auto"', 'data-goal-choice="manual"'):
+                   'data-goal-choice="auto"', 'data-goal-choice="manual"',
+                   'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"'):
         assert marker in desktop and marker in mobile
+    assert "智能推荐" in desktop and "智能推荐" in mobile
+    assert "自动推荐" not in desktop and "自动推荐" not in mobile
+    assert "问问 AI" in desktop and "问问 AI" in mobile
     # 自动推荐不再选活动水平：模板与脚本里都不再有活动水平下拉；旧的一段式弹窗结构（模式单选）已移除
     assert 'id="dietGoalActivity"' not in desktop and 'id="dietGoalActivity"' not in mobile
     assert 'name="mode"' not in desktop and 'name="mode"' not in mobile
@@ -923,13 +1012,17 @@ def test_templates_navigation_and_static_assets():
                    "save-basics", "save-body-fat", "calc-manual", "reset-activity",
                    "goalCurrentHtml", "setGoalStep", "enterGoalManual", "enterGoalAuto",
                    "scheduleGoalAsk", "GOAL_STATS_PAUSE_MS", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
-                   "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask"):
+                   "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
+                   "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
+                   "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
     assert "activity-ok" not in js and "dietGoalForm" not in js
+    assert "自动推荐" not in js
+    assert "智能推荐" in js
     for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
-                     ".diet-think-line"):
+                     ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     for rel in ("app/static/js/diet.js", "app/static/css/pages/diet.css", "app/static/mobile/css/pages/diet.css"):

@@ -125,7 +125,7 @@ COMMENTS = [
 
     "COMMENT ON TABLE ai_feature_routes IS 'AI 功能路由（一个功能点配一个模型别名，单模型不降级）'",
     "COMMENT ON COLUMN ai_feature_routes.id IS '主键'",
-    "COMMENT ON COLUMN ai_feature_routes.feature_key IS '功能键（唯一），取值由代码常量固定：agent.chat / agent.skill_parse / import.text / import.vision / report.weekly / report.monthly / advice.daily'",
+    "COMMENT ON COLUMN ai_feature_routes.feature_key IS '功能键（唯一），取值由代码常量固定：agent.chat / agent.skill_parse / import.text / import.vision / report.weekly / report.monthly / advice.daily / diet.food_ai'",
     "COMMENT ON COLUMN ai_feature_routes.model_alias IS '目标模型别名（逻辑关联 ai_models.alias，保存时由应用校验存在且启用）'",
     "COMMENT ON COLUMN ai_feature_routes.timeout_seconds IS '该功能点的读超时（秒，可空；空则依次用模型、来源默认）'",
     "COMMENT ON COLUMN ai_feature_routes.params_override IS '覆盖模型 params / extra_body 的 JSON（如报告关思考写 extra_body.enable_thinking=false）'",

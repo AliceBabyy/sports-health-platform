@@ -59,6 +59,11 @@ FEATURES: dict[str, dict] = {
         "required": frozenset({"text", "structured_output"}),
         "desc": "每日建议正文，必须支持结构化输出",
     },
+    "diet.food_ai": {
+        "label": "饮食食物 AI 估算",
+        "required": frozenset({"text", "structured_output"}),
+        "desc": "自定义食物「问问 AI」估算每 100g 营养字段，必须支持结构化输出",
+    },
     "embed.notes": {
         "label": "随记语义检索",
         "required": frozenset({"embedding"}),

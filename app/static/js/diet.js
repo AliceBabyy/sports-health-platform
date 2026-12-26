@@ -1,5 +1,5 @@
 /* 饮食记录页（桌面 + 手机共用）：当日汇总、餐次明细、食物搜索（名称/拼音/首字母/别名）、
-   常用份量 + 克数录入、自定义食物、记录编辑删除、每日目标（自动推荐 / 手动）。
+   常用份量 + 克数录入、自定义食物（含问问 AI）、记录编辑删除、每日目标（智能推荐 / 手动）。
    所有用户文本先经 App.escapeHtml 转义；接口错误由 App.api 统一抛出 error 文案。 */
 (function () {
   'use strict';
@@ -41,7 +41,8 @@
     editingCustom: null,
     customReturn: 'search',
     goalAuto: null,
-    goalStep: 'current'
+    goalStep: 'current',
+    aiFood: { seq: 0, loading: false, result: null, open: false }
   };
 
   // ---------- 日期与格式化 ----------
@@ -234,6 +235,7 @@
   // ---------- 添加 / 编辑弹窗 ----------
   function setStep(step) {
     state.step = step;
+    if (step !== 'custom') clearAiFoodResult();
     $('dietAddStepSearch').hidden = step !== 'search';
     $('dietAddStepPortion').hidden = step !== 'portion';
     $('dietAddStepCustom').hidden = step !== 'custom';
@@ -589,6 +591,126 @@
     }
   }
 
+  // ---------- 自定义食物：问问 AI ----------
+  function resetAiFood() {
+    state.aiFood.seq += 1;
+    state.aiFood.loading = false;
+    state.aiFood.result = null;
+    state.aiFood.open = false;
+    var panel = $('dietAiPanel');
+    if (panel) panel.hidden = true;
+    var toggle = $('dietAiToggle');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    var input = $('dietAiInput');
+    if (input) input.value = '';
+    var ask = $('dietAiAsk');
+    if (ask) { ask.disabled = false; ask.textContent = '询问'; }
+    var box = $('dietAiResult');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+
+  function setAiFoodOpen(open) {
+    state.aiFood.open = !!open;
+    var panel = $('dietAiPanel');
+    if (panel) panel.hidden = !open;
+    var toggle = $('dietAiToggle');
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function aiFoodResultHtml(food) {
+    var macro = [
+      ['热量', fmtInt(food.energy_kcal), 'kcal'],
+      ['蛋白质', fmtTrim(food.protein_g), 'g'],
+      ['脂肪', fmtTrim(food.fat_g), 'g'],
+      ['碳水', fmtTrim(food.carb_g), 'g']
+    ];
+    var extra = '';
+    if (food.fiber_g != null) extra += '<span>膳食纤维 ' + fmtTrim(food.fiber_g) + ' g</span>';
+    if (food.sodium_mg != null) extra += '<span>钠 ' + fmtTrim(food.sodium_mg) + ' mg</span>';
+    if (food.alias) extra += '<span>别名：' + esc(food.alias) + '</span>';
+    if (food.serving_name && food.serving_grams != null) {
+      extra += '<span>常用份量：' + esc(food.serving_name) + ' · ' + fmtTrim(food.serving_grams) + ' g</span>';
+    }
+    var cells = macro.map(function (it) {
+      return '<div><span>' + it[0] + '</span><strong>' + esc(it[1]) + '</strong><em>' + it[2] + '</em></div>';
+    }).join('');
+    return '<div class="diet-ai-preview">' +
+      '<div class="diet-ai-preview-head"><strong>' + esc(food.name) + '</strong><span>AI 估算 · 每 100g</span></div>' +
+      '<div class="diet-ai-grid">' + cells + '</div>' +
+      (extra ? '<div class="diet-ai-extra">' + extra + '</div>' : '') +
+      '<div class="diet-ai-preview-actions">' +
+      '<button type="button" class="btn btn-sm" data-ai-action="cancel">取消</button>' +
+      '<button type="button" class="btn btn-sm btn-primary" data-ai-action="accept">保存该食物</button>' +
+      '</div></div>';
+  }
+
+  async function askFoodAi() {
+    var ai = state.aiFood;
+    if (ai.loading) return;
+    var input = $('dietAiInput');
+    var question = String(input.value || '').trim();
+    if (!question) { App.toast('请先输入食物名称或描述', true); input.focus(); return; }
+    var seq = ++ai.seq;
+    ai.loading = true;
+    ai.result = null;
+    var askBtn = $('dietAiAsk');
+    var box = $('dietAiResult');
+    askBtn.disabled = true;
+    askBtn.textContent = '询问中…';
+    box.hidden = false;
+    box.innerHTML = '<div class="diet-ai-loading"><span class="diet-auto-dots" aria-hidden="true"><i></i><i></i><i></i></span>AI 正在估算…</div>';
+    try {
+      var data = await App.api('/api/diet/foods/ai', { method: 'POST', body: { question: question } });
+      if (seq !== ai.seq) return;
+      ai.loading = false;
+      ai.result = data;
+      box.hidden = false;
+      box.innerHTML = aiFoodResultHtml(data);
+    } catch (err) {
+      if (seq !== ai.seq) return;
+      ai.loading = false;
+      ai.result = null;
+      box.hidden = true;
+      box.innerHTML = '';
+      App.toast(err.message || 'AI 估算失败，请稍后再试', true);
+    } finally {
+      if (seq === ai.seq) {
+        askBtn.disabled = false;
+        askBtn.textContent = '询问';
+      }
+    }
+  }
+
+  function clearAiFoodResult() {
+    state.aiFood.seq += 1;
+    state.aiFood.loading = false;
+    state.aiFood.result = null;
+    var box = $('dietAiResult');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    var ask = $('dietAiAsk');
+    if (ask) { ask.disabled = false; ask.textContent = '询问'; }
+  }
+
+  function applyAiFoodToForm() {
+    var food = state.aiFood.result;
+    if (!food) return;
+    var form = $('dietCustomForm');
+    var el = form.elements;
+    el.name.value = food.name || '';
+    el.alias.value = food.alias || '';
+    el.energy_kcal.value = food.energy_kcal == null ? '' : fmtTrim(food.energy_kcal);
+    el.protein_g.value = food.protein_g == null ? '0' : fmtTrim(food.protein_g);
+    el.fat_g.value = food.fat_g == null ? '0' : fmtTrim(food.fat_g);
+    el.carb_g.value = food.carb_g == null ? '0' : fmtTrim(food.carb_g);
+    el.fiber_g.value = food.fiber_g == null ? '' : fmtTrim(food.fiber_g);
+    el.sodium_mg.value = food.sodium_mg == null ? '' : fmtTrim(food.sodium_mg);
+    el.serving_name.value = food.serving_name || '';
+    el.serving_grams.value = food.serving_grams == null ? '' : fmtTrim(food.serving_grams);
+    clearAiFoodResult();
+    setAiFoodOpen(false);
+    App.toast('已填入表单，确认后点保存并选择');
+  }
+
   // ---------- 自定义食物 ----------
   function resetCustomForm(name) {
     var form = $('dietCustomForm');
@@ -605,6 +727,7 @@
     $('dietCustomTitle').textContent = editFood ? '编辑自定义食物' : '自定义食物';
     $('dietCustomSubmit').textContent = editFood ? '保存修改' : '保存并选择';
     resetCustomForm(prefillName || '');
+    resetAiFood();
     if (editFood) {
       var form = $('dietCustomForm');
       form.elements.name.value = editFood.name || '';
@@ -724,7 +847,7 @@
         '</div>';
     }
     var label = (goal && goal.goal_type_label) || GOAL_TYPE_LABELS[goal && goal.goal_type] || '保持';
-    var modeText = goal.mode === 'manual' ? '手动设置' : '自动推荐';
+    var modeText = goal.mode === 'manual' ? '手动设置' : '智能推荐';
     var meta = '';
     if (goal.auto) {
       meta = '基础代谢 ' + fmtInt(goal.auto.bmr_kcal) + ' kcal · 每日消耗 ' + fmtInt(goal.auto.tdee_kcal) +
@@ -1372,6 +1495,21 @@
       if (state.selectedFood) setStep('portion'); else setStep('search');
     });
     $('dietCustomForm').addEventListener('submit', submitCustomForm);
+    $('dietAiToggle').addEventListener('click', function () {
+      var willOpen = !state.aiFood.open;
+      setAiFoodOpen(willOpen);
+      if (willOpen) $('dietAiInput').focus();
+    });
+    $('dietAiAsk').addEventListener('click', askFoodAi);
+    $('dietAiInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); askFoodAi(); }
+    });
+    $('dietAiResult').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-ai-action]');
+      if (!btn) return;
+      if (btn.dataset.aiAction === 'accept') applyAiFoodToForm();
+      else clearAiFoodResult();
+    });
   }
 
   function bindGoalEvents() {

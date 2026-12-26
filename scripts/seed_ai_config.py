@@ -114,6 +114,7 @@ def main() -> None:
         ("report.weekly", REPORT_MODEL, _report_override(REPORT_MODEL), "AI 周报", 60.0),
         ("report.monthly", REPORT_MODEL, _report_override(REPORT_MODEL), "AI 月报", 60.0),
         ("advice.daily", DEFAULT_MODEL, {}, "每日训练建议", DEFAULT_TIMEOUT),
+        ("diet.food_ai", DEFAULT_MODEL, {}, "饮食自定义食物 AI 估算", DEFAULT_TIMEOUT),
     ]
 
     with engine.begin() as conn:

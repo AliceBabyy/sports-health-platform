@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
-from app.modules.diet import search, service
+from app.modules.diet import ai_food, search, service
 from app.modules.diet.schemas import (
+    DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
     DietGoalBasicsUpdate,
@@ -64,6 +65,15 @@ def create_custom_food(
 ):
     """新建用户自定义食物（每 100g 营养素 + 可选别名与常用份量）。"""
     return service.create_custom_food(db, user.id, payload)
+
+
+@router.post("/foods/ai")
+def ask_food_ai(
+    payload: DietFoodAiAsk,
+    user: User = Depends(get_current_user),
+):
+    """自定义食物「问问 AI」：单次结构化调用估算每 100g 营养与份量字段（不落库）。"""
+    return ai_food.estimate_food(payload.question)
 
 
 @router.get("/foods/{food_id}")

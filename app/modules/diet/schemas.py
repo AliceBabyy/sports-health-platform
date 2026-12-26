@@ -99,6 +99,22 @@ class DietFoodCustomCreate(_CustomFoodBase):
     """用户自定义食物：每 100g 营养素 + 可选别名与常用份量。"""
 
 
+class DietFoodAiAsk(BaseModel):
+    """自定义食物「问问 AI」：用户输入的食物名称或一段描述。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=500)
+
+    @field_validator("question")
+    @classmethod
+    def _clean_question(cls, value: str) -> str:
+        text = (value or "").strip()
+        if not text:
+            raise ValueError("请先输入食物名称或描述")
+        return text
+
+
 class DietFoodCustomUpdate(BaseModel):
     """用户自定义食物修改：只传需要改的字段。"""
 

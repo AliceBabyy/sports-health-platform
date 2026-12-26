@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261226b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261226c">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -100,6 +100,17 @@
     <div class="diet-step" id="dietAddStepCustom" hidden>
       <button type="button" class="diet-step-back" id="dietCustomBack">‹ 返回</button>
       <div class="diet-food-name" id="dietCustomTitle">自定义食物</div>
+      <div class="diet-ai-box">
+        <button type="button" class="diet-ai-toggle" id="dietAiToggle" aria-expanded="false" aria-controls="dietAiPanel">✦ 问问 AI</button>
+        <div class="diet-ai-panel" id="dietAiPanel" hidden>
+          <div class="diet-ai-row">
+            <input class="input" id="dietAiInput" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：公司食堂番茄炒蛋一份约300g">
+            <button type="button" class="btn btn-sm btn-primary diet-ai-ask" id="dietAiAsk">询问</button>
+          </div>
+          <div class="diet-ai-hint">点一次「询问」调用一次 AI，结果确认后会填入下方表单，不会直接保存。</div>
+          <div class="diet-ai-result" id="dietAiResult" hidden></div>
+        </div>
+      </div>
       <form id="dietCustomForm" class="diet-custom-form" autocomplete="off">
         <label class="diet-field diet-full">
           <span>食物名称 *</span>
@@ -172,7 +183,7 @@
       <div class="diet-goal-choose-grid">
         <button type="button" class="diet-goal-choice" data-goal-choice="auto">
           <span class="diet-goal-choice-ico" aria-hidden="true">✦</span>
-          <span class="diet-goal-choice-main"><strong>自动推荐</strong><em>根据基础数据和最近 30 天运动记录估算</em></span>
+          <span class="diet-goal-choice-main"><strong>智能推荐</strong><em>根据基础数据和最近 30 天运动记录估算</em></span>
           <span class="diet-goal-choice-arrow" aria-hidden="true">›</span>
         </button>
         <button type="button" class="diet-goal-choice" data-goal-choice="manual">
@@ -247,6 +258,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261226b"></script>
+<script src="/static/js/diet.js?v=20261226c"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261226c"></script>
 {% endblock %}

@@ -822,7 +822,7 @@ def save_goal(db: Session, user: User, payload: DietGoalUpdate, today: date | No
         basic = _basic_info(db, user, today)
         missing = _missing_required(basic)
         if missing:
-            raise AppError(400, "需先完善" + "、".join(item["label"] for item in missing) + "后才能保存自动推荐目标")
+            raise AppError(400, "需先完善" + "、".join(item["label"] for item in missing) + "后才能保存智能推荐目标")
         if payload.activity is not None:
             used = payload.activity.model_dump()
         else:

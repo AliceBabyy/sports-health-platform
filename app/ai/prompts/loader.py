@@ -22,6 +22,7 @@ PROMPTS = {
     "weekly_report.v1": "weekly_report_v1.txt",
     "monthly_report.v1": "monthly_report_v1.txt",
     "daily_advice.v7": "daily_advice_v7.txt",
+    "diet_food_ai.v1": "diet_food_ai_v1.txt",
 }
 
 

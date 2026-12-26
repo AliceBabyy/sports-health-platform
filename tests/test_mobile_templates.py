@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261225a" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226a" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -491,3 +491,22 @@ def test_mobile_swim_dance_daily_cards_replace_horizontal_tables():
     dance_tpl = (root / "mobile" / "dance" / "index.html").read_text(encoding="utf-8")
     assert "/static/js/swim.js?v=20261225a" in swim_tpl
     assert "/static/js/dance.js?v=20261225a" in dance_tpl
+
+
+def test_mobile_swim_dance_header_actions_share_title_row():
+    root = Path(templates.env.loader.searchpath[0])
+    static = root.parent / "static"
+    for rel in ("swim/index.html", "dance/index.html"):
+        html = (root / "mobile" / rel).read_text(encoding="utf-8")
+        assert '<div class="page-head sport-head">' in html
+    css = (static / "mobile" / "css" / "ui-v3.css").read_text(encoding="utf-8")
+    for marker in (
+        "body.mobile-view .page-head.sport-head {",
+        "body.mobile-view .page-head.sport-head > .mobile-back,",
+        "body.mobile-view .page-head.sport-head > .archive-back {",
+        "body.mobile-view .page-head.sport-head > h1 {",
+        "body.mobile-view .page-head.sport-head .page-head-actions {",
+        "flex-wrap: nowrap !important;",
+        "margin: 0 0 0 auto !important;",
+    ):
+        assert marker in css

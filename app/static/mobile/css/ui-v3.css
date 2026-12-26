@@ -4607,3 +4607,35 @@ body.mobile-view .daily-mcard .di-actions .btn:active {
   body.mobile-view .daily-mcard .di-metrics { gap: 6px 12px; }
   body.mobile-view .daily-mcard .di-actions .btn { font-size: 12px !important; }
 }
+
+/* ==========================================================================
+   V2.79 手机端游泳 / 舞蹈：页头「计划 / 记录 / AI 导入」与标题同一行
+   返回键独占第一行，标题在左、操作按钮在右；按钮沿用现有细描边样式。
+   ========================================================================== */
+body.mobile-view .page-head.sport-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+body.mobile-view .page-head.sport-head > .mobile-back,
+body.mobile-view .page-head.sport-head > .archive-back {
+  flex: 0 0 100%;
+  width: 100%;
+  justify-content: flex-start;
+}
+body.mobile-view .page-head.sport-head > h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+body.mobile-view .page-head.sport-head .page-head-actions {
+  flex: 0 0 auto;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  justify-content: flex-end !important;
+  gap: 2px !important;
+  margin: 0 0 0 auto !important;
+}

@@ -36,6 +36,7 @@ DDL = [
         error_code      varchar(48)  NULL,
         error_message   varchar(500) NULL,
         generated_at    timestamp    NULL,
+        viewed_at       timestamp    NULL,
         created_at      timestamp    NOT NULL DEFAULT now(),
         updated_at      timestamp    NOT NULL DEFAULT now(),
         CONSTRAINT uq_daily_advice_user_date UNIQUE (user_id, advice_date),
@@ -50,6 +51,7 @@ ALTERS = [
     "ALTER TABLE daily_advice ALTER COLUMN verdict TYPE varchar(64)",
     "ALTER TABLE daily_advice ALTER COLUMN focus TYPE varchar(120)",
     "ALTER TABLE daily_advice ALTER COLUMN intensity TYPE varchar(64)",
+    "ALTER TABLE daily_advice ADD COLUMN IF NOT EXISTS viewed_at timestamp NULL",
     "ALTER TABLE daily_advice DROP CONSTRAINT IF EXISTS ck_daily_advice_verdict",
     "ALTER TABLE daily_advice DROP CONSTRAINT IF EXISTS ck_daily_advice_intensity",
 ]
@@ -75,6 +77,7 @@ COMMENTS = [
     "COMMENT ON COLUMN daily_advice.error_code IS '失败错误码'",
     "COMMENT ON COLUMN daily_advice.error_message IS '失败信息'",
     "COMMENT ON COLUMN daily_advice.generated_at IS '生成完成时间'",
+    "COMMENT ON COLUMN daily_advice.viewed_at IS '用户最近查看时间；新生成建议时清空，未查看新的 ready 建议时页面显示未读标识'",
     "COMMENT ON COLUMN daily_advice.created_at IS '创建时间'",
     "COMMENT ON COLUMN daily_advice.updated_at IS '更新时间（ORM onupdate 自动刷新；也用于判断 generating 是否卡死）'",
 ]

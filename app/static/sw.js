@@ -5,7 +5,7 @@
  * 绝不缓存页面 HTML 与 /api 接口 —— 否则登录态、数据更新会读到旧内容。
  * 升级静态资源时改 CACHE 版本号即可，旧缓存会在 activate 时清除。
  */
-const CACHE = 'sh-static-v35';
+const CACHE = 'sh-static-v36';
 const STATIC_PREFIX = '/static/';
 
 self.addEventListener('install', () => {

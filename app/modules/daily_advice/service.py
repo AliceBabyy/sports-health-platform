@@ -78,8 +78,19 @@ def _empty_payload(day: date) -> dict:
         "text": None,
         "tag": None,
         "generated_at": None,
+        "viewed_at": None,
+        "unread": False,
         "error": None,
     }
+
+
+def _is_unread(row: DailyAdviceRow) -> bool:
+    """当天已生成的建议尚未被查看（新生成后 viewed_at 清空；历史兼容 NULL 视为未读）。"""
+    if row.status != STATUS_READY or not row.text:
+        return False
+    if row.viewed_at is None:
+        return True
+    return bool(row.generated_at and row.viewed_at < row.generated_at)
 
 
 def _payload(row: DailyAdviceRow) -> dict:
@@ -94,6 +105,8 @@ def _payload(row: DailyAdviceRow) -> dict:
         "text": row.text,
         "tag": VERDICT_TAGS.get(verdict_level(row.verdict)),
         "generated_at": row.generated_at.isoformat(timespec="seconds") if row.generated_at else None,
+        "viewed_at": row.viewed_at.isoformat(timespec="seconds") if row.viewed_at else None,
+        "unread": _is_unread(row),
         "error": (
             {"code": row.error_code, "message": row.error_message}
             if row.status == STATUS_FAILED
@@ -103,10 +116,23 @@ def _payload(row: DailyAdviceRow) -> dict:
 
 
 def read(db: Session, user_id: int, day: date | None = None) -> dict:
-    """读取某天的建议；无行返回 status=none 的轻量结构。"""
+    """读取某天的建议；无行返回 status=none 的轻量结构（只读，不改变未读状态）。"""
     day = day or today_local()
     row = _get_row(db, user_id, day)
     return _payload(row) if row else _empty_payload(day)
+
+
+def mark_viewed(db: Session, user_id: int, day: date | None = None) -> dict:
+    """标记某天的建议为已查看；幂等，不重复刷新 viewed_at。"""
+    day = day or today_local()
+    row = _get_row(db, user_id, day)
+    if not row:
+        return _empty_payload(day)
+    if _is_unread(row):
+        row.viewed_at = datetime.now()
+        db.commit()
+        db.refresh(row)
+    return _payload(row)
 
 
 def _rule_advice() -> DailyAdvice:
@@ -166,6 +192,7 @@ def generate(
         row.attempts = (row.attempts or 0) + 1
         row.error_code = None
         row.error_message = None
+    row.viewed_at = None  # 每次新生成都重新计为未查看，由用户打开每日建议后标记
     try:
         db.commit()
     except IntegrityError:

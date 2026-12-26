@@ -48,13 +48,13 @@
 | 电子教练 electronic_trainer | `/api/electronic-trainer` | 0 | 2 | 2 |
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
-| 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 2 |
+| 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 3 |
 | 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library` | 7 | 48 | 55 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 13 | 14 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **31** | **215** | **246** |
+| **合计** | — | **31** | **216** | **247** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -326,10 +326,11 @@
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
-| `GET /api/daily-advice` | Query | `date`（可选，`YYYY-MM-DD`，默认今天） | 每日建议视图（A.19） | 读取某天的建议；无行 `status="none"`，其余字段为 `null` |
-| `POST /api/daily-advice/regenerate` | JSON | `date`（可选，仅允许今天）、`force`（bool，默认 `false`） | 每日建议视图（A.19） | 生成或复用当天建议；跨天 400，生成中 409，模型失败 502 |
+| `GET /api/daily-advice` | Query | `date`（可选，`YYYY-MM-DD`，默认今天） | 每日建议视图（A.19） | 读取某天的建议；无行 `status="none"`，其余字段为 `null`；不改变未读状态 |
+| `POST /api/daily-advice/viewed` | 无 | 无 | 每日建议视图（A.19） | 标记今天的建议已查看（幂等）；返回的 `unread=false`，未生成或非 `ready` 时原样返回 |
+| `POST /api/daily-advice/regenerate` | JSON | `date`（可选，仅允许今天）、`force`（bool，默认 `false`） | 每日建议视图（A.19） | 生成或复用当天建议；跨天 400，生成中 409，模型失败 502；真正新生成会重置 `viewed_at` 并重新计为未读 |
 
-> 只读本人当天一行，返回体不含 `facts` 与 `data_hash`。侧栏刷新按钮发送 `force=true`；同一行 60 秒内重复刷新直接返回已有结果，避免连点刷模型。`text` 为五句自然表达（今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励，约 20~30、24~36、16~32、26~40、8~16 字，服务端按 30/36/32/40/16 字上限收口，每行 `- ` 开头、`\n` 分隔、句末无句号），前端用 `pre-line` 原样换行。`verdict` / `focus` / `intensity` 为自由文本：结论前缀 `适合` / `适合但收敛` / `克制` / `休息`，强度前缀 `很低` / `低` / `中` / `高` / `很高`，后接条件与 RPE/时长说明；`focus` 不限于有氧/无氧。
+> 只读本人当天一行，返回体不含 `facts` 与 `data_hash`。`unread=true` 表示当天已 `ready` 且有正文、尚未被查看（`viewed_at` 为空或早于 `generated_at`）；手机端运动总览页「每日建议」入口据此显示小感叹号，打开浮层、看到 `ready` 正文或手动生成成功后调用 `POST /api/daily-advice/viewed` 清除。侧栏刷新按钮发送 `force=true`；同一行 60 秒内重复刷新直接返回已有结果，避免连点刷模型。`text` 为五句自然表达（今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 结合健康档案与今日状态的贴心提示 / 简短鼓励，约 20~30、24~36、16~32、26~40、8~16 字，服务端按 30/36/32/40/16 字上限收口，每行 `- ` 开头、`\n` 分隔、句末无句号），前端用 `pre-line` 原样换行。`verdict` / `focus` / `intensity` 为自由文本：结论前缀 `适合` / `适合但收敛` / `克制` / `休息`，强度前缀 `很低` / `低` / `中` / `高` / `很高`，后接条件与 RPE/时长说明；`focus` 不限于有氧/无氧。
 
 ## 16. 系统管理 system
 
@@ -691,6 +692,8 @@
 | `text` | 侧栏五句自然表达：今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 健康档案与状态提示 / 鼓励；每行以 `- ` 开头、行间用 `\n` 分隔、句末不带句号 |
 | `tag` | 标签色语义 `good` / `average` / `rest`：`适合` 为 `good`，`适合但收敛` 与 `克制` 为 `average`，`休息` 为 `rest` |
 | `generated_at` | 生成完成时间；未生成为 `null` |
+| `viewed_at` | 用户最近查看时间；未查看/未生成为 `null` |
+| `unread` | 是否存在当天新生成且未查看的建议；仅 `status="ready"` 且有正文时可能为 `true` |
 | `error` | 失败时 `{code, message}`，否则为 `null` |
 
 ### A.20 角色对象 Persona

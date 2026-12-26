@@ -7,6 +7,17 @@
   let loading = false;
   const cards = [];
 
+  function clearAdviceUnread() {
+    const badge = document.getElementById('adviceBadge');
+    if (!badge) return;
+    const dot = badge.querySelector('.advice-unread');
+    if (!dot) return;
+    dot.remove();
+    badge.classList.remove('has-unread');
+    badge.setAttribute('aria-label', '查看每日建议');
+    App.api('/api/daily-advice/viewed', { method: 'POST', body: {} }).catch(function () {});
+  }
+
   function syncButtons() {
     cards.forEach(function (c) {
       c.btn.disabled = loading || c.textEl.dataset.status === 'generating';
@@ -93,7 +104,10 @@
       });
       syncButtons();
       App.api('/api/daily-advice/regenerate', { method: 'POST', body: { force: true } })
-        .then(function (data) { cards.forEach(function (c) { c.render(data); }); })
+        .then(function (data) {
+          cards.forEach(function (c) { c.render(data); });
+          if (data.status === 'ready' && data.text) clearAdviceUnread();
+        })
         .catch(function (err) {
           App.toast(err.message || '重新生成失败', true);
           cards.forEach(function (c) {
@@ -144,6 +158,8 @@
       mask.classList.remove('open');
       document.documentElement.classList.add('modal-open');
       badge.setAttribute('aria-expanded', 'true');
+      const lines = mask.querySelector('.advice-lines');
+      if (lines && lines.dataset.status === 'ready') clearAdviceUnread();
       // 强制一帧布局后再加 open，保证从右上角滑入的过渡生效
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { mask.classList.add('open'); });

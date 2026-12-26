@@ -146,6 +146,11 @@ class DailyAdvice(Base):
     generated_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, comment="生成完成时间"
     )
+    viewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+        comment="用户最近查看时间；新生成建议时清空，未查看新的 ready 建议时页面显示未读标识",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
     )

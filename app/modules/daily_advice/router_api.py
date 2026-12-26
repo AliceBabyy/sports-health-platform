@@ -25,6 +25,15 @@ def read_advice(
     return service.read(db, user.id, advice_date)
 
 
+@router.post("/viewed")
+def mark_advice_viewed(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """标记今天的建议已查看（幂等）；用户打开每日建议浮层时调用，清除未读标识。"""
+    return service.mark_viewed(db, user.id, today_local())
+
+
 @router.post("/regenerate")
 def regenerate_advice(
     payload: AdviceRegenerateIn = Body(...),

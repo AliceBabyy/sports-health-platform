@@ -2,13 +2,15 @@
 {% block title %}运动总览 · 体序{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/overview.css?v=20261224a">{% endblock %}
 {% block content %}
+{% set advice = daily_advice or {} %}
 <div class="page-head ov-page-head">
   <h1>运动总览</h1>
-  <button type="button" class="advice-badge" id="adviceBadge" aria-label="查看每日建议" aria-expanded="false" aria-controls="advicePop">
+  <button type="button" class="advice-badge{% if advice.get('unread') %} has-unread{% endif %}" id="adviceBadge" aria-label="{% if advice.get('unread') %}查看每日建议，有新建议{% else %}查看每日建议{% endif %}" aria-expanded="false" aria-controls="advicePop">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 3.5 13.9 9.1 19.5 11l-5.6 1.9L12 18.5l-1.9-5.6L4.5 11l5.6-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4"/>
     </svg>
     <span>每日建议</span>
+    {% if advice.get('unread') %}<span class="advice-unread" aria-hidden="true">!</span>{% endif %}
   </button>
   <div class="page-head-actions">
     <div class="seg" id="ovModeSeg">

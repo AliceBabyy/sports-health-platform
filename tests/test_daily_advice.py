@@ -551,6 +551,53 @@ def test_read_empty_payload(db):
     payload = service.read(db, 1, TODAY)
     assert payload["status"] == "none"
     assert payload["text"] is None
+    assert payload["unread"] is False
+    assert service.mark_viewed(db, 1, TODAY)["status"] == "none"
+
+
+def test_unread_marker_tracks_ready_advice_and_view(db, monkeypatch):
+    """新生成的当天建议显示未读；打开标记已读后清除；再次生成重新变未读。"""
+    _record_fitness(db)
+    calls = []
+
+    def fake(fact_data, model_name=None):
+        calls.append(fact_data["date"])
+        return _advice(), _fake_meta()
+
+    monkeypatch.setattr(service.ai, "generate_advice", fake)
+    first = service.generate(db, _user(), TODAY)
+    assert first["status"] == STATUS_READY and first["unread"] is True
+    assert first["viewed_at"] is None
+    assert service.read(db, 1, TODAY)["unread"] is True
+
+    viewed = service.mark_viewed(db, 1, TODAY)
+    assert viewed["unread"] is False and viewed["viewed_at"]
+    assert service.read(db, 1, TODAY)["unread"] is False
+    row = db.query(DailyAdviceRow).one()
+    stamp = row.viewed_at
+    assert service.mark_viewed(db, 1, TODAY)["viewed_at"] == viewed["viewed_at"]
+    assert db.query(DailyAdviceRow).one().viewed_at == stamp
+
+    # 冷却期后重新生成：新建议重新计为未查看
+    row.generated_at = datetime.now() - timedelta(minutes=5)
+    db.commit()
+    regenerated = service.generate(db, _user(), TODAY, force=True)
+    assert len(calls) == 2 and regenerated["unread"] is True
+    assert db.query(DailyAdviceRow).one().viewed_at is None
+
+
+def test_non_ready_advice_is_not_unread(db):
+    db.add(DailyAdviceRow(
+        user_id=1,
+        advice_date=TODAY,
+        status=STATUS_GENERATING,
+        mode="ai",
+        facts={"date": TODAY.isoformat()},
+    ))
+    db.commit()
+    assert service.read(db, 1, TODAY)["unread"] is False
+    marked = service.mark_viewed(db, 1, TODAY)
+    assert marked["unread"] is False and marked["viewed_at"] is None
 
 
 # ---------- 到期扫描 ----------

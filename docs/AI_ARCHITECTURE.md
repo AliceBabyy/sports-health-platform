@@ -446,8 +446,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ### 8.6 接口与前端
 
-- `GET /api/daily-advice?date=`（缺省今天）、`POST /api/daily-advice/regenerate`（body `{date?, force?}`，只允许今天；跨天 400、生成中 409、模型失败 502）。
-- 返回 `{date, mode, status, verdict, focus, intensity, body_parts, text, tag, generated_at, error}`，不下发 `facts` / `data_hash`。
+- `GET /api/daily-advice?date=`（缺省今天）、`POST /api/daily-advice/viewed`（标记今天已查看，幂等）、`POST /api/daily-advice/regenerate`（body `{date?, force?}`，只允许今天；跨天 400、生成中 409、模型失败 502）。
+- 返回 `{date, mode, status, verdict, focus, intensity, body_parts, text, tag, generated_at, viewed_at, unread, error}`，不下发 `facts` / `data_hash`。`unread=true` 仅出现在当天已 `ready` 有正文且未查看（`viewed_at` 为空或早于 `generated_at`）时；每次真正新生成会把 `viewed_at` 清空。手机端运动总览页「每日建议」入口据此显示小感叹号，打开浮层看到 `ready` 正文或重新生成成功后调用 `/viewed` 清除。
 - `render_page` 注入轻量对象 `daily_advice`（一次索引查询，异常降级 `None`）；正文并进 `.today-card`，位于 `.d3` 与周期四档标签之间（`.advice-lines`，`white-space: pre-line`），刷新图标在「今天」标题行右侧；`sidebar_advice.js` 只处理刷新与生成中态，不轮询。
 - 正文五句按「今天练不练与强度 / 按计划或习惯的训练安排 / 最近一次运动播报 / 健康档案与状态提示 / 鼓励」顺序渲染，不写段名小标题；字段 `verdict` / `focus` / `intensity` / `body_parts` 仍随接口下发，供刷新与后续功能使用，但侧栏不再单独展示标签。`verdict`、`focus`、`intensity` 是自由文本：结论与强度带固定前缀，服务端按前缀取标签色并做硬约束清洗，允许后接当天条件与执行口径。
 
@@ -527,7 +527,8 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | 每日建议事实 / 清洗 / 服务 / 模型 | `app/modules/daily_advice/facts.py`、`ai.py`、`service.py`、`models.py`、`schemas.py` |
 | 每日建议提示词 | `app/ai/prompts/daily_advice_v7.txt`（2026-12-16 起，替换并删除 v6；状态块食欲改为 `level` 五档；2026-12-21 改用 `recent_exercises_2d` / `last_fitness.exercises` 避免同动作重复，不再按动作部位避让） |
 | 每日建议侧栏 | `app/templates/layout/sidebar.html`、`app/static/js/sidebar_advice.js`、`app/static/css/layout.css` |
-| 每日建议迁移 | `scripts/migrate_daily_advice.py` |
+| 每日建议迁移 | `scripts/migrate_daily_advice.py`、`scripts/migrations/20261231_daily_advice_viewed_at.sql` |
+| 每日建议未读标识（手机端） | `app/templates/mobile/overview/index.html`、`app/static/mobile/js/advice.js`、`app/static/mobile/css/ui-v3.css` |
 | 随记语义检索 | `app/ai/embedding.py`（/embeddings 调用）、`app/modules/notes/embedding.py`（拼文本 / 异步落库 / 向量召回 / 回填选取）、`scripts/migrate_notes_embedding.py`、`scripts/migrate_ai_models_embedding.py`、`scripts/backfill_notes_embedding.py`、`app/ai/models/registry.py`（`embed.note_chunks` 功能键） |
 | AI 规划 | `docs/AIplan.md` |
 

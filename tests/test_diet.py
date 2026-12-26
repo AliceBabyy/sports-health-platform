@@ -273,6 +273,26 @@ def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
     assert search.browse_foods(db, b.id, page=9, page_size=2)["list"] == []
 
 
+def test_custom_food_one_decimal_precision(db, seeded):
+    u = _user(db, "diet_precision")
+    created = service.create_custom_food(
+        db, u.id, DietFoodCustomCreate(
+            name="一位小数食物", energy_kcal=123.4, protein_g=5.6, fat_g=2.3, carb_g=9.9,
+            fiber_g=1.5, sodium_mg=120.5, serving_name="1 份", serving_grams=120.5,
+        )
+    )
+    assert created["energy_kcal"] == 123.4 and created["protein_g"] == 5.6
+    assert created["fat_g"] == 2.3 and created["carb_g"] == 9.9
+    assert created["fiber_g"] == 1.5 and created["sodium_mg"] == 120.5
+    assert created["portions"][0]["grams"] == 120.5
+    updated = service.update_custom_food(
+        db, u.id, created["id"],
+        DietFoodCustomUpdate(serving_name="1 碗", serving_grams=200.5, energy_kcal=99.9),
+    )
+    assert updated["energy_kcal"] == 99.9
+    assert updated["portions"][0]["grams"] == 200.5
+
+
 def test_custom_food_crud_and_permissions(db, seeded):
     a = _user(db, "diet_custom_a")
     b = _user(db, "diet_custom_b")
@@ -992,8 +1012,16 @@ def test_templates_navigation_and_static_assets():
                    'id="dietGoalManualForm"', 'id="dietGoalAutoForm"', 'id="dietGoalType"',
                    'id="dietGoalAskMask"', 'id="dietGoalAskBody"', 'id="dietGoalAskUse"', 'id="dietGoalAskEdit"',
                    'data-goal-choice="auto"', 'data-goal-choice="manual"',
-                   'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"'):
+                   'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"',
+                   'id="dietKcalRing"', 'id="dietRingFill"', 'class="diet-ring-track"'):
         assert marker in desktop and marker in mobile
+    # 自定义食物 7 个数值字段均支持 1 位小数（常用份量克数不能是 step=1 / min=0.1，否则整数 120 会被浏览器判非法）
+    serving_input = 'name="serving_grams" type="number" inputmode="decimal" min="0" max="5000" step="0.1"'
+    assert serving_input in desktop and serving_input in mobile
+    assert 'name="serving_grams" type="number" inputmode="decimal" min="0.1" max="5000" step="1"' not in desktop
+    for field in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg"):
+        assert f'name="{field}" type="number" inputmode="decimal" min="0"' in desktop
+        assert f'name="{field}" type="number" inputmode="decimal" min="0"' in mobile
     assert "智能推荐" in desktop and "智能推荐" in mobile
     assert "自动推荐" not in desktop and "自动推荐" not in mobile
     assert "问问 AI" in desktop and "问问 AI" in mobile
@@ -1014,7 +1042,8 @@ def test_templates_navigation_and_static_assets():
                    "scheduleGoalAsk", "GOAL_STATS_PAUSE_MS", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
                    "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
-                   "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物"):
+                   "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物",
+                   "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
     assert "activity-ok" not in js and "dietGoalForm" not in js
@@ -1022,9 +1051,13 @@ def test_templates_navigation_and_static_assets():
     assert "智能推荐" in js
     for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
-                     ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid"):
+                     ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
+                     ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    # 桌面端饮食页专属变量补齐：--mint 未定义会让蛋白质进度条填充色失效（变透明）
+    desktop_css = (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
+    assert "--mint: #17b3a6" in desktop_css and "background: var(--mint, #17b3a6)" in desktop_css
     for rel in ("app/static/js/diet.js", "app/static/css/pages/diet.css", "app/static/mobile/css/pages/diet.css"):
         assert (ROOT / rel).stat().st_size > 2000
     script = (ROOT / "scripts" / "import_diet_foods.py").read_text(encoding="utf-8")

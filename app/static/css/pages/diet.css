@@ -1,16 +1,35 @@
 /* 饮食记录页（桌面端，仅 /diet 使用；手机端只加载 mobile/css/pages/diet.css） */
+:root {
+  --mint: #17b3a6;
+  --mint-deep: #0f8f85;
+  --mint-soft: rgba(23, 179, 166, 0.10);
+  --muted: #8a919c;
+  --ink: #1f2430;
+  --text: #1f2430;
+  --line-soft: rgba(27, 36, 52, 0.06);
+}
 .diet-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .diet-date-nav { display: flex; align-items: center; gap: 4px; }
 .diet-date-label { margin-top: 4px; font-size: 13px; color: var(--muted); }
 
 .diet-summary { padding: 22px 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
 .diet-summary-main { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; }
-.diet-kcal { min-width: 220px; }
-.diet-kcal-label { font-size: 13px; color: var(--muted); }
-.diet-kcal-num { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
-.diet-kcal-num strong { font-size: 38px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.diet-kcal-num span { font-size: 14px; color: var(--muted); }
-.diet-kcal-rem { margin-top: 6px; font-size: 13px; color: var(--mint-deep); }
+.diet-kcal { min-width: 188px; display: flex; flex-direction: column; align-items: center; }
+.diet-ring-wrap { position: relative; width: 148px; height: 148px; display: flex; align-items: center; justify-content: center; }
+.diet-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.diet-ring-track { fill: none; stroke: #edf3f1; stroke-width: 8; }
+.diet-ring-fill {
+  fill: none; stroke: var(--mint); stroke-width: 8; stroke-linecap: round;
+  transition: stroke-dashoffset .55s cubic-bezier(.4, 0, .2, 1), stroke .2s ease;
+}
+.diet-kcal.is-over .diet-ring-fill { stroke: #e07a5f; }
+.diet-kcal.is-empty .diet-ring-fill { stroke: transparent; }
+.diet-ring-center { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 16px; max-width: 100%; }
+.diet-kcal-label { font-size: 12px; color: var(--muted); }
+.diet-kcal-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 1px; }
+.diet-kcal-num strong { font-size: 32px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.diet-kcal-target { margin-top: 2px; font-size: 11.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.diet-kcal-rem { margin-top: 8px; font-size: 13px; color: var(--mint-deep); }
 .diet-kcal-rem.is-over { color: #c9553f; }
 
 .diet-macros { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; min-width: 320px; }
@@ -18,7 +37,7 @@
 .diet-macro-label { font-size: 12.5px; color: var(--muted); }
 .diet-macro-value { font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .diet-bar { height: 6px; border-radius: 99px; background: var(--bg-section); overflow: hidden; margin-top: 7px; }
-.diet-bar i { display: block; height: 100%; border-radius: 99px; background: var(--mint); transition: width .25s ease; }
+.diet-bar i { display: block; height: 100%; border-radius: 99px; background: var(--mint, #17b3a6); transition: width .25s ease; }
 .diet-macro-fat .diet-bar i { background: #e3b867; }
 .diet-macro-carb .diet-bar i { background: #7fa7d9; }
 

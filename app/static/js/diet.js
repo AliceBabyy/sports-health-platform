@@ -99,6 +99,10 @@
     var n = Number(value);
     return isFinite(n) ? n : null;
   }
+  function dec1(value) {
+    var n = numOrNull(value);
+    return n == null ? null : Math.round(n * 10) / 10;
+  }
 
   // ---------- 当日汇总 ----------
   async function loadDaily(silent) {
@@ -123,6 +127,21 @@
     var effective = goal.effective;
     $('dietIntakeKcal').textContent = fmtInt(intake.energy_kcal);
     $('dietTargetKcal').textContent = effective ? '/ ' + fmtInt(effective.target_kcal) + ' kcal' : '/ — kcal';
+
+    var ringBox = $('dietKcalRing');
+    var ringFill = $('dietRingFill');
+    if (ringFill) {
+      var ringC = 2 * Math.PI * 62;
+      var kcalIn = Number(intake.energy_kcal || 0);
+      var kcalTarget = effective ? Number(effective.target_kcal || 0) : 0;
+      var kcalRatio = kcalTarget > 0 ? Math.max(0, Math.min(1, kcalIn / kcalTarget)) : 0;
+      ringFill.style.strokeDasharray = ringC.toFixed(2);
+      ringFill.style.strokeDashoffset = (ringC * (1 - kcalRatio)).toFixed(2);
+      if (ringBox) {
+        ringBox.classList.toggle('is-over', kcalTarget > 0 && kcalIn > kcalTarget);
+        ringBox.classList.toggle('is-empty', !(kcalTarget > 0));
+      }
+    }
 
     var remainEl = $('dietRemainKcal');
     if (effective) {
@@ -750,20 +769,28 @@
     var form = $('dietCustomForm');
     var el = form.elements;
     var servingName = String(el.serving_name.value || '').trim();
-    var servingGrams = numOrNull(el.serving_grams.value);
+    var servingGrams = dec1(el.serving_grams.value);
+    if (servingGrams != null && servingGrams <= 0) {
+      App.toast('常用份量克数需大于 0', true);
+      return;
+    }
     if ((servingName && servingGrams == null) || (!servingName && servingGrams != null)) {
       App.toast('常用份量名称与克数需同时填写', true);
       return;
     }
+    var energyKcal = dec1(el.energy_kcal.value);
+    var proteinG = dec1(el.protein_g.value);
+    var fatG = dec1(el.fat_g.value);
+    var carbG = dec1(el.carb_g.value);
     var payload = {
       name: String(el.name.value || '').trim(),
       alias: String(el.alias.value || '').trim(),
-      energy_kcal: numOrNull(el.energy_kcal.value),
-      protein_g: numOrNull(el.protein_g.value) == null ? 0 : numOrNull(el.protein_g.value),
-      fat_g: numOrNull(el.fat_g.value) == null ? 0 : numOrNull(el.fat_g.value),
-      carb_g: numOrNull(el.carb_g.value) == null ? 0 : numOrNull(el.carb_g.value),
-      fiber_g: numOrNull(el.fiber_g.value),
-      sodium_mg: numOrNull(el.sodium_mg.value),
+      energy_kcal: energyKcal,
+      protein_g: proteinG == null ? 0 : proteinG,
+      fat_g: fatG == null ? 0 : fatG,
+      carb_g: carbG == null ? 0 : carbG,
+      fiber_g: dec1(el.fiber_g.value),
+      sodium_mg: dec1(el.sodium_mg.value),
       serving_name: servingName,
       serving_grams: servingGrams
     };

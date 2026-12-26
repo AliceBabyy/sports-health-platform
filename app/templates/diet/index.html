@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261226a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261226b">{% endblock %}
 {% block content %}
 <div id="dietApp" class="diet-page" data-view="desktop">
   <div class="page-head diet-head">
@@ -148,55 +148,95 @@
       <div class="modal-title" id="dietGoalTitle">每日目标</div>
       <button type="button" class="diet-x" id="dietGoalClose" aria-label="关闭">×</button>
     </div>
-    <form id="dietGoalForm" class="diet-goal-form" autocomplete="off">
-      <div class="diet-mode-chips" role="radiogroup" aria-label="目标方式">
-        <label class="diet-mode-chip"><input type="radio" name="mode" value="auto"><span>自动推荐</span></label>
-        <label class="diet-mode-chip"><input type="radio" name="mode" value="manual"><span>手动设置</span></label>
-      </div>
 
-      <div id="dietGoalAutoFields">
-        <div class="diet-form-grid diet-goal-auto-top">
-          <label class="diet-field">
-            <span>目标</span>
-            <select class="select" name="goal_type" id="dietGoalType">
-              <option value="lose">减脂</option>
-              <option value="maintain">保持</option>
-              <option value="gain">增重</option>
-            </select>
-          </label>
-        </div>
-        <div class="diet-auto-preview" id="dietGoalAutoPreview"></div>
+    <div class="diet-goal-step" id="dietGoalStepCurrent">
+      <div id="dietGoalCurrent"></div>
+      <div class="diet-goal-reset-hint">想换一个目标吗？可以重新设定。</div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dietGoalCancel">关闭</button>
+        <button type="button" class="btn btn-primary" id="dietGoalReset">重设目标</button>
       </div>
+    </div>
 
-      <div id="dietGoalManualFields" hidden>
-        <div class="diet-form-grid">
-          <label class="diet-field">
-            <span>每日热量 kcal *</span>
-            <input class="input" name="target_kcal" type="number" inputmode="decimal" min="500" max="8000" step="1">
-          </label>
-          <label class="diet-field">
-            <span>蛋白质 g *</span>
-            <input class="input" name="protein_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
-          </label>
-          <label class="diet-field">
-            <span>脂肪 g *</span>
-            <input class="input" name="fat_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
-          </label>
-          <label class="diet-field">
-            <span>碳水 g *</span>
-            <input class="input" name="carb_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
-          </label>
-        </div>
-        <div class="diet-form-hint">手动模式四项都需填写；之后可随时改回自动推荐。</div>
+    <div class="diet-goal-step" id="dietGoalStepChoose" hidden>
+      <div class="diet-goal-choose-title">重新设定每日目标</div>
+      <div class="diet-goal-choose-grid">
+        <button type="button" class="diet-goal-choice" data-goal-choice="auto">
+          <span class="diet-goal-choice-ico" aria-hidden="true">✦</span>
+          <span class="diet-goal-choice-main"><strong>自动推荐</strong><em>根据基础数据和最近 30 天运动记录估算</em></span>
+          <span class="diet-goal-choice-arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="diet-goal-choice" data-goal-choice="manual">
+          <span class="diet-goal-choice-ico" aria-hidden="true">✎</span>
+          <span class="diet-goal-choice-main"><strong>自己设</strong><em>直接填写热量和蛋白质、脂肪、碳水</em></span>
+          <span class="diet-goal-choice-arrow" aria-hidden="true">›</span>
+        </button>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn" id="dietGoalCancel">取消</button>
+        <button type="button" class="btn" id="dietGoalChooseBack">返回</button>
+      </div>
+    </div>
+
+    <form id="dietGoalManualForm" class="diet-goal-form" autocomplete="off" hidden>
+      <div class="diet-form-grid">
+        <label class="diet-field">
+          <span>每日热量 kcal *</span>
+          <input class="input" name="target_kcal" type="number" inputmode="decimal" min="500" max="8000" step="1">
+        </label>
+        <label class="diet-field">
+          <span>蛋白质 g *</span>
+          <input class="input" name="protein_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
+        </label>
+        <label class="diet-field">
+          <span>脂肪 g *</span>
+          <input class="input" name="fat_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
+        </label>
+        <label class="diet-field">
+          <span>碳水 g *</span>
+          <input class="input" name="carb_g" type="number" inputmode="decimal" min="0" max="1000" step="1">
+        </label>
+      </div>
+      <div class="diet-form-hint">手动填写四项目标；之后可随时重设。</div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dietGoalManualBack">返回</button>
+        <button type="submit" class="btn btn-primary" id="dietSaveGoalManual">保存</button>
+      </div>
+    </form>
+
+    <form id="dietGoalAutoForm" class="diet-goal-form" autocomplete="off" hidden>
+      <div class="diet-form-grid diet-goal-auto-top">
+        <label class="diet-field">
+          <span>目标</span>
+          <select class="select" name="goal_type" id="dietGoalType">
+            <option value="lose">减脂</option>
+            <option value="maintain">保持</option>
+            <option value="gain">增重</option>
+          </select>
+        </label>
+      </div>
+      <div class="diet-auto-preview" id="dietGoalAutoPreview"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dietGoalAutoBack">返回</button>
         <button type="submit" class="btn btn-primary" id="dietSaveGoal">保存</button>
       </div>
     </form>
   </div>
 </div>
+
+<div class="modal-mask confirm-mask diet-goal-ask-mask" id="dietGoalAskMask">
+  <div class="modal diet-goal-ask" role="dialog" aria-modal="true" aria-labelledby="dietGoalAskTitle">
+    <div class="diet-goal-ask-head">
+      <div class="diet-goal-ask-title" id="dietGoalAskTitle">推荐目标</div>
+      <button type="button" class="diet-x" id="dietGoalAskClose" aria-label="关闭">×</button>
+    </div>
+    <div class="diet-goal-ask-body" id="dietGoalAskBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="dietGoalAskEdit">再调整一下</button>
+      <button type="button" class="btn btn-primary" id="dietGoalAskUse">用这个目标</button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261226a"></script>
+<script src="/static/js/diet.js?v=20261226b"></script>
 {% endblock %}

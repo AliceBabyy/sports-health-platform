@@ -902,11 +902,15 @@ def test_templates_navigation_and_static_assets():
     mobile = (ROOT / "app" / "templates" / "mobile" / "diet" / "index.html").read_text(encoding="utf-8")
     for marker in ('id="dietApp"', 'id="dietAddModal"', 'id="dietAddStepSearch"', 'id="dietAddStepPortion"',
                    'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"',
-                   'id="dietSubCategoryChips"', 'id="dietGoalAutoFields"', 'id="dietGoalAutoPreview"',
-                   'diet-form-grid diet-goal-auto-top'):
+                   'id="dietSubCategoryChips"', 'id="dietGoalAutoPreview"', 'diet-form-grid diet-goal-auto-top',
+                   'id="dietGoalStepCurrent"', 'id="dietGoalStepChoose"', 'id="dietGoalCurrent"', 'id="dietGoalReset"',
+                   'id="dietGoalManualForm"', 'id="dietGoalAutoForm"', 'id="dietGoalType"',
+                   'id="dietGoalAskMask"', 'id="dietGoalAskBody"', 'id="dietGoalAskUse"', 'id="dietGoalAskEdit"',
+                   'data-goal-choice="auto"', 'data-goal-choice="manual"'):
         assert marker in desktop and marker in mobile
-    # 自动推荐不再选活动水平：模板与脚本里都不再有活动水平下拉
+    # 自动推荐不再选活动水平：模板与脚本里都不再有活动水平下拉；旧的一段式弹窗结构（模式单选）已移除
     assert 'id="dietGoalActivity"' not in desktop and 'id="dietGoalActivity"' not in mobile
+    assert 'name="mode"' not in desktop and 'name="mode"' not in mobile
     assert "/static/css/pages/diet.css" in desktop and "/static/js/diet.js" in desktop
     assert "/static/mobile/css/pages/diet.css" in mobile and "/static/js/diet.js" in mobile
     assert "/static/css/" not in mobile
@@ -915,11 +919,17 @@ def test_templates_navigation_and_static_assets():
     for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
                    "dietCustomForm", "dietEditCustomBtn", "dietMealChips", "dietGoalAutoPreview",
                    "dietSubCategoryChips", "browseSubCategory",
-                   "/api/diet/goal/auto", "/api/diet/goal/auto/basics", "activity-ok", "activity-manual",
-                   "save-basics", "save-body-fat", "calc-manual", "reset-activity"):
+                   "/api/diet/goal/auto", "/api/diet/goal/auto/basics", "activity-manual",
+                   "save-basics", "save-body-fat", "calc-manual", "reset-activity",
+                   "goalCurrentHtml", "setGoalStep", "enterGoalManual", "enterGoalAuto",
+                   "scheduleGoalAsk", "GOAL_STATS_PAUSE_MS", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
+                   "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
-    for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional"):
+    assert "activity-ok" not in js and "dietGoalForm" not in js
+    for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
+                     ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
+                     ".diet-think-line"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     for rel in ("app/static/js/diet.js", "app/static/css/pages/diet.css", "app/static/mobile/css/pages/diet.css"):

@@ -194,3 +194,96 @@
 .mobile-view .diet-auto-optional-row { display: flex; align-items: center; gap: 6px; }
 .mobile-view .diet-auto-optional-row .input { width: 96px; min-height: 36px; }
 .mobile-view .diet-auto-optional-unit { font-size: 12px; color: #9aa1a4; }
+
+/* 每日目标弹窗改版：当前目标 → 选择方式 → 统计/思考 → 推荐确认弹窗 */
+body.mobile-view .diet-goal-step { padding: 6px 18px calc(18px + env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto; min-height: 0; }
+body.mobile-view .diet-goal-step[hidden], body.mobile-view .diet-goal-form[hidden] { display: none !important; }
+body.mobile-view .diet-goal-step .modal-actions,
+body.mobile-view .modal.diet-goal-ask .modal-actions {
+  position: static; margin: 16px 0 0; padding: 12px 0 0 !important; border-top: 1px solid var(--m-line, #eef2f0);
+  background: transparent !important; display: flex; gap: 10px; justify-content: flex-end;
+}
+body.mobile-view .diet-goal-step .modal-actions .btn,
+body.mobile-view .modal.diet-goal-ask .modal-actions .btn {
+  flex: 1 1 0; min-height: 44px; border-radius: 14px !important; font-size: 14px !important;
+}
+body.mobile-view .diet-goal-step .modal-actions .btn-primary,
+body.mobile-view .modal.diet-goal-ask .modal-actions .btn-primary {
+  border: 0 !important; background: linear-gradient(135deg, #39c995, #2bb985) !important;
+  color: #fff !important; box-shadow: 0 4px 12px rgba(43, 185, 133, 0.22) !important;
+}
+body.mobile-view .diet-goal-step .modal-actions .btn:not(.btn-primary),
+body.mobile-view .modal.diet-goal-ask .modal-actions .btn:not(.btn-primary) {
+  border: 1px solid #e4ebe7 !important; background: #fff !important; color: #68756f !important;
+}
+.mobile-view .diet-goal-current-card {
+  padding: 16px 14px 14px; border: 1px solid #dff1e8; border-radius: 18px;
+  background: linear-gradient(150deg, #eefaf4 0%, #fbfdfc 74%);
+}
+.mobile-view .diet-goal-current-card.is-empty { background: #f7f9f8; border-color: #edf2f0; }
+.mobile-view .diet-goal-current-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.mobile-view .diet-goal-current-title { color: #2f3639; font-size: 13px; font-weight: 600; }
+.mobile-view .diet-goal-tag, .mobile-view .diet-goal-ask-tag {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  background: rgba(43, 185, 133, 0.12); color: #1f8f68; font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.mobile-view .diet-goal-current-card .diet-auto-grid { gap: 12px 8px; }
+.mobile-view .diet-goal-current-card .diet-auto-grid strong { color: #2f3639; font-size: 22px; }
+.mobile-view .diet-goal-current-empty-title { color: #2f3639; font-size: 15px; font-weight: 600; }
+.mobile-view .diet-goal-current-empty-desc { margin-top: 6px; color: #8a9891; font-size: 12px; line-height: 1.7; }
+.mobile-view .diet-goal-reset-hint { margin-top: 12px; text-align: center; color: #9aa1a4; font-size: 12px; }
+.mobile-view .diet-goal-choose-title { margin: 2px 0 12px; color: #2f3639; font-size: 14px; font-weight: 600; }
+.mobile-view .diet-goal-choose-grid { display: flex; flex-direction: column; gap: 10px; }
+.mobile-view .diet-goal-choice {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 13px 12px;
+  border: 1px solid #e3eee9; border-radius: 16px; background: #fff; color: inherit; text-align: left; cursor: pointer;
+}
+.mobile-view .diet-goal-choice:active { background: #f4fbf7; border-color: #bfe5d3; }
+.mobile-view .diet-goal-choice-ico {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border-radius: 12px; background: #e8f7ef; color: #1f8f68; font-size: 17px;
+}
+.mobile-view .diet-goal-choice-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mobile-view .diet-goal-choice-main strong { color: #2f3639; font-size: 14.5px; font-weight: 600; }
+.mobile-view .diet-goal-choice-main em { color: #93a099; font-size: 11.5px; font-style: normal; line-height: 1.5; }
+.mobile-view .diet-goal-choice-arrow { flex: none; color: #a5afab; font-size: 20px; line-height: 1; }
+.mobile-view .diet-auto-dots { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; vertical-align: middle; }
+.mobile-view .diet-auto-dots i { width: 5px; height: 5px; border-radius: 50%; background: #2bb985; animation: dietDotPulseM 1.1s infinite ease-in-out; }
+.mobile-view .diet-auto-dots i:nth-child(2) { animation-delay: .16s; }
+.mobile-view .diet-auto-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes dietDotPulseM { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.1); } }
+.mobile-view .diet-auto-loading { display: flex; align-items: center; padding: 10px 2px; color: #8a9891; font-size: 12.5px; }
+.mobile-view .diet-think-line {
+  display: flex; align-items: center; margin-top: 12px; padding-top: 10px;
+  border-top: 1px dashed #e3ece8; color: #1f8f68; font-size: 12px;
+}
+.mobile-view .diet-activity-think { animation: dietThinkFadeM .25s ease; }
+@keyframes dietThinkFadeM { from { opacity: .55; } to { opacity: 1; } }
+.mobile-view .diet-auto-optional-skip {
+  margin-bottom: 10px; padding: 8px 11px; border: 1px solid #f4e6c8; border-radius: 12px;
+  background: #fffaf0; color: #9a6a1f; font-size: 11.5px; line-height: 1.6;
+}
+body.mobile-view .diet-goal-ask-mask { align-items: center !important; justify-content: center !important; z-index: 140; padding: 20px; }
+body.mobile-view .modal.diet-goal-ask {
+  width: min(340px, calc(100vw - 40px)) !important; max-width: 340px !important;
+  max-height: calc(var(--app-vvh, 100dvh) - 40px); overflow-y: auto;
+  padding: 18px 16px 16px !important; border-radius: 20px !important;
+  box-shadow: 0 14px 40px rgba(18, 28, 24, 0.18) !important; transform: translateY(8px);
+}
+body.mobile-view .modal-mask.open .modal.diet-goal-ask { transform: translateY(0); }
+body.mobile-view .modal.diet-goal-ask::before { display: none !important; }
+.mobile-view .diet-goal-ask-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.mobile-view .diet-goal-ask-title { color: #2f3639; font-size: 16px; font-weight: 600; }
+.mobile-view .diet-goal-ask-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 12px; color: #93a099; font-size: 11.5px; }
+.mobile-view .diet-goal-ask .diet-auto-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 10px; padding: 12px; border-radius: 14px; background: #f5f8f7;
+}
+.mobile-view .diet-goal-ask .diet-auto-grid strong { color: #2f3639; font-size: 22px; }
+.mobile-view .diet-goal-ask-diff {
+  display: inline-flex; align-items: center; margin-top: 10px; padding: 5px 10px; border-radius: 999px;
+  background: #e8f7ef; color: #1f7a55; font-size: 11.5px;
+}
+.mobile-view .diet-goal-ask-diff strong { font-weight: 600; }
+.mobile-view .diet-goal-ask-diff.is-same { background: #f2f5f4; color: #8a9891; }
+.mobile-view .diet-goal-ask-question { margin-top: 12px; color: #2f3639; font-size: 14px; font-weight: 600; }
+.mobile-view .diet-goal-ask .diet-auto-sources { max-height: 108px; overflow-y: auto; margin: 8px 0 0; padding: 0 0 0 16px; list-style: disc; color: #93a099; font-size: 11px; line-height: 1.7; }

@@ -99,6 +99,27 @@ class DietFoodCustomCreate(_CustomFoodBase):
     """用户自定义食物：每 100g 营养素 + 可选别名与常用份量。"""
 
 
+class AdminDietFoodPayload(_CustomFoodBase):
+    """管理员官方食物新增/整单编辑：在自定义食物字段基础上必填两级分类。"""
+
+    category_l1: str = Field(min_length=1, max_length=64)
+    category_l2: str = Field(min_length=1, max_length=64)
+
+    @field_validator("category_l1", "category_l2")
+    @classmethod
+    def _clean_category(cls, value: str) -> str:
+        return (value or "").strip()
+
+    @model_validator(mode="after")
+    def _check_category(self):
+        from app.modules.diet.taxonomy import TAXONOMY
+
+        mapping = {l1: set(children) for l1, children in TAXONOMY}
+        if self.category_l1 not in mapping or self.category_l2 not in mapping[self.category_l1]:
+            raise ValueError("请选择有效的食物分类")
+        return self
+
+
 class DietFoodAiAsk(BaseModel):
     """自定义食物「问问 AI」：用户输入的食物名称或一段描述。"""
 

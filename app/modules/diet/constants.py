@@ -14,6 +14,7 @@ SOURCE_MEXT = "jp_mext_2020"
 SOURCE_USDA = "usda_fdc"
 SOURCE_HK_CFS = "hk_cfs"
 SOURCE_CUSTOM = "custom"
+SOURCE_OFFICIAL = "official"
 
 # 后导入的来源与既有系统食物同名时只保留先导入版本，避免重复条目
 DEDUPE_BY_NAME_SOURCES = (SOURCE_CDC, SOURCE_MEXT, SOURCE_USDA, SOURCE_HK_CFS)

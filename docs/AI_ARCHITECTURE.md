@@ -41,7 +41,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `report.weekly` | AI 周报 | `text` + `structured_output` |
 | `report.monthly` | AI 月报 | `text` + `structured_output` |
 | `advice.daily` | 每日训练建议 | `text` + `structured_output` |
-| `diet.food_ai` | 饮食自定义食物「问问 AI」估算 | `text` + `structured_output` |
+| `diet.food_ai` | 饮食自定义食物 / 官方食物库「问问 AI」估算 | `text` + `structured_output` |
 | `embed.notes` | 随记整篇语义检索 | `embedding` |
 | `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
@@ -456,13 +456,13 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 `tests/test_daily_advice.py` 覆盖事实组装（男性无 cycle、女性有、仅 recorded 计入、计划与记录分离、近 30 天类型、`habit` 频率/类型/单次时长/一天几种与 `day_hint`、`last_session` 跨类型取最近、`last_fitness`、`recent_exercises_2d`、健康档案 QA 注入、`recent_advice`）、各类硬约束、sanitize 降档（自由结论/强度前缀、保留条件说明、力量被禁）、要点格式（整段拆行、`- ` 前缀、去句末句号、五句各自字数收口）、rule 模式不调模型、ready 复用与 force、失败保留 facts、generating 409、`generate_due` 开关/limit/失败上限、任务表达式与跨天 400。降级路径：模型失败 → 卡片「未生成」可刷新；无数据 → rule 要点；任务错过 → 启动补跑或手动刷新；男性/无周期 → 正常生成且禁提周期。
 
-## 九、饮食自定义食物 AI 估算（V2.97）
+## 九、饮食自定义食物 AI 估算（V2.97，管理员官方食物库复用）
 
-- 定位：饮食页「添加 / 自定义食物」表单里的「问问 AI」小功能，一次用户点击 = 一次 LLM 调用，单轮问答式、无会话、无 checkpointer、不落库；独立于饮食业务主流程，失败只 toast，不阻塞手动填写。
-- 入口与权限：`POST /api/diet/foods/ai`（`app/modules/diet/router_api.py`，登录即可访问，不接收 `user_id`），请求 `{question}`（1~500 字，去首尾空白，`extra=forbid`）；服务 `app/modules/diet/ai_food.py::estimate_food`。
+- 定位：饮食页「添加 / 自定义食物」表单与管理员官方食物库 `/system/diet` 表单共用的「问问 AI」小功能，一次用户点击 = 一次 LLM 调用，单轮问答式、无会话、无 checkpointer、不落库；独立于饮食业务主流程，失败只 toast / 面板错误提示，不阻塞手动填写。
+- 入口与权限：`POST /api/diet/foods/ai`（`app/modules/diet/router_api.py`，登录即可访问，不接收 `user_id`）与 `POST /api/system/diet/foods/ai`（`app/modules/diet/router_admin_api.py`，仅管理员，受 `/api/system` 门禁与 `get_admin_user` 双重保护；2026-12-26 官方食物库新增），请求 `{question}`（1~500 字，去首尾空白，`extra=forbid`）；服务统一为 `app/modules/diet/ai_food.py::estimate_food`。
 - 模型与提示词：功能键 `diet.food_ai`（能力要求 `text` + `structured_output`，默认路由由迁移 `20261233_diet_food_ai_route.sql` 沿用 `import.text` 的模型别名与覆盖参数，后续可在 `/system/ai` 单独调整）；提示词 `diet_food_ai.v1`（`app/ai/prompts/diet_food_ai_v1.txt`，无模板变量，用户输入经 `input_text` 传入），要求按每 100g 可食部估算、数值自洽、份量字段成对、非食物时 `name` 留空。
 - 结构化输出：解码 schema `AiCustomFoodOut`（`extra=forbid`，名称/别名/热量/蛋白质/脂肪/碳水/纤维/钠/份量名/份量克数，数值宽松接住），随后 `normalize` 收敛到表单合法范围：名称去空后为空报 400「没能识别出食物信息」；热能缺失时按 `4×蛋白 + 4×碳水 + 9×脂肪` 推导，三者与热量全缺报 400；宏量缺省 0；纤维 0~100 g、钠 0~100000 mg（保留 1 位小数）；`serving_name` 与 `serving_grams` 任一缺失则整体清空；最终经 `DietFoodCustomCreate` 再校验一次（与手动新建同口径）。`AIServiceError` → 502，`ModelConfigurationError` → 503。
-- 前端生命周期（`app/static/js/diet.js`）：自定义食物步骤标题下「✦ 问问 AI」折叠按钮展开面板（输入框 + 询问按钮），请求中禁用按钮防止重复调用，`state.aiFood.seq` 防竞态，`setStep` 离开自定义步即作废；返回后在面板内渲染预览卡（名称、四格营养、纤维/钠/别名/常用份量、「取消」「保存该食物」）。点「保存该食物」只把结果回填到下方自定义食物表单对应输入框并收起预览（不直接调 `POST /api/diet/foods`），点「取消」清空预览；一次生命周期到此结束，重新打开表单重置输入与结果。
+- 前端生命周期（`app/static/js/diet.js`）：自定义食物步骤标题下「✦ 问问 AI」折叠按钮展开面板（输入框 + 询问按钮），请求中禁用按钮防止重复调用，`state.aiFood.seq` 防竞态，`setStep` 离开自定义步即作废；返回后在面板内渲染预览卡（名称、四格营养、纤维/钠/别名/常用份量、「取消」「保存该食物」）。点「保存该食物」只把结果回填到下方自定义食物表单对应输入框并收起预览（不直接调 `POST /api/diet/foods`），点「取消」清空预览；一次生命周期到此结束，重新打开表单重置输入与结果。管理员页 `app/static/js/system_diet.js` 复用同一套交互（`#sdAiToggle / #sdAiInput / #sdAiAsk / #sdAiResult`），确认后只回填表单字段（食物名称、别名、营养与份量），分类保留用户选择，保存仍走管理员正常 `POST/PUT /api/system/diet/foods`。
 - 不变量：不改写任何饮食业务数据、不写入对话历史、不进入 Agent 工具清单、不新增 embedding 功能键；输出字段集合必须覆盖且仅覆盖 `DietFoodCustomCreate` 字段；`tests/test_diet.py::test_diet_ai_food_feature_prompt_and_normalize` 覆盖特征键/提示词加载、输入校验、收敛规则与单次调用参数。
 ## 十、AI 开发契约
 

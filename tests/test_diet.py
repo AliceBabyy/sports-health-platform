@@ -17,9 +17,16 @@ from app.modules.body import service as body_service
 from app.modules.body.models import BodyBasicRecord
 from app.modules.dance.models import DanceRecord
 from app.modules.diet import activity, ai_food, importer, search, service
-from app.modules.diet.models import DietFoodAlias, DietFoodPortion, DietFoodsLibrary, DietRecord
+from app.modules.diet.models import (
+    DietFoodAlias,
+    DietFoodFavorite,
+    DietFoodPortion,
+    DietFoodsLibrary,
+    DietRecord,
+)
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
+    AdminDietFoodPayload,
     DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
@@ -39,6 +46,7 @@ TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261225_diet_foods_expa
 REFERENCE_MIGRATION = ROOT / "scripts" / "migrations" / "20261226_diet_foods_reference_sources.sql"
 TAXONOMY_MERGE_MIGRATION = ROOT / "scripts" / "migrations" / "20261232_diet_taxonomy_fat_sources.sql"
 AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_route.sql"
+OFFICIAL_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261234_diet_official_foods_favorites.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -1079,3 +1087,195 @@ def test_import_script_registers_user_model_before_mapper_config():
     result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "ok" in result.stdout
+
+
+def _official_payload(**overrides):
+    data = {
+        "name": "燕麦拿铁",
+        "alias": "燕麦奶咖",
+        "category_l1": "饮料酒水",
+        "category_l2": "软饮料",
+        "energy_kcal": 52.34,
+        "protein_g": 2.4,
+        "fat_g": 1.8,
+        "carb_g": 6.2,
+        "fiber_g": 0.8,
+        "sodium_mg": 40.5,
+        "serving_name": "1 杯",
+        "serving_grams": 240.0,
+    }
+    data.update(overrides)
+    return AdminDietFoodPayload(**data)
+
+
+def test_official_food_admin_crud_favorites_and_delete_cleanup(db, seeded):
+    a = _user(db, "diet_official_a")
+    b = _user(db, "diet_official_b")
+
+    created = service.create_official_food(db, _official_payload(name=" 燕麦拿铁 "))
+    food_id = created["id"]
+    assert created["name"] == "燕麦拿铁"
+    assert created["source"] == "official"
+    assert created["is_official"] is True and created["is_custom"] is False
+    assert created["alias"] == "燕麦奶咖"
+    assert created["category_l1"] == "饮料酒水" and created["category_l2"] == "软饮料"
+    assert created["energy_kcal"] == 52.34 and created["fiber_g"] == 0.8
+    assert created["portions"] == [{"id": created["portions"][0]["id"], "unit_name": "1 杯", "grams": 240.0}]
+
+    # 官方库重名统一 409（规范化后同名）
+    with pytest.raises(AppError) as exc:
+        service.create_official_food(db, _official_payload(name="燕麦拿铁", alias=""))
+    assert exc.value.status == 409
+
+    # 分类必须命中两级分类体系
+    with pytest.raises(ValidationError):
+        _official_payload(category_l1="饮料酒水", category_l2="米及米制品")
+    with pytest.raises(ValidationError):
+        _official_payload(category_l1="不存在的分类", category_l2="软饮料")
+
+    # 可见性 + 收藏（幂等）+ 搜索/浏览/详情回传 is_favorited
+    found = search.search_foods(db, a.id, "燕麦拿铁")["list"][0]
+    assert found["id"] == food_id and found["is_favorited"] is False
+    assert service.add_food_favorite(db, a.id, food_id) == {"ok": True, "food_id": food_id, "favorited": True}
+    assert service.add_food_favorite(db, a.id, food_id)["favorited"] is True
+    assert db.query(DietFoodFavorite).count() == 1
+    assert service.get_food_detail(db, a.id, food_id)["is_favorited"] is True
+    assert service.get_food_detail(db, b.id, food_id)["is_favorited"] is False
+
+    found_a = search.search_foods(db, a.id, "燕麦拿铁")["list"][0]
+    assert found_a["is_favorited"] is True
+    fav_list = search.browse_foods(db, a.id, scope="favorite")
+    assert fav_list["total"] == 1 and fav_list["favorite_count"] == 1
+    assert fav_list["list"][0]["id"] == food_id and fav_list["list"][0]["is_favorited"] is True
+    assert search.browse_foods(db, b.id, scope="favorite")["total"] == 0
+
+    # 官方食物不能走用户自定义接口修改/删除
+    with pytest.raises(AppError) as exc:
+        service.update_custom_food(db, a.id, food_id, DietFoodCustomUpdate(name="改名"))
+    assert exc.value.status == 403
+    with pytest.raises(AppError) as exc:
+        service.delete_custom_food(db, a.id, food_id)
+    assert exc.value.status == 403
+    # 官方维护接口也不能碰用户自定义食物
+    custom = service.create_custom_food(
+        db, a.id, DietFoodCustomCreate(name="我的麦片", energy_kcal=380, protein_g=12, fat_g=6, carb_g=66)
+    )
+    with pytest.raises(AppError) as exc:
+        service.update_official_food(db, custom["id"], _official_payload())
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.delete_official_food(db, custom["id"])
+    assert exc.value.status == 404
+
+    # 管理员整单编辑官方食物
+    updated = service.update_official_food(
+        db, food_id, _official_payload(name="燕麦拿铁（低糖）", alias="低糖燕麦奶咖", energy_kcal=46.5, serving_grams=250.0)
+    )
+    assert updated["name"] == "燕麦拿铁（低糖）" and updated["alias"] == "低糖燕麦奶咖"
+    assert updated["energy_kcal"] == 46.5
+    assert updated["portions"][0]["unit_name"] == "1 杯" and updated["portions"][0]["grams"] == 250.0
+    assert updated["source"] == "official"
+
+    # 删除官方食物：记录保留快照并解除关联，收藏行清理
+    rec = service.create_record(
+        db, a.id,
+        DietRecordCreate(record_date=date(2026, 12, 26), meal_type="breakfast", food_id=food_id, amount_g=250),
+    )
+    deleted = service.delete_official_food(db, food_id)
+    assert deleted == {"ok": True, "deleted_id": food_id}
+    db.expire_all()
+    row = db.get(DietRecord, rec["id"])
+    assert row is not None and row.food_id is None and row.food_name == "燕麦拿铁（低糖）"
+    assert db.query(DietFoodFavorite).count() == 0
+    assert db.get(DietFoodsLibrary, food_id) is None
+
+    # 取消收藏（不存在收藏时也幂等）
+    assert service.remove_food_favorite(db, a.id, custom["id"]) == {
+        "ok": True, "food_id": custom["id"], "favorited": False
+    }
+
+
+def test_official_food_and_favorites_migration_and_templates():
+    sql = OFFICIAL_FAVORITES_MIGRATION.read_text(encoding="utf-8")
+    assert "DROP CONSTRAINT IF EXISTS ck_diet_foods_library_source" in sql
+    assert "'official'" in sql
+    assert "CREATE TABLE IF NOT EXISTS diet_food_favorites" in sql
+    assert "UNIQUE (user_id, food_id)" in sql
+    assert "ON DELETE CASCADE" in sql
+    for comment in (
+        "COMMENT ON TABLE diet_foods_library",
+        "COMMENT ON COLUMN diet_foods_library.source",
+        "COMMENT ON TABLE diet_food_favorites",
+        "COMMENT ON COLUMN diet_food_favorites.user_id",
+        "COMMENT ON COLUMN diet_food_favorites.food_id",
+        "COMMENT ON COLUMN diet_food_favorites.created_at",
+    ):
+        assert comment in sql
+
+    # 导航与双端模板/静态资源
+    system_group = next(g for g in NAV_GROUPS if g["key"] == "system")
+    assert any(c["key"] == "system_diet" and c["url"] == "/system/diet" for c in system_group["children"])
+    mobile_tabs = (ROOT / "app" / "templates" / "mobile" / "layout" / "bottom_tabs.html").read_text(encoding="utf-8")
+    assert 'href="/system/diet"' in mobile_tabs and "官方食物库" in mobile_tabs
+
+    desktop = (ROOT / "app" / "templates" / "system" / "diet.html").read_text(encoding="utf-8")
+    mobile = (ROOT / "app" / "templates" / "mobile" / "system" / "diet.html").read_text(encoding="utf-8")
+    for marker in (
+        'id="sdApp"', 'id="sdFormModal"', 'id="sdForm"', 'id="sdAiToggle"', 'id="sdAiInput"',
+        'id="sdAiAsk"', 'id="sdAiResult"', 'id="sdCat1"', 'id="sdCat2"', 'id="sdFormCat1"',
+        'id="sdFormCat2"', 'id="sdPager"', 'id="sdPrev"', 'id="sdNext"', "问问 AI",
+    ):
+        assert marker in desktop and marker in mobile
+    for field in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg"):
+        assert f'name="{field}" type="number" inputmode="decimal" min="0"' in desktop
+        assert f'name="{field}" type="number" inputmode="decimal" min="0"' in mobile
+    assert 'name="serving_grams" type="number" inputmode="decimal" min="0" max="5000" step="0.1"' in desktop
+    assert 'name="serving_grams" type="number" inputmode="decimal" min="0" max="5000" step="0.1"' in mobile
+    assert "/static/css/pages/system_diet.css" in desktop and "/static/js/system_diet.js" in desktop
+    assert "/static/mobile/css/pages/system_diet.css" in mobile and "/static/js/system_diet.js" in mobile
+    assert "/static/css/" not in mobile
+
+    js_text = (ROOT / "app" / "static" / "js" / "system_diet.js").read_text(encoding="utf-8")
+    for marker in (
+        "/api/system/diet/foods", "/ai", "sdAiToggle", "sdAiResult", "保存该食物", "data-ai-action",
+        "confirmDialog", "dec1", "category_l1", "category_l2", "App.openModal", "App.closeModal",
+    ):
+        assert marker in js_text
+    for selector in (".sd-modal", ".sd-form-grid", ".sd-ai-toggle", ".sd-ai-panel", ".sd-ai-preview", ".sd-ai-grid"):
+        assert selector in (ROOT / "app/static/css/pages/system_diet.css").read_text(encoding="utf-8")
+        assert selector in (ROOT / "app/static/mobile/css/pages/system_diet.css").read_text(encoding="utf-8")
+
+
+def test_official_food_admin_routes_registered_and_gated(db):
+    from fastapi.testclient import TestClient
+    from app.core.deps import get_admin_user
+    from app.modules.diet import router_admin_api
+    from database import get_db
+    from main import app
+
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        with TestClient(app) as client:
+            for path in ("/api/system/diet/foods", "/api/system/diet/foods/ai"):
+                resp = client.get(path) if path.endswith("/foods") else client.post(path, json={"question": "苹果"})
+                assert resp.status_code in (401, 403), path
+                assert resp.json()["code"] == "UNAUTHORIZED"
+            # 普通未登录访问收藏接口同样被拦截
+            resp = client.post("/api/diet/foods/1/favorite")
+            assert resp.status_code in (401, 403)
+    finally:
+        app.dependency_overrides.clear()
+
+    paths = set(app.openapi()["paths"])
+    for path in (
+        "/system/diet",
+        "/api/system/diet/foods",
+        "/api/system/diet/foods/ai",
+        "/api/system/diet/foods/{food_id}",
+        "/api/diet/foods/{food_id}/favorite",
+    ):
+        assert path in paths
+    deps = [d.dependency for d in router_admin_api.router.dependencies]
+    assert get_admin_user in deps
+    api_source = (ROOT / "app" / "modules" / "diet" / "router_admin_api.py").read_text(encoding="utf-8")
+    assert "ai_food.estimate_food" in api_source and 'prefix="/diet"' in api_source

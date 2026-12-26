@@ -11,6 +11,7 @@ from app.modules.system.personas.router_api import router as personas_api
 from app.modules.system.skills.router_api import router as skills_api
 from app.modules.system.ai_config.router_api import router as ai_config_api
 from app.modules.training_library.router_admin_api import router as training_library_admin_api
+from app.modules.diet.router_admin_api import router as diet_admin_api
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 router.include_router(scheduler_api)
@@ -19,3 +20,4 @@ router.include_router(personas_api)
 router.include_router(skills_api)
 router.include_router(ai_config_api)
 router.include_router(training_library_admin_api)
+router.include_router(diet_admin_api)

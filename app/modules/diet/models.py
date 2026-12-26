@@ -1,11 +1,12 @@
-"""饮食管理模块 5 表模型。
+"""饮食管理模块 6 表模型。
 
 表名统一 diet_ 前缀：
-- diet_foods_library 食物库（owner_user_id 为空 = 系统食物，非空 = 用户自定义食物）
-- diet_food_aliases   别名（英文名 / 全拼 / 首字母 / 俗称）
-- diet_food_portions  常用份量（如 1 碗 = 150g）
-- diet_records        饮食记录（营养值写入时快照）
-- diet_goals          每日目标（auto 自动推荐 / manual 手动设置）
+- diet_foods_library   食物库（owner_user_id 为空 = 官方/系统食物，非空 = 用户自定义食物）
+- diet_food_aliases    别名（英文名 / 全拼 / 首字母 / 俗称）
+- diet_food_portions   常用份量（如 1 碗 = 150g）
+- diet_food_favorites  用户收藏的官方/系统食物
+- diet_records         饮食记录（营养值写入时快照）
+- diet_goals           每日目标（auto 自动推荐 / manual 手动设置）
 """
 from datetime import date, datetime
 from decimal import Decimal
@@ -46,7 +47,7 @@ class DietFoodsLibrary(Base):
         Index("ix_diet_foods_library_category", "category_l1", "category_l2"),
         CheckConstraint(
             "source IN ('cn_food_composition_v6', 'cn_food_composition_cdc', "
-            "'jp_mext_2020', 'usda_fdc', 'hk_cfs', 'custom')",
+            "'jp_mext_2020', 'usda_fdc', 'hk_cfs', 'custom', 'official')",
             name="ck_diet_foods_library_source",
         ),
         CheckConstraint("owner_user_id IS NULL OR source = 'custom'", name="ck_diet_foods_library_owner_source"),
@@ -59,7 +60,7 @@ class DietFoodsLibrary(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, comment="自定义食物归属用户 FK；NULL 表示系统食物")
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, comment="自定义食物归属用户 FK；NULL 表示官方/系统食物")
     food_code: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None, comment="系统食物来源编码")
     name: Mapped[str] = mapped_column(String(120), nullable=False, comment="食物名称")
     name_norm: Mapped[str] = mapped_column(String(120), nullable=False, comment="规范化名称")
@@ -77,7 +78,7 @@ class DietFoodsLibrary(Base):
     gi: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True, comment="升糖指数 GI")
     extra_nutrients: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="其余营养成分 jsonb")
     raw_values: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False, default=dict, server_default=text("'{}'"), comment="核心字段原始文本 jsonb")
-    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源：cn_food_composition_v6 / cn_food_composition_cdc / jp_mext_2020 / usda_fdc / hk_cfs / custom")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="custom", server_default="custom", comment="来源：cn_food_composition_v6 / cn_food_composition_cdc / jp_mext_2020 / usda_fdc / hk_cfs / custom / official")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 
@@ -119,6 +120,23 @@ class DietFoodPortion(Base):
     grams: Mapped[Decimal] = mapped_column(Numeric(10, 1), nullable=False, comment="对应可食部克数")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0", comment="展示顺序")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
+
+
+class DietFoodFavorite(Base):
+    """用户收藏的官方/系统食物。"""
+
+    __tablename__ = "diet_food_favorites"
+    __table_args__ = (
+        UniqueConstraint("user_id", "food_id", name="uq_diet_food_favorites_user_food"),
+        Index("ix_diet_food_favorites_user", "user_id", "created_at"),
+        Index("ix_diet_food_favorites_food", "food_id"),
+        {"comment": "饮食食物收藏（用户收藏官方食物）"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, comment="收藏用户 FK")
+    food_id: Mapped[int] = mapped_column(ForeignKey("diet_foods_library.id", ondelete="CASCADE"), nullable=False, comment="收藏食物 FK")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="收藏时间")
 
 
 class DietRecord(Base):

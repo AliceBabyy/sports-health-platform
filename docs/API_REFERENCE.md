@@ -49,12 +49,12 @@
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 3 |
-| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library` | 7 | 48 | 55 |
+| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/system/diet`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library`、`/api/system/diet` | 8 | 54 | 62 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
-| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 16 | 17 |
+| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 18 | 19 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **31** | **220** | **251** |
+| **合计** | — | **32** | **228** | **260** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -335,7 +335,7 @@
 
 ## 16. 系统管理 system
 
-> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）、`ai_config/`（AI 来源/模型/功能路由配置）与官方动作库维护（`/system/training-library`、`/api/system/training-library`）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
+> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）、`ai_config/`（AI 来源/模型/功能路由配置）、官方动作库维护（`/system/training-library`、`/api/system/training-library`）与官方食物库维护（`/system/diet`、`/api/system/diet`）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -346,6 +346,7 @@
 | `GET /system/skills` | 无 | 无 | HTML 页面 | 内置技能列表、声明式定义编辑、基础信息与试运行/运行记录 |
 | `GET /system/ai` | 无 | 无 | HTML 页面 | AI 配置工作台：来源、模型清单与 7 个功能路由 |
 | `GET /system/training-library` | 无 | 无 | HTML 页面 | 官方动作库维护页（桌面模板 `system/training_library.html`，手机模板 `mobile/system/training_library.html`）：官方动作增删改查与多图维护 |
+| `GET /system/diet` | 无 | 无 | HTML 页面 | 官方食物库维护页（桌面模板 `system/diet.html`，手机模板 `mobile/system/diet.html`）：官方食物增删改查、分类筛选与「问问 AI」估算 |
 | `GET /api/system/users-management` | Query | `keyword`（可选，匹配用户名或昵称）、`role`（可选，`管理员`/`普通用户`）、`status`（可选，`启用`/`停用`）、`page`（默认 1）、`page_size`（默认 20，最大 100） | 分页包 + `summary{total,active,disabled,admins,normal}`，`list[]` 元素为 `system_user`（A.26） | 用户列表：筛选、分页与全局账号统计 |
 | `GET /api/system/users-management/users/{user_id}` | 路径参数 + Query | 路径 `user_id`；Query `log_page`（默认 1）、`log_page_size`（默认 50，最大 100） | `system_user_detail`（A.27） | 用户详情：基础信息、聚合统计、分页访问记录、活动时间线及各模块数据痕迹 |
 | `POST /api/system/users-management/users` | JSON | `username`、`password`、`display_name`、`gender`（可空：`男`/`女`）、`age`（可空，1~120 整数）、`role`（`管理员`/`普通用户`，默认 `普通用户`）、`status`（`启用`/`停用`，默认 `启用`）；`extra=forbid` | `system_user`（A.26，201） | 新建用户账号；校验用户名唯一与长度、密码 6 位以上、昵称必填 |
@@ -394,6 +395,12 @@
 | `GET /api/system/training-library/{item_id}` | 路径参数 | 无 | `training_library_item`（A.31） | 官方动作详情；不存在或非官方动作返回 404 |
 | `PUT /api/system/training-library/{item_id}` | 路径参数 + JSON | 同新建的可选字段（均不可为 `null`，至少传一个），`images` 传新 key 列表时整体替换；`extra=forbid` | `training_library_item`（A.31） | 局部更新官方动作与图片列表；重名 409；被移除且不再被任何动作引用的图片文件自动清理 |
 | `DELETE /api/system/training-library/{item_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除官方动作，同时清理该动作的全部用户启用/收藏状态与不再被引用的图片文件 |
+| `GET /api/system/diet/foods` | 查询参数 | `q`（关键词，≤80，可空，匹配名称或别名）、`category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`page`（≥1，默认 1）、`page_size`（1~100，默认 20） | `{list:[diet_food_brief + source], total, official_total, page, page_size, pages, q, category_l1, category_l2, source_counts:{来源:条数}, taxonomy:[{name, children[]}]}` | 管理员分页列出官方食物（仅 `owner_user_id IS NULL`），按 id 倒序；返回两级分类清单与各来源计数 |
+| `POST /api/system/diet/foods` | JSON | 同 `POST /api/diet/foods`（名称 1~120 必填、`energy_kcal` 0~1000 必填、`protein_g`/`fat_g`/`carb_g`、`fiber_g`/`sodium_mg`、`serving_name`+`serving_grams` 成对），另必填 `category_l1` / `category_l2`（须命中 9 大类两级分类，否则 422）；`extra=forbid` | `diet_food_detail`（A.32，201） | 新建官方食物（`owner_user_id=NULL`、`source=official`）；与已有官方食物重名（规范化后）409 |
+| `POST /api/system/diet/foods/ai` | JSON | `question`（1~500，必填，去首尾空白）、`extra=forbid` | `{name, alias, energy_kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, serving_name, serving_grams}`（每 100g；可空字段口径同自定义食物） | 官方食物「问问 AI」：与用户自定义食物共用「功能键 `diet.food_ai` + 提示词 `diet_food_ai.v1`」单次结构化调用，不落库；错误码同 `POST /api/diet/foods/ai` |
+| `GET /api/system/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 官方食物详情（编辑回填用）；不存在或非官方食物返回 404 |
+| `PUT /api/system/diet/foods/{food_id}` | 路径参数 + JSON | 同 `POST /api/system/diet/foods`（整单全量字段） | `diet_food_detail`（A.32） | 整单编辑官方食物（名称/别名/分类/营养/常用份量；保留原 `source`）；重名 409，非官方食物 404 |
+| `DELETE /api/system/diet/foods/{food_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除官方食物；历史饮食记录保留快照并解除 `food_id` 关联，同时清理该食物的用户收藏；非官方食物 404 |
 
 > 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录、访问日志中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
 >
@@ -408,6 +415,8 @@
 > AI 配置口径：三表为实例级配置、不挂 `user_id`，仅管理员可读写，也是运行时唯一模型配置来源；`.env` 不保存模型名、地址、密钥或模型超时。模型别名是代码、会话、报告元信息与前端下拉唯一认的标识；上游模型名只发给服务商。能力要求写死在代码里：`agent.chat` 需 `tools`，`import.vision` 需 `vision`，其余功能需 `structured_output`；页面与接口不得绕过。密钥优先用 `api_key_cipher`（`SECRET_KEY` 派生 Fernet 加密），`api_key_env` 仅引用进程环境变量；接口只回状态与掩码。每次保存自动清空运行时快照，下一次模型调用按新配置执行；多 worker 由 45 秒 TTL 兜底。`base_url` 缺协议时运行时按 `https://` 处理，库内保留用户填写的原值；删除/停用路由后该功能直接报错，不回落 `.env`。
 >
 > 官方动作库口径：`/system/training-library` 与 `/api/system/training-library` 仅管理员可访问，受 `/system`、`/api/system` 前缀门禁与 `get_admin_user` 双重保护。官方动作指 `training_library.owner_user_id IS NULL` 的行（全局一份，全员可见）；管理员可增删改查并维护每个动作最多 6 张图片（`images` 为有序 key 数组，第一张为封面）。图片上传后写公共媒体目录，数据库只存相对 key，`url` / `thumb_url` 为 `/media/exercises/...` 站内地址；删除或替换图片时只清理不再被任何动作引用的文件（主图 + 缩略图）。官方动作删除会级联清理 `training_library_user_state` 中对应的用户状态。用户侧接口见第 18 节。
+>
+> 官方食物库口径：`/system/diet` 与 `/api/system/diet/foods` 仅管理员可访问，受 `/system`、`/api/system` 前缀门禁与 `get_admin_user` 双重保护。官方食物指 `diet_foods_library.owner_user_id IS NULL` 的行（含默认导入的系统食物与管理员新建的 `source=official` 行，全员可见只读）；管理员列表/详情/编辑/删除均只作用于官方食物，用户自定义食物返回 404。重名按规范化名称在官方库内 409；新建走同一套「问问 AI」单次估算回填表单。删除官方食物仅解除历史记录的 `food_id` 关联（保留名称与营养快照）并清理 `diet_food_favorites` 收藏行。用户侧接口见第 19 节。
 
 ## 17. 内置知识库 knowledge
 
@@ -451,16 +460,18 @@
 
 ## 19. 饮食管理 diet
 
-> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、速食快餐、饮料酒水、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
+> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物，另含管理员在 `/system/diet` 新建的 `source=official` 官方食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义/官方食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。收藏口径：`diet_food_favorites` 记录 `(user_id, food_id)` 唯一收藏，只能收藏当前可见食物；搜索/浏览/详情均回传 `is_favorited`，浏览支持 `scope=favorite` 查看我的收藏。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、速食快餐、饮料酒水、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
 | `GET /diet` | 无 | 无 | HTML 页面 | 饮食管理页（桌面模板 `diet/index.html`，手机模板 `mobile/diet/index.html`，`active=diet`） |
 | `GET /api/diet/foods/search` | 查询参数 | `q`（关键词，≤60，可空；空串返回空列表）、`limit`（1~50，默认 20） | `{keyword, list:[diet_food_brief（A.32）]}`，`list[].matched_by` 为命中来源中文标签 | 搜索可见食物（名称/英文名/全拼/首字母/别名）；`%` `_` 按字面量转义 |
-| `GET /api/diet/foods` | 查询参数 | `category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`scope`（`all`/`system`/`custom`，默认 `all`）、`page`（≥1，默认 1）、`page_size`（1~100，默认 30） | `diet_food_browse`（A.32） | 按分类/范围分页浏览食物库，并返回大类及小类两级计数与系统/自定义总数 |
+| `GET /api/diet/foods` | 查询参数 | `category_l1`（一级分类，≤64，可空）、`category_l2`（二级分类，≤64，可空）、`scope`（`all`/`system`/`custom`/`favorite`，默认 `all`）、`page`（≥1，默认 1）、`page_size`（1~100，默认 30） | `diet_food_browse`（A.32） | 按分类/范围分页浏览食物库（`scope=favorite` 为当前用户收藏），并返回大类及小类两级计数、系统/自定义/收藏总数 |
 | `POST /api/diet/foods` | JSON | `name`（1~120，必填）、`alias`（≤160，可空）、`energy_kcal`（0~1000，必填）、`protein_g`/`fat_g`/`carb_g`（0~100，默认 0）、`fiber_g`（0~100，可空）、`sodium_mg`（0~100000，可空）、`serving_name`（≤32）+ `serving_grams`（>0~5000，需成对）；`extra=forbid` | `diet_food_detail`（A.32，201） | 新建自定义食物（每 100g 营养素 + 别名 + 常用份量；未传份量时默认「100 克」）；同用户重名 409 |
 | `POST /api/diet/foods/ai` | JSON | `question`（1~500，必填，去首尾空白）、`extra=forbid` | `{name, alias, energy_kcal, protein_g, fat_g, carb_g, fiber_g, sodium_mg, serving_name, serving_grams}`（与新建自定义食物字段口径一致，每 100g；`fiber_g`/`sodium_mg`/`serving_grams` 可空） | 自定义食物「问问 AI」：单次结构化 LLM 调用（功能键 `diet.food_ai`，提示词 `diet_food_ai.v1`）估算食物营养，不落库；无法识别为食物 400，模型调用失败 502，功能路由未配置 503 |
-| `GET /api/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 食物详情（含全部营养素、GI、其余营养素、常用份量）；不存在或属于他人 404 |
+| `GET /api/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 食物详情（含全部营养素、GI、其余营养素、常用份量、是否已收藏）；不存在或属于他人 404 |
+| `POST /api/diet/foods/{food_id}/favorite` | 路径参数 | 无 | `{ok:true, food_id, favorited:true}` | 收藏一个可见食物（幂等，重复收藏不新增行）；不存在或属于他人 404 |
+| `DELETE /api/diet/foods/{food_id}/favorite` | 路径参数 | 无 | `{ok:true, food_id, favorited:false}` | 取消收藏一个可见食物（幂等，未收藏也返回成功）；不存在或属于他人 404 |
 | `PUT /api/diet/foods/{food_id}` | 路径参数 + JSON | 同新建的可选字段（至少传一个；`name`/`alias`/营养/份量均可选），`serving_name` 与 `serving_grams` 仍需成对；`extra=forbid` | `diet_food_detail`（A.32） | 修改本人自定义食物（改名或改别名时重建拼音/首字母/别名）；系统食物 403，越权 404，重名 409 |
 | `DELETE /api/diet/foods/{food_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人自定义食物（物理删除，历史记录保留快照并解除关联）；系统食物 403，越权 404 |
 | `GET /api/diet/daily` | 查询参数 | `date`（YYYY-MM-DD，可空，默认服务端当天） | `diet_daily_summary`（A.32） | 某日饮食汇总：目标、已摄入、剩余、按餐次（早餐/午餐/晚餐/加餐）分组的明细与条数 |
@@ -891,11 +902,12 @@
 | `category_l1` / `category_l2` | 一级分类（大类）/ 二级分类（小类），自定义食物为空串 |
 | `energy_kcal` / `protein_g` / `fat_g` / `carb_g` / `gi` | 每 100g 营养素与 GI，可空（`null` 表示源数据缺失） |
 | `is_custom` | 是否当前用户自定义食物 |
+| `is_favorited` | 是否已被当前用户收藏 |
 | `matched_by` | 仅搜索返回：命中来源中文标签（`名称`/`英文名`/`拼音`/`首字母`/`别名`），浏览为空串 |
 
-**`diet_food_detail`**（食物详情、新建/修改返回）：在 brief 基础上增加 `food_code`（系统编码，自定义为空串）、`alias`（常用别名，可空串）、`source`（`cn_food_composition_v6` / `cn_food_composition_cdc` / `jp_mext_2020` / `usda_fdc` / `hk_cfs` / `custom`）、`editable`（仅本人自定义为 `true`）、`edible_pct`（可食部 %，可空）、`energy_kj`（可空）、`fiber_g` / `sodium_mg`（可空）、`extra_nutrients`（其余营养素对象，键见 `constants.EXTRA_NUTRIENT_FIELDS`）、`portions[]`（`{id, unit_name, grams}`）。
+**`diet_food_detail`**（食物详情、新建/修改返回）：在 brief 基础上增加 `food_code`（系统编码，自定义为空串）、`alias`（常用别名，可空串）、`source`（`cn_food_composition_v6` / `cn_food_composition_cdc` / `jp_mext_2020` / `usda_fdc` / `hk_cfs` / `custom` / `official`）、`is_official`（是否官方/系统食物）、`editable`（仅本人自定义为 `true`）、`edible_pct`（可食部 %，可空）、`energy_kj`（可空）、`fiber_g` / `sodium_mg`（可空）、`extra_nutrients`（其余营养素对象，键见 `constants.EXTRA_NUTRIENT_FIELDS`）、`portions[]`（`{id, unit_name, grams}`）。
 
-**`diet_food_browse`**：`{list:[diet_food_brief], total, page, page_size, pages, scope, category_l1, category_l2, categories:[{name,count,children:[{name,count}]}], system_count, custom_count}`；列表系统食物在前、自定义在后，同类按分类与 id 升序；`categories` 按固定大类/小类顺序返回，`children` 为该大类下小类计数。
+**`diet_food_browse`**：`{list:[diet_food_brief], total, page, page_size, pages, scope, category_l1, category_l2, categories:[{name,count,children:[{name,count}]}], system_count, custom_count, favorite_count}`；列表系统食物在前、自定义在后，同类按分类与 id 升序；`categories` 按固定大类/小类顺序返回，`children` 为该大类下小类计数。
 
 **`diet_record`**（记录列表与新建/修改返回）
 

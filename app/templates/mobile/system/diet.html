@@ -1,0 +1,112 @@
+{% extends "mobile/base.html" %}
+{% block title %}官方食物库 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/system_diet.css?v=20261226a">{% endblock %}
+{% block content %}
+<div id="sdApp" class="sd-page" data-view="mobile">
+  <div class="page-head sd-head">
+    <div>
+      <h1>官方食物库</h1>
+      <div class="sd-counts" id="sdCounts">加载中…</div>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary" id="sdAddBtn">＋ 新增</button>
+  </div>
+
+  <div class="sd-toolbar" role="search">
+    <input class="input sd-search" id="sdSearch" placeholder="搜索食物名称或别名" maxlength="80" autocomplete="off" aria-label="搜索官方食物">
+    <div class="sd-filter-row">
+      <select class="select" id="sdCat1" aria-label="按大类筛选"></select>
+      <select class="select" id="sdCat2" aria-label="按小类筛选"></select>
+      <button type="button" class="btn btn-sm" id="sdReset">重置</button>
+    </div>
+  </div>
+
+  <div class="card sd-card">
+    <div class="sd-list" id="sdBody"></div>
+    <div class="sd-empty" id="sdEmpty" hidden></div>
+    <div class="sd-pager" id="sdPager" hidden>
+      <button type="button" class="btn btn-sm" id="sdPrev">上一页</button>
+      <span id="sdPagerInfo"></span>
+      <button type="button" class="btn btn-sm" id="sdNext">下一页</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="sdFormModal" data-static>
+  <div class="modal sd-modal" role="dialog" aria-modal="true" aria-labelledby="sdFormTitle">
+    <div class="sd-modal-head">
+      <div class="modal-title" id="sdFormTitle">新增官方食物</div>
+      <button type="button" class="sd-x" id="sdFormClose" aria-label="关闭">×</button>
+    </div>
+    <form id="sdForm" class="sd-form" novalidate>
+      <div class="sd-ai-block sd-full">
+        <button type="button" class="btn btn-sm sd-ai-toggle" id="sdAiToggle" aria-expanded="false">✦ 问问 AI</button>
+        <div class="sd-ai-panel" id="sdAiPanel" hidden>
+          <div class="sd-ai-row">
+            <input class="input" id="sdAiInput" maxlength="500" autocomplete="off" placeholder="输入食物名称或描述，如：一杯无糖豆浆 / 100g 鸡胸肉">
+            <button type="button" class="btn btn-sm btn-primary" id="sdAiAsk">询问</button>
+          </div>
+          <div class="sd-ai-hint">输入想要定义的食物，AI 会估算每 100g 营养与常用份量，确认后自动填入下方表单。</div>
+          <div class="sd-ai-result" id="sdAiResult" hidden></div>
+        </div>
+      </div>
+      <div class="sd-form-grid">
+        <label class="sd-field">
+          <span>食物名称 *</span>
+          <input class="input" name="name" maxlength="120" required autocomplete="off" placeholder="如：燕麦拿铁">
+        </label>
+        <label class="sd-field">
+          <span>别名 / 俗称</span>
+          <input class="input" name="alias" maxlength="160" autocomplete="off" placeholder="可空">
+        </label>
+        <label class="sd-field">
+          <span>一级分类 *</span>
+          <select class="select" name="category_l1" id="sdFormCat1" required></select>
+        </label>
+        <label class="sd-field">
+          <span>二级分类 *</span>
+          <select class="select" name="category_l2" id="sdFormCat2" required></select>
+        </label>
+        <label class="sd-field">
+          <span>热量（kcal / 100g）*</span>
+          <input class="input" name="energy_kcal" type="number" inputmode="decimal" min="0" max="1000" step="0.1" required placeholder="如：52.0">
+        </label>
+        <label class="sd-field">
+          <span>蛋白质（g / 100g）*</span>
+          <input class="input" name="protein_g" type="number" inputmode="decimal" min="0" max="100" step="0.1" required placeholder="默认 0">
+        </label>
+        <label class="sd-field">
+          <span>脂肪（g / 100g）*</span>
+          <input class="input" name="fat_g" type="number" inputmode="decimal" min="0" max="100" step="0.1" required placeholder="默认 0">
+        </label>
+        <label class="sd-field">
+          <span>碳水（g / 100g）*</span>
+          <input class="input" name="carb_g" type="number" inputmode="decimal" min="0" max="100" step="0.1" required placeholder="默认 0">
+        </label>
+        <label class="sd-field">
+          <span>膳食纤维（g / 100g）</span>
+          <input class="input" name="fiber_g" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="可空">
+        </label>
+        <label class="sd-field">
+          <span>钠（mg / 100g）</span>
+          <input class="input" name="sodium_mg" type="number" inputmode="decimal" min="0" max="100000" step="0.1" placeholder="可空">
+        </label>
+        <label class="sd-field">
+          <span>常用份量名称</span>
+          <input class="input" name="serving_name" maxlength="32" autocomplete="off" placeholder="如：1 杯">
+        </label>
+        <label class="sd-field">
+          <span>常用份量克数（g）</span>
+          <input class="input" name="serving_grams" type="number" inputmode="decimal" min="0" max="5000" step="0.1" placeholder="如：240">
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="sdFormCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="sdFormSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/system_diet.js?v=20261226a"></script>
+{% endblock %}

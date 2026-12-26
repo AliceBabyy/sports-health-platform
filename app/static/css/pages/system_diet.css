@@ -1,0 +1,201 @@
+/* 官方食物库（/system/diet，管理员桌面端） */
+.sd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sd-counts {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.sd-toolbar .sd-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-width: 220px;
+}
+
+.sd-toolbar .select { width: auto; min-width: 122px; }
+
+.sd-card { padding: 4px 16px 8px; }
+
+.sd-table { width: 100%; }
+.sd-table th { white-space: nowrap; }
+.sd-table td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+
+.sd-name {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.sd-alias {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.sd-cell-id {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-cat { font-size: 12.5px; color: var(--color-text); }
+.sd-cat small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--color-text-secondary); }
+
+.sd-num { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--color-text); }
+.sd-num small { color: var(--color-text-tertiary); font-size: 11px; }
+
+.sd-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--tag-gray-bg, #f1f3f5);
+  color: var(--tag-gray-fg, #5f6772);
+}
+
+.sd-tag-official { background: var(--color-accent-soft, #eef7f4); color: var(--color-accent-strong, #0f766e); }
+
+.sd-actions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+.sd-link {
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--color-accent-strong, #0f766e);
+  cursor: pointer;
+}
+.sd-link:hover { background: var(--color-accent-soft, #eef7f4); }
+.sd-link-danger { color: var(--color-danger, #d9534f); }
+.sd-link-danger:hover { background: rgba(217, 83, 79, 0.1); }
+
+.sd-empty {
+  padding: 36px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.sd-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 4px 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 弹窗 ---------- */
+.sd-modal {
+  width: min(720px, 94vw);
+  max-height: 90vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sd-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 20px 8px;
+}
+
+.sd-x {
+  border: 0;
+  background: none;
+  padding: 2px 8px;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.sd-x:hover { background: var(--bg-section); color: var(--color-text); }
+
+.sd-form {
+  padding: 4px 20px 18px;
+  overflow-y: auto;
+}
+
+.sd-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.sd-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sd-field > span { font-size: 12.5px; color: var(--color-text-secondary); }
+.sd-field .input, .sd-field .select { width: 100%; min-width: 0; }
+.sd-full { grid-column: 1 / -1; }
+
+/* 问问 AI */
+.sd-ai-block { margin-bottom: 12px; }
+.sd-ai-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid #cdeee1;
+  border-radius: 999px;
+  background: #f1fbf7;
+  color: #0f766e;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.sd-ai-toggle:hover, .sd-ai-toggle[aria-expanded="true"] { background: #e4f7ef; border-color: #a6e0ca; }
+.sd-ai-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid #e1f0e9; border-radius: 12px; background: #f8fcfa; }
+.sd-ai-panel[hidden], .sd-ai-result[hidden] { display: none !important; }
+.sd-ai-row { display: flex; align-items: center; gap: 8px; }
+.sd-ai-row .input { flex: 1; min-width: 0; }
+.sd-ai-row .btn { flex: none; white-space: nowrap; }
+.sd-ai-hint { margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--color-text-secondary); }
+.sd-ai-result { margin-top: 10px; }
+.sd-ai-loading { padding: 6px 2px; font-size: 12.5px; color: #0f766e; }
+.sd-ai-preview { padding: 12px; border: 1px solid #d9efe5; border-radius: 12px; background: #fff; }
+.sd-ai-preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sd-ai-preview-head strong { font-size: 14.5px; font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
+.sd-ai-preview-head span { flex: none; font-size: 11px; color: var(--color-text-tertiary); }
+.sd-ai-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sd-ai-grid > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border-radius: 9px; background: var(--bg-section, #f6f7f9); }
+.sd-ai-grid span { font-size: 10.5px; color: var(--color-text-secondary); }
+.sd-ai-grid strong { font-size: 15px; line-height: 1.2; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.sd-ai-grid em { font-size: 10px; font-style: normal; color: var(--color-text-tertiary); }
+.sd-ai-extra { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 11.5px; color: var(--color-text-secondary); }
+.sd-ai-preview-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.sd-ai-error { padding: 6px 2px; font-size: 12.5px; color: var(--color-danger, #d9534f); }
+
+@media (max-width: 768px) {
+  .sd-form-grid { grid-template-columns: 1fr; }
+  .sd-ai-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

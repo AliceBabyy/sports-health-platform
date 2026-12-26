@@ -32,12 +32,14 @@ from app.modules.diet.constants import (
     MEAL_ORDER,
     PROTEIN_PER_KG,
     SOURCE_CUSTOM,
+    SOURCE_OFFICIAL,
     STRENGTH_KCAL_PER_KG_MIN,
     WEIGHT_FRESH_DAYS,
 )
 from app.modules.diet.constants import ACTIVITY_LABELS
 from app.modules.diet.models import (
     DietFoodAlias,
+    DietFoodFavorite,
     DietFoodPortion,
     DietFoodsLibrary,
     DietGoal,
@@ -45,6 +47,7 @@ from app.modules.diet.models import (
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
+    AdminDietFoodPayload,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
     DietGoalUpdate,
@@ -78,7 +81,7 @@ def _get_visible_food(db: Session, user_id: int, food_id: int) -> DietFoodsLibra
     return food
 
 
-def _food_detail_dict(db: Session, food: DietFoodsLibrary) -> dict:
+def _food_detail_dict(db: Session, food: DietFoodsLibrary, *, is_favorited: bool = False) -> dict:
     portions = (
         db.query(DietFoodPortion)
         .filter(DietFoodPortion.food_id == food.id)
@@ -102,7 +105,9 @@ def _food_detail_dict(db: Session, food: DietFoodsLibrary) -> dict:
         "category_l2": food.category_l2 or "",
         "source": food.source,
         "is_custom": is_custom,
+        "is_official": not is_custom,
         "editable": is_custom,
+        "is_favorited": bool(is_favorited),
         "edible_pct": _f(food.edible_pct),
         "energy_kcal": _f(food.energy_kcal),
         "energy_kj": _f(food.energy_kj),
@@ -120,9 +125,18 @@ def _food_detail_dict(db: Session, food: DietFoodsLibrary) -> dict:
     }
 
 
+def is_food_favorited(db: Session, user_id: int, food_id: int) -> bool:
+    return (
+        db.query(DietFoodFavorite.id)
+        .filter(DietFoodFavorite.user_id == user_id, DietFoodFavorite.food_id == food_id)
+        .first()
+        is not None
+    )
+
+
 def get_food_detail(db: Session, user_id: int, food_id: int) -> dict:
     food = _get_visible_food(db, user_id, food_id)
-    return _food_detail_dict(db, food)
+    return _food_detail_dict(db, food, is_favorited=is_food_favorited(db, user_id, food_id))
 
 
 def _replace_aliases(db: Session, food: DietFoodsLibrary, common_alias: str = "") -> None:
@@ -257,9 +271,128 @@ def delete_custom_food(db: Session, user_id: int, food_id: int) -> dict:
     db.query(DietRecord).filter(DietRecord.food_id == food.id).update(
         {DietRecord.food_id: None}, synchronize_session=False
     )
+    db.query(DietFoodFavorite).filter(DietFoodFavorite.food_id == food.id).delete(synchronize_session=False)
     db.delete(food)
     db.commit()
     return {"ok": True, "deleted_id": food_id}
+
+
+# ---------------------------------------------------------------------------
+# 官方食物库（管理员维护 owner_user_id IS NULL 的条目）与收藏
+# ---------------------------------------------------------------------------
+
+def _get_official_food(db: Session, food_id: int) -> DietFoodsLibrary:
+    food = db.get(DietFoodsLibrary, food_id)
+    if food is None or food.owner_user_id is not None:
+        raise AppError(404, "官方食物不存在")
+    return food
+
+
+def get_official_food_detail(db: Session, food_id: int) -> dict:
+    food = _get_official_food(db, food_id)
+    return _food_detail_dict(db, food)
+
+
+def _check_official_name_conflict(db: Session, name_norm: str, exclude_id: int | None = None) -> None:
+    query = db.query(DietFoodsLibrary.id).filter(
+        DietFoodsLibrary.owner_user_id.is_(None),
+        DietFoodsLibrary.name_norm == name_norm,
+    )
+    if exclude_id is not None:
+        query = query.filter(DietFoodsLibrary.id != exclude_id)
+    if query.first() is not None:
+        raise AppError(409, "官方食物库已有同名食物")
+
+
+def create_official_food(db: Session, payload: AdminDietFoodPayload) -> dict:
+    name = payload.name.strip()
+    name_norm = normalize_text(name)
+    _check_official_name_conflict(db, name_norm)
+    food = DietFoodsLibrary(
+        owner_user_id=None,
+        food_code=None,
+        name=name,
+        name_norm=name_norm,
+        english_name="",
+        category_l1=payload.category_l1,
+        category_l2=payload.category_l2,
+        energy_kcal=_dec(payload.energy_kcal, 2),
+        energy_kj=None,
+        protein_g=_dec(payload.protein_g, 2),
+        fat_g=_dec(payload.fat_g, 2),
+        carb_g=_dec(payload.carb_g, 2),
+        fiber_g=_dec(payload.fiber_g, 2) if payload.fiber_g is not None else None,
+        sodium_mg=_dec(payload.sodium_mg, 2) if payload.sodium_mg is not None else None,
+        gi=None,
+        extra_nutrients={},
+        raw_values={},
+        source=SOURCE_OFFICIAL,
+    )
+    db.add(food)
+    db.flush()
+    _replace_aliases(db, food, payload.alias)
+    if payload.serving_name and payload.serving_grams is not None:
+        _replace_portion(db, food.id, payload.serving_name, payload.serving_grams)
+    else:
+        _replace_portion(db, food.id, "100 克", 100.0)
+    db.commit()
+    db.refresh(food)
+    return _food_detail_dict(db, food)
+
+
+def update_official_food(db: Session, food_id: int, payload: AdminDietFoodPayload) -> dict:
+    food = _get_official_food(db, food_id)
+    name = payload.name.strip()
+    name_norm = normalize_text(name)
+    _check_official_name_conflict(db, name_norm, exclude_id=food.id)
+    food.name = name
+    food.name_norm = name_norm
+    food.category_l1 = payload.category_l1
+    food.category_l2 = payload.category_l2
+    food.energy_kcal = _dec(payload.energy_kcal, 2)
+    food.protein_g = _dec(payload.protein_g, 2)
+    food.fat_g = _dec(payload.fat_g, 2)
+    food.carb_g = _dec(payload.carb_g, 2)
+    food.fiber_g = _dec(payload.fiber_g, 2) if payload.fiber_g is not None else None
+    food.sodium_mg = _dec(payload.sodium_mg, 2) if payload.sodium_mg is not None else None
+    _replace_aliases(db, food, payload.alias)
+    if payload.serving_name and payload.serving_grams is not None:
+        _replace_portion(db, food.id, payload.serving_name, payload.serving_grams)
+    else:
+        _replace_portion(db, food.id, "100 克", 100.0)
+    db.commit()
+    db.refresh(food)
+    return _food_detail_dict(db, food)
+
+
+def delete_official_food(db: Session, food_id: int) -> dict:
+    food = _get_official_food(db, food_id)
+    # 记录保留名称与营养快照，仅解除食物关联；收藏行一并清理（不依赖外键级联）
+    db.query(DietRecord).filter(DietRecord.food_id == food.id).update(
+        {DietRecord.food_id: None}, synchronize_session=False
+    )
+    db.query(DietFoodFavorite).filter(DietFoodFavorite.food_id == food.id).delete(synchronize_session=False)
+    db.delete(food)
+    db.commit()
+    return {"ok": True, "deleted_id": food_id}
+
+
+def add_food_favorite(db: Session, user_id: int, food_id: int) -> dict:
+    food = _get_visible_food(db, user_id, food_id)
+    if not is_food_favorited(db, user_id, food.id):
+        db.add(DietFoodFavorite(user_id=user_id, food_id=food.id))
+        db.commit()
+    return {"ok": True, "food_id": food.id, "favorited": True}
+
+
+def remove_food_favorite(db: Session, user_id: int, food_id: int) -> dict:
+    food = _get_visible_food(db, user_id, food_id)
+    db.query(DietFoodFavorite).filter(
+        DietFoodFavorite.user_id == user_id,
+        DietFoodFavorite.food_id == food.id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "food_id": food.id, "favorited": False}
 
 
 # ---------------------------------------------------------------------------

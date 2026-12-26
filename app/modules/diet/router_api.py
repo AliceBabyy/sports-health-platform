@@ -39,7 +39,7 @@ def search_foods(
 def browse_foods(
     category_l1: str = Query("", max_length=64),
     category_l2: str = Query("", max_length=64),
-    scope: str = Query("all", pattern="^(all|system|custom)$"),
+    scope: str = Query("all", pattern="^(all|system|custom|favorite)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(30, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -74,6 +74,26 @@ def ask_food_ai(
 ):
     """自定义食物「问问 AI」：单次结构化调用估算每 100g 营养与份量字段（不落库）。"""
     return ai_food.estimate_food(payload.question)
+
+
+@router.post("/foods/{food_id}/favorite")
+def favorite_food(
+    food_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """收藏一个可见食物（幂等）。"""
+    return service.add_food_favorite(db, user.id, food_id)
+
+
+@router.delete("/foods/{food_id}/favorite")
+def unfavorite_food(
+    food_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """取消收藏一个可见食物（幂等）。"""
+    return service.remove_food_favorite(db, user.id, food_id)
 
 
 @router.get("/foods/{food_id}")

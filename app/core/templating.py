@@ -86,6 +86,7 @@ NAV_GROUPS = [
         "children": [
             {"key": "users_management", "url": "/system/users-management", "label": "用户管理", "short": "用户"},
             {"key": "system_training_library", "url": "/system/training-library", "label": "官方动作库", "short": "动作库"},
+                {"key": "system_diet", "url": "/system/diet", "label": "官方食物库", "short": "食物库"},
             {"key": "scheduler", "url": "/system/scheduler", "label": "定时任务", "short": "定时"},
             {"key": "system_personas", "url": "/system/personas", "label": "内置角色", "short": "角色"},
             {"key": "system_skills", "url": "/system/skills", "label": "内置技能", "short": "技能"},

@@ -11,9 +11,9 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.diet.constants import ALIAS_LABELS, MEAL_ORDER
-from app.modules.diet.models import DietFoodAlias, DietFoodsLibrary
+from app.modules.diet.models import DietFoodAlias, DietFoodFavorite, DietFoodsLibrary
 from app.modules.diet.pinyin_utils import escape_like, normalize_text
-from app.modules.diet.taxonomy import taxonomy_rank
+from app.modules.diet.taxonomy import TAXONOMY, taxonomy_rank
 
 _ALIAS_PRIORITY = {"common": 0, "english": 1, "pinyin": 2, "initials": 3}
 _CANDIDATE_LIMIT = 400
@@ -28,7 +28,7 @@ def visible_scope(user_id: int):
     return or_(DietFoodsLibrary.owner_user_id.is_(None), DietFoodsLibrary.owner_user_id == user_id)
 
 
-def food_brief(food: DietFoodsLibrary, matched_by: str = "") -> dict:
+def food_brief(food: DietFoodsLibrary, matched_by: str = "", is_favorited: bool = False) -> dict:
     return {
         "id": food.id,
         "name": food.name,
@@ -41,8 +41,21 @@ def food_brief(food: DietFoodsLibrary, matched_by: str = "") -> dict:
         "carb_g": _f(food.carb_g),
         "gi": _f(food.gi),
         "is_custom": food.owner_user_id is not None,
+        "is_favorited": bool(is_favorited),
         "matched_by": ALIAS_LABELS.get(matched_by, matched_by) if matched_by else "",
     }
+
+
+def favorite_ids_for(db: Session, user_id: int, food_ids: list[int]) -> set[int]:
+    """批量查询当前用户已收藏的食物 ID，用于列表 / 详情标记。"""
+    if not food_ids:
+        return set()
+    rows = (
+        db.query(DietFoodFavorite.food_id)
+        .filter(DietFoodFavorite.user_id == user_id, DietFoodFavorite.food_id.in_(food_ids))
+        .all()
+    )
+    return {row[0] for row in rows}
 
 
 def _match_rank(food: DietFoodsLibrary, aliases: list[DietFoodAlias], kw: str) -> tuple[int, int, str] | None:
@@ -111,7 +124,12 @@ def search_foods(db: Session, user_id: int, keyword: str, limit: int = 20) -> di
         representative = 0 if "代表值" in food.name else 1
         ranked.append(((rank, representative, len(food.name), food.id), food, matched_by))
     ranked.sort(key=lambda item: item[0])
-    items = [food_brief(food, matched_by) for _key, food, matched_by in ranked[:limit]]
+    top = ranked[:limit]
+    fav_ids = favorite_ids_for(db, user_id, [food.id for _key, food, _matched in top])
+    items = [
+        food_brief(food, matched_by, is_favorited=food.id in fav_ids)
+        for _key, food, matched_by in top
+    ]
     return {"keyword": raw_keyword, "list": items}
 
 
@@ -125,12 +143,17 @@ def browse_foods(
     page: int = 1,
     page_size: int = 30,
 ) -> dict:
-    """分类 / 自定义食物浏览分页，并返回分类计数。"""
+    """分类 / 自定义 / 收藏食物浏览分页，并返回分类计数。"""
+    favorite_food_ids = (
+        select(DietFoodFavorite.food_id).where(DietFoodFavorite.user_id == user_id)
+    )
     query = db.query(DietFoodsLibrary).filter(visible_scope(user_id))
     if scope == "system":
         query = query.filter(DietFoodsLibrary.owner_user_id.is_(None))
     elif scope == "custom":
         query = query.filter(DietFoodsLibrary.owner_user_id == user_id)
+    elif scope == "favorite":
+        query = query.filter(DietFoodsLibrary.id.in_(favorite_food_ids))
     category_l1 = (category_l1 or "").strip()
     category_l2 = (category_l2 or "").strip()
     if category_l1:
@@ -152,6 +175,7 @@ def browse_foods(
         .limit(page_size)
         .all()
     )
+    fav_ids = favorite_ids_for(db, user_id, [food.id for food in rows])
 
     category_rows = (
         db.query(
@@ -188,8 +212,14 @@ def browse_foods(
         db.query(func.count(DietFoodsLibrary.id)).filter(DietFoodsLibrary.owner_user_id == user_id).scalar()
         or 0
     )
+    favorite_count = (
+        db.query(func.count(DietFoodFavorite.id))
+        .filter(DietFoodFavorite.user_id == user_id)
+        .scalar()
+        or 0
+    )
     return {
-        "list": [food_brief(food) for food in rows],
+        "list": [food_brief(food, is_favorited=food.id in fav_ids) for food in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -200,4 +230,73 @@ def browse_foods(
         "categories": categories,
         "system_count": system_count,
         "custom_count": custom_count,
+        "favorite_count": favorite_count,
+    }
+
+
+def admin_list_official_foods(
+    db: Session,
+    *,
+    q: str = "",
+    category_l1: str = "",
+    category_l2: str = "",
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    """管理员官方食物库列表：仅 owner_user_id IS NULL，支持名称/别名搜索与分类筛选。"""
+    base = db.query(DietFoodsLibrary).filter(DietFoodsLibrary.owner_user_id.is_(None))
+    query = base
+    kw = normalize_text((q or "").strip())
+    if kw:
+        like = f"%{escape_like(kw)}%"
+        alias_food_ids = select(DietFoodAlias.food_id).where(DietFoodAlias.alias_norm.like(like, escape="\\"))
+        query = query.filter(
+            or_(
+                DietFoodsLibrary.name_norm.like(like, escape="\\"),
+                DietFoodsLibrary.id.in_(alias_food_ids),
+            )
+        )
+    category_l1 = (category_l1 or "").strip()
+    category_l2 = (category_l2 or "").strip()
+    if category_l1:
+        query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
+    if category_l2:
+        query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
+
+    total = query.count()
+    page = max(1, page)
+    page_size = min(max(1, page_size), 100)
+    pages = (total + page_size - 1) // page_size if total else 0
+    rows = (
+        query.order_by(DietFoodsLibrary.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    official_total = base.count()
+    source_rows = (
+        db.query(DietFoodsLibrary.source, func.count(DietFoodsLibrary.id))
+        .filter(DietFoodsLibrary.owner_user_id.is_(None))
+        .group_by(DietFoodsLibrary.source)
+        .all()
+    )
+    items: list[dict] = []
+    for food in rows:
+        item = food_brief(food)
+        item["source"] = food.source or ""
+        items.append(item)
+    return {
+        "list": items,
+        "total": total,
+        "official_total": official_total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+        "q": (q or "").strip(),
+        "category_l1": category_l1,
+        "category_l2": category_l2,
+        "source_counts": {source: count for source, count in source_rows},
+        "taxonomy": [
+            {"name": l1, "children": list(children)} for l1, children in TAXONOMY
+        ],
     }

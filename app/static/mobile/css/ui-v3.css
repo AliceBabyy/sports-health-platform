@@ -4379,7 +4379,22 @@ body.mobile-view .quick-state-modal {
 body.mobile-view .qs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 body.mobile-view .qs-head-main { min-width: 0; }
 body.mobile-view .qs-head .modal-title { margin: 0; font-size: 18px !important; font-weight: 500 !important; color: #36423d !important; }
-body.mobile-view .qs-sub { margin-top: 4px; font-size: 12px; color: #929e98; }
+body.mobile-view .qs-prompt { margin-top: 5px; font-size: 12.5px; line-height: 1.5; color: var(--m-accent-deep); }
+body.mobile-view .qs-date-pick {
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
+  min-height: 34px; margin-top: 10px; padding: 0 10px;
+  border: 1px solid #d9ebe3; border-radius: 999px; background: #f5faf8;
+  color: #557268; font-size: 12px; line-height: 1; cursor: pointer;
+  overflow: hidden; -webkit-tap-highlight-color: transparent;
+}
+body.mobile-view .qs-date-pick > svg { width: 13px; height: 13px; flex: none; color: var(--m-accent-strong); }
+body.mobile-view .qs-date-pick .qs-date-caret { width: 12px; height: 12px; color: #9aafa5; }
+body.mobile-view .qs-date-pick #qsSub { white-space: nowrap; }
+body.mobile-view .qs-date-input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer;
+  -webkit-appearance: none; appearance: none; font-size: 16px;
+}
 body.mobile-view .qs-close {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;

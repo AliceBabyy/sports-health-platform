@@ -266,7 +266,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261226d" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261226e" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():
@@ -524,7 +524,7 @@ def test_mobile_quick_state_unread_prompt_markup():
         assert 'class="quick-state-dot" aria-hidden="true"></span>' in html
         assert 'class="quick-state-dot" aria-hidden="true">!</span>' not in html
         assert "data-quick-prompt=" in html
-        assert "quick-state.js?v=20261226b" in html
+        assert "quick-state.js?v=20261226c" in html
     quick_js = (root / "app/static/mobile/js/quick-state.js").read_text(encoding="utf-8")
     for marker in ("syncPrompt", "dataset.quickPrompt", "quick-state-dot",
                    "/api/state-record/quick-viewed", "window.QuickState"):
@@ -542,6 +542,22 @@ def test_mobile_quick_state_unread_prompt_markup():
     assert '"/quick-viewed"' in router
     for tpl in ("body/index.html", "diet/index.html", "training/index.html"):
         assert "quick_state_prompts" in (templates_dir / "mobile" / tpl).read_text(encoding="utf-8")
+
+
+def test_mobile_quick_state_prompt_and_date_picker():
+    """V2.92：快捷状态弹窗顶部主题色引导语，日期胶囊点击唤起日期选择并重新读取当日记录。"""
+    root = Path(__file__).resolve().parents[1]
+    quick_js = (root / "app/static/mobile/js/quick-state.js").read_text(encoding="utf-8")
+    for marker in ("记录一下今天的心情吧~", "记录一下今天的食欲吧~", "记录一下今天的肌肉疼痛状况吧~",
+                   'id="qsPrompt"', 'class="qs-date-pick"', 'id="qsDate"', 'type="date"',
+                   "onDateChange", "/api/state-record/daily?date="):
+        assert marker in quick_js
+    assert "qs-prev" not in quick_js and "qs-next" not in quick_js and "前一天" not in quick_js
+    css = (root / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
+    assert "body.mobile-view .qs-prompt {" in css
+    assert "color: var(--m-accent-deep);" in css
+    assert "body.mobile-view .qs-date-pick {" in css
+    assert "body.mobile-view .qs-date-input {" in css
 
 
 def test_mobile_swim_dance_header_actions_share_title_row():

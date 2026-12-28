@@ -29,7 +29,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
-CATEGORIES = ("力量",)
+CATEGORIES = ("力量", "热身/康复")
 BODY_PARTS = ("胸", "背", "肩", "手臂", "下肢", "臀部", "核心", "全身", "颈部")
 MOVEMENT_PATTERNS = (
     "水平推",
@@ -58,7 +58,7 @@ class TrainingLibraryItem(Base):
     __tablename__ = "training_library"
     __table_args__ = (
         CheckConstraint(
-            "category = '力量'",
+            "category IN ('力量', '热身/康复')",
             name="ck_training_library_category",
         ),
         CheckConstraint(
@@ -104,7 +104,7 @@ class TrainingLibraryItem(Base):
     )
     category: Mapped[str] = mapped_column(
         String(16), nullable=False, default="力量", server_default="力量",
-        comment="分类：固定为力量（动作库仅保留力量训练动作）",
+        comment="分类：力量 / 热身/康复",
     )
     body_part: Mapped[str] = mapped_column(
         String(16), nullable=False, comment="主要部位：胸/背/肩/手臂/下肢/臀部/核心/全身/颈部"

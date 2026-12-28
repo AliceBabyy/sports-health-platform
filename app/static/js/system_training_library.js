@@ -11,7 +11,7 @@
   var MAX_IMAGES = 6;
   var API = '/api/system/training-library';
   var FORM_FIELDS = [
-    'name', 'alias', 'body_part', 'movement_pattern',
+    'name', 'alias', 'category', 'body_part', 'movement_pattern',
     'target_muscles', 'equipment', 'steps', 'cues', 'common_mistakes',
     'alternatives', 'notes'
   ];
@@ -19,8 +19,8 @@
   var state = {
     items: [],
     counts: { total: 0, with_images: 0 },
-    options: { body_parts: [], movement_patterns: [], equipment_types: [] },
-    filters: { q: '', body_part: '' },
+    options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
+    filters: { q: '', body_part: '', category: '' },
     page: 1,
     pageSize: isMobile ? 30 : 50,
     total: 0,
@@ -36,18 +36,28 @@
   };
 
   function hasFilters() {
-    return !!(state.filters.q || state.filters.body_part);
+    return !!(state.filters.q || state.filters.body_part || state.filters.category);
   }
 
   function buildOptions() {
     var part = $('stlPart');
+    var cat = $('stlCategory');
     if (part) {
       part.innerHTML = '<option value="">全部部位</option>' + (state.options.body_parts || []).map(function (v) {
         return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
       }).join('');
     }
+    if (cat) {
+      cat.innerHTML = '<option value="">全部分类</option>' + (state.options.categories || []).map(function (v) {
+        return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+      }).join('');
+    }
+    var fcat = $('stlFormCategory');
     var fpart = $('stlFormPart');
     var fpattern = $('stlFormPattern');
+    if (fcat) fcat.innerHTML = (state.options.categories || []).map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+    }).join('');
     if (fpart) fpart.innerHTML = '<option value="">请选择部位</option>' + (state.options.body_parts || []).map(function (v) {
       return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
     }).join('');
@@ -63,11 +73,13 @@
     params.set('page_size', String(state.pageSize));
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
+    if (state.filters.category) params.set('category', state.filters.category);
     return params;
   }
 
   function tagsHtml(item) {
     var html = '<span class="stl-tag stl-tag-part">' + esc(item.body_part) + '</span>';
+    html += '<span class="stl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="stl-tag stl-tag-plain">' + esc(item.movement_pattern) + '</span>';
     if ((item.images || []).length) html += '<span class="stl-tag stl-tag-img">' + item.images.length + ' 图</span>';
     return html;
@@ -276,6 +288,7 @@
       });
       state.formImages = (item.images || []).map(function (img) { return { key: img.key, url: img.url, thumb_url: img.thumb_url }; });
     } else {
+      form.elements.namedItem('category').value = (state.options.categories || [])[0] || '力量';
       form.elements.namedItem('body_part').value = '';
       form.elements.namedItem('movement_pattern').value = '';
       state.formImages = [];
@@ -385,19 +398,21 @@
         load(false);
       }, 260);
     });
-    ['stlPart'].forEach(function (id) {
+    ['stlPart', 'stlCategory'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
         state.filters.body_part = $('stlPart').value;
+        state.filters.category = $('stlCategory').value;
         load(false);
       });
     });
     $('stlReset').addEventListener('click', function () {
-      state.filters = { q: '', body_part: '' };
+      state.filters = { q: '', body_part: '', category: '' };
       clearTimeout(state.searchTimer);
       $('stlSearch').value = '';
       $('stlPart').value = '';
+      $('stlCategory').value = '';
       load(false);
     });
     var more = $('stlLoadMore');

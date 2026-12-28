@@ -21,6 +21,7 @@ from app.modules.training_library import media
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
     BODY_PARTS,
+    CATEGORIES,
     EQUIPMENT_MAX_LEN,
     MOVEMENT_PATTERNS,
     NAME_MAX_LEN,
@@ -46,11 +47,10 @@ MAX_EQUIPMENT_FILTER_ITEMS = 50
 SCOPES = ("all", "favorites", "mine")
 STATE_FIELDS = ("enabled", "favorited")
 CONTENT_FIELDS = (
-    "name", "alias", "body_part", "movement_pattern",
+    "name", "alias", "category", "body_part", "movement_pattern",
     "target_muscles", "equipment", "steps", "cues", "common_mistakes",
     "alternatives", "notes",
 )
-STRENGTH_CATEGORY = "力量"
 
 # 器械类型筛选白名单：前端下拉与 AI 工具共用；非白名单值仍按器械关键词模糊匹配。
 EQUIPMENT_TYPES = (
@@ -88,6 +88,7 @@ EQUIPMENT_TYPE_ALIASES = {
 
 FILTER_OPTIONS = {
     "body_parts": list(BODY_PARTS),
+    "categories": list(CATEGORIES),
     "movement_patterns": list(MOVEMENT_PATTERNS),
     "equipment_types": list(EQUIPMENT_TYPES),
 }
@@ -156,7 +157,7 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
     for field, (max_len, label) in limits.items():
         if field in data:
             cleaned[field] = _clean_text(data[field], max_len=max_len, label=label)
-    for field in ("body_part", "movement_pattern"):
+    for field in ("category", "body_part", "movement_pattern"):
         if field in data:
             cleaned[field] = data[field]
     if "enabled" in data:
@@ -170,10 +171,14 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
     else:
         if not cleaned.get("name"):
             raise AppError(400, "动作名称不能为空")
+        if cleaned.get("category") not in CATEGORIES:
+            raise AppError(400, "分类不合法")
         if cleaned.get("body_part") not in BODY_PARTS:
             raise AppError(400, "部位不合法")
         if cleaned.get("movement_pattern", "") not in ("", *MOVEMENT_PATTERNS):
             raise AppError(400, "动作模式不合法")
+    if "category" in cleaned and cleaned["category"] not in CATEGORIES:
+        raise AppError(400, "分类不合法")
     if "body_part" in cleaned and cleaned["body_part"] not in BODY_PARTS:
         raise AppError(400, "部位不合法")
     if "movement_pattern" in cleaned and cleaned["movement_pattern"] not in ("", *MOVEMENT_PATTERNS):
@@ -190,7 +195,7 @@ def to_dict(
         "id": row.id,
         "name": row.name or "",
         "alias": row.alias or "",
-        "category": row.category or STRENGTH_CATEGORY,
+        "category": row.category or "力量",
         "body_part": row.body_part or "",
         "movement_pattern": row.movement_pattern or "",
         "target_muscles": row.target_muscles or "",
@@ -245,6 +250,7 @@ def _apply_common_filters(
     *,
     q: str = "",
     body_part: str = "",
+    category: str = "",
     movement_pattern: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
 ) -> Query:
@@ -265,6 +271,11 @@ def _apply_common_filters(
         if body_part not in BODY_PARTS:
             raise AppError(400, "部位筛选不合法")
         query = query.filter(TrainingLibraryItem.body_part == body_part)
+    category = (category or "").strip()
+    if category:
+        if category not in CATEGORIES:
+            raise AppError(400, "分类筛选不合法")
+        query = query.filter(TrainingLibraryItem.category == category)
     movement_pattern = (movement_pattern or "").strip()
     if movement_pattern:
         if movement_pattern not in MOVEMENT_PATTERNS:
@@ -313,6 +324,7 @@ def list_items(
     scope: str = "all",
     q: str = "",
     body_part: str = "",
+    category: str = "",
     movement_pattern: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
     enabled: bool | None = None,
@@ -338,6 +350,7 @@ def list_items(
         query,
         q=q,
         body_part=body_part,
+        category=category,
         movement_pattern=movement_pattern,
         equipment=equipment,
     )
@@ -401,7 +414,7 @@ def create_item(
     data.pop("favorited", None)
     _ensure_unique_name(db, user_id, data["name"])
     row = TrainingLibraryItem(
-        owner_user_id=user_id, source=source, category=STRENGTH_CATEGORY, images=[], **data
+        owner_user_id=user_id, source=source, images=[], **data
     )
     db.add(row)
     try:
@@ -516,6 +529,7 @@ def admin_list_items(
     *,
     q: str = "",
     body_part: str = "",
+    category: str = "",
     movement_pattern: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
     page: int = 1,
@@ -528,6 +542,7 @@ def admin_list_items(
         _official_query(db),
         q=q,
         body_part=body_part,
+        category=category,
         movement_pattern=movement_pattern,
         equipment=equipment,
     )
@@ -562,7 +577,7 @@ def admin_create_item(db: Session, payload: AdminTrainingLibraryCreate) -> dict:
     if _official_query(db).filter(TrainingLibraryItem.name == data["name"]).first() is not None:
         raise AppError(409, f"官方动作库中已存在同名动作：{data['name']}")
     row = TrainingLibraryItem(
-        owner_user_id=None, source="official", category=STRENGTH_CATEGORY, images=images, **data
+        owner_user_id=None, source="official", images=images, **data
     )
     db.add(row)
     try:
@@ -635,7 +650,7 @@ def seed_official(db: Session) -> int:
                 owner_user_id=None,
                 name=item["name"],
                 alias=item["alias"],
-                category=STRENGTH_CATEGORY,
+                category=item["category"],
                 body_part=item["body_part"],
                 movement_pattern=item["movement_pattern"],
                 target_muscles=item["target_muscles"],

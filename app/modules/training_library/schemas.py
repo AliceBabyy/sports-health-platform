@@ -11,6 +11,7 @@ from app.modules.training_library.media import validate_key
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
     BODY_PARTS,
+    CATEGORIES,
     EQUIPMENT_MAX_LEN,
     MAX_IMAGES,
     MOVEMENT_PATTERNS,
@@ -19,6 +20,7 @@ from app.modules.training_library.models import (
     TEXT_MAX_LEN,
 )
 
+CATEGORY_LITERAL = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
 BODY_PART_LITERAL = Literal[tuple(BODY_PARTS)]  # type: ignore[valid-type]
 MOVEMENT_PATTERN_LITERAL = Literal[("", *MOVEMENT_PATTERNS)]  # type: ignore[valid-type]
 
@@ -56,12 +58,13 @@ def _clean_image_keys(keys: list[str]) -> list[str]:
 
 
 class TrainingLibraryCreate(BaseModel):
-    """新建动作库条目：名称、部位必填，其余可空；默认启用；分类固定为力量。"""
+    """新建动作库条目：名称、部位必填，分类默认力量，其余可空；默认启用。"""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=NAME_MAX_LEN, description="动作名称")
     alias: str = Field(default="", max_length=ALIAS_MAX_LEN, description="别名 / 英文名，可空")
+    category: CATEGORY_LITERAL = Field(default="力量", description="分类：力量 / 热身/康复")
     body_part: BODY_PART_LITERAL = Field(description="主要部位")
     movement_pattern: MOVEMENT_PATTERN_LITERAL = Field(default="", description="动作模式，可空")
     target_muscles: str = Field(default="", max_length=TARGET_MUSCLES_MAX_LEN, description="目标肌群")
@@ -89,6 +92,7 @@ class TrainingLibraryUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX_LEN)
     alias: str | None = Field(default=None, max_length=ALIAS_MAX_LEN)
+    category: CATEGORY_LITERAL | None = None
     body_part: BODY_PART_LITERAL | None = None
     movement_pattern: MOVEMENT_PATTERN_LITERAL | None = None
     target_muscles: str | None = Field(default=None, max_length=TARGET_MUSCLES_MAX_LEN)

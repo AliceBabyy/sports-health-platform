@@ -28,6 +28,7 @@ def _user_id(config: RunnableConfig | None) -> int:
 async def get_training_library(
     keyword: str | None = None,
     body_part: str | None = None,
+    category: str | None = None,
     movement_pattern: str | None = None,
     equipment: str | list[str] | None = None,
     include_disabled: bool = False,
@@ -46,6 +47,7 @@ async def get_training_library(
     参数：
     - keyword：按动作名称、英文别名、目标肌群、器械或动作模式模糊匹配，可空；
     - body_part：限定部位，只能是 胸 / 背 / 肩 / 手臂 / 下肢 / 臀部 / 核心 / 全身 / 颈部；
+    - category：限定分类，只能是 力量 / 热身/康复；
     - movement_pattern：限定动作模式，如 水平推 / 水平拉 / 膝主导 / 髋主导 / 核心 / 全身；
     - equipment：按器械类型或关键词过滤，可传单个字符串或字符串数组（多选）；标准类型如 自重 / 哑铃 / 杠铃 / 绳索 / 固定器械 / 弹力带 / 壶铃 / 史密斯机 等，多选时命中任意一个即返回，也支持任意器械关键词；
     - include_disabled：默认 false，只返回启用动作；用户要看已停用动作时传 true；
@@ -73,6 +75,7 @@ async def get_training_library(
                 uid,
                 q=text,
                 body_part=body_part or "",
+                category=category or "",
                 movement_pattern=movement_pattern or "",
                 equipment=equipment or "",
                 scope=(scope or "all").strip() or "all",

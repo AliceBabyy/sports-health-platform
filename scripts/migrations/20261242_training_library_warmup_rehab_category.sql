@@ -1,5 +1,7 @@
 -- 20261242 健身动作库：删除第二批冷门动作（含全部驴式提踵相关动作），新增“热身/康复”分类并回填
--- 幂等：删除按名称/模式幂等；分类回填与 CHECK 约束重建可重复执行。
+-- 幂等：删除按名称/模式幂等；分类回填与 CHECK 约束重建可重复执行；整份迁移在单事务内提交。
+
+BEGIN;
 
 -- 1) 清理待删除动作对应的用户启用/收藏状态
 DELETE FROM training_library_user_state AS s
@@ -43,7 +45,9 @@ WHERE (owner_user_id IS NULL AND name IN (
       ))
    OR name LIKE '%驴式提踵%';
 
--- 3) 将明显偏热身/康复类的官方动作回填为“热身/康复”分类（21 条）
+-- 3) 先放开旧约束，再将明显偏热身/康复类的官方动作回填为“热身/康复”分类（21 条）
+ALTER TABLE training_library DROP CONSTRAINT IF EXISTS ck_training_library_category;
+
 UPDATE training_library
 SET category = '热身/康复'
 WHERE owner_user_id IS NULL
@@ -55,9 +59,10 @@ WHERE owner_user_id IS NULL
   );
 
 -- 4) 分类枚举恢复为两类：力量 / 热身/康复
-ALTER TABLE training_library DROP CONSTRAINT IF EXISTS ck_training_library_category;
 ALTER TABLE training_library ALTER COLUMN category SET DEFAULT '力量';
 ALTER TABLE training_library
   ADD CONSTRAINT ck_training_library_category
   CHECK (category IN ('力量', '热身/康复'));
 COMMENT ON COLUMN training_library.category IS '分类：力量 / 热身/康复';
+
+COMMIT;

@@ -668,6 +668,10 @@ def test_warmup_rehab_migration_sql_contents():
     assert "ALTER COLUMN category SET DEFAULT '力量'" in sql
     assert "COMMENT ON COLUMN training_library.category" in sql
     assert "DROP CONSTRAINT IF EXISTS ck_training_library_category" in sql
+    # 必须先移除旧的 category='力量' 约束再回填“热身/康复”，否则会触发 CHECK 失败
+    assert sql.index("DROP CONSTRAINT IF EXISTS ck_training_library_category") < sql.index("SET category = '热身/康复'")
+    assert sql.index("SET category = '热身/康复'") < sql.index("ADD CONSTRAINT ck_training_library_category")
+    assert sql.strip().startswith("--") and "BEGIN;" in sql and "COMMIT;" in sql
 
 
 def test_templates_navigation_and_static_assets():

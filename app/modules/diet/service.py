@@ -44,6 +44,8 @@ from app.modules.diet.models import (
     DietFoodsLibrary,
     DietGoal,
     DietRecord,
+    DietSupplementLibrary,
+    DietSupplementRecord,
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
@@ -53,6 +55,8 @@ from app.modules.diet.schemas import (
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
+    DietSupplementCreate,
+    DietSupplementUpdate,
 )
 
 
@@ -564,6 +568,96 @@ def list_records(db: Session, user_id: int, *, record_date: date | None = None, 
 
 
 # ---------------------------------------------------------------------------
+# 营养素 / 补剂（纯剂量记录，不参与热量与宏量营养统计）
+# ---------------------------------------------------------------------------
+
+def _supplement_dict(row: DietSupplementRecord) -> dict:
+    return {
+        "id": row.id,
+        "record_date": row.record_date.isoformat(),
+        "supplement_id": row.supplement_id,
+        "name": row.name,
+        "amount": round(float(row.amount), 2),
+        "unit": row.unit,
+    }
+
+
+def _supplement_catalog_dict(row: DietSupplementLibrary) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "category": row.category,
+        "default_amount": round(float(row.default_amount), 2),
+        "unit": row.unit,
+    }
+
+
+def supplement_catalog(db: Session) -> list[dict]:
+    rows = db.query(DietSupplementLibrary).order_by(DietSupplementLibrary.sort_order.asc(), DietSupplementLibrary.id.asc()).all()
+    return [_supplement_catalog_dict(row) for row in rows]
+
+
+def _normalize_supplement_amount(value: float) -> float:
+    amount = round(float(value), 2)
+    if amount <= 0:
+        raise AppError(400, "剂量需大于 0")
+    if amount > 100000:
+        raise AppError(400, "剂量不能超过 100000")
+    return amount
+
+
+def create_supplement(db: Session, user_id: int, payload: DietSupplementCreate) -> dict:
+    supplement_id = payload.supplement_id
+    if supplement_id is not None:
+        lib = db.get(DietSupplementLibrary, supplement_id)
+        if lib is None:
+            raise AppError(404, "补剂目录条目不存在")
+    row = DietSupplementRecord(
+        user_id=user_id,
+        record_date=payload.record_date or date.today(),
+        supplement_id=supplement_id,
+        name=payload.name.strip()[:60],
+        amount=_dec(_normalize_supplement_amount(payload.amount), 2),
+        unit=payload.unit,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _supplement_dict(row)
+
+
+def _get_owned_supplement(db: Session, user_id: int, record_id: int) -> DietSupplementRecord:
+    row = db.get(DietSupplementRecord, record_id)
+    if row is None or row.user_id != user_id:
+        raise AppError(404, "营养素/补剂记录不存在")
+    return row
+
+
+def update_supplement(db: Session, user_id: int, record_id: int, payload: DietSupplementUpdate) -> dict:
+    row = _get_owned_supplement(db, user_id, record_id)
+    fields = payload.model_fields_set
+    if "name" in fields and payload.name is not None:
+        new_name = payload.name.strip()[:60]
+        if new_name != row.name:
+            row.name = new_name
+            row.supplement_id = None
+    if "amount" in fields and payload.amount is not None:
+        row.amount = _dec(_normalize_supplement_amount(payload.amount), 2)
+    if "unit" in fields and payload.unit is not None:
+        row.unit = payload.unit
+    db.commit()
+    db.refresh(row)
+    return _supplement_dict(row)
+
+
+def delete_supplement(db: Session, user_id: int, record_id: int) -> dict:
+    row = _get_owned_supplement(db, user_id, record_id)
+    db.delete(row)
+    db.commit()
+    return {"ok": True, "deleted_id": record_id}
+
+
+# ---------------------------------------------------------------------------
 # 每日目标与自动推荐
 # ---------------------------------------------------------------------------
 
@@ -1010,6 +1104,13 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         key: sum_field(records, key)
         for key in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg")
     }
+    supplement_rows = (
+        db.query(DietSupplementRecord)
+        .filter(DietSupplementRecord.user_id == user.id, DietSupplementRecord.record_date == target_date)
+        .order_by(DietSupplementRecord.id.asc())
+        .all()
+    )
+    supplements = [_supplement_dict(row) for row in supplement_rows]
     goal = goal_info(db, user)
     effective = goal["effective"]
     remaining = None
@@ -1027,4 +1128,7 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         "remaining": remaining,
         "meals": meals,
         "record_count": len(rows),
+        "supplements": supplements,
+        "supplement_count": len(supplements),
+        "supplement_catalog": supplement_catalog(db),
     }

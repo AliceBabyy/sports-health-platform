@@ -14,6 +14,8 @@ from app.modules.diet.models import (  # noqa: F401
     DietFoodsLibrary,
     DietGoal,
     DietRecord,
+    DietSupplementLibrary,
+    DietSupplementRecord,
 )
 from app.modules.swim.models import SwimNote, SwimRecord  # noqa: F401
 from app.modules.dance.models import DanceNote, DanceRecord  # noqa: F401

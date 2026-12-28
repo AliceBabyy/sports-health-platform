@@ -17,6 +17,8 @@ from app.modules.diet.schemas import (
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
+    DietSupplementCreate,
+    DietSupplementUpdate,
     GoalActivityInput,
 )
 from database import get_db
@@ -178,6 +180,37 @@ def delete_record(
 ):
     """删除本人饮食记录。"""
     return service.delete_record(db, user.id, record_id)
+
+
+@router.post("/supplements", status_code=201)
+def create_supplement(
+    payload: DietSupplementCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """新增营养素/补剂记录（名称 + 剂量 + 单位，不参与热量统计）。"""
+    return service.create_supplement(db, user.id, payload)
+
+
+@router.put("/supplements/{record_id}")
+def update_supplement(
+    record_id: int,
+    payload: DietSupplementUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """修改本人营养素/补剂记录的名称、剂量或单位（不改日期）。"""
+    return service.update_supplement(db, user.id, record_id, payload)
+
+
+@router.delete("/supplements/{record_id}")
+def delete_supplement(
+    record_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """删除本人营养素/补剂记录。"""
+    return service.delete_supplement(db, user.id, record_id)
 
 
 @router.get("/goal")

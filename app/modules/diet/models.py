@@ -1,12 +1,14 @@
-"""饮食管理模块 6 表模型。
+"""饮食管理模块 8 表模型。
 
 表名统一 diet_ 前缀：
-- diet_foods_library   食物库（owner_user_id 为空 = 官方/系统食物，非空 = 用户自定义食物）
-- diet_food_aliases    别名（英文名 / 全拼 / 首字母 / 俗称）
-- diet_food_portions   常用份量（如 1 碗 = 150g）
-- diet_food_favorites  用户收藏的官方/系统食物
-- diet_records         饮食记录（营养值写入时快照）
-- diet_goals           每日目标（auto 自动推荐 / manual 手动设置）
+- diet_foods_library        食物库（owner_user_id 为空 = 官方/系统食物，非空 = 用户自定义食物）
+- diet_food_aliases         别名（英文名 / 全拼 / 首字母 / 俗称）
+- diet_food_portions        常用份量（如 1 碗 = 150g）
+- diet_food_favorites       用户收藏的官方/系统食物
+- diet_records              饮食记录（营养值写入时快照）
+- diet_goals                每日目标（auto 自动推荐 / manual 手动设置）
+- diet_supplements_library  常用营养素 / 补剂预置目录
+- diet_supplement_records   每日营养素 / 补剂记录（纯剂量，不参与热量统计）
 """
 from datetime import date, datetime
 from decimal import Decimal
@@ -195,5 +197,57 @@ class DietGoal(Base):
     protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标蛋白质 g")
     fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标脂肪 g")
     carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标碳水 g")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
+
+
+class DietSupplementLibrary(Base):
+    """常用营养素 / 补剂预置目录。"""
+
+    __tablename__ = "diet_supplements_library"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_diet_supplements_library_name"),
+        CheckConstraint("default_amount > 0 AND default_amount <= 100000", name="ck_diet_supplements_library_amount"),
+        CheckConstraint(
+            "unit IN ('mg', 'g', 'μg', 'IU', 'mL', '粒', '片', '袋', '勺')",
+            name="ck_diet_supplements_library_unit",
+        ),
+        {"comment": "饮食常用营养素/补剂预置目录（内置常用补剂、维生素与矿物质，供添加时快速选择）"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    name: Mapped[str] = mapped_column(String(60), nullable=False, comment="补剂/营养素名称（唯一）")
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="其他", server_default="其他", comment="分组：维生素 / 矿物质 / 运动补剂 / 其他")
+    default_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, comment="常见默认剂量（参考值，用户可修改）")
+    unit: Mapped[str] = mapped_column(String(16), nullable=False, comment="剂量单位")
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0", comment="展示顺序（升序）")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
+
+
+class DietSupplementRecord(Base):
+    """每日营养素 / 补剂记录（纯剂量）。"""
+
+    __tablename__ = "diet_supplement_records"
+    __table_args__ = (
+        CheckConstraint("amount > 0 AND amount <= 100000", name="ck_diet_supplement_records_amount"),
+        CheckConstraint(
+            "unit IN ('mg', 'g', 'μg', 'IU', 'mL', '粒', '片', '袋', '勺')",
+            name="ck_diet_supplement_records_unit",
+        ),
+        Index("ix_diet_supplement_records_user_date", "user_id", "record_date"),
+        Index("ix_diet_supplement_records_supplement", "supplement_id"),
+        {"comment": "饮食每日营养素/补剂记录（只记名称 + 剂量 + 单位，不参与热量与宏量营养统计）"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, comment="归属用户 FK")
+    record_date: Mapped[date] = mapped_column(Date, nullable=False, comment="服用日期")
+    supplement_id: Mapped[int | None] = mapped_column(
+        ForeignKey("diet_supplements_library.id", ondelete="SET NULL"), nullable=True, comment="关联常用补剂目录 FK；目录被删或手动填写时为空"
+    )
+    name: Mapped[str] = mapped_column(String(60), nullable=False, comment="补剂/营养素名称快照")
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, comment="剂量数值（最多 2 位小数）")
+    unit: Mapped[str] = mapped_column(String(16), nullable=False, comment="剂量单位")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")

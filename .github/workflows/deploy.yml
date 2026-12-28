@@ -38,6 +38,8 @@ jobs:
             docker compose exec -T app .venv/bin/python scripts/sync_knowledge.py --update
             # 补齐官方健身动作库（幂等：只插入缺失的官方动作，不覆盖管理员已编辑内容）
             docker compose exec -T app .venv/bin/python scripts/seed_training_library.py --ensure
+            # 补齐常用营养素/补剂预置目录（幂等：只插入缺失条目，不覆盖已有条目）
+            docker compose exec -T app .venv/bin/python scripts/seed_diet_supplements.py --ensure
             # 导入饮食食物库（幂等：系统食物已有数据直接跳过；下载失败不阻塞部署，可稍后手动重跑）
             docker compose exec -T app .venv/bin/python scripts/import_diet_foods.py --from-remote --ensure \
               || echo "饮食食物库导入失败，已跳过（部署完成后可手动重跑 import_diet_foods.py）"

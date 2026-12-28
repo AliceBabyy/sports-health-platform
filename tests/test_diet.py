@@ -16,13 +16,15 @@ from app.modules.auth.models import User
 from app.modules.body import service as body_service
 from app.modules.body.models import BodyBasicRecord
 from app.modules.dance.models import DanceRecord
-from app.modules.diet import activity, ai_food, importer, search, service
+from app.modules.diet import activity, ai_food, importer, search, service, supplements
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodFavorite,
     DietFoodPortion,
     DietFoodsLibrary,
     DietRecord,
+    DietSupplementLibrary,
+    DietSupplementRecord,
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
@@ -34,6 +36,8 @@ from app.modules.diet.schemas import (
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
+    DietSupplementCreate,
+    DietSupplementUpdate,
     GoalActivityInput,
 )
 from app.modules.swim.models import SwimRecord
@@ -48,6 +52,7 @@ TAXONOMY_MERGE_MIGRATION = ROOT / "scripts" / "migrations" / "20261232_diet_taxo
 AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_route.sql"
 OFFICIAL_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261234_diet_official_foods_favorites.sql"
 FASTFOOD_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261235_diet_taxonomy_chinese_western_fastfood.sql"
+SUPPLEMENTS_MIGRATION = ROOT / "scripts" / "migrations" / "20261237_diet_supplements.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -1046,6 +1051,11 @@ def test_templates_navigation_and_static_assets():
                    'id="dietKcalRing"', 'id="dietRingFill"', 'id="dietRingOver"', 'id="dietRingDanger"', 'class="diet-ring-track"',
                    'id="dietQtyLabel"', 'id="dietQtyUnit"',
                    'id="dietMealDetailModal"', 'id="dietMealDetailClose"', 'id="dietMealDetailBody"',
+                   'id="dietSupplementCard"', 'id="dietSupplementList"', 'id="dietSupplementCount"',
+                   'id="dietSupplementAddBtn"', 'id="dietSupplementModal"', 'id="dietSupplementForm"',
+                   'id="dietSupplementPicker"', 'id="dietSupplementName"', 'id="dietSupplementAmount"',
+                   'id="dietSupplementUnit"', 'id="dietSupplementDateHint"', 'id="dietSupplementClose"',
+                   'id="dietSupplementCancel"', 'id="dietSupplementSubmit"', '营养素 / 补剂',
                    'class="diet-ai-tip"', '不知道想添加食物的热量是多少？问问AI吧~'):
         assert marker in desktop and marker in mobile
     assert 'id="dietUnitSwitch"' not in desktop and 'id="dietUnitSwitch"' not in mobile
@@ -1086,6 +1096,9 @@ def test_templates_navigation_and_static_assets():
                    "fitAiInput", "compositionend", "e.ctrlKey", "resetAiInputBox",
                    "toggleFavorite", "favoriteCount", "data-fav", "diet-result-fav",
                    'data-scope="favorite"', "我的收藏", "/favorite",
+                   "/api/diet/supplements", "renderSupplements", "renderSupplementPicker",
+                   "openSupplementModal", "saveSupplement", "deleteSupplement",
+                   "data-sup-option", "data-sup-edit", "data-sup-del",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
@@ -1097,7 +1110,9 @@ def test_templates_navigation_and_static_assets():
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
                      ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
                      ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
-                     ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip"):
+                     ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
+                     ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
+                     ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option", ".diet-supplement-row"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑
@@ -1295,6 +1310,115 @@ def test_official_food_and_favorites_migration_and_templates():
     for selector in (".sd-modal", ".sd-form-grid", ".sd-ai-toggle", ".sd-ai-panel", ".sd-ai-preview", ".sd-ai-grid", ".sd-ai-input"):
         assert selector in (ROOT / "app/static/css/pages/system_diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/system_diet.css").read_text(encoding="utf-8")
+
+
+def test_supplements_catalog_seed_crud_and_daily(db):
+    user = _user(db, "diet_supp_user")
+    other = _user(db, "diet_supp_other")
+
+    # 预置目录：幂等写入，包含常见补剂/维生素，并带默认剂量与单位
+    assert len(supplements.SUPPLEMENT_CATALOG) >= 30
+    created = supplements.seed_supplement_catalog(db)
+    assert created == len(supplements.SUPPLEMENT_CATALOG)
+    assert supplements.seed_supplement_catalog(db) == 0
+    lib = {row.name: (row.category, float(row.default_amount), row.unit) for row in db.query(DietSupplementLibrary)}
+    assert lib["镁"] == ("矿物质", 240.0, "mg")
+    assert lib["肌酸"] == ("运动补剂", 3.0, "g")
+    assert lib["维生素 D3"] == ("维生素", 1000.0, "IU")
+    assert "益生菌" in lib and "叶黄素" in lib
+    assert {unit for _, _, unit in lib.values()} <= set(supplements.SUPPLEMENT_UNITS)
+
+    # 剂量精度/边界/单位白名单
+    with pytest.raises(ValidationError):
+        DietSupplementCreate(name="测试", amount=1.234, unit="mg")
+    with pytest.raises(ValidationError):
+        DietSupplementCreate(name="测试", amount=240, unit="kg")
+    with pytest.raises(ValidationError):
+        DietSupplementCreate(name="   ", amount=240, unit="mg")
+    with pytest.raises(ValidationError):
+        DietSupplementUpdate()
+    assert DietSupplementCreate(name="  测试补剂 ", amount=1.25, unit="g").name == "测试补剂"
+
+    target = date(2026, 12, 27)
+    magnesium = db.query(DietSupplementLibrary).filter_by(name="镁").one()
+    first = service.create_supplement(
+        db, user.id,
+        DietSupplementCreate(record_date=target, supplement_id=magnesium.id, name=" 镁 ", amount=240, unit="mg"),
+    )
+    assert first["record_date"] == "2026-12-27" and first["name"] == "镁"
+    assert first["amount"] == 240.0 and first["unit"] == "mg"
+    assert first["supplement_id"] == magnesium.id
+    second = service.create_supplement(
+        db, user.id,
+        DietSupplementCreate(record_date=target, name="鱼油", amount=1.25, unit="g"),
+    )
+    assert second["supplement_id"] is None and second["amount"] == 1.25
+    # 同日期可多条、允许同名；不提供日期默认今天
+    same_name = service.create_supplement(
+        db, user.id,
+        DietSupplementCreate(record_date=target, name="镁", amount=120.5, unit="mg"),
+    )
+    assert same_name["amount"] == 120.5
+    today_row = service.create_supplement(db, user.id, DietSupplementCreate(name="肌酸", amount=3, unit="g"))
+    assert today_row["record_date"] == date.today().isoformat()
+    with pytest.raises(AppError) as exc:
+        service.create_supplement(db, user.id, DietSupplementCreate(name="未知目录", supplement_id=999999, amount=1, unit="mg"))
+    assert exc.value.status == 404
+
+    # 当日汇总：补剂独立返回，不进入热量/宏量摄入与四餐
+    summary = service.daily_summary(db, user, target)
+    assert summary["supplement_count"] == 3
+    assert [s["name"] for s in summary["supplements"]] == ["镁", "鱼油", "镁"]
+    assert summary["intake"]["energy_kcal"] == 0 and summary["record_count"] == 0
+    assert all(meal["items"] == [] for meal in summary["meals"])
+    catalog_names = {c["name"] for c in summary["supplement_catalog"]}
+    assert {"镁", "肌酸", "维生素 D3", "鱼油（Omega-3）"} <= catalog_names
+    assert service.daily_summary(db, other, target)["supplement_count"] == 0
+
+    # 编辑：只改剂量/单位保留目录关联；改名解除关联且不改日期
+    updated = service.update_supplement(db, user.id, first["id"], DietSupplementUpdate(amount=200.25, unit="g"))
+    assert updated["amount"] == 200.25 and updated["unit"] == "g"
+    assert updated["supplement_id"] == magnesium.id and updated["record_date"] == "2026-12-27"
+    renamed = service.update_supplement(db, user.id, first["id"], DietSupplementUpdate(name="柠檬酸镁"))
+    assert renamed["name"] == "柠檬酸镁" and renamed["supplement_id"] is None
+    with pytest.raises(AppError) as exc:
+        service.update_supplement(db, other.id, first["id"], DietSupplementUpdate(amount=1))
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.delete_supplement(db, other.id, first["id"])
+    assert exc.value.status == 404
+
+    assert service.delete_supplement(db, user.id, first["id"]) == {"ok": True, "deleted_id": first["id"]}
+    assert db.query(DietSupplementRecord).filter_by(id=first["id"]).first() is None
+    assert service.daily_summary(db, user, target)["supplement_count"] == 2
+
+
+def test_supplements_migration_script_and_routes():
+    sql = SUPPLEMENTS_MIGRATION.read_text(encoding="utf-8")
+    for marker in (
+        "CREATE TABLE IF NOT EXISTS diet_supplements_library",
+        "CREATE TABLE IF NOT EXISTS diet_supplement_records",
+        "CREATE INDEX IF NOT EXISTS ix_diet_supplement_records_user_date",
+        "COMMENT ON TABLE diet_supplements_library",
+        "COMMENT ON COLUMN diet_supplement_records.unit",
+        "'μg'",
+    ):
+        assert marker in sql
+    script = (ROOT / "scripts" / "seed_diet_supplements.py").read_text(encoding="utf-8")
+    assert "seed_supplement_catalog" in script and "--ensure" in script
+    workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "seed_diet_supplements.py --ensure" in workflow
+    deploy_ps1 = (ROOT / "scripts" / "deploy_update.ps1").read_text(encoding="utf-8")
+    assert "seed_diet_supplements.py --ensure" in deploy_ps1
+
+    from main import app
+
+    paths = set(app.openapi()["paths"])
+    assert "/api/diet/supplements" in paths
+    assert "/api/diet/supplements/{record_id}" in paths
+    methods = set(app.openapi()["paths"]["/api/diet/supplements/{record_id}"])
+    assert {"put", "delete"} <= methods
+    assert "post" in app.openapi()["paths"]["/api/diet/supplements"]
 
 
 def test_official_food_admin_routes_registered_and_gated(db):

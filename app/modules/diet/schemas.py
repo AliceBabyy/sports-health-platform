@@ -220,3 +220,66 @@ class DietGoalUpdate(BaseModel):
     fat_g: float | None = Field(default=None, ge=0, le=1000)
     carb_g: float | None = Field(default=None, ge=0, le=1000)
     activity: GoalActivityInput | None = None
+
+
+SupplementUnit = Literal["mg", "g", "μg", "IU", "mL", "粒", "片", "袋", "勺"]
+
+
+def _clean_supplement_name(value: str) -> str:
+    cleaned = _strip_required(value, "名称")
+    if len(cleaned) > 60:
+        raise ValueError("名称不能超过 60 个字符")
+    return cleaned
+
+
+def _clean_supplement_amount(value: float) -> float:
+    rounded = round(float(value), 2)
+    if rounded <= 0:
+        raise ValueError("剂量需大于 0")
+    if abs(float(value) - rounded) > 1e-9:
+        raise ValueError("剂量最多保留 2 位小数")
+    if rounded > 100000:
+        raise ValueError("剂量不能超过 100000")
+    return rounded
+
+
+class DietSupplementCreate(BaseModel):
+    """新增每日营养素 / 补剂记录。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_date: date | None = None
+    supplement_id: int | None = Field(default=None, gt=0)
+    name: str = Field(min_length=1, max_length=60)
+    amount: float = Field(gt=0, le=100000)
+    unit: SupplementUnit = "mg"
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        return _clean_supplement_name(value)
+
+    @field_validator("amount")
+    @classmethod
+    def _clean_amount(cls, value: float) -> float:
+        return _clean_supplement_amount(value)
+
+
+class DietSupplementUpdate(BaseModel):
+    """编辑每日营养素 / 补剂记录（不改日期）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    amount: float | None = Field(default=None, gt=0, le=100000)
+    unit: SupplementUnit | None = None
+
+    @model_validator(mode="after")
+    def _at_least_one(self):
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个要修改的字段")
+        if self.name is not None:
+            self.name = _clean_supplement_name(self.name)
+        if self.amount is not None:
+            self.amount = _clean_supplement_amount(self.amount)
+        return self

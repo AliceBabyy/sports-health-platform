@@ -1098,6 +1098,9 @@ def test_templates_navigation_and_static_assets():
     assert ".mobile-view .diet-ring-wrap::before" in mobile_css
     assert ".mobile-view .diet-kcal-rem:empty { display: none; }" in mobile_css
     assert "font-size: clamp(30px, 9.4vw, 38px)" in mobile_css
+    # 手机端收藏星标补齐按钮重置，去掉浏览器默认方形边框与焦点框
+    assert ".mobile-view .diet-result-fav {" in mobile_css
+    assert ".mobile-view .diet-result-fav:focus, .mobile-view .diet-result-fav:focus-visible { outline: none; box-shadow: none; }" in mobile_css
     # 桌面端饮食页专属变量补齐：--mint 未定义会让蛋白质进度条填充色失效（变透明）
     desktop_css = (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
     assert "--mint: #17b3a6" in desktop_css and "background: var(--mint, #17b3a6)" in desktop_css

@@ -133,8 +133,16 @@
 .mobile-view .diet-result-sub { font-size: 12px; color: #9aa1a4; }
 .mobile-view .diet-result-kcal { font-size: 13px; color: #41474a; }
 .mobile-view .diet-result-add { width: 34px; height: 34px; background: var(--m-accent-soft); color: var(--m-accent-deep); font-size: 20px; }
-.mobile-view .diet-result-fav { width: 34px; height: 34px; font-size: 20px; }
+.mobile-view .diet-result-fav {
+  flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #b6bfc2; font-size: 20px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  -webkit-appearance: none; appearance: none; box-shadow: none; outline: none;
+  -webkit-tap-highlight-color: transparent; cursor: pointer;
+  transition: color .12s, background .12s;
+}
 .mobile-view .diet-result-fav:hover { background: transparent; color: #b6bfc2; }
+.mobile-view .diet-result-fav:focus, .mobile-view .diet-result-fav:focus-visible { outline: none; box-shadow: none; }
 .mobile-view .diet-result-fav.is-fav { background: #fff6e0; color: #e5a11c; }
 .mobile-view .diet-results-empty { padding: 28px 14px; font-size: 13px; }
 .mobile-view .diet-add-foot { margin-top: 12px; }

@@ -40,7 +40,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261222_training_library.sql"
 FULL_MIGRATION = ROOT / "scripts" / "migrations" / "20261222_training_library_full_seed.sql"
 OFFICIAL_MIGRATION = ROOT / "scripts" / "migrations" / "20261229_training_library_official.sql"
-SEED_COUNT = 1324
+STRENGTH_MIGRATION = ROOT / "scripts" / "migrations" / "20261241_training_library_strength_only.sql"
+OLD_SEED_COUNT = 1324
+SEED_COUNT = 932
 
 
 class _SessionCtx:
@@ -79,18 +81,22 @@ def test_seed_data_complete_and_exercise_kb_removed():
     assert len(INITIAL_EXERCISES) == SEED_COUNT
     names = [item["name"] for item in INITIAL_EXERCISES]
     assert len(set(names)) == SEED_COUNT
-    assert {"杠铃卧推", "引体向上", "杠铃深蹲", "臀推与臀桥", "平板支撑", "泡沫轴放松"} <= set(names)
+    assert {"杠铃卧推", "引体向上", "杠铃深蹲", "臀推与臀桥", "平板支撑"} <= set(names)
+    # 已删除的冷门/冗余与有氧、拉伸类动作不再进入种子
+    assert not ({"泡沫轴放松", "后水平", "手腕滚轴", "杠铃泽奇深蹲", "杠铃卧推（版本2）"} & set(names))
     for item in INITIAL_EXERCISES:
-        assert item["category"] in CATEGORIES, item
+        assert item["category"] == "力量", item
         assert item["body_part"] in BODY_PARTS, item
         assert item["movement_pattern"] in ("", *MOVEMENT_PATTERNS), item
         assert item["steps"] and item["equipment"], item["name"]
         assert len(item["name"]) <= 100 and len(item["alias"]) <= 160, item["name"]
         assert len(item["target_muscles"]) <= 255 and len(item["equipment"]) <= 160, item["name"]
         assert len(item["steps"]) <= 5000, item["name"]
-    assert all(item["cues"] for item in INITIAL_EXERCISES[:45])
+    assert all(item["cues"] for item in INITIAL_EXERCISES[:37])
     assert {item["category"] for item in INITIAL_EXERCISES} == set(CATEGORIES)
-    assert {item["body_part"] for item in INITIAL_EXERCISES} == set(BODY_PARTS)
+    assert {item["body_part"] for item in INITIAL_EXERCISES} == {
+        "胸", "背", "肩", "手臂", "下肢", "臀部", "核心", "全身"
+    }
     assert set(library_service.EQUIPMENT_TYPES) == set(library_service.EQUIPMENT_TYPE_ALIASES)
     for item in INITIAL_EXERCISES:
         covered = any(
@@ -158,7 +164,6 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
         TrainingLibraryCreate(
             name="  我的六角杠铃硬拉  ",
             alias=" Trap Bar Deadlift ",
-            category="力量",
             body_part="下肢",
             movement_pattern="髋主导",
             target_muscles="臀大肌、股四头肌、腘绳肌",
@@ -234,18 +239,17 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
         library_service.list_items(db, a.id, scope="unknown")
     assert exc.value.status == 400
 
-    # 官方动作筛选（分页、分类、部位、器械多选、关键词）
+    # 官方动作筛选（分页、部位、器械多选、关键词）；分类筛选已随力量单分类移除
     seed_user = _user(db, "owner_c")
     chest = library_service.list_items(db, seed_user.id, body_part="胸")
     assert chest["total"] >= 6 and all(item["body_part"] == "胸" for item in chest["list"])
-    assert library_service.list_items(db, seed_user.id, category="拉伸与灵活性")["total"] == 76
-    cardio = library_service.list_items(db, seed_user.id, category="有氧")
-    assert cardio["total"] == 31 and all(item["category"] == "有氧" for item in cardio["list"])
-    neck = library_service.list_items(db, seed_user.id, body_part="颈部")
-    assert neck["total"] == 2 and all(item["body_part"] == "颈部" for item in neck["list"])
+    assert library_service.list_items(db, seed_user.id, body_part="颈部")["total"] == 0
     first_page = library_service.list_items(db, seed_user.id, page=1, page_size=50)
     second_page = library_service.list_items(db, seed_user.id, page=2, page_size=50)
-    assert first_page["total"] == SEED_COUNT and first_page["pages"] == 27
+    assert first_page["total"] == SEED_COUNT and first_page["pages"] == 19
+    assert "categories" not in first_page["options"]
+    with pytest.raises(TypeError):
+        library_service.list_items(db, seed_user.id, category="力量")
     assert len(first_page["list"]) == 50 and len(second_page["list"]) == 50
     assert not ({i["id"] for i in first_page["list"]} & {i["id"] for i in second_page["list"]})
     keyword = library_service.list_items(db, seed_user.id, q="卧推")
@@ -255,19 +259,19 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     options = library_service.list_items(db, seed_user.id, page_size=1)["options"]
     assert options["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
     fixed = library_service.list_items(db, seed_user.id, equipment="固定器械")
-    assert fixed["total"] == 90
-    assert {"器械推胸", "高位下拉", "腿举", "坐姿划船与胸托划船"} <= {item["name"] for item in fixed["list"]}
-    assert library_service.list_items(db, seed_user.id, equipment="绳索")["total"] == 167
-    assert library_service.list_items(db, seed_user.id, equipment="弹力带")["total"] == 63
+    assert fixed["total"] == 78
+    assert {"器械推胸", "高位下拉", "腿举"} <= {item["name"] for item in fixed["list"]}
+    assert library_service.list_items(db, seed_user.id, equipment="绳索")["total"] == 131
+    assert library_service.list_items(db, seed_user.id, equipment="弹力带")["total"] == 58
     assert library_service.list_items(db, seed_user.id, equipment="不存在的器械")["total"] == 0
     assert library_service.list_items(db, seed_user.id, equipment="%")["total"] == 0
     dumbbell = library_service.list_items(db, seed_user.id, equipment="哑铃")
     barbell = library_service.list_items(db, seed_user.id, equipment="杠铃")
-    assert dumbbell["total"] == 301 and barbell["total"] == 157
-    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "杠铃"])["total"] == 453
-    assert library_service.list_items(db, seed_user.id, equipment=["固定器械", "绳索"])["total"] == 256
-    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "哑铃", " ", ""])["total"] == 301
-    assert library_service.list_items(db, seed_user.id, equipment=["门框", "战绳"])["total"] == 2
+    assert dumbbell["total"] == 221 and barbell["total"] == 124
+    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "杠铃"])["total"] == 340
+    assert library_service.list_items(db, seed_user.id, equipment=["固定器械", "绳索"])["total"] == 208
+    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "哑铃", " ", ""])["total"] == 221
+    assert library_service.list_items(db, seed_user.id, equipment=["六角杠", "战绳"])["total"] == 2
     with pytest.raises(AppError) as exc:
         library_service.list_items(db, seed_user.id, equipment=["哑铃"] * 51)
     assert exc.value.status == 400
@@ -287,11 +291,11 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
         library_service.list_items(db, a.id, body_part="不存在")
     assert exc.value.status == 400
     with pytest.raises(ValidationError):
-        TrainingLibraryCreate(name="坏分类", category="不存在", body_part="胸")
+        TrainingLibraryCreate(name="带分类", category="力量", body_part="胸")
     with pytest.raises(ValidationError):
-        TrainingLibraryCreate(name="坏部位", category="力量", body_part="不存在")
-    accepted = TrainingLibraryCreate(name="颈部测试动作", category="有氧", body_part="颈部")
-    assert accepted.category == "有氧" and accepted.body_part == "颈部"
+        TrainingLibraryCreate(name="坏部位", body_part="不存在")
+    accepted = TrainingLibraryCreate(name="颈部测试动作", body_part="颈部")
+    assert accepted.body_part == "颈部" and not hasattr(accepted, "category")
     with pytest.raises(ValidationError):
         TrainingLibraryUpdate()
     with pytest.raises(ValidationError):
@@ -459,12 +463,12 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     assert all(item["id"] != target["id"] for item in run(library_tools.get_training_library, {"keyword": "杠铃卧推"})["items"])
     shown = run(library_tools.get_training_library, {"keyword": "杠铃卧推", "include_disabled": True})
     assert any(item["id"] == target["id"] and item["enabled"] is False for item in shown["items"])
-    assert run(library_tools.get_training_library, {"category": "拉伸与灵活性", "limit": 5})["count"] == 5
+    assert run(library_tools.get_training_library, {"movement_pattern": "水平推", "limit": 5})["count"] == 5
     fixed = run(library_tools.get_training_library, {"equipment": "固定器械", "limit": 5})
-    assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 90
+    assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 78
     assert fixed["options"]["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
     multi = run(library_tools.get_training_library, {"equipment": ["哑铃", "杠铃"], "include_disabled": True, "limit": 5})
-    assert multi["ok"] is True and multi["count"] == 5 and multi["total"] == 453
+    assert multi["ok"] is True and multi["count"] == 5 and multi["total"] == 340
     too_many = run(library_tools.get_training_library, {"equipment": ["哑铃"] * 51})
     assert too_many["ok"] is False and too_many["status"] == "invalid"
 
@@ -571,7 +575,7 @@ def test_full_seed_migration_sql_contents():
     assert "CHECK (body_part IN ('胸', '背', '肩', '手臂', '下肢', '臀部', '核心', '全身', '颈部'))" in sql
     assert "COMMENT ON COLUMN training_library.category" in sql
     assert "ON CONFLICT (user_id, name) DO NOTHING" in sql
-    assert sql.count("        ('") == SEED_COUNT - 45
+    assert sql.count("        ('") == OLD_SEED_COUNT - 45
     assert "'杠铃卧推'" not in sql
     assert "'3/4仰卧起坐'" in sql and "'手腕滚轴'" in sql
 
@@ -590,6 +594,21 @@ def test_official_migration_sql_contents():
     assert "DROP CONSTRAINT IF EXISTS uq_training_library_user_name" in sql
     assert "uq_training_library_official_name" in sql and "uq_training_library_owner_name" in sql
     assert "WHERE owner_user_id IS NULL" in sql and "WHERE owner_user_id IS NOT NULL" in sql
+
+
+def test_strength_only_migration_sql_contents():
+    sql = STRENGTH_MIGRATION.read_text(encoding="utf-8")
+    assert "DELETE FROM training_library WHERE category <> '力量'" in sql
+    assert "DELETE FROM training_library_user_state s" in sql
+    assert "DELETE FROM training_library" in sql and "owner_user_id IS NULL" in sql
+    assert "'后水平'" in sql and "'手腕滚轴'" in sql and "'杠铃泽奇深蹲'" in sql
+    assert "CHECK (category = '力量')" in sql
+    assert "ALTER COLUMN category SET DEFAULT '力量'" in sql
+    assert "COMMENT ON COLUMN training_library.category" in sql
+    assert "COMMENT ON COLUMN training_library.movement_pattern" in sql
+    assert "DROP CONSTRAINT IF EXISTS ck_training_library_category" in sql
+    assert "DROP CONSTRAINT IF EXISTS ck_training_library_movement_pattern" in sql
+    assert "'拉伸', '活动度', '放松'" in sql
 
 
 def test_templates_navigation_and_static_assets():
@@ -621,13 +640,17 @@ def test_templates_navigation_and_static_assets():
     assert 'id="tlTabs"' in desktop and 'data-scope="all"' in desktop
     assert 'data-scope="favorites"' in desktop and 'data-scope="mine"' in desktop
     assert 'id="tlDetailFav"' in desktop and 'id="tlDetailToggle"' in desktop
+    assert 'id="tlCategory"' not in desktop and 'name="category"' not in desktop
+    assert "部位与分类" not in desktop
     mobile = (ROOT / "app" / "templates" / "mobile" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/training_library.css" in mobile
     assert "/static/css/" not in mobile
     assert 'id="tlPager"' in mobile and 'id="tlLoadMore"' in mobile and 'id="tlEquipment"' in mobile
     assert 'id="tlEquipmentBtn"' in mobile and 'id="tlEquipmentMenu"' in mobile
     assert 'id="tlTabs"' in mobile and 'data-scope="mine"' in mobile and 'id="tlDetailFav"' in mobile
+    assert 'id="tlCategory"' not in mobile and 'name="category"' not in mobile
     js = (ROOT / "app" / "static" / "js" / "training_library.js").read_text(encoding="utf-8")
+    assert "tlCategory" not in js and "categories" not in js
     assert "page_size" in js and "state.pageSize" in js and "refreshLoaded" in js and "tlLoadMore" in js
     assert "equipment_types" in js and "tlEquipmentBtn" in js and "params.append('equipment'" in js
     assert "params.set('scope'" in js and "favorited" in js and "is_official" in js
@@ -641,11 +664,14 @@ def test_templates_navigation_and_static_assets():
     assert "/static/js/system_training_library.js" in admin_desktop
     assert 'id="stlImageInput"' in admin_desktop and 'id="stlFormImages"' in admin_desktop
     assert 'id="stlAddBtn"' in admin_desktop and 'id="stlBody"' in admin_desktop
+    assert 'id="stlCategory"' not in admin_desktop and 'name="category"' not in admin_desktop
     admin_mobile = (ROOT / "app" / "templates" / "mobile" / "system" / "training_library.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/system_training_library.css" in admin_mobile
     assert "/static/css/" not in admin_mobile
     assert 'id="stlImageInput"' in admin_mobile and 'id="stlTabs"' not in admin_mobile
+    assert 'id="stlCategory"' not in admin_mobile and 'name="category"' not in admin_mobile
     admin_js = (ROOT / "app" / "static" / "js" / "system_training_library.js").read_text(encoding="utf-8")
+    assert "stlCategory" not in admin_js and "categories" not in admin_js
     assert "/api/system/training-library" in admin_js and "postMultipart" in admin_js
     assert "MAX_IMAGES" in admin_js and "data-img-action" in admin_js
     admin_mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "system_training_library.css").read_text(encoding="utf-8")
@@ -659,4 +685,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/system_training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v42" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v43" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

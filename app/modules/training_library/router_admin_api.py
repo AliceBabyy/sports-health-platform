@@ -25,19 +25,17 @@ router = APIRouter(
 def list_official_items(
     q: str = Query("", max_length=80),
     body_part: str = Query("", max_length=16),
-    category: str = Query("", max_length=16),
     movement_pattern: str = Query("", max_length=16),
     equipment: list[str] | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
     db: Session = Depends(get_db),
 ):
-    """管理员列出官方动作：支持关键词、部位、分类、动作模式、器械类型多选。"""
+    """管理员列出官方动作：支持关键词、部位、动作模式、器械类型多选。"""
     return service.admin_list_items(
         db,
         q=q,
         body_part=body_part,
-        category=category,
         movement_pattern=movement_pattern,
         equipment=equipment,
         page=page,

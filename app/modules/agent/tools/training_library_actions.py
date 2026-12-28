@@ -63,7 +63,6 @@ async def _create_training_library_item(
     name: str,
     body_part: str,
     alias: str = "",
-    category: str = "力量",
     movement_pattern: str = "",
     target_muscles: str = "",
     equipment: str = "",
@@ -80,7 +79,6 @@ async def _create_training_library_item(
         payload = TrainingLibraryCreate(
             name=name,
             alias=alias,
-            category=category,
             body_part=body_part,
             movement_pattern=movement_pattern,
             target_muscles=target_muscles,
@@ -113,7 +111,7 @@ create_training_library_item_tool = StructuredTool.from_function(
     description=(
         "在当前用户的「我的自定义动作」中新建一个动作。只在用户明确要求把某个动作加入自己的动作库时调用；"
         "先用 get_training_library 检查是否已有同名动作，避免重复。"
-        "name 和 body_part 必填；category 为 力量 / 拉伸与灵活性（默认 力量）；movement_pattern 可空；"
+        "name 和 body_part 必填；动作库仅保留力量训练动作，分类固定为力量；movement_pattern 可空；"
         "按用户给出的内容填写 alias / target_muscles / equipment / steps / cues / common_mistakes / "
         "alternatives / notes，缺失的不要编造；enabled 默认 true。"
         "不要传 user_id、source、表名或 SQL；返回 status=created 才表示保存成功。"
@@ -126,7 +124,6 @@ async def _update_training_library_item(
     item_id: int,
     name: str | None = None,
     alias: str | None = None,
-    category: str | None = None,
     body_part: str | None = None,
     movement_pattern: str | None = None,
     target_muscles: str | None = None,
@@ -146,7 +143,6 @@ async def _update_training_library_item(
         for key, value in {
             "name": name,
             "alias": alias,
-            "category": category,
             "body_part": body_part,
             "movement_pattern": movement_pattern,
             "target_muscles": target_muscles,

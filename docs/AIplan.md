@@ -72,6 +72,7 @@ AI 能力分为两种运行方式：
 | V2.87 职责拆分与维护入口收口 | 行动版角色提示词只留职责路由（计划连续性、动作来源、同部位回看、动作轮换等计划细则统一由 `custom_fitness_plan` 技能承担）；计划技能统一取数窗口为最近 2–4 周（最长 2 个月）、补分化兜底与无 `search_knowledge` 时跳过；角色/提示词技能种子改为仅初始化缺失项，数据库（`/system/personas`、`/system/skills`）成为唯一真源 | 已实现 |
 | V2.88 custom_fitness_plan 提示词优化 | 重写计划技能提示词为纯 txt 分节文本（去掉 Markdown 表格/反引号/加粗，恢复正常换行并修正 v8 被压平成单行的问题）；统一编号结构、压缩冗余、档位与目标参数改为逐条说明，规则与工具字段保持不变 | 已实现 |
 | V2.89 健康档案专项测试独立答题页 | 健康档案测试从普通 AI 会话角色下线：`health_profile_test` 角色与 10 个专项技能在普通/角色会话、技能清单、角色与通用对话可选清单中隐藏；新增 `agent_conversations.source/profile_skill_key/profile_test_mode` 与 `POST /api/profile/health-profile/test-sessions`、`GET /profile/health-profile/test/{conversation_id}`；测试会话只装配 `ask_user` + `save_health_profile_aspect` + 当前专项 skill（提示词 `health_profile_test.v1`），答题页只渲染 `ask_user` 卡片、无底部聊天输入框，保存成功展示完成态；重新测试=清空整套重测（`retest`，保存时 `replace=True` 整体替换旧档案，`status=replaced`）；空档案卡提供「测试并填写」与「手动填写」，已填档案编辑弹窗底部加小号低调「重新测试」；手机首页底部新增健康档案整行入口并从「我的」移除；桌面端与手机端同步 | 已实现 |
+| V3.00 健身动作库仅保留力量动作 | 官方 932 条力量动作替代原 1324 条（删非力量 107 条、冷门与冗余变体）；`get_training_library` 与动作库写工具移除 `category` 参数（服务端固定力量），`options` 去掉 `categories`，标准器械 31→19 类；新增幂等清理迁移 `20261241_training_library_strength_only.sql` | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 

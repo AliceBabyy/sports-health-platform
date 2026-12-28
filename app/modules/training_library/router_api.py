@@ -23,7 +23,6 @@ def list_training_library(
     scope: str = Query("all", max_length=16),
     q: str = Query("", max_length=80),
     body_part: str = Query("", max_length=16),
-    category: str = Query("", max_length=16),
     movement_pattern: str = Query("", max_length=16),
     equipment: list[str] | None = Query(None),
     enabled: bool | None = Query(None),
@@ -32,14 +31,13 @@ def list_training_library(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """当前用户可见动作列表：支持视图（all/favorites/mine）、关键词、部位、分类、动作模式、器械与启停筛选。"""
+    """当前用户可见动作列表：支持视图（all/favorites/mine）、关键词、部位、动作模式、器械与启停筛选。"""
     return service.list_items(
         db,
         user.id,
         scope=scope,
         q=q,
         body_part=body_part,
-        category=category,
         movement_pattern=movement_pattern,
         equipment=equipment,
         enabled=enabled,

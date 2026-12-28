@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228f">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228g">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -298,38 +298,54 @@
       <button type="button" class="diet-x" id="dietSupplementClose" aria-label="关闭">×</button>
     </div>
     <form id="dietSupplementForm" class="diet-step diet-supplement-form" autocomplete="off">
-      <div class="diet-supplement-picker" id="dietSupplementPickerWrap">
-        <div class="diet-field-label">常用补剂</div>
-        <input class="input diet-search-input" id="dietSupplementSearch" type="search" maxlength="60" autocomplete="off" placeholder="搜索补剂：名称或分类，如 镁、肌酸、维生素 D3" aria-label="搜索常用补剂">
-        <div class="diet-search-results diet-supplement-picker-list" id="dietSupplementPicker"></div>
+      <div id="dietSupplementStepPick">
+        <div class="diet-supplement-picker" id="dietSupplementPickerWrap">
+          <div class="diet-field-label">常用补剂</div>
+          <input class="input diet-search-input" id="dietSupplementSearch" type="search" maxlength="60" autocomplete="off" placeholder="搜索补剂：名称或分类，如 镁、肌酸、维生素 D3" aria-label="搜索常用补剂">
+          <div class="diet-category-chips diet-supplement-cats" id="dietSupplementCategoryChips" role="group" aria-label="补剂分类"></div>
+          <div class="diet-search-results diet-supplement-picker-list" id="dietSupplementPicker"></div>
+          <div class="diet-add-foot">
+            <button type="button" class="btn btn-sm" id="dietSupplementCustomBtn">＋ 自定义添加</button>
+            <span class="diet-foot-tip">列表里没有就自己填</span>
+          </div>
+        </div>
       </div>
-      <div class="diet-custom-form">
-        <label class="diet-field diet-full">
-          <span>名称 *</span>
-          <input class="input" id="dietSupplementName" name="name" maxlength="60" required placeholder="如：镁、肌酸、维生素 D3">
-        </label>
-        <label class="diet-field">
-          <span>剂量 *</span>
-          <input class="input" id="dietSupplementAmount" name="amount" type="number" inputmode="decimal" min="0.01" max="100000" step="0.01" required placeholder="如：240">
-        </label>
-        <label class="diet-field">
-          <span>单位 *</span>
-          <select class="select" id="dietSupplementUnit" name="unit">
-            <option value="mg">mg</option>
-            <option value="g">g</option>
-            <option value="μg">μg</option>
-            <option value="IU">IU</option>
-            <option value="mL">mL</option>
-            <option value="粒">粒</option>
-            <option value="片">片</option>
-            <option value="袋">袋</option>
-            <option value="勺">勺</option>
-          </select>
-        </label>
-        <div class="diet-form-hint diet-supplement-date-hint" id="dietSupplementDateHint"></div>
-        <div class="modal-actions">
-          <button type="button" class="btn" id="dietSupplementCancel">取消</button>
-          <button type="submit" class="btn btn-primary" id="dietSupplementSubmit">保存记录</button>
+      <div id="dietSupplementStepForm" hidden>
+        <button type="button" class="diet-step-back" id="dietSupplementBack">‹ 重新选择补剂</button>
+        <div class="diet-food-head diet-supplement-head-info">
+          <div>
+            <div class="diet-food-name" id="dietSupplementFormTitle">营养素 / 补剂</div>
+            <div class="diet-food-sub" id="dietSupplementFormSub"></div>
+          </div>
+        </div>
+        <div class="diet-custom-form">
+          <label class="diet-field diet-full">
+            <span>名称 *</span>
+            <input class="input" id="dietSupplementName" name="name" maxlength="60" required placeholder="如：镁、肌酸、维生素 D3">
+          </label>
+          <label class="diet-field">
+            <span>剂量 *</span>
+            <input class="input" id="dietSupplementAmount" name="amount" type="number" inputmode="decimal" min="0.01" max="100000" step="0.01" required placeholder="如：240">
+          </label>
+          <label class="diet-field">
+            <span>单位 *</span>
+            <select class="select" id="dietSupplementUnit" name="unit">
+              <option value="mg">mg</option>
+              <option value="g">g</option>
+              <option value="μg">μg</option>
+              <option value="IU">IU</option>
+              <option value="mL">mL</option>
+              <option value="粒">粒</option>
+              <option value="片">片</option>
+              <option value="袋">袋</option>
+              <option value="勺">勺</option>
+            </select>
+          </label>
+          <div class="diet-form-hint diet-supplement-date-hint" id="dietSupplementDateHint"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn" id="dietSupplementCancel">取消</button>
+            <button type="submit" class="btn btn-primary" id="dietSupplementSubmit">保存记录</button>
+          </div>
         </div>
       </div>
     </form>
@@ -337,6 +353,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261228e"></script>
+<script src="/static/js/diet.js?v=20261228f"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261226c"></script>
 {% endblock %}

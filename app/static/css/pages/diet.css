@@ -342,10 +342,13 @@
 .diet-supplement-dose strong { font-size: 14px; font-weight: 600; }
 .diet-supplement-dose em { margin-left: 3px; font-style: normal; font-size: 12px; color: var(--muted); }
 .diet-supplement-picker[hidden] { display: none !important; }
+.diet-supplement-form [hidden] { display: none !important; }
 .diet-supplement-picker { margin-bottom: 4px; }
-.diet-supplement-picker .diet-search-input { margin-bottom: 8px; }
-.diet-supplement-picker-list { min-height: 150px; max-height: 260px; }
+.diet-supplement-picker .diet-search-input { margin-bottom: 0; }
+.diet-supplement-cats { margin: 10px 0 8px; }
+.diet-supplement-picker-list { min-height: 180px; max-height: 320px; }
 .diet-supplement-group-title { position: sticky; top: 0; z-index: 1; padding: 7px 12px 6px; background: #f7f8f8; border-bottom: 1px solid var(--line-soft); font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
 .diet-supplement-option-row.is-active { background: var(--mint-soft); }
 .diet-supplement-option-row.is-active .diet-result-name { color: var(--mint-deep); font-weight: 600; }
+.diet-supplement-head-info { margin-bottom: 12px; }
 .diet-supplement-date-hint { margin-top: 2px; }

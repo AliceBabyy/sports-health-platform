@@ -415,9 +415,12 @@ body.mobile-view .modal.diet-goal-ask::before { display: none !important; }
 .mobile-view .diet-supplement-dose em { font-size: 12px; color: #9aa1a4; }
 .mobile-view .diet-supplement-item .diet-item-actions { width: 100%; justify-content: flex-end; gap: 6px; margin-top: -2px; }
 .mobile-view .diet-supplement-picker[hidden] { display: none !important; }
+.mobile-view .diet-supplement-form [hidden] { display: none !important; }
 .mobile-view .diet-supplement-picker { margin-bottom: 4px; }
-.mobile-view .diet-supplement-picker .diet-search-input { margin-bottom: 8px; }
-.mobile-view .diet-supplement-picker-list { min-height: 140px; max-height: min(240px, 32dvh); }
+.mobile-view .diet-supplement-picker .diet-search-input { margin-bottom: 0; }
+.mobile-view .diet-supplement-cats { margin: 10px 0 8px; }
+.mobile-view .diet-supplement-picker-list { min-height: 180px; max-height: 44dvh; }
 .mobile-view .diet-supplement-group-title { position: sticky; top: 0; z-index: 1; padding: 8px 10px 6px; background: #f1f4f4; border-bottom: 1px solid #e7ebec; font-size: 12px; font-weight: 600; color: #8f989c; letter-spacing: .02em; }
 .mobile-view .diet-supplement-option-row.is-active { background: var(--m-accent-soft); }
+.mobile-view .diet-supplement-head-info { margin-bottom: 10px; }
 .mobile-view .diet-supplement-date-hint { margin-top: 2px; }

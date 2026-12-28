@@ -1054,6 +1054,9 @@ def test_templates_navigation_and_static_assets():
                    'id="dietMealDetailModal"', 'id="dietMealDetailClose"', 'id="dietMealDetailBody"',
                    'id="dietSupplementCard"', 'id="dietSupplementList"', 'id="dietSupplementCount"',
                    'id="dietSupplementAddBtn"', 'id="dietSupplementModal"', 'id="dietSupplementForm"',
+                   'id="dietSupplementStepPick"', 'id="dietSupplementCategoryChips"', 'id="dietSupplementCustomBtn"',
+                   'id="dietSupplementStepForm"', 'id="dietSupplementBack"', 'id="dietSupplementFormTitle"',
+                   'id="dietSupplementFormSub"', '＋ 自定义添加', '列表里没有就自己填',
                    'id="dietSupplementPicker"', 'id="dietSupplementSearch"', 'id="dietSupplementName"',
                    'id="dietSupplementAmount"', 'id="dietSupplementUnit"', 'id="dietSupplementDateHint"',
                    'class="diet-search-results diet-supplement-picker-list"', 'class="diet-custom-form"', '保存记录', 'id="dietSupplementClose"',
@@ -1101,7 +1104,12 @@ def test_templates_navigation_and_static_assets():
                    "/api/diet/supplements", "renderSupplements", "renderSupplementPicker",
                    "openSupplementModal", "saveSupplement", "deleteSupplement",
                    "toggleSupplementFavorite", "is_favorited", "data-sup-fav",
-                   "dietSupplementSearch", "supplementPickerQuery", "diet-result-add", "diet-result-kcal",
+                   "dietSupplementSearch", "supplementPickerQuery", "supplementPickerCategory",
+                   "renderSupplementCategoryChips", "supplementCategories", "SUPPLEMENT_CATEGORY_ORDER",
+                   "dietSupplementCategoryChips", "dietSupplementCustomBtn", "dietSupplementBack",
+                   "openSupplementCustomForm", "backToSupplementPicker", "showSupplementStep", "updateSupplementFormHead",
+                   "dietSupplementStepPick", "dietSupplementStepForm", "data-sup-category",
+                   "diet-result-add", "diet-result-kcal", "自定义添加",
                    "data-sup-option", "data-sup-edit", "data-sup-del",
                    "diet-supplement-group-title", "diet-supplement-option-row",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
@@ -1118,9 +1126,13 @@ def test_templates_navigation_and_static_assets():
                      ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
                      ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
                      ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
-                     ".diet-supplement-option-row", ".diet-supplement-group-title"):
+                     ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-cats",
+                     ".diet-supplement-head-info"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    # 防误触：补剂弹窗和餐次详情弹窗不通过点击遮罩关闭，只能点关闭/取消按钮
+    assert "e.target === $('dietSupplementModal')" not in js
+    assert "detailMask" not in js
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑
     mobile_css = (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     assert "width: clamp(156px, 48vw, 184px)" in mobile_css

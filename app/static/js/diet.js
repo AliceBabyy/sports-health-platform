@@ -49,6 +49,8 @@
     supplementEditing: null,
     supplementPickerId: null,
     supplementPickerQuery: '',
+    supplementPickerCategory: 'all',
+    supplementCustom: false,
     supplementFavBusy: {}
   };
 
@@ -285,34 +287,84 @@
     listEl.innerHTML = html;
   }
 
+  var SUPPLEMENT_CATEGORY_ORDER = ['维生素', '矿物质', '运动补剂', '其他'];
+
+  function supplementCategories() {
+    var seen = {};
+    var list = [];
+    supplementCatalog().forEach(function (item) {
+      var category = item.category || '其他';
+      if (!seen[category]) {
+        seen[category] = true;
+        list.push(category);
+      }
+    });
+    list.sort(function (a, b) {
+      var ia = SUPPLEMENT_CATEGORY_ORDER.indexOf(a);
+      var ib = SUPPLEMENT_CATEGORY_ORDER.indexOf(b);
+      if (ia < 0) ia = 99;
+      if (ib < 0) ib = 99;
+      return ia - ib || a.localeCompare(b);
+    });
+    return list;
+  }
+
+  function renderSupplementCategoryChips() {
+    var el = $('dietSupplementCategoryChips');
+    if (!el) return;
+    var current = state.supplementPickerCategory || 'all';
+    var html = '<button type="button" class="diet-chip' + (current === 'all' ? ' is-active' : '') +
+      '" data-sup-category="all">全部</button>';
+    supplementCategories().forEach(function (category) {
+      html += '<button type="button" class="diet-chip' + (current === category ? ' is-active' : '') +
+        '" data-sup-category="' + esc(category) + '">' + esc(category) + '</button>';
+    });
+    html += '<button type="button" class="diet-chip diet-chip-favorite' + (current === 'favorite' ? ' is-active' : '') +
+      '" data-sup-category="favorite">★ 我的收藏</button>';
+    el.innerHTML = html;
+  }
+
   function renderSupplementPicker(keepScroll) {
     var el = $('dietSupplementPicker');
     if (!el) return;
     var keepTop = keepScroll ? el.scrollTop : 0;
     var all = supplementCatalog();
-    if (!all.length) {
-      el.innerHTML = '<div class="diet-results-empty">暂无预置补剂，可直接在下方填写名称、剂量和单位。</div>';
-      return;
-    }
+    var category = state.supplementPickerCategory || 'all';
     var q = String(state.supplementPickerQuery || '').trim().toLowerCase();
     var list = all.filter(function (item) {
+      var itemCategory = item.category || '其他';
+      if (category === 'favorite') {
+        if (!item.is_favorited) return false;
+      } else if (category !== 'all' && itemCategory !== category) {
+        return false;
+      }
       if (!q) return true;
       return String(item.name || '').toLowerCase().indexOf(q) >= 0 ||
-        String(item.category || '').toLowerCase().indexOf(q) >= 0;
+        String(itemCategory).toLowerCase().indexOf(q) >= 0;
     });
     if (!list.length) {
-      el.innerHTML = '<div class="diet-results-empty">没有匹配的常用补剂，可直接在下方填写名称、剂量和单位。</div>';
+      var emptyText;
+      if (q) {
+        emptyText = '没有匹配的常用补剂，可点击下方「＋ 自定义添加」。';
+      } else if (category === 'favorite') {
+        emptyText = '还没有收藏常用补剂，点击列表右侧星标即可收藏。';
+      } else if (!all.length) {
+        emptyText = '暂无预置补剂，可点击下方「＋ 自定义添加」。';
+      } else {
+        emptyText = '这个分类下暂无预置补剂，可点击下方「＋ 自定义添加」。';
+      }
+      el.innerHTML = '<div class="diet-results-empty">' + emptyText + '</div>';
       return;
     }
     var groups = [];
     var groupMap = {};
     list.forEach(function (item) {
-      var category = item.category || '其他';
-      if (!groupMap[category]) {
-        groupMap[category] = { name: category, items: [] };
-        groups.push(groupMap[category]);
+      var groupName = item.category || '其他';
+      if (!groupMap[groupName]) {
+        groupMap[groupName] = { name: groupName, items: [] };
+        groups.push(groupMap[groupName]);
       }
-      groupMap[category].items.push(item);
+      groupMap[groupName].items.push(item);
     });
     var html = '';
     groups.forEach(function (group) {
@@ -361,40 +413,111 @@
     }
   }
 
+  function showSupplementStep(step) {
+    $('dietSupplementStepPick').hidden = step !== 'pick';
+    $('dietSupplementStepForm').hidden = step !== 'form';
+  }
+
+  function updateSupplementFormHead() {
+    var titleEl = $('dietSupplementFormTitle');
+    var subEl = $('dietSupplementFormSub');
+    var backBtn = $('dietSupplementBack');
+    var modalTitle = $('dietSupplementModalTitle');
+    var record = state.supplementEditing;
+    if (record) {
+      titleEl.textContent = record.name;
+      subEl.textContent = '编辑记录 · ' + dateLabel(record.record_date);
+      backBtn.hidden = true;
+      modalTitle.textContent = '编辑营养素 / 补剂';
+      return;
+    }
+    backBtn.hidden = false;
+    modalTitle.textContent = '填写补剂信息';
+    var item = state.supplementPickerId != null ? findSupplementCatalogItem(state.supplementPickerId) : null;
+    if (item && !state.supplementCustom) {
+      titleEl.textContent = item.name;
+      subEl.textContent = '默认 ' + fmtTrim(item.default_amount) + ' ' + item.unit + ' · ' + (item.category || '其他');
+      backBtn.textContent = '‹ 重新选择补剂';
+    } else {
+      titleEl.textContent = '自定义添加';
+      subEl.textContent = '填写名称、剂量和单位';
+      backBtn.textContent = '‹ 返回补剂选择';
+    }
+  }
+
+  function setSupplementDateHint(record) {
+    var hint = $('dietSupplementDateHint');
+    if (hint) hint.textContent = record ? '日期：' + dateLabel(record.record_date) : '记录日期：' + dateLabel(state.date);
+  }
+
   function openSupplementModal(record) {
     state.supplementEditing = record || null;
     state.supplementPickerId = record && record.supplement_id != null ? record.supplement_id : null;
-    $('dietSupplementModalTitle').textContent = record ? '编辑营养素 / 补剂' : '添加营养素 / 补剂';
+    state.supplementCustom = false;
+    state.supplementPickerQuery = '';
+    state.supplementPickerCategory = 'all';
+    var searchEl = $('dietSupplementSearch');
+    if (searchEl) searchEl.value = '';
     $('dietSupplementName').value = record ? record.name : '';
     $('dietSupplementAmount').value = record ? fmtTrim(record.amount) : '';
     $('dietSupplementUnit').value = record ? record.unit : 'mg';
-    var pickerWrap = $('dietSupplementPickerWrap');
-    if (pickerWrap) pickerWrap.hidden = !!record;
-    state.supplementPickerQuery = '';
-    var searchEl = $('dietSupplementSearch');
-    if (searchEl) searchEl.value = '';
-    var hint = $('dietSupplementDateHint');
-    if (hint) hint.textContent = record ? '日期：' + dateLabel(record.record_date) : '记录日期：' + dateLabel(state.date);
-    if (!record) renderSupplementPicker();
+    setSupplementDateHint(record);
+    if (record) {
+      showSupplementStep('form');
+      updateSupplementFormHead();
+    } else {
+      $('dietSupplementModalTitle').textContent = '添加营养素 / 补剂';
+      renderSupplementCategoryChips();
+      renderSupplementPicker(false);
+      showSupplementStep('pick');
+    }
     App.openModal('dietSupplementModal');
+  }
+
+  function backToSupplementPicker() {
+    state.supplementEditing = null;
+    state.supplementCustom = false;
+    $('dietSupplementModalTitle').textContent = '添加营养素 / 补剂';
+    renderSupplementCategoryChips();
+    renderSupplementPicker(true);
+    showSupplementStep('pick');
+  }
+
+  function openSupplementCustomForm() {
+    state.supplementEditing = null;
+    state.supplementPickerId = null;
+    state.supplementCustom = true;
+    $('dietSupplementName').value = '';
+    $('dietSupplementAmount').value = '';
+    $('dietSupplementUnit').value = 'mg';
+    setSupplementDateHint(null);
+    showSupplementStep('form');
+    updateSupplementFormHead();
+    $('dietSupplementName').focus();
   }
 
   function selectSupplementOption(id) {
     var item = findSupplementCatalogItem(id);
     if (!item) return;
+    state.supplementEditing = null;
     state.supplementPickerId = item.id;
+    state.supplementCustom = false;
     $('dietSupplementName').value = item.name;
     $('dietSupplementAmount').value = fmtTrim(item.default_amount);
     $('dietSupplementUnit').value = item.unit;
-    renderSupplementPicker(true);
+    setSupplementDateHint(null);
+    showSupplementStep('form');
+    updateSupplementFormHead();
   }
 
   function onSupplementNameInput() {
+    if (state.supplementEditing) return;
     if (state.supplementPickerId == null) return;
     var item = findSupplementCatalogItem(state.supplementPickerId);
     if (!item || item.name !== ($('dietSupplementName').value || '').trim()) {
       state.supplementPickerId = null;
-      renderSupplementPicker(true);
+      state.supplementCustom = true;
+      updateSupplementFormHead();
     }
   }
 
@@ -419,7 +542,7 @@
     var payload = { name: name, amount: amount, unit: unitEl.value };
     if (!editing) {
       payload.record_date = state.date;
-      if (state.supplementPickerId != null) {
+      if (state.supplementPickerId != null && !state.supplementCustom) {
         var item = findSupplementCatalogItem(state.supplementPickerId);
         if (item && item.name === name) payload.supplement_id = item.id;
       }
@@ -464,8 +587,14 @@
     $('dietSupplementAddBtn').addEventListener('click', function () { openSupplementModal(null); });
     $('dietSupplementClose').addEventListener('click', function () { App.closeModal('dietSupplementModal'); });
     $('dietSupplementCancel').addEventListener('click', function () { App.closeModal('dietSupplementModal'); });
-    $('dietSupplementModal').addEventListener('click', function (e) {
-      if (e.target === $('dietSupplementModal')) App.closeModal('dietSupplementModal');
+    $('dietSupplementCustomBtn').addEventListener('click', openSupplementCustomForm);
+    $('dietSupplementBack').addEventListener('click', backToSupplementPicker);
+    $('dietSupplementCategoryChips').addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-sup-category]');
+      if (!chip) return;
+      state.supplementPickerCategory = chip.dataset.supCategory || 'all';
+      renderSupplementCategoryChips();
+      renderSupplementPicker(false);
     });
     $('dietSupplementPicker').addEventListener('click', function (e) {
       var favBtn = e.target.closest('[data-sup-fav]');
@@ -1922,10 +2051,6 @@
     });
     var detailClose = $('dietMealDetailClose');
     if (detailClose) detailClose.addEventListener('click', function () { App.closeModal('dietMealDetailModal'); });
-    var detailMask = $('dietMealDetailModal');
-    if (detailMask) detailMask.addEventListener('click', function (e) {
-      if (e.target === detailMask) App.closeModal('dietMealDetailModal');
-    });
   }
 
   function bindHeaderEvents() {

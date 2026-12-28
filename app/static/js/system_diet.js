@@ -257,7 +257,7 @@
       (extra ? '<div class="sd-ai-extra">' + extra + '</div>' : '') +
       '<div class="sd-ai-preview-actions">' +
         '<button type="button" class="btn btn-sm" data-ai-action="cancel">取消</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" data-ai-action="accept">保存该食物</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-ai-action="accept">填入数据</button>' +
       '</div></div>';
   }
 

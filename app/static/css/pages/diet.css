@@ -20,11 +20,20 @@
 .diet-ring-track { fill: none; stroke: #edf3f1; stroke-width: 8; }
 .diet-ring-fill {
   fill: none; stroke: var(--mint); stroke-width: 8; stroke-linecap: round;
-  transition: stroke-dashoffset .55s cubic-bezier(.4, 0, .2, 1), stroke .2s ease;
+  transition: stroke-dashoffset .55s cubic-bezier(.4, 0, .2, 1), stroke .2s ease, opacity .2s ease;
 }
-.diet-kcal.is-over .diet-ring-fill { stroke: #e07a5f; }
-.diet-kcal.is-empty .diet-ring-fill { stroke: transparent; }
-.diet-ring-center { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 16px; max-width: 100%; }
+.diet-ring-track-yellow { stroke: #f6edd3; stroke-width: 5; opacity: 0; transition: opacity .2s ease; }
+.diet-ring-track-red { stroke: #fae2dc; stroke-width: 4; opacity: 0; transition: opacity .2s ease; }
+.diet-ring-fill-yellow { stroke: #e6b23a; stroke-width: 5; opacity: 0; }
+.diet-ring-fill-red { stroke: #e07a5f; stroke-width: 4; opacity: 0; }
+.diet-kcal.has-over .diet-ring-track-yellow,
+.diet-kcal.has-over .diet-ring-fill-yellow { opacity: 1; }
+.diet-kcal.has-danger .diet-ring-track-red,
+.diet-kcal.has-danger .diet-ring-fill-red { opacity: 1; }
+.diet-kcal.is-empty .diet-ring-fill,
+.diet-kcal.is-empty .diet-ring-fill-yellow,
+.diet-kcal.is-empty .diet-ring-fill-red { stroke: transparent; }
+.diet-ring-center { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 22px; max-width: 100%; }
 .diet-kcal-label { font-size: 12px; color: var(--muted); }
 .diet-kcal-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 1px; }
 .diet-kcal-num strong { font-size: 32px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -40,6 +49,7 @@
 .diet-bar i { display: block; height: 100%; border-radius: 99px; background: var(--mint, #17b3a6); transition: width .25s ease; }
 .diet-macro-fat .diet-bar i { background: #e3b867; }
 .diet-macro-carb .diet-bar i { background: #7fa7d9; }
+.diet-macro-over { margin-top: 4px; font-size: 11.5px; line-height: 1.4; color: #d99a1a; font-variant-numeric: tabular-nums; }
 
 .diet-goal-hint {
   padding: 8px 12px; border-radius: 8px; background: var(--bg-section);
@@ -51,7 +61,10 @@
 .diet-meal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 6px; }
 .diet-meal-title { font-size: 15px; font-weight: 600; color: var(--ink); }
 .diet-meal-kcal { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
-.diet-meal-add { padding: 3px 10px; font-size: 12.5px; }
+.diet-meal-head-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.diet-meal-add, .diet-meal-detail-btn { padding: 3px 10px; font-size: 12.5px; }
+.diet-meal-detail-btn { color: var(--mint-deep); border-color: #d6ebe5; background: #fff; }
+.diet-meal-detail-btn:hover { background: var(--mint-soft); border-color: var(--mint); }
 .diet-meal-empty { padding: 16px 0 10px; text-align: center; font-size: 13px; color: var(--muted); }
 
 .diet-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
@@ -134,6 +147,10 @@
 .diet-portion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .diet-gram-row, .diet-edit-meal, .diet-note-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .diet-edit-meal .select, .diet-note-row .input { flex: 1; max-width: 260px; }
+.diet-qty-controls { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.diet-unit-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg-section); }
+.diet-unit-btn { border: 0; background: transparent; min-width: 30px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--muted); cursor: pointer; }
+.diet-unit-btn.is-active { background: #fff; color: var(--mint-deep); font-weight: 600; box-shadow: 0 1px 3px rgba(27, 36, 52, .10); }
 .diet-gram-input { position: relative; display: inline-flex; align-items: center; width: 150px; }
 .diet-gram-input .input { width: 100%; padding-right: 26px; text-align: right; font-variant-numeric: tabular-nums; }
 .diet-gram-input em { position: absolute; right: 10px; font-style: normal; font-size: 12.5px; color: var(--muted); pointer-events: none; }
@@ -141,6 +158,7 @@
   margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg-section);
   min-height: 56px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px;
 }
+.diet-preview-base { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .diet-preview-kcal strong { font-size: 24px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .diet-preview-kcal span { font-size: 12.5px; color: var(--muted); }
 .diet-preview-macros { font-size: 12.5px; color: var(--text); }
@@ -260,8 +278,37 @@
 .diet-goal-ask .diet-auto-sources { max-height: 112px; overflow-y: auto; }
 .diet-goal-ask .modal-actions { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 8px; }
 
+/* 餐次详情弹窗 */
+.diet-meal-detail-modal { width: min(560px, 94vw); }
+.diet-meal-detail-head { display: flex; align-items: center; gap: 10px; padding: 14px 20px 10px; border-bottom: 1px solid var(--line-soft); }
+.diet-meal-detail-close { flex: none; width: 32px; height: 32px; border: 0; border-radius: 9px; background: var(--bg-section); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.diet-meal-detail-close:hover { background: var(--mint-soft); color: var(--mint-deep); }
+.diet-meal-detail-title { min-width: 0; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.diet-meal-detail-body { padding: 14px 20px 18px; overflow-y: auto; min-height: 0; }
+.diet-meal-detail-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg-section); margin-bottom: 12px; }
+.diet-meal-detail-sum > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.diet-meal-detail-sum span { font-size: 10.5px; color: var(--muted); }
+.diet-meal-detail-sum strong { font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.diet-meal-detail-sum em { font-size: 10px; font-style: normal; color: var(--muted); }
+.diet-meal-detail-list { display: flex; flex-direction: column; }
+.diet-meal-detail-item { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.diet-meal-detail-item:first-child { border-top: 0; padding-top: 2px; }
+.diet-meal-detail-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.diet-meal-detail-item-name { font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.diet-meal-detail-item-kcal { flex: none; font-size: 13px; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.diet-meal-detail-item-sub { margin-top: 3px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.diet-meal-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 6px; margin-top: 8px; }
+.diet-meal-detail-grid > div { display: flex; align-items: baseline; gap: 3px; padding: 6px 8px; border-radius: 8px; background: var(--bg-section); min-width: 0; }
+.diet-meal-detail-grid span { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.diet-meal-detail-grid strong { font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.diet-meal-detail-grid em { font-size: 10px; font-style: normal; color: var(--muted); }
+.diet-meal-detail-note { margin-top: 6px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.diet-meal-detail-empty { padding: 26px 0 18px; text-align: center; font-size: 13px; color: var(--muted); }
+
 /* 自定义食物：问问 AI */
 .diet-ai-box { margin-top: 10px; }
+.diet-ai-toggle-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.diet-ai-tip { font-size: 12px; line-height: 1.5; color: var(--muted); }
 .diet-ai-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid #cdeee1; border-radius: 999px; background: #f1fbf7; color: var(--mint-deep, #0f766e); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
 .diet-ai-toggle:hover, .diet-ai-toggle[aria-expanded="true"] { background: #e4f7ef; border-color: #a6e0ca; }
 .diet-ai-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid #e1f0e9; border-radius: 12px; background: #f8fcfa; }

@@ -39,6 +39,7 @@
     selectedPortionKey: '',
     unitName: '',
     unitCount: null,
+    unitMode: 'g',
     editingRecord: null,
     editingCustom: null,
     customReturn: 'search',
@@ -105,6 +106,12 @@
     var n = numOrNull(value);
     return n == null ? null : Math.round(n * 10) / 10;
   }
+  function setRingProgress(el, radius, ratio) {
+    if (!el) return;
+    var c = 2 * Math.PI * radius;
+    el.style.strokeDasharray = c.toFixed(2);
+    el.style.strokeDashoffset = (c * (1 - Math.max(0, Math.min(1, ratio)))).toFixed(2);
+  }
 
   // ---------- 当日汇总 ----------
   async function loadDaily(silent) {
@@ -133,14 +140,16 @@
     var ringBox = $('dietKcalRing');
     var ringFill = $('dietRingFill');
     if (ringFill) {
-      var ringC = 2 * Math.PI * 62;
       var kcalIn = Number(intake.energy_kcal || 0);
       var kcalTarget = effective ? Number(effective.target_kcal || 0) : 0;
-      var kcalRatio = kcalTarget > 0 ? Math.max(0, Math.min(1, kcalIn / kcalTarget)) : 0;
-      ringFill.style.strokeDasharray = ringC.toFixed(2);
-      ringFill.style.strokeDashoffset = (ringC * (1 - kcalRatio)).toFixed(2);
+      var kcalRatio = kcalTarget > 0 ? Math.max(0, kcalIn / kcalTarget) : 0;
+      setRingProgress(ringFill, 54, kcalRatio);
+      setRingProgress($('dietRingOver'), 63, kcalRatio - 1);
+      setRingProgress($('dietRingDanger'), 70, kcalRatio - 2);
       if (ringBox) {
         ringBox.classList.toggle('is-over', kcalTarget > 0 && kcalIn > kcalTarget);
+        ringBox.classList.toggle('has-over', kcalTarget > 0 && kcalIn > kcalTarget);
+        ringBox.classList.toggle('has-danger', kcalTarget > 0 && kcalIn > kcalTarget * 2);
         ringBox.classList.toggle('is-empty', !(kcalTarget > 0));
       }
     }
@@ -165,11 +174,12 @@
       var value = Number(intake[m.key] || 0);
       var target = effective ? Number(effective[m.key] || 0) : null;
       var pct = target && target > 0 ? Math.min(100, Math.round(value / target * 100)) : 0;
-      var over = target !== null && value > target;
+      var overAmount = target !== null && target > 0 && value > target ? value - target : 0;
       macroHtml += '<div class="diet-macro diet-macro-' + m.cls + '">' +
         '<div class="diet-macro-top"><span class="diet-macro-label">' + m.label + '</span>' +
         '<span class="diet-macro-value">' + fmt1(value) + (target !== null ? ' / ' + fmt1(target) + ' g' : ' g') + '</span></div>' +
         '<div class="diet-bar"><i style="width:' + pct + '%"></i></div>' +
+        (overAmount >= 0.05 ? '<div class="diet-macro-over">超出 ' + fmt1(overAmount) + ' g</div>' : '') +
         '</div>';
     });
     $('dietMacros').innerHTML = macroHtml;
@@ -193,7 +203,10 @@
       html += '<section class="card diet-meal" data-meal="' + esc(meal.meal_type) + '">';
       html += '<div class="diet-meal-head"><div class="diet-meal-title">' + esc(meal.meal_label) +
         '<span class="diet-meal-kcal">' + fmtInt(meal.energy_kcal) + ' kcal</span></div>' +
-        '<button type="button" class="btn btn-sm diet-meal-add" data-meal-add="' + esc(meal.meal_type) + '">＋ 添加</button></div>';
+        '<div class="diet-meal-head-actions">' +
+        '<button type="button" class="btn btn-sm diet-meal-detail-btn" data-meal-detail="' + esc(meal.meal_type) + '">查看详情</button>' +
+        '<button type="button" class="btn btn-sm diet-meal-add" data-meal-add="' + esc(meal.meal_type) + '">＋ 添加</button>' +
+        '</div></div>';
       if (!items.length) {
         html += '<div class="diet-meal-empty">还没有记录</div>';
       } else {
@@ -220,6 +233,61 @@
       html += '</section>';
     });
     $('dietMeals').innerHTML = html;
+  }
+
+  function openMealDetail(mealType) {
+    var meals = (state.daily && state.daily.meals) || [];
+    var meal = null;
+    for (var i = 0; i < meals.length; i++) {
+      if (String(meals[i].meal_type) === String(mealType)) { meal = meals[i]; break; }
+    }
+    if (!meal) return;
+    $('dietMealDetailTitle').textContent = (meal.meal_label || mealLabel(mealType)) + ' · 详情';
+    var items = meal.items || [];
+    var html = '<div class="diet-meal-detail-sum">' +
+      '<div class="is-kcal"><span>总热量</span><strong>' + fmtInt(meal.energy_kcal) + '</strong><em>kcal</em></div>' +
+      '<div><span>蛋白质</span><strong>' + fmt1(meal.protein_g) + '</strong><em>g</em></div>' +
+      '<div><span>脂肪</span><strong>' + fmt1(meal.fat_g) + '</strong><em>g</em></div>' +
+      '<div><span>碳水</span><strong>' + fmt1(meal.carb_g) + '</strong><em>g</em></div>' +
+      '</div>';
+    if (!items.length) {
+      html += '<div class="diet-meal-detail-empty">这一餐还没有记录</div>';
+    } else {
+      html += '<div class="diet-meal-detail-list">';
+      items.forEach(function (item) {
+        var qtyParts = [];
+        if (item.unit_name) {
+          var unitText = item.unit_name;
+          if (item.unit_count && Number(item.unit_count) !== 1) unitText += ' × ' + fmtTrim(item.unit_count);
+          qtyParts.push(unitText);
+        }
+        qtyParts.push(fmtTrim(item.amount_g) + ' g');
+        var facts = [
+          ['蛋白质', item.protein_g, 'g'],
+          ['脂肪', item.fat_g, 'g'],
+          ['碳水', item.carb_g, 'g'],
+          ['膳食纤维', item.fiber_g, 'g'],
+          ['钠', item.sodium_mg, 'mg']
+        ];
+        var cells = '';
+        facts.forEach(function (f) {
+          if (f[1] == null) return;
+          cells += '<div><span>' + f[0] + '</span><strong>' + fmt1(f[1]) + '</strong><em>' + f[2] + '</em></div>';
+        });
+        html += '<div class="diet-meal-detail-item">' +
+          '<div class="diet-meal-detail-item-head">' +
+          '<div class="diet-meal-detail-item-name">' + esc(item.food_name) + '</div>' +
+          '<div class="diet-meal-detail-item-kcal">' + fmt1(item.energy_kcal) + ' kcal</div>' +
+          '</div>' +
+          '<div class="diet-meal-detail-item-sub">' + esc(qtyParts.join(' · ')) + '</div>' +
+          (cells ? '<div class="diet-meal-detail-grid">' + cells + '</div>' : '') +
+          (item.note ? '<div class="diet-meal-detail-note">备注：' + esc(item.note) + '</div>' : '') +
+          '</div>';
+      });
+      html += '</div>';
+    }
+    $('dietMealDetailBody').innerHTML = html;
+    App.openModal('dietMealDetailModal');
   }
 
   function findRecord(id) {
@@ -283,6 +351,7 @@
     state.selectedPortionKey = '';
     state.unitName = '';
     state.unitCount = null;
+    state.unitMode = 'g';
     state.searchQ = '';
     state.browseScope = 'all';
     state.browseCategory = '';
@@ -306,6 +375,7 @@
     state.addMeal = rec.meal_type;
     state.unitName = rec.unit_name || '';
     state.unitCount = rec.unit_count || null;
+    state.unitMode = 'g';
     state.selectedPortionKey = '';
     state.customReturn = 'portion';
     App.openModal('dietAddModal');
@@ -349,8 +419,101 @@
     $('dietEditMealSelect').value = state.editingRecord.meal_type;
   }
 
+  function getBasePortion() {
+    if (state.selectedPortionKey === '') return null;
+    var idx = Number(state.selectedPortionKey);
+    if (!isFinite(idx) || idx < 0 || idx >= state.portions.length) return null;
+    return state.portions[idx] || null;
+  }
+
+  function gramsFromInput() {
+    var raw = Number($('dietGramInput').value);
+    if (!isFinite(raw) || raw <= 0) return null;
+    if (state.unitMode === 'portion') {
+      var base = getBasePortion();
+      if (!base) return null;
+      return Math.round(raw * Number(base.grams || 100) * 10) / 10;
+    }
+    return raw;
+  }
+
+  function renderUnitSwitch() {
+    var wrap = $('dietUnitSwitch');
+    if (wrap) {
+      var btns = wrap.querySelectorAll('[data-unit-mode]');
+      for (var i = 0; i < btns.length; i++) {
+        var active = btns[i].dataset.unitMode === state.unitMode;
+        btns[i].classList.toggle('is-active', active);
+        btns[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+    var isPortion = state.unitMode === 'portion';
+    if ($('dietQtyLabel')) $('dietQtyLabel').textContent = isPortion ? '份数' : '克数（可食部）';
+    if ($('dietQtyUnit')) $('dietQtyUnit').textContent = isPortion ? '份' : 'g';
+  }
+
+  function switchUnitMode(mode) {
+    if (mode !== 'g' && mode !== 'portion') return;
+    if (mode === state.unitMode) return;
+    var raw = Number($('dietGramInput').value);
+    var grams = gramsFromInput();
+    if (mode === 'portion') {
+      var curBase = getBasePortion();
+      var base = curBase;
+      var isDefaultSynthetic = curBase && curBase.id == null && curBase.unit_name === '100 克';
+      if (!base || isDefaultSynthetic) {
+        var preferredIdx = -1;
+        for (var i = 0; i < state.portions.length; i++) {
+          if (state.portions[i].id != null) { preferredIdx = i; break; }
+        }
+        if (preferredIdx >= 0) {
+          base = state.portions[preferredIdx];
+          state.selectedPortionKey = String(preferredIdx);
+          if (isDefaultSynthetic && raw === 100) {
+            state.unitMode = 'portion';
+            renderUnitSwitch();
+            state.unitName = base.unit_name;
+            state.unitCount = 1;
+            $('dietGramInput').value = '1';
+            renderPortionChips();
+            updatePortionPreview();
+            return;
+          }
+        } else if (!base && state.portions.length) {
+          state.selectedPortionKey = '0';
+          base = state.portions[0];
+        }
+      }
+      state.unitMode = 'portion';
+      renderUnitSwitch();
+      if (base) {
+        state.unitName = base.unit_name;
+        var count = (grams && isFinite(grams) && grams > 0) ? (Math.round(grams / Number(base.grams || 100) * 100) / 100) : 1;
+        if (!isFinite(count) || count <= 0) count = 1;
+        state.unitCount = count;
+        $('dietGramInput').value = fmtTrim(count);
+      } else {
+        state.unitName = '';
+        state.unitCount = null;
+        $('dietGramInput').value = '';
+      }
+    } else {
+      state.unitMode = 'g';
+      state.selectedPortionKey = '';
+      state.unitName = '';
+      state.unitCount = null;
+      if (grams && isFinite(grams)) $('dietGramInput').value = fmtTrim(Math.round(grams * 10) / 10);
+      else if (raw > 0 && isFinite(raw)) $('dietGramInput').value = fmtTrim(raw);
+      renderUnitSwitch();
+    }
+    renderPortionChips();
+    updatePortionPreview();
+  }
+
   function applyFoodToPortion(food, presetGrams, presetUnit, presetCount) {
     state.selectedFood = food;
+    state.unitMode = 'g';
+    state.selectedPortionKey = '';
     var portions = (food.portions || []).slice();
     if (!portions.some(function (p) { return p.unit_name === '100 克'; })) {
       portions = [{ id: null, unit_name: '100 克', grams: 100 }].concat(portions);
@@ -365,24 +528,45 @@
     $('dietPortionPer100').textContent = subParts.join(' · ');
     $('dietEditCustomBtn').hidden = !food.editable;
 
-    var matchedPortion = null;
-    if (presetGrams != null && presetUnit) {
-      for (var i = 0; i < portions.length; i++) {
-        if (portions[i].unit_name === presetUnit && Number(portions[i].grams) === Number(presetGrams)) {
-          matchedPortion = portions[i];
-          state.selectedPortionKey = String(i);
-          break;
-        }
-      }
-    }
     if (presetGrams == null) {
-      // 新记录：默认选第一个常用份量
+      // 新记录：默认克数模式，默认选第一个常用份量
       state.selectedPortionKey = '0';
       var first = portions[0];
       $('dietGramInput').value = first ? fmtTrim(first.grams) : '100';
       state.unitName = first ? first.unit_name : '';
       state.unitCount = first ? 1 : null;
+    } else if (presetUnit && presetCount != null && Number(presetCount) > 0 &&
+               (presetUnit !== '100 克' || Number(presetCount) !== 1)) {
+      // 编辑由「份」模式保存的记录：还原为份数
+      var perCount = Number(presetGrams) / Number(presetCount);
+      var matchedByCount = false;
+      for (var i = 0; i < portions.length; i++) {
+        if (portions[i].unit_name === presetUnit && Math.abs(Number(portions[i].grams) - perCount) < 0.06) {
+          state.unitMode = 'portion';
+          state.selectedPortionKey = String(i);
+          state.unitName = portions[i].unit_name;
+          state.unitCount = Number(presetCount);
+          $('dietGramInput').value = fmtTrim(presetCount);
+          matchedByCount = true;
+          break;
+        }
+      }
+      if (!matchedByCount) {
+        state.unitName = presetUnit || '';
+        state.unitCount = presetCount || null;
+        $('dietGramInput').value = fmtTrim(presetGrams);
+      }
     } else {
+      var matchedPortion = null;
+      if (presetUnit) {
+        for (var j = 0; j < portions.length; j++) {
+          if (portions[j].unit_name === presetUnit && Number(portions[j].grams) === Number(presetGrams)) {
+            matchedPortion = portions[j];
+            state.selectedPortionKey = String(j);
+            break;
+          }
+        }
+      }
       if (!matchedPortion) {
         state.selectedPortionKey = '';
         state.unitName = presetUnit || '';
@@ -390,6 +574,7 @@
       }
       $('dietGramInput').value = fmtTrim(presetGrams);
     }
+    renderUnitSwitch();
     renderPortionChips();
     updatePortionPreview();
   }
@@ -408,13 +593,21 @@
     var food = state.selectedFood;
     var el = $('dietPortionPreview');
     if (!food) { el.innerHTML = ''; return; }
-    var grams = Number($('dietGramInput').value);
-    if (!isFinite(grams) || grams <= 0) {
-      el.innerHTML = '<span class="diet-preview-empty">输入克数查看换算结果</span>';
+    var isPortion = state.unitMode === 'portion';
+    var raw = Number($('dietGramInput').value);
+    var grams = gramsFromInput();
+    var base = isPortion ? getBasePortion() : null;
+    var baseHtml = '';
+    if (isPortion && base) {
+      baseHtml = '<div class="diet-preview-base">1 份 = ' + esc(base.unit_name) + '（' + fmtTrim(base.grams) + ' g）</div>';
+    }
+    if (!isFinite(raw) || raw <= 0 || grams == null || !isFinite(grams) || grams <= 0) {
+      el.innerHTML = baseHtml + '<span class="diet-preview-empty">' +
+        (isPortion ? (base ? '输入份数查看换算结果' : '请选择常用份量') : '输入克数查看换算结果') + '</span>';
       return;
     }
     var ratio = grams / 100;
-    el.innerHTML =
+    el.innerHTML = baseHtml +
       '<div class="diet-preview-kcal"><strong>' + fmtInt(Number(food.energy_kcal || 0) * ratio) + '</strong><span> kcal</span></div>' +
       '<div class="diet-preview-macros">蛋白质 ' + fmt1(Number(food.protein_g || 0) * ratio) + ' g · 脂肪 ' +
       fmt1(Number(food.fat_g || 0) * ratio) + ' g · 碳水 ' + fmt1(Number(food.carb_g || 0) * ratio) + ' g</div>';
@@ -426,24 +619,53 @@
     state.selectedPortionKey = String(idx);
     state.unitName = p.unit_name;
     state.unitCount = 1;
-    $('dietGramInput').value = fmtTrim(p.grams);
+    if (state.unitMode === 'portion') {
+      $('dietGramInput').value = '1';
+    } else {
+      $('dietGramInput').value = fmtTrim(p.grams);
+    }
     renderPortionChips();
     updatePortionPreview();
   }
 
   function onGramInput() {
-    state.selectedPortionKey = '';
-    state.unitName = '';
-    state.unitCount = null;
+    if (state.unitMode === 'portion') {
+      var base = getBasePortion();
+      var count = Number($('dietGramInput').value);
+      state.unitName = base ? base.unit_name : '';
+      state.unitCount = base && isFinite(count) && count > 0 ? Math.round(count * 100) / 100 : null;
+    } else {
+      state.selectedPortionKey = '';
+      state.unitName = '';
+      state.unitCount = null;
+    }
     renderPortionChips();
     updatePortionPreview();
   }
 
   async function saveRecord() {
-    var grams = Number($('dietGramInput').value);
-    if (!isFinite(grams) || grams < 0.1 || grams > 5000) {
-      App.toast('请填写 0.1~5000 克之间的食用量', true);
-      return;
+    var raw = Number($('dietGramInput').value);
+    var grams = gramsFromInput();
+    if (state.unitMode === 'portion') {
+      if (!isFinite(raw) || raw < 0.1 || raw > 999) {
+        App.toast('请填写 0.1~999 份之间的份数', true);
+        return;
+      }
+      var base = getBasePortion();
+      if (!base) { App.toast('请先选择常用份量', true); return; }
+      if (grams == null || !isFinite(grams) || grams < 0.1 || grams > 5000) {
+        App.toast('换算后的食用量需在 0.1~5000 克之间', true);
+        return;
+      }
+      grams = Math.round(grams * 10) / 10;
+      state.unitName = base.unit_name;
+      state.unitCount = Math.round(raw * 100) / 100;
+    } else {
+      if (!isFinite(grams) || grams < 0.1 || grams > 5000) {
+        App.toast('请填写 0.1~5000 克之间的食用量', true);
+        return;
+      }
+      grams = Math.round(grams * 10) / 10;
     }
     var note = String($('dietNoteInput').value || '').trim();
     var mealType = state.addMeal;
@@ -722,7 +944,7 @@
       (extra ? '<div class="diet-ai-extra">' + extra + '</div>' : '') +
       '<div class="diet-ai-preview-actions">' +
       '<button type="button" class="btn btn-sm" data-ai-action="cancel">取消</button>' +
-      '<button type="button" class="btn btn-sm btn-primary" data-ai-action="accept">保存该食物</button>' +
+      '<button type="button" class="btn btn-sm btn-primary" data-ai-action="accept">填入数据</button>' +
       '</div></div>';
   }
 
@@ -865,11 +1087,13 @@
       if (state.editingCustom) {
         var updated = await App.api('/api/diet/foods/' + state.editingCustom.id, { method: 'PUT', body: payload });
         App.toast('已保存自定义食物');
-        var keepGrams = numOrNull($('dietGramInput').value);
+        var keepGrams = gramsFromInput();
         var keepUnit = state.unitName;
         var keepCount = state.unitCount;
+        var keepMode = state.unitMode;
         state.editingCustom = null;
         applyFoodToPortion(updated, keepGrams || null, keepUnit, keepCount);
+        if (keepMode === 'g' && state.unitMode !== 'g') switchUnitMode('g');
         $('dietNoteInput').value = state.editingRecord ? ($('dietNoteInput').value || '') : '';
         renderEditMealRow();
         setStep('portion');
@@ -1473,12 +1697,20 @@
     // ---------- 事件绑定 ----------
   function bindRootEvents() {
     root.addEventListener('click', function (e) {
+      var detailBtn = e.target.closest('[data-meal-detail]');
+      if (detailBtn) { openMealDetail(detailBtn.dataset.mealDetail); return; }
       var addBtn = e.target.closest('[data-meal-add]');
       if (addBtn) { openAdd(addBtn.dataset.mealAdd); return; }
       var editBtn = e.target.closest('[data-rec-edit]');
       if (editBtn) { openEdit(editBtn.dataset.recEdit); return; }
       var delBtn = e.target.closest('[data-rec-del]');
       if (delBtn) { deleteRecord(delBtn.dataset.recDel); return; }
+    });
+    var detailClose = $('dietMealDetailClose');
+    if (detailClose) detailClose.addEventListener('click', function () { App.closeModal('dietMealDetailModal'); });
+    var detailMask = $('dietMealDetailModal');
+    if (detailMask) detailMask.addEventListener('click', function (e) {
+      if (e.target === detailMask) App.closeModal('dietMealDetailModal');
     });
   }
 
@@ -1571,6 +1803,14 @@
       if (!chip) return;
       selectPortion(Number(chip.dataset.portion));
     });
+    var unitSwitch = $('dietUnitSwitch');
+    if (unitSwitch) {
+      unitSwitch.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-unit-mode]');
+        if (!btn) return;
+        switchUnitMode(btn.dataset.unitMode);
+      });
+    }
     $('dietGramInput').addEventListener('input', onGramInput);
     $('dietSaveRecordBtn').addEventListener('click', saveRecord);
     $('dietEditCustomBtn').addEventListener('click', function () {

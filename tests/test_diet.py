@@ -1043,7 +1043,10 @@ def test_templates_navigation_and_static_assets():
                    'id="dietGoalAskMask"', 'id="dietGoalAskBody"', 'id="dietGoalAskUse"', 'id="dietGoalAskEdit"',
                    'data-goal-choice="auto"', 'data-goal-choice="manual"',
                    'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"',
-                   'id="dietKcalRing"', 'id="dietRingFill"', 'class="diet-ring-track"'):
+                   'id="dietKcalRing"', 'id="dietRingFill"', 'id="dietRingOver"', 'id="dietRingDanger"', 'class="diet-ring-track"',
+                   'id="dietUnitSwitch"', 'id="dietQtyLabel"', 'id="dietQtyUnit"', 'data-unit-mode="g"', 'data-unit-mode="portion"',
+                   'id="dietMealDetailModal"', 'id="dietMealDetailClose"', 'id="dietMealDetailBody"',
+                   'class="diet-ai-tip"', '不知道想添加食物的热量是多少？问问AI吧~'):
         assert marker in desktop and marker in mobile
     # 自定义食物 7 个数值字段均支持 1 位小数（常用份量克数不能是 step=1 / min=0.1，否则整数 120 会被浏览器判非法）
     serving_input = 'name="serving_grams" type="number" inputmode="decimal" min="0" max="5000" step="0.1"'
@@ -1076,7 +1079,8 @@ def test_templates_navigation_and_static_assets():
                    "scheduleGoalAsk", "GOAL_STATS_PAUSE_MS", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
                    "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
-                   "dietAiToggle", "dietAiInput", "dietAiResult", "保存该食物",
+                   "dietAiToggle", "dietAiInput", "dietAiResult", "填入数据",
+                   "openMealDetail", "data-meal-detail", "switchUnitMode", "gramsFromInput", "diet-macro-over", "超出 ",
                    "fitAiInput", "compositionend", "e.ctrlKey", "resetAiInputBox",
                    "toggleFavorite", "favoriteCount", "data-fav", "diet-result-fav",
                    'data-scope="favorite"', "我的收藏", "/favorite",
@@ -1089,7 +1093,9 @@ def test_templates_navigation_and_static_assets():
     for selector in (".diet-auto-actions", ".diet-activity-card", ".diet-auto-sources", ".diet-auto-optional",
                      ".diet-goal-current-card", ".diet-goal-choice", ".diet-goal-ask", ".diet-auto-dots",
                      ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
-                     ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target"):
+                     ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
+                     ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-qty-controls",
+                     ".diet-unit-switch", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑
@@ -1278,7 +1284,7 @@ def test_official_food_and_favorites_migration_and_templates():
 
     js_text = (ROOT / "app" / "static" / "js" / "system_diet.js").read_text(encoding="utf-8")
     for marker in (
-        "/api/system/diet/foods", "/ai", "sdAiToggle", "sdAiResult", "保存该食物", "data-ai-action",
+        "/api/system/diet/foods", "/ai", "sdAiToggle", "sdAiResult", "填入数据", "data-ai-action",
         "fitAiInput", "compositionend", "e.ctrlKey",
         "confirmDialog", "dec1", "category_l1", "category_l2", "App.openModal", "App.closeModal",
     ):

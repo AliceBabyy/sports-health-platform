@@ -10,13 +10,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.exceptions import AppError
-from app.core.sport_contract import SportStatus
 from app.core.templating import NAV_GROUPS, templates
 from app.modules.auth.models import User
 from app.modules.body import service as body_service
 from app.modules.body.models import BodyBasicRecord
-from app.modules.dance.models import DanceRecord
-from app.modules.diet import activity, ai_food, importer, search, service, supplements
+from app.modules.diet import ai_food, importer, search, service, supplements
+from app.modules.diet import training as diet_training
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodFavorite,
@@ -32,16 +31,14 @@ from app.modules.diet.schemas import (
     DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
+    DietDailyTrainingUpdate,
     DietGoalBasicsUpdate,
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
     DietSupplementCreate,
     DietSupplementUpdate,
-    GoalActivityInput,
 )
-from app.modules.swim.models import SwimRecord
-from app.modules.training.models import TrainingRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
@@ -55,6 +52,7 @@ FASTFOOD_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261235_diet_t
 BEVERAGE_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261240_diet_taxonomy_beverage.sql"
 SUPPLEMENTS_MIGRATION = ROOT / "scripts" / "migrations" / "20261237_diet_supplements.sql"
 SUPPLEMENT_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261238_diet_supplement_favorites.sql"
+TRAINING_MIGRATION = ROOT / "scripts" / "migrations" / "20261243_diet_training_combos.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -411,7 +409,7 @@ def test_records_daily_summary_and_goal(db, seeded):
     rice = _food_by_name(db, "米饭（蒸，代表值）")
     chicken = _food_by_name(db, "鸡胸脯肉")
     apple = _food_by_name(db, "苹果（代表值）")
-    day = __import__("datetime").date(2026, 12, 23)
+    day = date(2026, 12, 23)
 
     breakfast = service.create_record(
         db, male.id, DietRecordCreate(record_date=day, meal_type="breakfast", food_id=apple.id, amount_g=200, unit_name="1 个", unit_count=1)
@@ -425,8 +423,7 @@ def test_records_daily_summary_and_goal(db, seeded):
     assert lunch["sodium_mg"] == 89.0
     assert lunch["unit_name"] == "" and lunch["unit_count"] is None
 
-    # 另一天与另一用户的记录不进入本日汇总
-    service.create_record(db, male.id, DietRecordCreate(record_date=day - __import__("datetime").timedelta(days=1), meal_type="dinner", food_id=rice.id, amount_g=150))
+    service.create_record(db, male.id, DietRecordCreate(record_date=day - timedelta(days=1), meal_type="dinner", food_id=rice.id, amount_g=150))
     service.create_record(db, other.id, DietRecordCreate(record_date=day, meal_type="dinner", food_id=rice.id, amount_g=150))
 
     summary = service.daily_summary(db, male, day)
@@ -435,64 +432,42 @@ def test_records_daily_summary_and_goal(db, seeded):
     assert summary["meals"][0]["energy_kcal"] == 106.0 and summary["meals"][1]["energy_kcal"] == 236.0
     assert summary["meals"][2]["items"] == [] and summary["meals"][3]["items"] == []
     assert summary["intake"]["energy_kcal"] == 342.0 and summary["intake"]["protein_g"] == 50.0
-    assert summary["intake"]["fiber_g"] == 3.4  # 1.7*2 + 0.0
+    assert summary["intake"]["fiber_g"] == 3.4
 
-    # 自动目标（公式 v2）：基础数据齐全但无运动记录且不足 2 周 → 不算，提示自填每周运动情况
-    goal = service.goal_info(db, male)
-    assert goal["mode"] == "auto" and goal["auto"] is None and goal["effective"] is None
-    assert goal["auto_reason"] == "暂无运动记录，请填写每周运动情况"
+    # 尚未保存目标时：智能推荐可预览，但没有生效目标
+    goal = service.goal_info(db, male, today=today)
+    assert goal["mode"] == "auto" and goal["saved"] is None and goal["effective"] is None
+    assert goal["auto"] is not None and goal["auto"]["target_kcal"] == 2060
     assert summary["remaining"] is None
 
-    preview = service.auto_preview(db, male)
+    preview = service.auto_preview(db, male, today=today)
     assert preview["missing"] == []
     assert [item["key"] for item in preview["optional_missing"]] == ["body_fat_pct"]
-    assert preview["activity"]["status"] == "insufficient" and preview["result"] is None
-    assert preview["auto_reason"] == "暂无运动记录，请填写每周运动情况"
-
-    # 本次自填运动量后按公式 v2 计算（不落库）：
-    # BMR 1648.75 → 基础消耗 ×1.25 = 2060.94；运动加成 70×(3×60×0.067 + 2×40×0.083)/7 = 187.0
-    act = {"strength_sessions": 3, "strength_minutes": 60, "aerobic_sessions": 2, "aerobic_minutes": 40}
-    preview = service.auto_preview(db, male, goal_type="maintain", activity=act)
-    assert preview["activity"]["status"] == "manual"
-    assert preview["activity"]["manual"] == {
-        "strength_sessions": 3.0,
-        "strength_minutes": 60.0,
-        "aerobic_sessions": 2.0,
-        "aerobic_minutes": 40.0,
-    }
-    res = preview["result"]
-    assert res["bmr_kcal"] == 1649 and res["tdee_kcal"] == 2248 and res["extra_kcal"] == 187
-    assert res["activity_factor"] == 1.36 and res["bmr_formula"] == "mifflin" and res["capped"] is False
-    assert res["target_kcal"] == 2248 and res["protein_g"] == 112 and res["fat_g"] == 62 and res["carb_g"] == 310
-    assert res["activity_source"] == "manual"
-    assert any("仅本次计算" in s for s in res["sources"]) and any("Mifflin-St Jeor" in s for s in res["sources"])
-    # 减脂 −400、增重 +300
-    lose = service.auto_preview(db, male, goal_type="lose", activity=act)
-    assert lose["result"]["target_kcal"] == 1848 and lose["result"]["fat_g"] == 51 and lose["result"]["carb_g"] == 235
-    gain = service.auto_preview(db, male, goal_type="gain", activity=act)
-    assert gain["result"]["target_kcal"] == 2548 and gain["result"]["fat_g"] == 71 and gain["result"]["carb_g"] == 365
-    # 自填不落库：预览后仍没有已存目标
-    assert service.goal_info(db, male)["saved"] is None
+    rest = preview["result"]
+    assert rest["rest_target_kcal"] == 2060 and rest["target_kcal"] == 2060 and rest["is_rest"] is True
+    assert rest["protein_g"] == 112 and rest["fat_g"] == 57 and rest["carb_g"] == 275
+    assert rest["exercise_kcal"] == 0 and rest["addback_kcal"] == 0
+    assert any("Mifflin-St Jeor" in s for s in rest["sources"])
 
     # 资料不全：自动推荐缺失并给出原因；必填四项缺一不可
-    incomplete = service.goal_info(db, other)
+    incomplete = service.goal_info(db, other, today=today)
     assert incomplete["auto"] is None
     assert incomplete["auto_reason"].startswith("需先完善")
     for label in ("性别", "年龄", "身高", "体重"):
         assert label in incomplete["auto_reason"]
     incomplete_summary = service.daily_summary(db, other, day)
     assert incomplete_summary["goal"]["effective"] is None and incomplete_summary["remaining"] is None
-    miss_preview = service.auto_preview(db, other)
+    miss_preview = service.auto_preview(db, other, today=today)
     assert [item["key"] for item in miss_preview["missing"]] == ["gender", "age", "height_cm", "weight_kg"]
     assert miss_preview["result"] is None
     assert [item["key"] for item in miss_preview["optional_missing"]] == ["body_fat_pct"]
     with pytest.raises(AppError) as exc:
-        service.save_goal(db, other, DietGoalUpdate(mode="auto", goal_type="maintain", activity=act))
+        service.save_goal(db, other, DietGoalUpdate(mode="auto", goal_type="maintain"), today=today)
     assert exc.value.status == 400 and "需先完善" in exc.value.message
 
-    # 补全基础数据：性别/年龄写回账号，身高/体重/体脂写回今日身材快照，并返回更新提示
+    # 补全基础数据：性别/年龄写回账号，身高/体重/体脂写回今日身材快照
     basics_saved = service.save_auto_basics(
-        db, other, DietGoalBasicsUpdate(gender="女", age=28, height_cm=162, weight_kg=55, body_fat_pct=24)
+        db, other, DietGoalBasicsUpdate(gender="女", age=28, height_cm=162, weight_kg=55, body_fat_pct=24), today=today
     )
     assert basics_saved["ok"] is True
     for msg in ("性别已更新为女", "年龄已更新为 28 岁", "身高已更新为 162 cm", "今日体重已更新为 55 kg", "今日体脂率已更新为 24%"):
@@ -506,39 +481,23 @@ def test_records_daily_summary_and_goal(db, seeded):
     assert other_snap["weight"]["record_date"] == today.isoformat()
     after_basics = service.auto_preview(db, other, today=today)
     assert after_basics["missing"] == [] and after_basics["optional_missing"] == []
-    assert after_basics["activity"]["status"] == "insufficient" and after_basics["result"] is None
+    assert after_basics["result"] is not None and after_basics["result"]["bmr_formula"] == "katch_mcardle"
 
     # 手动目标：需四项齐全；保存后生效
     with pytest.raises(AppError) as exc:
         service.save_goal(db, male, DietGoalUpdate(mode="manual", target_kcal=1800, protein_g=100))
     assert exc.value.status == 400
     with pytest.raises(ValidationError):
-        DietGoalUpdate(mode="manual", target_kcal=100)  # 低于 500
+        DietGoalUpdate(mode="manual", target_kcal=100)
     with pytest.raises(ValidationError):
-        DietGoalBasicsUpdate()  # 至少填一项
+        DietGoalBasicsUpdate()
     saved = service.save_goal(
-        db, male, DietGoalUpdate(mode="manual", activity_level="moderate", goal_type="lose", target_kcal=1800, protein_g=120, fat_g=50, carb_g=200)
+        db, male, DietGoalUpdate(mode="manual", activity_level="moderate", goal_type="lose", target_kcal=1800, protein_g=120, fat_g=50, carb_g=200), today=today
     )
     assert saved["mode"] == "manual" and saved["effective"] == {"target_kcal": 1800.0, "protein_g": 120.0, "fat_g": 50.0, "carb_g": 200.0}
     assert saved["saved"]["target_kcal"] == 1800.0
     summary2 = service.daily_summary(db, male, day)
     assert summary2["remaining"]["energy_kcal"] == 1458.0 and summary2["remaining"]["fat_g"] == 45.8
-
-    # 页面保存自动目标：未确认/未自填且运动记录不足 → 400；带本次自填则服务端重算并写入确认快照
-    with pytest.raises(AppError) as exc:
-        service.save_goal(db, male, DietGoalUpdate(mode="auto", goal_type="maintain"))
-    assert exc.value.status == 400 and "运动记录" in exc.value.message
-    auto_saved = service.save_goal(
-        db, male, DietGoalUpdate(mode="auto", goal_type="maintain", activity=GoalActivityInput(**act))
-    )
-    assert auto_saved["mode"] == "auto" and auto_saved["goal_type"] == "maintain"
-    assert auto_saved["saved"] == {"target_kcal": 2248.0, "protein_g": 112.0, "fat_g": 62.0, "carb_g": 310.0}
-    assert auto_saved["effective"] == auto_saved["saved"]
-    # 自填活动量仅本次生效：已存快照就是确认值，下一次读取沿用快照而不是重新要求填写
-    reread = service.goal_info(db, male)
-    assert reread["saved"] == auto_saved["saved"] and reread["effective"] == auto_saved["effective"]
-    summary3 = service.daily_summary(db, male, day)
-    assert summary3["remaining"]["energy_kcal"] == 1906.0 and summary3["remaining"]["protein_g"] == 62.0
 
     # 更新记录：换克数重算、换餐次、改备注；越权 404
     updated = service.update_record(db, male.id, lunch["id"], DietRecordUpdate(amount_g=300, meal_type="dinner", note="加餐"))
@@ -559,7 +518,6 @@ def test_records_daily_summary_and_goal(db, seeded):
     with pytest.raises(ValidationError):
         DietRecordCreate(meal_type="lunch", food_id=rice.id, amount_g=5001)
 
-    # 越权使用他人食物 id 或极小克数
     custom_b = service.create_custom_food(db, other.id, DietFoodCustomCreate(name="B 的自定义", energy_kcal=100))
     with pytest.raises(AppError) as exc:
         service.create_record(db, male.id, DietRecordCreate(meal_type="lunch", food_id=custom_b["id"], amount_g=100))
@@ -568,7 +526,6 @@ def test_records_daily_summary_and_goal(db, seeded):
         service.create_record(db, male.id, DietRecordCreate(meal_type="lunch", food_id=rice.id, amount_g=0.04))
     assert exc.value.status == 400
 
-    # 列表分页与按日期过滤
     listed = service.list_records(db, male.id, record_date=day, page=1, page_size=10)
     assert listed["total"] == 2 and listed["pages"] == 1
     all_records = service.list_records(db, male.id)
@@ -581,92 +538,132 @@ def test_records_daily_summary_and_goal(db, seeded):
     assert exc.value.status == 404
 
 
-def test_diet_activity_stats_and_auto_flow(db):
-    """近 30 天运动统计（记录态、同天合并、异常剔除、14 天起步）+ 自动推荐公式边界。"""
+def test_diet_training_combo_auto_flow(db):
+    """休息日基础（步数活动系数 + BMR）+ 16 种训练组合 + 按日覆盖 + 手动模式隔离。"""
     today = date(2026, 12, 26)
+    day = date(2026, 12, 23)
     user = _user(db, "diet_auto_u", gender="男", age=30)
     db.add(BodyBasicRecord(user_id=user.id, record_date=today - timedelta(days=2), height_cm=175, weight_kg=70))
-
-    # 无任何记录 → 需自填；只有计划态也不算记录
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=1), status=SportStatus.PLANNED, duration_s=3600))
-    db.commit()
-    empty = activity.activity_stats(db, user.id, today)
-    assert empty["status"] == "insufficient" and empty["reason"] == "暂无运动记录，请填写每周运动情况"
-
-    # 最早记录距今 10 天（不足 14 天）→ 仍需自填
-    gap_record = TrainingRecord(user_id=user.id, date=today - timedelta(days=10), status=SportStatus.RECORDED, duration_s=3600)
-    db.add(gap_record)
-    db.commit()
-    short = activity.activity_stats(db, user.id, today)
-    assert short["status"] == "insufficient" and short["reason"] == "运动记录不足 2 周，请填写每周运动情况"
-    db.delete(gap_record)
-    db.commit()
-    assert activity.activity_stats(db, user.id, today)["status"] == "insufficient"
-
-    # 补一条 40 天前的记录 → 满足起步 14 天，但统计窗口只取最近 30 天（11-27 ~ 12-26）
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=40), status=SportStatus.RECORDED, duration_s=3600))
-    # 抗阻：12-23（60 分钟）、12-16 同天两条各 30 分钟合并为 1 次 60 分钟、12-14 无 duration_s 用起止时间差补 60 分钟
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=3), status=SportStatus.RECORDED, duration_s=3600))
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=10), status=SportStatus.RECORDED, duration_s=1800))
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=10), status=SportStatus.RECORDED, duration_s=1800))
-    db.add(
-        TrainingRecord(
-            user_id=user.id,
-            date=today - timedelta(days=12),
-            status=SportStatus.RECORDED,
-            duration_s=None,
-            start_time=datetime(2026, 12, 14, 18, 0),
-            end_time=datetime(2026, 12, 14, 19, 0),
-        )
-    )
-    # 异常记录剔除：时长 0、超过 6 小时、无时长且无起止时间、计划态
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=15), status=SportStatus.RECORDED, duration_s=0))
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=16), status=SportStatus.RECORDED, duration_s=400 * 60))
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=17), status=SportStatus.RECORDED, duration_s=None))
-    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=2), status=SportStatus.PLANNED, duration_s=3600))
-    # 有氧：12-21 游泳 45 + 舞蹈 15 同天合并为 1 次 60 分钟；12-06 游泳 30 分钟
-    db.add(SwimRecord(user_id=user.id, date=today - timedelta(days=5), status=SportStatus.RECORDED, duration_s=2700))
-    db.add(DanceRecord(user_id=user.id, date=today - timedelta(days=5), status=SportStatus.RECORDED, duration_s=900))
-    db.add(SwimRecord(user_id=user.id, date=today - timedelta(days=20), status=SportStatus.RECORDED, duration_s=1800))
     db.commit()
 
-    stats = activity.activity_stats(db, user.id, today)
-    assert stats["status"] == "ready" and stats["reason"] is None
-    assert stats["window_start"] == (today - timedelta(days=29)).isoformat() and stats["window_end"] == today.isoformat()
-    assert stats["window_days"] == 30 and stats["earliest_date"] == (today - timedelta(days=40)).isoformat()
-    assert stats["record_days"] == 5  # 抗阻 3 天 + 有氧 2 天
-    # 窗口 30 天 = 30/7 周：抗阻 3 天 → 0.7 次/周，平均 180/3 = 60 分钟；有氧 2 天 → 0.5 次/周，平均 90/2 = 45 分钟
-    assert stats["strength"] == {"sessions_per_week": 0.7, "minutes_per_session": 60}
-    assert stats["aerobic"] == {"sessions_per_week": 0.5, "minutes_per_session": 45}
+    # 步数活动系数区间与空值默认
+    assert diet_training.step_activity_factor(None)[0] == 1.25
+    assert diet_training.step_activity_factor(3999)[0] == 1.20
+    assert diet_training.step_activity_factor(4000)[0] == 1.25
+    assert diet_training.step_activity_factor(7499)[0] == 1.25
+    assert diet_training.step_activity_factor(7500)[0] == 1.30
+    assert diet_training.step_activity_factor(9999)[0] == 1.30
+    assert diet_training.step_activity_factor(10000)[0] == 1.35
+    # 16 种组合：力量/有氧系数相加，双无即休息日
+    assert diet_training.combo_coefficients("none", "none") == (0.0, 0.0, 0.0)
+    assert diet_training.combo_coefficients("medium", "none") == (3.4, 0.0, 3.4)
+    assert diet_training.combo_coefficients("light", "high") == (1.5, 7.8, 9.3)
+    assert diet_training.combo_label("none", "none") == "休息日"
+    assert diet_training.combo_label("medium", "light") == "力量中 + 有氧轻"
+    opts = diet_training.training_options()
+    assert [item["key"] for item in opts["levels"]] == ["none", "light", "medium", "high"]
+    assert opts["addback_options"] == [0, 50, 100]
+    assert opts["default_addback_by_goal"] == {"lose": 50, "maintain": 100, "gain": 100}
 
-    # 统计可直接生成推荐（activity_source=stats），且统计不落库
-    preview = service.auto_preview(db, user, today=today)
-    assert preview["missing"] == [] and preview["optional_missing"][0]["key"] == "body_fat_pct"
-    assert preview["activity"]["status"] == "stats"
-    assert preview["activity"]["manual"] is None
-    assert preview["activity"]["strength"] == stats["strength"] and preview["activity"]["aerobic"] == stats["aerobic"]
-    res = preview["result"]
-    assert res["activity_source"] == "stats" and res["bmr_formula"] == "mifflin" and res["capped"] is False
-    # BMR 1648.75 × 1.25 = 2060.94；运动加成 70×(0.7×60×0.067 + 0.5×45×0.083)/7 ≈ 46.82 → TDEE 2107.75 → 2108
-    assert res["tdee_kcal"] == 2108 and res["activity_factor"] == 1.28 and res["target_kcal"] == 2108
-    assert res["protein_g"] == 112 and res["fat_g"] == 59 and res["carb_g"] == 282
-    assert any(f"{stats['window_start']} 至 {stats['window_end']}" in s for s in res["sources"])
-    assert any("抗阻每周 0.7 次 × 60 分钟" in s for s in res["sources"])
-    # 统计结果不落库；未确认保存前没有已存目标
-    assert service.goal_info(db, user, today=today)["saved"] is None
+    # 休息日基础：保持 2060；减脂 −400 → 1660；增重 +300 → 2360
+    maintain = service.auto_preview(db, user, goal_type="maintain", today=today)["result"]
+    assert maintain["target_kcal"] == 2060 and maintain["protein_g"] == 112 and maintain["fat_g"] == 57 and maintain["carb_g"] == 275
+    lose = service.auto_preview(db, user, goal_type="lose", today=today)["result"]
+    assert lose["target_kcal"] == 1660 and lose["fat_g"] == 46 and lose["carb_g"] == 200
+    gain = service.auto_preview(db, user, goal_type="gain", today=today)["result"]
+    assert gain["target_kcal"] == 2360 and gain["fat_g"] == 66 and gain["carb_g"] == 330
+    # 平均步数影响活动系数：12000 步 → 1.35
+    steps_preview = service.auto_preview(db, user, goal_type="maintain", average_steps=12000, today=today)
+    assert steps_preview["settings"]["average_steps"] == 12000
+    assert steps_preview["rest"]["step_activity_factor"] == 1.35
+    assert steps_preview["rest"]["target_kcal"] == 2230
 
-    # 14 天内体脂率 → 基础代谢改用 Katch-McArdle
+    # 训练组合：体重 70kg，力量中(3.4) → 估算消耗 240；保持默认加回 100% → 加回 240，全给碳水
+    combo = service.auto_preview(
+        db, user, goal_type="maintain", default_strength_level="medium", default_cardio_level="none", addback_pct=100, today=today
+    )["result"]
+    assert combo["target_kcal"] == 2300 and combo["rest_target_kcal"] == 2060
+    assert combo["exercise_kcal"] == 240 and combo["addback_kcal"] == 240 and combo["extra_carb_g"] == 60
+    assert combo["protein_g"] == 112 and combo["fat_g"] == 57 and combo["carb_g"] == 335
+    assert combo["training_label"] == "力量中" and combo["is_rest"] is False
+    # 加回 50% 与 0%
+    half = service.auto_preview(
+        db, user, goal_type="maintain", default_strength_level="medium", default_cardio_level="none", addback_pct=50, today=today
+    )["result"]
+    assert half["addback_kcal"] == 120 and half["target_kcal"] == 2180 and half["carb_g"] == 305
+    zero = service.auto_preview(
+        db, user, goal_type="maintain", default_strength_level="medium", default_cardio_level="none", addback_pct=0, today=today
+    )["result"]
+    assert zero["addback_kcal"] == 0 and zero["target_kcal"] == 2060 and zero["carb_g"] == 275
+    # 有氧无 → 有氧轻：力量中(3.4)+有氧轻(1.9)=5.3 → 70×5.3=371 → 370；50% → 190（四舍五入到 10）
+    mixed = service.auto_preview(
+        db, user, goal_type="maintain", default_strength_level="medium", default_cardio_level="light", addback_pct=50, today=today
+    )["result"]
+    assert mixed["exercise_kcal"] == 370 and mixed["addback_kcal"] == 190
+    assert mixed["target_kcal"] == 2250 and mixed["carb_g"] == 323
+    assert mixed["training_label"] == "力量中 + 有氧轻"
+
+    # 14 天内体脂率 → Katch-McArdle：370+21.6×56=1579.6 → 基础 1580；×1.25=1974.5 → 1970
     body_service.upsert_group(db, user.id, "basic", today, {"body_fat": 20})
     fat_preview = service.auto_preview(db, user, today=today)
     assert fat_preview["optional_missing"] == []
     fat_res = fat_preview["result"]
     assert fat_res["bmr_formula"] == "katch_mcardle" and fat_res["bmr_kcal"] == 1580
+    assert fat_res["target_kcal"] == 1970 and fat_res["fat_g"] == 55 and fat_res["carb_g"] == 257
     assert any("体脂率 20%" in s and "Katch-McArdle" in s for s in fat_res["sources"])
+    # 保存自动目标：休息日基础快照 + 常用默认组合（力量中、有氧无、加回 50%、日均 8000 步）
+    # 体脂 20% → BMR 1579.6，8000 步系数 1.30 → 2053.48 → 基础 2050；蛋白质 112，脂肪 57，碳水 272
+    saved = service.save_goal(
+        db, user,
+        DietGoalUpdate(mode="auto", goal_type="maintain", default_strength_level="medium", default_cardio_level="none", addback_pct=50, average_steps=8000),
+        today=today,
+    )
+    assert saved["mode"] == "auto" and saved["settings"]["average_steps"] == 8000
+    assert saved["saved"] == {"target_kcal": 2050.0, "protein_g": 112.0, "fat_g": 57.0, "carb_g": 272.0}
+    # 今日默认沿用常用组合：2050 + 力量中加回 120 = 2170，碳水 272+30=302
+    assert saved["effective"]["target_kcal"] == 2170.0 and saved["effective"]["carb_g"] == 302.0
+    assert saved["daily_training"]["is_rest"] is False and saved["daily_training"]["addback_kcal"] == 120
 
-    # 服务端保存自动目标（确认统计口径）：写入确认快照
-    saved = service.save_goal(db, user, DietGoalUpdate(mode="auto", goal_type="maintain"), today=today)
-    assert saved["saved"]["target_kcal"] == fat_res["target_kcal"]
-    assert saved["effective"] == saved["saved"]
+    # 其他日期未单独设置 → 沿用默认组合
+    default_day = service.goal_info(db, user, target_date=day, today=today)
+    assert default_day["daily_training"]["is_default"] is True
+    assert default_day["effective"]["target_kcal"] == 2170.0
+
+    # 按天改成 力量轻 + 有氧高：70×9.3=651→650；50%→330；碳水 272+83=355
+    daily = service.save_daily_training(
+        db, user, DietDailyTrainingUpdate(record_date=day, strength_level="light", cardio_level="high"), today=today
+    )
+    assert daily["ok"] is True and daily["date"] == day.isoformat()
+    dt = daily["daily_training"]
+    assert dt["is_default"] is False and dt["training_label"] == "力量轻 + 有氧高"
+    assert dt["exercise_kcal"] == 650 and dt["addback_kcal"] == 330
+    assert daily["goal"]["effective"] == {"target_kcal": 2380.0, "protein_g": 112.0, "fat_g": 57.0, "carb_g": 355.0}
+    # 今日不受影响
+    assert service.goal_info(db, user, target_date=today, today=today)["effective"]["target_kcal"] == 2170.0
+    # 该日汇总按当日生效目标计算剩余
+    summary = service.daily_summary(db, user, day)
+    assert summary["remaining"]["energy_kcal"] == 2380.0
+
+    # 按天改回休息日（both none）
+    rest_day = service.save_daily_training(
+        db, user, DietDailyTrainingUpdate(record_date=day, strength_level="none", cardio_level="none"), today=today
+    )
+    assert rest_day["daily_training"]["is_rest"] is True and rest_day["goal"]["effective"]["target_kcal"] == 2050.0
+
+    # 校验：档位枚举与加回比例严格约束
+    with pytest.raises(ValidationError):
+        DietDailyTrainingUpdate(strength_level="extreme", cardio_level="none")
+    with pytest.raises(ValidationError):
+        DietGoalUpdate(mode="auto", addback_pct=30)
+    with pytest.raises(ValidationError):
+        DietGoalUpdate(mode="auto", average_steps=100001)
+
+    # 手动目标不叠加每日组合
+    manual = service.save_goal(
+        db, user, DietGoalUpdate(mode="manual", goal_type="maintain", target_kcal=1800, protein_g=120, fat_g=50, carb_g=200), today=today
+    )
+    assert manual["mode"] == "manual" and manual["daily_training"] is None
+    assert manual["effective"] == {"target_kcal": 1800.0, "protein_g": 120.0, "fat_g": 50.0, "carb_g": 200.0}
 
     # 体重过期（超过 14 天）必须补填；体脂率过期不参与计算但作为选填带回原值
     stale_user = _user(db, "diet_auto_stale", gender="男", age=30)
@@ -696,40 +693,11 @@ def test_diet_activity_stats_and_auto_flow(db):
     assert fixed["basics"]["weight_kg"] == 68.0 and fixed["basics"]["weight_stale"] is False
     assert service.auto_preview(db, stale_user, today=today)["missing"] == []
 
-    # 自填运动量范围校验：有次数时 5~300 分钟；次数为 0 时时长必须 0；每周次数 0~14
-    GoalActivityInput(strength_sessions=0, strength_minutes=0, aerobic_sessions=14, aerobic_minutes=300)
-    with pytest.raises(ValidationError):
-        GoalActivityInput(strength_sessions=3, strength_minutes=2, aerobic_sessions=0, aerobic_minutes=0)
-    with pytest.raises(ValidationError):
-        GoalActivityInput(strength_sessions=0, strength_minutes=30, aerobic_sessions=0, aerobic_minutes=0)
-    with pytest.raises(ValidationError):
-        GoalActivityInput(strength_sessions=15, strength_minutes=30, aerobic_sessions=0, aerobic_minutes=0)
-    with pytest.raises(ValidationError):
-        GoalActivityInput(strength_sessions=1, strength_minutes=301, aerobic_sessions=0, aerobic_minutes=0)
-
-    # 公式边界（基础信息直接构造）
-    basic_m = {"weight_kg": 70.0, "height_cm": 175.0, "age": 30, "gender": "男", "body_fat_pct": None}
-    zero = {"strength_sessions": 0, "strength_minutes": 0, "aerobic_sessions": 0, "aerobic_minutes": 0}
-    # 不运动：基础活动系数 1.25，无额外运动消耗
-    no_sport = service._compute_auto(basic_m, "maintain", zero)
-    assert no_sport["tdee_kcal"] == 2061 and no_sport["activity_factor"] == 1.25 and no_sport["extra_kcal"] == 0
-    assert no_sport["target_kcal"] == 2061 and no_sport["carb_g"] == 275
-    # 减脂下限：女性 1200、男性 1500
+    # 减脂安全下限：女性 1200、男性 1500
     basic_f = {"weight_kg": 55.0, "height_cm": 162.0, "age": 28, "gender": "女", "body_fat_pct": None}
-    assert service._compute_auto(basic_f, "lose", zero)["target_kcal"] == 1200
+    assert service._compute_rest(basic_f, "lose", None)["target_kcal"] == 1200
     basic_m_small = {"weight_kg": 50.0, "height_cm": 160.0, "age": 60, "gender": "男", "body_fat_pct": None}
-    assert service._compute_auto(basic_m_small, "lose", zero)["target_kcal"] == 1500
-    # 每周运动时长上限 600 分钟：7×300=2100 分钟按 600/2100 折算
-    big = {"weight_kg": 300.0, "height_cm": 80.0, "age": 120, "gender": "男", "body_fat_pct": None}
-    capped_minutes = service._compute_auto(
-        big, "maintain", {"strength_sessions": 7, "strength_minutes": 300, "aerobic_sessions": 0, "aerobic_minutes": 0}
-    )
-    assert capped_minutes["capped"] is True and capped_minutes["tdee_kcal"] == 5354 and capped_minutes["activity_factor"] == 1.84
-    # 等效活动系数上限 1.9：600 分钟有氧把系数推到 1.98 时封顶 1.9
-    capped_factor = service._compute_auto(
-        big, "maintain", {"strength_sessions": 0, "strength_minutes": 0, "aerobic_sessions": 2, "aerobic_minutes": 300}
-    )
-    assert capped_factor["capped"] is True and capped_factor["activity_factor"] == 1.9 and capped_factor["tdee_kcal"] == 5520
+    assert service._compute_rest(basic_m_small, "lose", None)["target_kcal"] == 1500
 
 
 def test_migration_sql_contents():
@@ -743,6 +711,14 @@ def test_migration_sql_contents():
     assert "OWNER" not in sql or True
     assert "gin_trgm_ops" in sql
     assert "ALTER TABLE foods" not in sql and "CREATE TABLE IF NOT EXISTS foods " not in sql
+
+
+def test_training_combos_migration_sql():
+    sql = TRAINING_MIGRATION.read_text(encoding="utf-8")
+    assert "diet_daily_training" in sql and "COMMENT ON TABLE diet_daily_training" in sql
+    for column in ("default_strength_level", "default_cardio_level", "addback_pct", "average_steps"):
+        assert column in sql
+    assert "IF NOT EXISTS" in sql
 
 
 def test_common_alias_backfill_migration_sql():
@@ -1071,6 +1047,9 @@ def test_templates_navigation_and_static_assets():
                    'id="dietSubCategoryChips"', 'id="dietGoalAutoPreview"', 'diet-form-grid diet-goal-auto-top',
                    'id="dietGoalStepCurrent"', 'id="dietGoalStepChoose"', 'id="dietGoalCurrent"', 'id="dietGoalReset"',
                    'id="dietGoalManualForm"', 'id="dietGoalAutoForm"', 'id="dietGoalType"',
+                   'id="dietGoalTodayCombo"', 'id="dietGoalStepDaily"', 'id="dietGoalAddback"', 'id="dietGoalSteps"',
+                   'id="dietGoalStrengthChips"', 'id="dietGoalCardioChips"', 'id="dietGoalDailyStrengthChips"', 'id="dietGoalDailyCardioChips"',
+                   'class="diet-intensity-guide"', '力量训练', '有氧训练',
                    'id="dietGoalAskMask"', 'id="dietGoalAskBody"', 'id="dietGoalAskUse"', 'id="dietGoalAskEdit"',
                    'data-goal-choice="auto"', 'data-goal-choice="manual"',
                    'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"',
@@ -1115,11 +1094,14 @@ def test_templates_navigation_and_static_assets():
     for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
                    "dietCustomForm", "dietEditCustomBtn", "dietMealChips", "dietGoalAutoPreview",
                    "dietSubCategoryChips", "browseSubCategory",
-                   "/api/diet/goal/auto", "/api/diet/goal/auto/basics", "activity-manual",
-                   "save-basics", "save-body-fat", "calc-manual", "reset-activity",
+                   "/api/diet/goal/auto", "/api/diet/goal/auto/basics", "/api/diet/daily-training",
+                   "save-basics", "save-body-fat", "retry-auto", "clear_average_steps",
                    "goalCurrentHtml", "setGoalStep", "enterGoalManual", "enterGoalAuto",
-                   "scheduleGoalAsk", "GOAL_STATS_PAUSE_MS", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
+                   "scheduleGoalResult", "GOAL_CALC_PAUSE_MS", "openGoalAsk",
                    "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
+                   "default_strength_level", "default_cardio_level", "addback_pct", "average_steps",
+                   "enterDailyCombo", "openDailyCombo", "saveDailyCombo", "data-daily-edit",
+                   "goalBreakdownHtml", "renderGoalAutoConfigFromGoal", "diet-level-chip",
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
                    "dietAiToggle", "dietAiInput", "dietAiResult", "填入数据",
                    "openMealDetail", "openSupplementDetail", "dietSupplementDetailBtn", "data-meal-detail", "isGramPortion", "isGramPortionName", "renderUnitModeUi", "gramsFromInput", "diet-macro-over", "超出 ",
@@ -1152,7 +1134,8 @@ def test_templates_navigation_and_static_assets():
                      ".diet-supplement-card", ".diet-supplement-list", ".diet-supplement-item",
                      ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
                      ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-cats",
-                     ".diet-supplement-head-info", ".diet-supplement-detail-sum"):
+                     ".diet-supplement-head-info", ".diet-supplement-detail-sum",
+                     ".diet-goal-config", ".diet-level-chip", ".diet-intensity-guide", ".diet-goal-breakdown", ".diet-goal-today-row"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 补剂卡片复用四餐卡片与条目的结构/样式类（卡片、头部、标题、按钮、内层条目全部同构）

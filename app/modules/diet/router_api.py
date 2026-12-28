@@ -1,8 +1,8 @@
 """饮食管理 API 路由（/api/diet）：食物搜索/浏览、自定义食物、饮食记录、当日汇总、每日目标。"""
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -12,6 +12,7 @@ from app.modules.diet import ai_food, search, service
 from app.modules.diet.schemas import (
     DietFoodAiAsk,
     DietFoodCustomCreate,
+    DietDailyTrainingUpdate,
     DietFoodCustomUpdate,
     DietGoalBasicsUpdate,
     DietGoalUpdate,
@@ -19,7 +20,6 @@ from app.modules.diet.schemas import (
     DietRecordUpdate,
     DietSupplementCreate,
     DietSupplementUpdate,
-    GoalActivityInput,
 )
 from database import get_db
 
@@ -235,41 +235,48 @@ def delete_supplement(
 
 @router.get("/goal")
 def get_goal(
+    date_str: str | None = Query(None, alias="date", pattern=r"^\d{4}-\d{2}-\d{2}$"),
     activity_level: str | None = Query(None, pattern="^(sedentary|light|moderate|active|very_active)$"),
     goal_type: str | None = Query(None, pattern="^(lose|maintain|gain)$"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """读取每日目标：保存设置、自动推荐值与当前生效目标；可传 goal_type 预览推荐。"""
-    return service.goal_info(db, user, activity_level=activity_level, goal_type=goal_type)
+    """读取每日目标：保存设置、休息日基础、指定日期生效目标与智能推荐；可传 goal_type 预览推荐。"""
+    target_date = None
+    if date_str:
+        try:
+            target_date = date.fromisoformat(date_str)
+        except ValueError as exc:
+            raise AppError(400, "日期格式应为 YYYY-MM-DD") from exc
+    return service.goal_info(db, user, activity_level=activity_level, goal_type=goal_type, target_date=target_date)
 
 
 @router.get("/goal/auto")
 def preview_auto_goal(
-    goal_type: str = Query("maintain", pattern="^(lose|maintain|gain)$"),
-    strength_sessions: float | None = Query(None, ge=0, le=14),
-    strength_minutes: float | None = Query(None, ge=0, le=300),
-    aerobic_sessions: float | None = Query(None, ge=0, le=14),
-    aerobic_minutes: float | None = Query(None, ge=0, le=300),
+    goal_type: str | None = Query(None, pattern="^(lose|maintain|gain)$"),
+    default_strength_level: str | None = Query(None, pattern="^(none|light|medium|high)$"),
+    default_cardio_level: str | None = Query(None, pattern="^(none|light|medium|high)$"),
+    addback_pct: Literal[0, 50, 100] | None = Query(None),
+    average_steps: int | None = Query(None, ge=0, le=100000),
+    clear_average_steps: bool = Query(False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """自动推荐预览：缺失基础数据、近 30 天运动统计与确认、可选本次自填运动量后的推荐结果（不落库）。"""
-    activity = None
-    values = (strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes)
-    if any(value is not None for value in values):
-        if any(value is None for value in values):
-            raise AppError(400, "自填运动量需同时提供抗阻/有氧的每周次数与单次时长")
-        try:
-            activity = GoalActivityInput(
-                strength_sessions=strength_sessions,
-                strength_minutes=strength_minutes,
-                aerobic_sessions=aerobic_sessions,
-                aerobic_minutes=aerobic_minutes,
-            ).model_dump()
-        except ValidationError as exc:
-            raise AppError(400, "运动量填写有误：每周次数 0~14，有次数时单次时长 5~300 分钟") from exc
-    return service.auto_preview(db, user, goal_type=goal_type, activity=activity)
+    """智能推荐预览：按休息日基础 + 16 种训练组合的默认组合计算（不读取运动记录、不落库）。"""
+    steps_arg = service._UNSET
+    if clear_average_steps:
+        steps_arg = None
+    elif average_steps is not None:
+        steps_arg = average_steps
+    return service.auto_preview(
+        db,
+        user,
+        goal_type=goal_type,
+        default_strength_level=default_strength_level,
+        default_cardio_level=default_cardio_level,
+        addback_pct=addback_pct,
+        average_steps=steps_arg,
+    )
 
 
 @router.post("/goal/auto/basics")

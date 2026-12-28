@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261228i">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261228j">{% endblock %}
 {% block content %}
 <div id="dietApp" class="diet-page" data-view="desktop">
   <div class="page-head diet-head">
@@ -189,6 +189,9 @@
 
     <div class="diet-goal-step" id="dietGoalStepCurrent">
       <div id="dietGoalCurrent"></div>
+      <div class="diet-goal-today-row">
+        <button type="button" class="btn btn-sm" id="dietGoalTodayCombo" hidden>调整今日训练组合</button>
+      </div>
       <div class="diet-goal-reset-hint">想换一个目标吗？可以重新设定。</div>
       <div class="modal-actions">
         <button type="button" class="btn" id="dietGoalCancel">关闭</button>
@@ -201,7 +204,7 @@
       <div class="diet-goal-choose-grid">
         <button type="button" class="diet-goal-choice" data-goal-choice="auto">
           <span class="diet-goal-choice-ico" aria-hidden="true">✦</span>
-          <span class="diet-goal-choice-main"><strong>智能推荐</strong><em>根据基础数据和最近 30 天运动记录估算</em></span>
+          <span class="diet-goal-choice-main"><strong>智能推荐</strong><em>休息日基础 + 16 种训练组合，一次设好常用搭配</em></span>
           <span class="diet-goal-choice-arrow" aria-hidden="true">›</span>
         </button>
         <button type="button" class="diet-goal-choice" data-goal-choice="manual">
@@ -212,6 +215,28 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="btn" id="dietGoalChooseBack">返回</button>
+      </div>
+    </div>
+
+    <div class="diet-goal-step" id="dietGoalStepDaily" hidden>
+      <div class="diet-goal-choose-title">调整当日训练组合</div>
+      <div class="diet-form-hint" id="dietGoalDailyHint"></div>
+      <div class="diet-goal-config">
+        <div class="diet-level-groups">
+          <div class="diet-level-group">
+            <div class="diet-level-label">力量训练</div>
+            <div class="diet-level-chips" id="dietGoalDailyStrengthChips"></div>
+          </div>
+          <div class="diet-level-group">
+            <div class="diet-level-label">有氧训练</div>
+            <div class="diet-level-chips" id="dietGoalDailyCardioChips"></div>
+          </div>
+        </div>
+        <div class="diet-form-hint">两者都选“无”即休息日；保存后只影响所选日期，其他日期仍沿用常用默认组合。</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dietGoalDailyBack">返回</button>
+        <button type="button" class="btn btn-primary" id="dietGoalDailySave">保存当日组合</button>
       </div>
     </div>
 
@@ -251,7 +276,57 @@
             <option value="gain">增重</option>
           </select>
         </label>
+        <label class="diet-field">
+          <span>运动热量加回</span>
+          <select class="select" id="dietGoalAddback">
+            <option value="0">不加回（0%）</option>
+            <option value="50">加回一半（50%）</option>
+            <option value="100">全部加回（100%）</option>
+          </select>
+        </label>
+        <label class="diet-field">
+          <span>日常平均步数（选填）</span>
+          <input class="input" id="dietGoalSteps" type="number" inputmode="numeric" min="0" max="100000" step="100" placeholder="不填按默认 1.25">
+        </label>
       </div>
+      <div class="diet-goal-config">
+        <div class="diet-goal-config-title">常用默认训练组合 <span>之后每天默认沿用，可随时按天调整</span></div>
+        <div class="diet-level-groups">
+          <div class="diet-level-group">
+            <div class="diet-level-label">力量训练</div>
+            <div class="diet-level-chips" id="dietGoalStrengthChips"></div>
+          </div>
+          <div class="diet-level-group">
+            <div class="diet-level-label">有氧训练</div>
+            <div class="diet-level-chips" id="dietGoalCardioChips"></div>
+          </div>
+        </div>
+        <div class="diet-form-hint" id="dietGoalStepsHint">不填平均步数时，日常活动系数按默认 1.25 计算。</div>
+      </div>
+      <details class="diet-intensity-guide">
+        <summary>不知道强度怎么选？查看轻 / 中 / 高对照</summary>
+        <div class="diet-intensity-guide-body">
+          <div class="diet-intensity-title">力量训练</div>
+          <div class="table-wrap"><table class="diet-intensity-table">
+            <thead><tr><th>档位</th><th>还能做几次 (RIR)</th><th>RPE</th><th>组间休息</th><th>总组数</th><th>力竭组</th><th>主观感受</th></tr></thead>
+            <tbody>
+              <tr><td>轻</td><td>3–4 次</td><td>6–7</td><td>1–2 分钟</td><td>6–10 组</td><td>0</td><td>轻松，还能多做几次</td></tr>
+              <tr><td>中</td><td>1–2 次</td><td>8–9</td><td>1.5–2.5 分钟</td><td>10–16 组</td><td>0–1</td><td>有点吃力，但能完成</td></tr>
+              <tr><td>高</td><td>0–1 次</td><td>9–10</td><td>2–3 分钟</td><td>12–20 组</td><td>1–2</td><td>非常吃力，接近极限</td></tr>
+            </tbody>
+          </table></div>
+          <div class="diet-intensity-title">有氧训练</div>
+          <div class="table-wrap"><table class="diet-intensity-table">
+            <thead><tr><th>档位</th><th>最大心率%</th><th>HRR%</th><th>RPE</th><th>谈话测试</th><th>MET</th><th>例子</th></tr></thead>
+            <tbody>
+              <tr><td>轻</td><td>50–60%</td><td>40–50%</td><td>2–3</td><td>能正常说话</td><td>2–3</td><td>快走、轻松骑行</td></tr>
+              <tr><td>中</td><td>60–75%</td><td>50–70%</td><td>4–6</td><td>能说短句，不能唱歌</td><td>4–6</td><td>慢跑、椭圆机、中速骑行</td></tr>
+              <tr><td>高</td><td>75–85%</td><td>70–85%</td><td>7–8</td><td>只能说几个词</td><td>7–9</td><td>快速跑、间歇跑、高强度单车</td></tr>
+            </tbody>
+          </table></div>
+          <div class="diet-form-hint">拿不准时优先选“轻”或“中”；高强档不建议每次训练都做到力竭。</div>
+        </div>
+      </details>
       <div class="diet-auto-preview" id="dietGoalAutoPreview"></div>
       <div class="modal-actions">
         <button type="button" class="btn" id="dietGoalAutoBack">返回</button>
@@ -347,5 +422,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261228h"></script>
+<script src="/static/js/diet.js?v=20261228i"></script>
 {% endblock %}

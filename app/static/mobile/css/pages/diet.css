@@ -419,3 +419,17 @@ body.mobile-view .modal.diet-goal-ask::before { display: none !important; }
 .mobile-view .diet-supplement-head-info { margin-bottom: 10px; }
 .mobile-view .diet-supplement-detail-sum { grid-template-columns: minmax(0, 1fr); }
 .mobile-view .diet-supplement-date-hint { margin-top: 2px; }
+/* 每日目标：休息日基础 + 训练组合（手机端） */
+.mobile-view .diet-goal-today-row { margin-top: 10px; }
+.mobile-view .diet-goal-today-row .btn { width: 100%; min-height: 44px; }
+.mobile-view .diet-goal-auto-top { grid-template-columns: 1fr; }
+.mobile-view .diet-goal-config { padding: 12px 10px 10px; border-radius: 14px; }
+.mobile-view .diet-level-groups { grid-template-columns: 1fr; gap: 10px; }
+.mobile-view .diet-level-chips { gap: 8px; }
+.mobile-view .diet-level-chip { min-height: 44px; font-size: 15px; border-radius: 11px; }
+.mobile-view .diet-intensity-guide { border-radius: 14px; }
+.mobile-view .diet-intensity-guide summary { min-height: 44px; display: flex; align-items: center; font-size: 13.5px; }
+.mobile-view .diet-intensity-table { min-width: 660px; font-size: 12px; }
+.mobile-view .diet-goal-breakdown-row { font-size: 12.5px; }
+.mobile-view #dietGoalHint { align-items: flex-start; }
+.mobile-view #dietGoalHint .diet-link { min-height: 32px; }

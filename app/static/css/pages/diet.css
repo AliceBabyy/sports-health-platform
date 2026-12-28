@@ -348,3 +348,31 @@
 .diet-supplement-head-info { margin-bottom: 12px; }
 .diet-supplement-detail-sum { grid-template-columns: minmax(0, 1fr); }
 .diet-supplement-date-hint { margin-top: 2px; }
+/* 每日目标：休息日基础 + 训练组合 */
+.diet-goal-today-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.diet-goal-today-row [hidden] { display: none !important; }
+.diet-goal-breakdown { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+.diet-goal-breakdown-row { font-size: 12.5px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; }
+.diet-goal-breakdown-row strong { color: var(--ink); font-weight: 600; }
+.diet-goal-hint-text { overflow-wrap: anywhere; }
+#dietGoalHint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.diet-goal-auto-top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.diet-goal-config { margin-top: 12px; padding: 12px 12px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-section); }
+.diet-goal-config-title { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 10px; }
+.diet-goal-config-title span { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.diet-level-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.diet-level-label { margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.diet-level-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.diet-level-chip { min-height: 36px; padding: 4px 0; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--text); font-size: 13px; line-height: 1.2; cursor: pointer; }
+.diet-level-chip:hover { border-color: var(--mint); }
+.diet-level-chip.is-active { background: var(--mint-soft); border-color: var(--mint); color: var(--mint-deep); font-weight: 600; }
+.diet-intensity-guide { margin-top: 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: #fff; overflow: hidden; }
+.diet-intensity-guide summary { padding: 10px 12px; font-size: 13px; font-weight: 600; color: var(--mint-deep); cursor: pointer; list-style: none; }
+.diet-intensity-guide summary::-webkit-details-marker { display: none; }
+.diet-intensity-guide summary::before { content: "▸ "; }
+.diet-intensity-guide[open] summary::before { content: "▾ "; }
+.diet-intensity-guide-body { padding: 0 12px 12px; }
+.diet-intensity-title { margin: 8px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.diet-intensity-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 12px; line-height: 1.5; color: var(--text); }
+.diet-intensity-table th, .diet-intensity-table td { padding: 6px 8px; border: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+.diet-intensity-table th { background: var(--bg-section); color: var(--muted); font-weight: 600; }

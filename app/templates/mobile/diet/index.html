@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228b">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -282,8 +282,8 @@
 <div class="modal-mask" id="dietMealDetailModal">
   <div class="modal diet-modal diet-meal-detail-modal" role="dialog" aria-modal="true" aria-labelledby="dietMealDetailTitle">
     <div class="diet-meal-detail-head">
-      <button type="button" class="diet-meal-detail-close" id="dietMealDetailClose" aria-label="关闭弹窗">×</button>
       <div class="diet-meal-detail-title" id="dietMealDetailTitle">餐次详情</div>
+      <button type="button" class="diet-meal-detail-close" id="dietMealDetailClose" aria-label="关闭弹窗">×</button>
     </div>
     <div class="diet-meal-detail-body" id="dietMealDetailBody"></div>
   </div>

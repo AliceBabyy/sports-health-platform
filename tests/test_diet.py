@@ -1124,12 +1124,20 @@ def test_templates_navigation_and_static_assets():
                      ".diet-think-line", ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
                      ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
                      ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
-                     ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
+                     ".diet-supplement-card", ".diet-supplement-list", ".diet-supplement-item",
                      ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
                      ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-cats",
                      ".diet-supplement-head-info", ".diet-supplement-detail-sum"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    # 补剂卡片复用四餐卡片与条目的结构/样式类（卡片、头部、标题、按钮、内层条目全部同构）
+    assert 'class="card diet-meal diet-supplement-card"' in desktop and 'class="card diet-meal diet-supplement-card"' in mobile
+    assert 'class="diet-meal-head diet-supplement-head"' in desktop and 'class="diet-meal-head diet-supplement-head"' in mobile
+    assert 'class="diet-meal-title diet-supplement-title"' in desktop and 'class="diet-meal-title diet-supplement-title"' in mobile
+    assert "diet-item diet-supplement-item" in js and "diet-item-kcal diet-supplement-dose" in js
+    assert "diet-supplement-item" in js and "diet-supplement-main" not in js
+    ui_v3 = (ROOT / "app/static/mobile/css/ui-v3.css").read_text(encoding="utf-8")
+    assert "body.mobile-view .diet-page .diet-supplement-card { margin: 10px 0 0 !important; }" in ui_v3
     # 防误触：补剂弹窗和餐次详情弹窗不通过点击遮罩关闭，只能点关闭/取消按钮
     assert "e.target === $('dietSupplementModal')" not in js
     assert "detailMask" not in js

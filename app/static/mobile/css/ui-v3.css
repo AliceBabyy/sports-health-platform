@@ -4322,6 +4322,7 @@ body.mobile-view .diet-meal {
   background: #fff !important; box-shadow: 0 2px 8px rgba(47, 86, 68, .035) !important;
 }
 body.mobile-view .diet-meal:last-child { margin-bottom: 0 !important; }
+body.mobile-view .diet-page .diet-supplement-card { margin: 10px 0 0 !important; }
 body.mobile-view .diet-meal + .diet-meal { border-top: 1px solid #e8f0ec !important; }
 body.mobile-view .diet-meal-head { padding: 0 0 2px !important; gap: 8px; }
 body.mobile-view .diet-meal-title {

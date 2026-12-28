@@ -274,11 +274,9 @@
     }
     var html = '';
     items.forEach(function (item) {
-      html += '<div class="diet-supplement-item" data-supp-id="' + item.id + '">' +
-        '<div class="diet-supplement-main">' +
-        '<div class="diet-supplement-name">' + esc(item.name) + '</div>' +
-        '<div class="diet-supplement-dose"><strong>' + fmtTrim(item.amount) + '</strong><em>' + esc(item.unit) + '</em></div>' +
-        '</div>' +
+      html += '<div class="diet-item diet-supplement-item" data-supp-id="' + item.id + '">' +
+        '<div class="diet-item-main"><div class="diet-item-name diet-supplement-name">' + esc(item.name) + '</div></div>' +
+        '<div class="diet-item-kcal diet-supplement-dose"><strong>' + fmtTrim(item.amount) + '</strong><em>' + esc(item.unit) + '</em></div>' +
         '<div class="diet-item-actions">' +
         '<button type="button" class="diet-link" data-sup-edit="' + item.id + '">编辑</button>' +
         '<button type="button" class="diet-link diet-link-danger" data-sup-del="' + item.id + '">删除</button>' +

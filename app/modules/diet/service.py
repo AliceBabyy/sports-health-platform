@@ -44,6 +44,7 @@ from app.modules.diet.models import (
     DietFoodsLibrary,
     DietGoal,
     DietRecord,
+    DietSupplementFavorite,
     DietSupplementLibrary,
     DietSupplementRecord,
 )
@@ -582,19 +583,55 @@ def _supplement_dict(row: DietSupplementRecord) -> dict:
     }
 
 
-def _supplement_catalog_dict(row: DietSupplementLibrary) -> dict:
+def _supplement_catalog_dict(row: DietSupplementLibrary, favorite_ids: set[int] | None = None) -> dict:
     return {
         "id": row.id,
         "name": row.name,
         "category": row.category,
         "default_amount": round(float(row.default_amount), 2),
         "unit": row.unit,
+        "is_favorited": bool(favorite_ids and row.id in favorite_ids),
     }
 
 
-def supplement_catalog(db: Session) -> list[dict]:
+def supplement_catalog(db: Session, user_id: int | None = None) -> list[dict]:
     rows = db.query(DietSupplementLibrary).order_by(DietSupplementLibrary.sort_order.asc(), DietSupplementLibrary.id.asc()).all()
-    return [_supplement_catalog_dict(row) for row in rows]
+    favorite_ids: set[int] = set()
+    if user_id is not None:
+        favorite_ids = {
+            sid
+            for (sid,) in db.query(DietSupplementFavorite.supplement_id)
+            .filter(DietSupplementFavorite.user_id == user_id)
+            .all()
+        }
+    return [_supplement_catalog_dict(row, favorite_ids) for row in rows]
+
+
+def add_supplement_favorite(db: Session, user_id: int, supplement_id: int) -> dict:
+    library = db.get(DietSupplementLibrary, supplement_id)
+    if library is None:
+        raise AppError(404, "补剂目录条目不存在")
+    exists = (
+        db.query(DietSupplementFavorite.id)
+        .filter(DietSupplementFavorite.user_id == user_id, DietSupplementFavorite.supplement_id == library.id)
+        .first()
+    )
+    if exists is None:
+        db.add(DietSupplementFavorite(user_id=user_id, supplement_id=library.id))
+        db.commit()
+    return {"ok": True, "supplement_id": library.id, "favorited": True}
+
+
+def remove_supplement_favorite(db: Session, user_id: int, supplement_id: int) -> dict:
+    library = db.get(DietSupplementLibrary, supplement_id)
+    if library is None:
+        raise AppError(404, "补剂目录条目不存在")
+    db.query(DietSupplementFavorite).filter(
+        DietSupplementFavorite.user_id == user_id,
+        DietSupplementFavorite.supplement_id == library.id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "supplement_id": library.id, "favorited": False}
 
 
 def _normalize_supplement_amount(value: float) -> float:
@@ -1130,5 +1167,5 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         "record_count": len(rows),
         "supplements": supplements,
         "supplement_count": len(supplements),
-        "supplement_catalog": supplement_catalog(db),
+        "supplement_catalog": supplement_catalog(db, user.id),
     }

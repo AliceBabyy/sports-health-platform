@@ -47,7 +47,8 @@
     goalStep: 'current',
     aiFood: { seq: 0, loading: false, result: null, open: false },
     supplementEditing: null,
-    supplementPickerId: null
+    supplementPickerId: null,
+    supplementFavBusy: {}
   };
 
   // ---------- 日期与格式化 ----------
@@ -283,22 +284,68 @@
     listEl.innerHTML = html;
   }
 
-  function renderSupplementPicker() {
+  function renderSupplementPicker(keepScroll) {
     var el = $('dietSupplementPicker');
     if (!el) return;
+    var keepTop = keepScroll ? el.scrollTop : 0;
     var list = supplementCatalog();
     if (!list.length) {
       el.innerHTML = '<div class="diet-form-hint">暂无预置补剂，可直接在下方填写名称、剂量和单位。</div>';
       return;
     }
-    var html = '';
+    var groups = [];
+    var groupMap = {};
     list.forEach(function (item) {
-      var active = Number(state.supplementPickerId) === Number(item.id);
-      html += '<button type="button" class="diet-supplement-option' + (active ? ' is-active' : '') +
-        '" data-sup-option="' + item.id + '">' + esc(item.name) +
-        '<em>' + fmtTrim(item.default_amount) + ' ' + esc(item.unit) + '</em></button>';
+      var category = item.category || '其他';
+      if (!groupMap[category]) {
+        groupMap[category] = { name: category, items: [] };
+        groups.push(groupMap[category]);
+      }
+      groupMap[category].items.push(item);
+    });
+    var html = '';
+    groups.forEach(function (group) {
+      group.items.sort(function (a, b) {
+        return Number(!!b.is_favorited) - Number(!!a.is_favorited);
+      });
+      html += '<div class="diet-supplement-group">' +
+        '<div class="diet-supplement-group-title">' + esc(group.name) + '</div>' +
+        '<div class="diet-supplement-option-list">';
+      group.items.forEach(function (item) {
+        var active = Number(state.supplementPickerId) === Number(item.id);
+        var fav = !!item.is_favorited;
+        html += '<div class="diet-supplement-option-row' + (active ? ' is-active' : '') + '">' +
+          '<button type="button" class="diet-supplement-fav' + (fav ? ' is-fav' : '') +
+          '" data-sup-fav="' + item.id + '" aria-pressed="' + (fav ? 'true' : 'false') +
+          '" aria-label="' + (fav ? '取消收藏 ' : '收藏 ') + esc(item.name) + '">' + (fav ? '★' : '☆') + '</button>' +
+          '<button type="button" class="diet-supplement-option-main" data-sup-option="' + item.id + '">' +
+          '<span class="diet-supplement-option-name">' + esc(item.name) + '</span>' +
+          '<span class="diet-supplement-option-dose">' + fmtTrim(item.default_amount) + ' ' + esc(item.unit) + '</span>' +
+          '</button></div>';
+      });
+      html += '</div></div>';
     });
     el.innerHTML = html;
+    el.scrollTop = keepTop;
+  }
+
+  async function toggleSupplementFavorite(id) {
+    var item = findSupplementCatalogItem(id);
+    if (!item || state.supplementFavBusy[item.id]) return;
+    state.supplementFavBusy[item.id] = true;
+    var willFavorite = !item.is_favorited;
+    try {
+      var res = await App.api('/api/diet/supplements/catalog/' + item.id + '/favorite', {
+        method: willFavorite ? 'POST' : 'DELETE'
+      });
+      item.is_favorited = !!(res && res.favorited);
+      renderSupplementPicker(true);
+      App.toast(item.is_favorited ? '已收藏' : '已取消收藏');
+    } catch (err) {
+      App.toast(err.message || '收藏操作失败', true);
+    } finally {
+      delete state.supplementFavBusy[item.id];
+    }
   }
 
   function openSupplementModal(record) {
@@ -323,7 +370,7 @@
     $('dietSupplementName').value = item.name;
     $('dietSupplementAmount').value = fmtTrim(item.default_amount);
     $('dietSupplementUnit').value = item.unit;
-    renderSupplementPicker();
+    renderSupplementPicker(true);
   }
 
   function onSupplementNameInput() {
@@ -331,7 +378,7 @@
     var item = findSupplementCatalogItem(state.supplementPickerId);
     if (!item || item.name !== ($('dietSupplementName').value || '').trim()) {
       state.supplementPickerId = null;
-      renderSupplementPicker();
+      renderSupplementPicker(true);
     }
   }
 
@@ -405,6 +452,12 @@
       if (e.target === $('dietSupplementModal')) App.closeModal('dietSupplementModal');
     });
     $('dietSupplementPicker').addEventListener('click', function (e) {
+      var favBtn = e.target.closest('[data-sup-fav]');
+      if (favBtn) {
+        e.stopPropagation();
+        toggleSupplementFavorite(Number(favBtn.dataset.supFav));
+        return;
+      }
       var option = e.target.closest('[data-sup-option]');
       if (option) selectSupplementOption(Number(option.dataset.supOption));
     });

@@ -416,11 +416,18 @@ body.mobile-view .modal.diet-goal-ask::before { display: none !important; }
 .mobile-view .diet-supplement-item .diet-item-actions { width: 100%; justify-content: flex-end; gap: 6px; margin-top: -2px; }
 .mobile-view .diet-supplement-picker[hidden] { display: none !important; }
 .mobile-view .diet-supplement-picker { margin-bottom: 12px; }
-.mobile-view .diet-supplement-picker-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: min(160px, 24dvh); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 2px 2px 0; }
-.mobile-view .diet-supplement-option { min-height: 36px; padding: 6px 12px; border: 1px solid var(--m-line); border-radius: 999px; background: #fff; color: #41474a; font-size: 13px; line-height: 1.4; cursor: pointer; white-space: nowrap; }
-.mobile-view .diet-supplement-option.is-active { background: var(--m-accent-soft); border-color: #bfe9d7; color: var(--m-accent-deep); font-weight: 600; }
-.mobile-view .diet-supplement-option em { margin-left: 4px; font-style: normal; font-size: 11.5px; color: #9aa1a4; }
-.mobile-view .diet-supplement-option.is-active em { color: var(--m-accent-deep); }
+.mobile-view .diet-supplement-picker-list { display: flex; flex-direction: column; gap: 10px; max-height: min(220px, 28dvh); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 2px 2px 0; }
+.mobile-view .diet-supplement-group { display: flex; flex-direction: column; gap: 3px; }
+.mobile-view .diet-supplement-group-title { padding: 0 2px 2px; font-size: 12px; font-weight: 600; color: #8f989c; letter-spacing: .02em; }
+.mobile-view .diet-supplement-option-list { display: flex; flex-direction: column; gap: 2px; }
+.mobile-view .diet-supplement-option-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 46px; padding: 3px 8px 3px 2px; border: 1px solid transparent; border-radius: 10px; background: transparent; box-sizing: border-box; }
+.mobile-view .diet-supplement-option-row.is-active { background: var(--m-accent-soft); border-color: #bfe9d7; }
+.mobile-view .diet-supplement-fav { flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #c3c9ce; font-size: 19px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.mobile-view .diet-supplement-fav.is-fav { color: #efb423; }
+.mobile-view .diet-supplement-option-main { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0; border: 0; border-radius: 6px; background: transparent; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.mobile-view .diet-supplement-option-name { flex: 1; min-width: 0; font-size: 14.5px; color: #2f3639; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-view .diet-supplement-option-row.is-active .diet-supplement-option-name { color: var(--m-accent-deep); font-weight: 600; }
+.mobile-view .diet-supplement-option-dose { flex: none; font-size: 12.5px; color: #8f989c; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mobile-view .diet-supplement-form { display: flex; flex-direction: column; }
 .mobile-view .diet-supplement-row { display: grid; grid-template-columns: minmax(0, 1fr) 106px; gap: 10px; margin-top: 10px; }
 .mobile-view .diet-supplement-date-hint { margin-top: 10px; }

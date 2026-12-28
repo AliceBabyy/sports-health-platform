@@ -182,6 +182,26 @@ def delete_record(
     return service.delete_record(db, user.id, record_id)
 
 
+@router.post("/supplements/catalog/{supplement_id}/favorite")
+def favorite_supplement(
+    supplement_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """收藏一个常用营养素/补剂目录条目（幂等）。"""
+    return service.add_supplement_favorite(db, user.id, supplement_id)
+
+
+@router.delete("/supplements/catalog/{supplement_id}/favorite")
+def unfavorite_supplement(
+    supplement_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """取消收藏一个常用营养素/补剂目录条目（幂等）。"""
+    return service.remove_supplement_favorite(db, user.id, supplement_id)
+
+
 @router.post("/supplements", status_code=201)
 def create_supplement(
     payload: DietSupplementCreate,

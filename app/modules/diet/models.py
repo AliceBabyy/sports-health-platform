@@ -8,6 +8,7 @@
 - diet_records              饮食记录（营养值写入时快照）
 - diet_goals                每日目标（auto 自动推荐 / manual 手动设置）
 - diet_supplements_library  常用营养素 / 补剂预置目录
+- diet_supplement_favorites 用户收藏的常用营养素 / 补剂
 - diet_supplement_records   每日营养素 / 补剂记录（纯剂量，不参与热量统计）
 """
 from datetime import date, datetime
@@ -223,6 +224,25 @@ class DietSupplementLibrary(Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0", comment="展示顺序（升序）")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
+
+
+class DietSupplementFavorite(Base):
+    """用户收藏的常用营养素 / 补剂。"""
+
+    __tablename__ = "diet_supplement_favorites"
+    __table_args__ = (
+        UniqueConstraint("user_id", "supplement_id", name="uq_diet_supplement_favorites_user_supplement"),
+        Index("ix_diet_supplement_favorites_user", "user_id", "created_at"),
+        Index("ix_diet_supplement_favorites_supplement", "supplement_id"),
+        {"comment": "用户收藏的常用营养素/补剂目录条目"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, comment="收藏用户 FK")
+    supplement_id: Mapped[int] = mapped_column(
+        ForeignKey("diet_supplements_library.id", ondelete="CASCADE"), nullable=False, comment="收藏的补剂目录 FK"
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="收藏时间")
 
 
 class DietSupplementRecord(Base):

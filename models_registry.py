@@ -14,6 +14,7 @@ from app.modules.diet.models import (  # noqa: F401
     DietFoodsLibrary,
     DietGoal,
     DietRecord,
+    DietSupplementFavorite,
     DietSupplementLibrary,
     DietSupplementRecord,
 )

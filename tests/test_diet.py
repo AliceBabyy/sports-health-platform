@@ -53,6 +53,7 @@ AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_ro
 OFFICIAL_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261234_diet_official_foods_favorites.sql"
 FASTFOOD_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261235_diet_taxonomy_chinese_western_fastfood.sql"
 SUPPLEMENTS_MIGRATION = ROOT / "scripts" / "migrations" / "20261237_diet_supplements.sql"
+SUPPLEMENT_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261238_diet_supplement_favorites.sql"
 
 # 精简测试食物行（字段形态与源 CSV 一致）
 FOOD_ROWS = [
@@ -1098,7 +1099,9 @@ def test_templates_navigation_and_static_assets():
                    'data-scope="favorite"', "我的收藏", "/favorite",
                    "/api/diet/supplements", "renderSupplements", "renderSupplementPicker",
                    "openSupplementModal", "saveSupplement", "deleteSupplement",
+                   "toggleSupplementFavorite", "is_favorited", "data-sup-fav",
                    "data-sup-option", "data-sup-edit", "data-sup-del",
+                   "diet-supplement-group-title", "diet-supplement-option-row",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
         assert marker in js
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
@@ -1112,7 +1115,8 @@ def test_templates_navigation_and_static_assets():
                      ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
                      ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
                      ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
-                     ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option", ".diet-supplement-row"):
+                     ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
+                     ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-fav", ".diet-supplement-row"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑
@@ -1373,7 +1377,31 @@ def test_supplements_catalog_seed_crud_and_daily(db):
     assert all(meal["items"] == [] for meal in summary["meals"])
     catalog_names = {c["name"] for c in summary["supplement_catalog"]}
     assert {"镁", "肌酸", "维生素 D3", "鱼油（Omega-3）"} <= catalog_names
+    assert {c["category"] for c in summary["supplement_catalog"]} == {"维生素", "矿物质", "运动补剂", "其他"}
+    assert all(c["is_favorited"] is False for c in summary["supplement_catalog"])
     assert service.daily_summary(db, other, target)["supplement_count"] == 0
+
+    # 预置目录收藏：按用户隔离、幂等、目录返回 is_favorited 字段
+    fav = service.add_supplement_favorite(db, user.id, magnesium.id)
+    assert fav == {"ok": True, "supplement_id": magnesium.id, "favorited": True}
+    assert service.add_supplement_favorite(db, user.id, magnesium.id)["favorited"] is True
+    user_catalog = {c["id"]: c for c in service.supplement_catalog(db, user.id)}
+    assert user_catalog[magnesium.id]["is_favorited"] is True
+    assert sum(1 for c in user_catalog.values() if c["is_favorited"]) == 1
+    other_catalog = {c["id"]: c for c in service.supplement_catalog(db, other.id)}
+    assert all(c["is_favorited"] is False for c in other_catalog.values())
+    assert {c["id"]: c for c in service.daily_summary(db, user, target)["supplement_catalog"]}[magnesium.id]["is_favorited"] is True
+    assert service.remove_supplement_favorite(db, user.id, magnesium.id) == {
+        "ok": True, "supplement_id": magnesium.id, "favorited": False,
+    }
+    assert {c["id"]: c for c in service.supplement_catalog(db, user.id)}[magnesium.id]["is_favorited"] is False
+    assert service.remove_supplement_favorite(db, user.id, magnesium.id)["favorited"] is False
+    with pytest.raises(AppError) as exc:
+        service.add_supplement_favorite(db, user.id, 999999)
+    assert exc.value.status == 404
+    with pytest.raises(AppError) as exc:
+        service.remove_supplement_favorite(db, user.id, 999999)
+    assert exc.value.status == 404
 
     # 编辑：只改剂量/单位保留目录关联；改名解除关联且不改日期
     updated = service.update_supplement(db, user.id, first["id"], DietSupplementUpdate(amount=200.25, unit="g"))
@@ -1404,6 +1432,16 @@ def test_supplements_migration_script_and_routes():
         "'μg'",
     ):
         assert marker in sql
+    fav_sql = SUPPLEMENT_FAVORITES_MIGRATION.read_text(encoding="utf-8")
+    for marker in (
+        "CREATE TABLE IF NOT EXISTS diet_supplement_favorites",
+        "CREATE INDEX IF NOT EXISTS ix_diet_supplement_favorites_user",
+        "uq_diet_supplement_favorites_user_supplement",
+        "COMMENT ON TABLE diet_supplement_favorites",
+        "COMMENT ON COLUMN diet_supplement_favorites.supplement_id",
+        "ON DELETE CASCADE",
+    ):
+        assert marker in fav_sql
     script = (ROOT / "scripts" / "seed_diet_supplements.py").read_text(encoding="utf-8")
     assert "seed_supplement_catalog" in script and "--ensure" in script
     workflow = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
@@ -1419,6 +1457,8 @@ def test_supplements_migration_script_and_routes():
     methods = set(app.openapi()["paths"]["/api/diet/supplements/{record_id}"])
     assert {"put", "delete"} <= methods
     assert "post" in app.openapi()["paths"]["/api/diet/supplements"]
+    assert "/api/diet/supplements/catalog/{supplement_id}/favorite" in paths
+    assert {"post", "delete"} <= set(app.openapi()["paths"]["/api/diet/supplements/catalog/{supplement_id}/favorite"])
 
 
 def test_official_food_admin_routes_registered_and_gated(db):

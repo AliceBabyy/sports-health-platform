@@ -779,6 +779,9 @@ def test_taxonomy_classification_two_level():
     fast_l2 = dict(TAXONOMY)["中西餐/快餐"]
     assert fast_l2 == ("速冻米面", "方便速食", "中餐", "西餐", "熟食小吃")
     assert "速食快餐" not in dict(TAXONOMY) and "中西快餐" not in fast_l2
+    # 水果新增「其他水果」小类，承接圣女果、雪莲果等难以归入前三类的水果
+    fruit_l2 = dict(TAXONOMY)["水果"]
+    assert "其他水果" in fruit_l2
     assert classify_category("坚果种子类", "树坚果", "杏仁") == ("脂肪来源", "树坚果")
     assert classify_category("坚果种子类", "种子", "花生") == ("脂肪来源", "种子")
     assert classify_category("谷类及其制品", "稻米") == ("主食谷薯", "米及米制品")

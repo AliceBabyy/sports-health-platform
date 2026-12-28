@@ -52,6 +52,7 @@ TAXONOMY_MERGE_MIGRATION = ROOT / "scripts" / "migrations" / "20261232_diet_taxo
 AI_ROUTE_MIGRATION = ROOT / "scripts" / "migrations" / "20261233_diet_food_ai_route.sql"
 OFFICIAL_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261234_diet_official_foods_favorites.sql"
 FASTFOOD_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261235_diet_taxonomy_chinese_western_fastfood.sql"
+BEVERAGE_TAXONOMY_MIGRATION = ROOT / "scripts" / "migrations" / "20261240_diet_taxonomy_beverage.sql"
 SUPPLEMENTS_MIGRATION = ROOT / "scripts" / "migrations" / "20261237_diet_supplements.sql"
 SUPPLEMENT_FAVORITES_MIGRATION = ROOT / "scripts" / "migrations" / "20261238_diet_supplement_favorites.sql"
 
@@ -782,6 +783,10 @@ def test_taxonomy_classification_two_level():
     # 水果新增「其他水果」小类，承接圣女果、雪莲果等难以归入前三类的水果
     fruit_l2 = dict(TAXONOMY)["水果"]
     assert "其他水果" in fruit_l2
+    # 饮料酒水更名「饮品」并拆分小类
+    drink_l2 = dict(TAXONOMY)["饮品"]
+    assert drink_l2 == ("碳酸饮料", "果汁饮料", "茶饮", "咖啡", "乳饮及植物饮品", "其他饮品", "酒类")
+    assert "饮料酒水" not in dict(TAXONOMY) and "饮品" in dict(TAXONOMY)
     assert classify_category("坚果种子类", "树坚果", "杏仁") == ("脂肪来源", "树坚果")
     assert classify_category("坚果种子类", "种子", "花生") == ("脂肪来源", "种子")
     assert classify_category("谷类及其制品", "稻米") == ("主食谷薯", "米及米制品")
@@ -797,8 +802,12 @@ def test_taxonomy_classification_two_level():
     assert classify_category("小吃、甜饼", "小吃", "驴打滚") == ("零食甜点", "烘焙糕点")
     assert classify_category("小吃、甜饼", "小吃", "热干面") == ("中西餐/快餐", "熟食小吃")
     assert classify_category("饮料类", "棒冰、冰淇凌类") == ("零食甜点", "冰品甜点")
-    assert classify_category("饮料类", "果汁及果汁饮料") == ("饮料酒水", "软饮料")
-    assert classify_category("含酒精饮料", "发酵酒") == ("饮料酒水", "酒类")
+    assert classify_category("饮料类", "果汁及果汁饮料") == ("饮品", "果汁饮料")
+    assert classify_category("含酒精饮料", "发酵酒") == ("饮品", "酒类")
+    assert classify_category("饮料类", "碳酸饮料", "无糖可乐") == ("饮品", "碳酸饮料")
+    assert classify_category("饮料类", "饮料", "美式咖啡") == ("饮品", "咖啡")
+    assert classify_category("饮料类", "茶饮料", "无糖乌龙茶") == ("饮品", "茶饮")
+    assert classify_category("饮料类", "含乳饮料", "AD钙奶") == ("饮品", "乳饮及植物饮品")
     assert classify_category("糖、果脯和蜜饯、蜂蜜", "糖果") == ("零食甜点", "糖果巧克力")
     assert classify_category("糖、果脯和蜜饯、蜂蜜", "蜂蜜") == ("零食甜点", "糖与蜂蜜")
     assert classify_category("调味品类", "酱油") == ("脂肪来源", "调味品")
@@ -809,7 +818,20 @@ def test_taxonomy_classification_two_level():
     assert classify_category("中西餐/快餐", "中餐", "拉面（牛肉汤面）") == ("中西餐/快餐", "中餐")
     assert classify_category("速食快餐", "中西快餐", "拉面（牛肉汤面）") == ("中西餐/快餐", "中餐")
     assert classify_category("速食快餐", "中西快餐", "焗肉酱意粉") == ("中西餐/快餐", "西餐")
-    assert classify_category("饮料酒水", "软饮料", "港式奶茶") == ("饮料酒水", "软饮料")
+    assert classify_category("饮料酒水", "软饮料", "港式奶茶") == ("饮品", "茶饮")
+    assert classify_category("饮料酒水", "软饮料", "可口可乐") == ("饮品", "碳酸饮料")
+    assert classify_category("饮料酒水", "软饮料", "麦乳精") == ("饮品", "其他饮品")
+
+
+def test_beverage_taxonomy_migration_sql():
+    sql = BEVERAGE_TAXONOMY_MIGRATION.read_text(encoding="utf-8")
+    assert "SET category_l1 = '饮品'" in sql
+    assert "WHERE category_l1 = '饮料酒水'" in sql
+    assert "WHERE category_l1 = '饮品' AND category_l2 = '软饮料'" in sql
+    for l2 in ("碳酸饮料", "果汁饮料", "茶饮", "咖啡", "乳饮及植物饮品", "其他饮品"):
+        assert f"SET category_l2 = '{l2}'" in sql
+    assert "COMMENT ON COLUMN diet_foods_library.category_l1" in sql
+    assert "饮品7" in sql
 
 
 def test_fastfood_taxonomy_split_migration_sql():
@@ -978,7 +1000,7 @@ def test_reference_sources_import_search_and_portions(db, seeded):
     assert ramen.raw_values["detailUrl"] == "https://fdc.nal.usda.gov/food-details/2709154/nutrients"
 
     milk_tea = _food_by_name(db, "港式奶茶［奶茶］")
-    assert milk_tea.source == "hk_cfs" and (milk_tea.category_l1, milk_tea.category_l2) == ("饮料酒水", "软饮料")
+    assert milk_tea.source == "hk_cfs" and (milk_tea.category_l1, milk_tea.category_l2) == ("饮品", "茶饮")
     assert milk_tea.energy_kcal == Decimal("44.0") and milk_tea.sodium_mg == Decimal("38.0")
     assert "D=每毫升1.047克" in milk_tea.raw_values["note"]
     assert milk_tea.raw_values["detailUrl"] == reference_source.HK_CFS_URL
@@ -1183,8 +1205,8 @@ def _official_payload(**overrides):
     data = {
         "name": "燕麦拿铁",
         "alias": "燕麦奶咖",
-        "category_l1": "饮料酒水",
-        "category_l2": "软饮料",
+        "category_l1": "饮品",
+        "category_l2": "咖啡",
         "energy_kcal": 52.34,
         "protein_g": 2.4,
         "fat_g": 1.8,
@@ -1208,7 +1230,7 @@ def test_official_food_admin_crud_favorites_and_delete_cleanup(db, seeded):
     assert created["source"] == "official"
     assert created["is_official"] is True and created["is_custom"] is False
     assert created["alias"] == "燕麦奶咖"
-    assert created["category_l1"] == "饮料酒水" and created["category_l2"] == "软饮料"
+    assert created["category_l1"] == "饮品" and created["category_l2"] == "咖啡"
     assert created["energy_kcal"] == 52.34 and created["fiber_g"] == 0.8
     assert created["portions"] == [{"id": created["portions"][0]["id"], "unit_name": "1 杯", "grams": 240.0}]
 
@@ -1219,9 +1241,9 @@ def test_official_food_admin_crud_favorites_and_delete_cleanup(db, seeded):
 
     # 分类必须命中两级分类体系
     with pytest.raises(ValidationError):
-        _official_payload(category_l1="饮料酒水", category_l2="米及米制品")
+        _official_payload(category_l1="饮品", category_l2="米及米制品")
     with pytest.raises(ValidationError):
-        _official_payload(category_l1="不存在的分类", category_l2="软饮料")
+        _official_payload(category_l1="不存在的分类", category_l2="咖啡")
 
     # 可见性 + 收藏（幂等）+ 搜索/浏览/详情回传 is_favorited
     found = search.search_foods(db, a.id, "燕麦拿铁")["list"][0]

@@ -27,7 +27,7 @@ TAXONOMY: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("烘焙糕点", "饼干膨化", "糖果巧克力", "蜜饯果冻", "糖与蜂蜜", "冰品甜点"),
     ),
     ("中西餐/快餐", ("速冻米面", "方便速食", "中餐", "西餐", "熟食小吃")),
-    ("饮料酒水", ("软饮料", "酒类")),
+    ("饮品", ("碳酸饮料", "果汁饮料", "茶饮", "咖啡", "乳饮及植物饮品", "其他饮品", "酒类")),
     ("其他", ("婴幼儿食品", "其他")),
 )
 
@@ -146,6 +146,24 @@ def _fastfood_l2(name: str) -> str:
     return "中餐" if any(key in name for key in _FASTFOOD_CHINESE_KEYWORDS) else "西餐"
 
 
+def _beverage_l2(name: str, l2: str = "") -> str:
+    """把旧「饮料类 / 软饮料」按名称拆分到饮品小类。"""
+    text = f"{name} {l2}"
+    if "酒" in l2:
+        return "酒类"
+    if any(key in name for key in ("咖啡",)):
+        return "咖啡"
+    if any(key in name for key in ("茶", "奶茶", "柠檬水")):
+        return "茶饮"
+    if any(key in text for key in ("可乐", "汽水", "雪碧", "芬达", "苏打", "气泡")):
+        return "碳酸饮料"
+    if any(key in text for key in ("椰汁", "椰子汁", "豆奶", "燕麦奶", "杏仁", "核桃乳", "奶", "乳饮料", "豆浆")):
+        return "乳饮及植物饮品"
+    if any(key in text for key in ("果汁", "汁饮料", "果肉饮料", "甘蔗汁", "胡萝卜汁")):
+        return "果汁饮料"
+    return "其他饮品"
+
+
 def _result(l1: str, l2: str) -> tuple[str, str]:
     # 保证映射结果一定落在 TAXONOMY 中，避免脏类目写入数据库
     if (l1, l2) in _L2_ORDER:
@@ -164,6 +182,11 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
         l1 = "中西餐/快餐"
     if l1 == "中西餐/快餐" and l2 == "中西快餐":
         l2 = _fastfood_l2(nm)
+    # 旧大类「饮料酒水」与旧小类「软饮料」兼容拆分到饮品各小类
+    if l1 == "饮料酒水":
+        l1 = "饮品"
+    if l1 == "饮品" and l2 == "软饮料":
+        l2 = _beverage_l2(nm, l2)
 
     # 官方参考来源直接使用本体系的两级分类名
     if (l1, l2) in _L2_ORDER:
@@ -198,11 +221,11 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
     if l1 == "调味品类":
         return _result("脂肪来源", "调味品")
     if l1 == "含酒精饮料":
-        return _result("饮料酒水", "酒类")
+        return _result("饮品", "酒类")
     if l1 == "饮料类":
         if "冰" in l2 or "棒冰" in l2:
             return _result("零食甜点", "冰品甜点")
-        return _result("饮料酒水", "软饮料")
+        return _result("饮品", _beverage_l2(nm, l2))
     if l1 == "糖、果脯和蜜饯、蜂蜜":
         if l2 in ("糖果",):
             return _result("零食甜点", "糖果巧克力")
@@ -231,7 +254,7 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
 
     # 未知来源：尽量按语义兜底
     if "酒" in l1 or "酒" in l2:
-        return _result("饮料酒水", "酒类")
+        return _result("饮品", "酒类")
     if "油" in l1 or "油" in l2:
         return _result("脂肪来源", "植物油")
     return "其他", "其他"

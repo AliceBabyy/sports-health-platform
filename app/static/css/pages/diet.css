@@ -147,10 +147,6 @@
 .diet-portion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .diet-gram-row, .diet-edit-meal, .diet-note-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .diet-edit-meal .select, .diet-note-row .input { flex: 1; max-width: 260px; }
-.diet-qty-controls { display: inline-flex; align-items: center; gap: 8px; flex: none; }
-.diet-unit-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg-section); }
-.diet-unit-btn { border: 0; background: transparent; min-width: 30px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 1.4; color: var(--muted); cursor: pointer; }
-.diet-unit-btn.is-active { background: #fff; color: var(--mint-deep); font-weight: 600; box-shadow: 0 1px 3px rgba(27, 36, 52, .10); }
 .diet-gram-input { position: relative; display: inline-flex; align-items: center; width: 150px; }
 .diet-gram-input .input { width: 100%; padding-right: 26px; text-align: right; font-variant-numeric: tabular-nums; }
 .diet-gram-input em { position: absolute; right: 10px; font-style: normal; font-size: 12.5px; color: var(--muted); pointer-events: none; }

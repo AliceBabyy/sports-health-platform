@@ -171,19 +171,8 @@
 .mobile-view .diet-field-label { font-size: 12px; color: #9aa1a4; margin-bottom: 6px; }
 .mobile-view .diet-portion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .mobile-view .diet-gram-row, .mobile-view .diet-edit-meal, .mobile-view .diet-note-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin-top: 6px; font-size: 13px; color: #7e878c; }
-.mobile-view .diet-qty-controls { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.mobile-view .diet-unit-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; background: #f1f4f4; }
-.mobile-view .diet-unit-btn {
-  border: 0; min-width: 38px; min-height: 38px; padding: 0 8px; border-radius: 8px;
-  background: transparent; color: #7e878c; font-size: 13px; line-height: 1;
-  -webkit-appearance: none; appearance: none; box-shadow: none; outline: none;
-  -webkit-tap-highlight-color: transparent; cursor: pointer;
-}
-.mobile-view .diet-unit-btn.is-active { background: #fff; color: var(--m-accent-deep); font-weight: 600; box-shadow: 0 1px 3px rgba(27, 36, 52, .10); }
-.mobile-view .diet-unit-btn:focus, .mobile-view .diet-unit-btn:focus-visible { outline: none; box-shadow: none; }
-.mobile-view .diet-unit-btn.is-active:focus-visible { box-shadow: 0 1px 3px rgba(27, 36, 52, .10); }
 .mobile-view .diet-gram-input { display: inline-flex; align-items: center; gap: 6px; }
-.mobile-view .diet-gram-input .input { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+.mobile-view .diet-gram-input .input { width: 108px; text-align: right; font-variant-numeric: tabular-nums; }
 .mobile-view .diet-gram-input em { font-style: normal; font-size: 13px; color: #9aa1a4; }
 .mobile-view .diet-edit-meal .select, .mobile-view .diet-note-row .input { flex: 1; max-width: 240px; }
 .mobile-view .diet-portion-preview {

@@ -419,6 +419,14 @@
     $('dietEditMealSelect').value = state.editingRecord.meal_type;
   }
 
+  function isGramPortionName(name) {
+    return /^100\s*(克|g)$/i.test(String(name || '').trim());
+  }
+
+  function isGramPortion(p) {
+    return !!p && (p.id == null || isGramPortionName(p.unit_name));
+  }
+
   function getBasePortion() {
     if (state.selectedPortionKey === '') return null;
     var idx = Number(state.selectedPortionKey);
@@ -437,77 +445,10 @@
     return raw;
   }
 
-  function renderUnitSwitch() {
-    var wrap = $('dietUnitSwitch');
-    if (wrap) {
-      var btns = wrap.querySelectorAll('[data-unit-mode]');
-      for (var i = 0; i < btns.length; i++) {
-        var active = btns[i].dataset.unitMode === state.unitMode;
-        btns[i].classList.toggle('is-active', active);
-        btns[i].setAttribute('aria-pressed', active ? 'true' : 'false');
-      }
-    }
+  function renderUnitModeUi() {
     var isPortion = state.unitMode === 'portion';
     if ($('dietQtyLabel')) $('dietQtyLabel').textContent = isPortion ? '份数' : '克数（可食部）';
     if ($('dietQtyUnit')) $('dietQtyUnit').textContent = isPortion ? '份' : 'g';
-  }
-
-  function switchUnitMode(mode) {
-    if (mode !== 'g' && mode !== 'portion') return;
-    if (mode === state.unitMode) return;
-    var raw = Number($('dietGramInput').value);
-    var grams = gramsFromInput();
-    if (mode === 'portion') {
-      var curBase = getBasePortion();
-      var base = curBase;
-      var isDefaultSynthetic = curBase && curBase.id == null && curBase.unit_name === '100 克';
-      if (!base || isDefaultSynthetic) {
-        var preferredIdx = -1;
-        for (var i = 0; i < state.portions.length; i++) {
-          if (state.portions[i].id != null) { preferredIdx = i; break; }
-        }
-        if (preferredIdx >= 0) {
-          base = state.portions[preferredIdx];
-          state.selectedPortionKey = String(preferredIdx);
-          if (isDefaultSynthetic && raw === 100) {
-            state.unitMode = 'portion';
-            renderUnitSwitch();
-            state.unitName = base.unit_name;
-            state.unitCount = 1;
-            $('dietGramInput').value = '1';
-            renderPortionChips();
-            updatePortionPreview();
-            return;
-          }
-        } else if (!base && state.portions.length) {
-          state.selectedPortionKey = '0';
-          base = state.portions[0];
-        }
-      }
-      state.unitMode = 'portion';
-      renderUnitSwitch();
-      if (base) {
-        state.unitName = base.unit_name;
-        var count = (grams && isFinite(grams) && grams > 0) ? (Math.round(grams / Number(base.grams || 100) * 100) / 100) : 1;
-        if (!isFinite(count) || count <= 0) count = 1;
-        state.unitCount = count;
-        $('dietGramInput').value = fmtTrim(count);
-      } else {
-        state.unitName = '';
-        state.unitCount = null;
-        $('dietGramInput').value = '';
-      }
-    } else {
-      state.unitMode = 'g';
-      state.selectedPortionKey = '';
-      state.unitName = '';
-      state.unitCount = null;
-      if (grams && isFinite(grams)) $('dietGramInput').value = fmtTrim(Math.round(grams * 10) / 10);
-      else if (raw > 0 && isFinite(raw)) $('dietGramInput').value = fmtTrim(raw);
-      renderUnitSwitch();
-    }
-    renderPortionChips();
-    updatePortionPreview();
   }
 
   function applyFoodToPortion(food, presetGrams, presetUnit, presetCount) {
@@ -529,14 +470,19 @@
     $('dietEditCustomBtn').hidden = !food.editable;
 
     if (presetGrams == null) {
-      // 新记录：默认克数模式，默认选第一个常用份量
-      state.selectedPortionKey = '0';
-      var first = portions[0];
-      $('dietGramInput').value = first ? fmtTrim(first.grams) : '100';
+      // 新记录：默认克数模式，默认选 100 克基准份量
+      var defaultIdx = 0;
+      for (var d = 0; d < portions.length; d++) {
+        if (isGramPortion(portions[d])) { defaultIdx = d; break; }
+      }
+      state.selectedPortionKey = String(defaultIdx);
+      var first = portions[defaultIdx];
+      state.unitMode = isGramPortion(first) ? 'g' : 'portion';
+      $('dietGramInput').value = first ? (state.unitMode === 'portion' ? '1' : fmtTrim(first.grams)) : '100';
       state.unitName = first ? first.unit_name : '';
       state.unitCount = first ? 1 : null;
     } else if (presetUnit && presetCount != null && Number(presetCount) > 0 &&
-               (presetUnit !== '100 克' || Number(presetCount) !== 1)) {
+               (!isGramPortionName(presetUnit) || Number(presetCount) !== 1)) {
       // 编辑由「份」模式保存的记录：还原为份数
       var perCount = Number(presetGrams) / Number(presetCount);
       var matchedByCount = false;
@@ -574,7 +520,7 @@
       }
       $('dietGramInput').value = fmtTrim(presetGrams);
     }
-    renderUnitSwitch();
+    renderUnitModeUi();
     renderPortionChips();
     updatePortionPreview();
   }
@@ -619,11 +565,16 @@
     state.selectedPortionKey = String(idx);
     state.unitName = p.unit_name;
     state.unitCount = 1;
-    if (state.unitMode === 'portion') {
-      $('dietGramInput').value = '1';
-    } else {
+    if (isGramPortion(p)) {
+      // 选中 100 克基准份量：按克输入
+      state.unitMode = 'g';
       $('dietGramInput').value = fmtTrim(p.grams);
+    } else {
+      // 选中其他常用份量（如「一勺」）：按份输入，n 份 = n × 该份量克数
+      state.unitMode = 'portion';
+      $('dietGramInput').value = '1';
     }
+    renderUnitModeUi();
     renderPortionChips();
     updatePortionPreview();
   }
@@ -1093,7 +1044,16 @@
         var keepMode = state.unitMode;
         state.editingCustom = null;
         applyFoodToPortion(updated, keepGrams || null, keepUnit, keepCount);
-        if (keepMode === 'g' && state.unitMode !== 'g') switchUnitMode('g');
+        if (keepMode === 'g' && state.unitMode !== 'g') {
+          state.unitMode = 'g';
+          state.selectedPortionKey = '';
+          state.unitName = '';
+          state.unitCount = null;
+          if (keepGrams) $('dietGramInput').value = fmtTrim(Math.round(keepGrams * 10) / 10);
+          renderUnitModeUi();
+          renderPortionChips();
+          updatePortionPreview();
+        }
         $('dietNoteInput').value = state.editingRecord ? ($('dietNoteInput').value || '') : '';
         renderEditMealRow();
         setStep('portion');
@@ -1803,14 +1763,6 @@
       if (!chip) return;
       selectPortion(Number(chip.dataset.portion));
     });
-    var unitSwitch = $('dietUnitSwitch');
-    if (unitSwitch) {
-      unitSwitch.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-unit-mode]');
-        if (!btn) return;
-        switchUnitMode(btn.dataset.unitMode);
-      });
-    }
     $('dietGramInput').addEventListener('input', onGramInput);
     $('dietSaveRecordBtn').addEventListener('click', saveRecord);
     $('dietEditCustomBtn').addEventListener('click', function () {

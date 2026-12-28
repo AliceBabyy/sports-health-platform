@@ -1054,8 +1054,9 @@ def test_templates_navigation_and_static_assets():
                    'id="dietMealDetailModal"', 'id="dietMealDetailClose"', 'id="dietMealDetailBody"',
                    'id="dietSupplementCard"', 'id="dietSupplementList"', 'id="dietSupplementCount"',
                    'id="dietSupplementAddBtn"', 'id="dietSupplementModal"', 'id="dietSupplementForm"',
-                   'id="dietSupplementPicker"', 'id="dietSupplementName"', 'id="dietSupplementAmount"',
-                   'id="dietSupplementUnit"', 'id="dietSupplementDateHint"', 'id="dietSupplementClose"',
+                   'id="dietSupplementPicker"', 'id="dietSupplementSearch"', 'id="dietSupplementName"',
+                   'id="dietSupplementAmount"', 'id="dietSupplementUnit"', 'id="dietSupplementDateHint"',
+                   'class="diet-search-results diet-supplement-picker-list"', 'class="diet-custom-form"', '保存记录', 'id="dietSupplementClose"',
                    'id="dietSupplementCancel"', 'id="dietSupplementSubmit"', '营养素 / 补剂',
                    'class="diet-ai-tip"', '不知道想添加食物的热量是多少？问问AI吧~'):
         assert marker in desktop and marker in mobile
@@ -1100,6 +1101,7 @@ def test_templates_navigation_and_static_assets():
                    "/api/diet/supplements", "renderSupplements", "renderSupplementPicker",
                    "openSupplementModal", "saveSupplement", "deleteSupplement",
                    "toggleSupplementFavorite", "is_favorited", "data-sup-fav",
+                   "dietSupplementSearch", "supplementPickerQuery", "diet-result-add", "diet-result-kcal",
                    "data-sup-option", "data-sup-edit", "data-sup-del",
                    "diet-supplement-group-title", "diet-supplement-option-row",
                    "dietKcalRing", "dietRingFill", "strokeDashoffset", "dec1"):
@@ -1116,7 +1118,7 @@ def test_templates_navigation_and_static_assets():
                      ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
                      ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
                      ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
-                     ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-fav", ".diet-supplement-row"):
+                     ".diet-supplement-option-row", ".diet-supplement-group-title"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 手机端环形热量进度放大并增加内圈底与余量胶囊，避免 124px 小圈显得紧凑

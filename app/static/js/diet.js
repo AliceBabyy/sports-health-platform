@@ -48,6 +48,7 @@
     aiFood: { seq: 0, loading: false, result: null, open: false },
     supplementEditing: null,
     supplementPickerId: null,
+    supplementPickerQuery: '',
     supplementFavBusy: {}
   };
 
@@ -288,9 +289,19 @@
     var el = $('dietSupplementPicker');
     if (!el) return;
     var keepTop = keepScroll ? el.scrollTop : 0;
-    var list = supplementCatalog();
+    var all = supplementCatalog();
+    if (!all.length) {
+      el.innerHTML = '<div class="diet-results-empty">暂无预置补剂，可直接在下方填写名称、剂量和单位。</div>';
+      return;
+    }
+    var q = String(state.supplementPickerQuery || '').trim().toLowerCase();
+    var list = all.filter(function (item) {
+      if (!q) return true;
+      return String(item.name || '').toLowerCase().indexOf(q) >= 0 ||
+        String(item.category || '').toLowerCase().indexOf(q) >= 0;
+    });
     if (!list.length) {
-      el.innerHTML = '<div class="diet-form-hint">暂无预置补剂，可直接在下方填写名称、剂量和单位。</div>';
+      el.innerHTML = '<div class="diet-results-empty">没有匹配的常用补剂，可直接在下方填写名称、剂量和单位。</div>';
       return;
     }
     var groups = [];
@@ -309,21 +320,23 @@
         return Number(!!b.is_favorited) - Number(!!a.is_favorited);
       });
       html += '<div class="diet-supplement-group">' +
-        '<div class="diet-supplement-group-title">' + esc(group.name) + '</div>' +
-        '<div class="diet-supplement-option-list">';
+        '<div class="diet-supplement-group-title">' + esc(group.name) + '</div>';
       group.items.forEach(function (item) {
         var active = Number(state.supplementPickerId) === Number(item.id);
         var fav = !!item.is_favorited;
-        html += '<div class="diet-supplement-option-row' + (active ? ' is-active' : '') + '">' +
-          '<button type="button" class="diet-supplement-fav' + (fav ? ' is-fav' : '') +
+        html += '<div class="diet-result diet-supplement-option-row' + (active ? ' is-active' : '') +
+          '" data-sup-option="' + item.id + '">' +
+          '<div class="diet-result-main"><div class="diet-result-name">' + esc(item.name) + '</div>' +
+          '<div class="diet-result-sub">' + esc(group.name) + '</div></div>' +
+          '<div class="diet-result-kcal">' + fmtTrim(item.default_amount) + '<span> ' + esc(item.unit) + '</span></div>' +
+          '<button type="button" class="diet-result-add" data-sup-option="' + item.id +
+          '" aria-label="选择 ' + esc(item.name) + '">＋</button>' +
+          '<button type="button" class="diet-result-fav' + (fav ? ' is-fav' : '') +
           '" data-sup-fav="' + item.id + '" aria-pressed="' + (fav ? 'true' : 'false') +
           '" aria-label="' + (fav ? '取消收藏 ' : '收藏 ') + esc(item.name) + '">' + (fav ? '★' : '☆') + '</button>' +
-          '<button type="button" class="diet-supplement-option-main" data-sup-option="' + item.id + '">' +
-          '<span class="diet-supplement-option-name">' + esc(item.name) + '</span>' +
-          '<span class="diet-supplement-option-dose">' + fmtTrim(item.default_amount) + ' ' + esc(item.unit) + '</span>' +
-          '</button></div>';
+          '</div>';
       });
-      html += '</div></div>';
+      html += '</div>';
     });
     el.innerHTML = html;
     el.scrollTop = keepTop;
@@ -357,6 +370,9 @@
     $('dietSupplementUnit').value = record ? record.unit : 'mg';
     var pickerWrap = $('dietSupplementPickerWrap');
     if (pickerWrap) pickerWrap.hidden = !!record;
+    state.supplementPickerQuery = '';
+    var searchEl = $('dietSupplementSearch');
+    if (searchEl) searchEl.value = '';
     var hint = $('dietSupplementDateHint');
     if (hint) hint.textContent = record ? '日期：' + dateLabel(record.record_date) : '记录日期：' + dateLabel(state.date);
     if (!record) renderSupplementPicker();
@@ -460,6 +476,10 @@
       }
       var option = e.target.closest('[data-sup-option]');
       if (option) selectSupplementOption(Number(option.dataset.supOption));
+    });
+    $('dietSupplementSearch').addEventListener('input', function () {
+      state.supplementPickerQuery = this.value || '';
+      renderSupplementPicker(false);
     });
     $('dietSupplementName').addEventListener('input', onSupplementNameInput);
     $('dietSupplementForm').addEventListener('submit', saveSupplement);

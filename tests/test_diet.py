@@ -1053,7 +1053,7 @@ def test_templates_navigation_and_static_assets():
                    'id="dietQtyLabel"', 'id="dietQtyUnit"',
                    'id="dietMealDetailModal"', 'id="dietMealDetailClose"', 'id="dietMealDetailBody"',
                    'id="dietSupplementCard"', 'id="dietSupplementList"', 'id="dietSupplementCount"',
-                   'id="dietSupplementAddBtn"', 'id="dietSupplementModal"', 'id="dietSupplementForm"',
+                   'id="dietSupplementAddBtn"', 'id="dietSupplementDetailBtn"', 'id="dietSupplementModal"', 'id="dietSupplementForm"',
                    'id="dietSupplementStepPick"', 'id="dietSupplementCategoryChips"', 'id="dietSupplementCustomBtn"',
                    'id="dietSupplementStepForm"', 'id="dietSupplementBack"', 'id="dietSupplementFormTitle"',
                    'id="dietSupplementFormSub"', '＋ 自定义添加', '列表里没有就自己填',
@@ -1097,7 +1097,7 @@ def test_templates_navigation_and_static_assets():
                    "dismissGoalAsk", "dietGoalAskUse", "dietGoalAskMask",
                    "/api/diet/foods/ai", "askFoodAi", "applyAiFoodToForm", "clearAiFoodResult",
                    "dietAiToggle", "dietAiInput", "dietAiResult", "填入数据",
-                   "openMealDetail", "data-meal-detail", "isGramPortion", "isGramPortionName", "renderUnitModeUi", "gramsFromInput", "diet-macro-over", "超出 ",
+                   "openMealDetail", "openSupplementDetail", "dietSupplementDetailBtn", "data-meal-detail", "isGramPortion", "isGramPortionName", "renderUnitModeUi", "gramsFromInput", "diet-macro-over", "超出 ",
                    "fitAiInput", "compositionend", "e.ctrlKey", "resetAiInputBox",
                    "toggleFavorite", "favoriteCount", "data-fav", "diet-result-fav",
                    'data-scope="favorite"', "我的收藏", "/favorite",
@@ -1127,7 +1127,7 @@ def test_templates_navigation_and_static_assets():
                      ".diet-supplement-card", ".diet-supplement-head", ".diet-supplement-list", ".diet-supplement-item",
                      ".diet-supplement-dose", ".diet-supplement-picker-list", ".diet-supplement-option",
                      ".diet-supplement-option-row", ".diet-supplement-group-title", ".diet-supplement-cats",
-                     ".diet-supplement-head-info"):
+                     ".diet-supplement-head-info", ".diet-supplement-detail-sum"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
     # 防误触：补剂弹窗和餐次详情弹窗不通过点击遮罩关闭，只能点关闭/取消按钮

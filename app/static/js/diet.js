@@ -614,6 +614,30 @@
     $('dietSupplementForm').addEventListener('submit', saveSupplement);
   }
 
+  function openSupplementDetail() {
+    var items = (state.daily && state.daily.supplements) || [];
+    $('dietMealDetailTitle').textContent = '营养素 / 补剂 · 详情';
+    var html = '<div class="diet-meal-detail-sum diet-supplement-detail-sum">' +
+      '<div><span>补剂 / 营养素</span><strong>' + items.length + '</strong><em>条记录</em></div>' +
+      '</div>';
+    if (!items.length) {
+      html += '<div class="diet-meal-detail-empty">今天还没有记录补剂</div>';
+    } else {
+      html += '<div class="diet-meal-detail-list">';
+      items.forEach(function (item) {
+        html += '<div class="diet-meal-detail-item">' +
+          '<div class="diet-meal-detail-item-head">' +
+          '<div class="diet-meal-detail-item-name">' + esc(item.name) + '</div>' +
+          '<div class="diet-meal-detail-item-kcal">' + fmtTrim(item.amount) + ' ' + esc(item.unit) + '</div>' +
+          '</div>' +
+          '</div>';
+      });
+      html += '</div>';
+    }
+    $('dietMealDetailBody').innerHTML = html;
+    App.openModal('dietMealDetailModal');
+  }
+
   function openMealDetail(mealType) {
     var meals = (state.daily && state.daily.meals) || [];
     var meal = null;
@@ -2051,6 +2075,8 @@
     });
     var detailClose = $('dietMealDetailClose');
     if (detailClose) detailClose.addEventListener('click', function () { App.closeModal('dietMealDetailModal'); });
+    var supDetailBtn = $('dietSupplementDetailBtn');
+    if (supDetailBtn) supDetailBtn.addEventListener('click', openSupplementDetail);
   }
 
   function bindHeaderEvents() {

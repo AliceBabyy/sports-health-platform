@@ -351,4 +351,5 @@
 .diet-supplement-option-row.is-active { background: var(--mint-soft); }
 .diet-supplement-option-row.is-active .diet-result-name { color: var(--mint-deep); font-weight: 600; }
 .diet-supplement-head-info { margin-bottom: 12px; }
+.diet-supplement-detail-sum { grid-template-columns: minmax(0, 1fr); }
 .diet-supplement-date-hint { margin-top: 2px; }

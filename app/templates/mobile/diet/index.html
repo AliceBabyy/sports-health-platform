@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228g">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261228h">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -58,7 +58,10 @@
   <section class="card diet-supplement-card" id="dietSupplementCard" aria-label="营养素与补剂">
     <div class="diet-supplement-head">
       <div class="diet-supplement-title">营养素 / 补剂<span class="diet-supplement-count" id="dietSupplementCount"></span></div>
-      <button type="button" class="btn btn-sm diet-meal-add diet-supplement-add" id="dietSupplementAddBtn">＋ 添加</button>
+      <div class="diet-meal-head-actions">
+        <button type="button" class="btn btn-sm diet-meal-detail-btn" id="dietSupplementDetailBtn">查看详情</button>
+        <button type="button" class="btn btn-sm diet-meal-add diet-supplement-add" id="dietSupplementAddBtn">＋ 添加</button>
+      </div>
     </div>
     <div class="diet-supplement-list" id="dietSupplementList"></div>
   </section>
@@ -353,6 +356,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261228f"></script>
+<script src="/static/js/diet.js?v=20261228g"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261226c"></script>
 {% endblock %}

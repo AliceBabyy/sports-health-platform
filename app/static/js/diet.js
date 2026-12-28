@@ -269,7 +269,7 @@
     var countEl = $('dietSupplementCount');
     if (countEl) countEl.textContent = items.length ? String(items.length) : '';
     if (!items.length) {
-      listEl.innerHTML = '<div class="diet-meal-empty">还没有记录，点击『＋ 添加』记一下今天的补剂</div>';
+      listEl.innerHTML = '<div class="diet-meal-empty">还没有记录</div>';
       return;
     }
     var html = '';

@@ -6,6 +6,7 @@
   --muted: #8a919c;
   --ink: #1f2430;
   --text: #1f2430;
+  --line: rgba(27, 36, 52, 0.14);
   --line-soft: rgba(27, 36, 52, 0.06);
 }
 .diet-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -1138,6 +1138,10 @@ def test_templates_navigation_and_static_assets():
                      ".diet-goal-config", ".diet-level-chip", ".diet-intensity-guide", ".diet-goal-breakdown", ".diet-goal-today-row"):
         assert selector in (ROOT / "app/static/css/pages/diet.css").read_text(encoding="utf-8")
         assert selector in (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    mobile_diet_css = (ROOT / "app/static/mobile/css/pages/diet.css").read_text(encoding="utf-8")
+    assert ".mobile-view .diet-level-chip.is-active" in mobile_diet_css
+    assert "border-color: var(--m-accent-strong)" in mobile_diet_css
+    assert "border: 1px solid var(--m-line)" in mobile_diet_css
     # 补剂卡片复用四餐卡片与条目的结构/样式类（卡片、头部、标题、按钮、内层条目全部同构）
     assert 'class="card diet-meal diet-supplement-card"' in desktop and 'class="card diet-meal diet-supplement-card"' in mobile
     assert 'class="diet-meal-head diet-supplement-head"' in desktop and 'class="diet-meal-head diet-supplement-head"' in mobile

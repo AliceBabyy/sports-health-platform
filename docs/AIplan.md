@@ -74,6 +74,7 @@ AI 能力分为两种运行方式：
 | V2.89 健康档案专项测试独立答题页 | 健康档案测试从普通 AI 会话角色下线：`health_profile_test` 角色与 10 个专项技能在普通/角色会话、技能清单、角色与通用对话可选清单中隐藏；新增 `agent_conversations.source/profile_skill_key/profile_test_mode` 与 `POST /api/profile/health-profile/test-sessions`、`GET /profile/health-profile/test/{conversation_id}`；测试会话只装配 `ask_user` + `save_health_profile_aspect` + 当前专项 skill（提示词 `health_profile_test.v1`），答题页只渲染 `ask_user` 卡片、无底部聊天输入框，保存成功展示完成态；重新测试=清空整套重测（`retest`，保存时 `replace=True` 整体替换旧档案，`status=replaced`）；空档案卡提供「测试并填写」与「手动填写」，已填档案编辑弹窗底部加小号低调「重新测试」；手机首页底部新增健康档案整行入口并从「我的」移除；桌面端与手机端同步 | 已实现 |
 | V3.00 健身动作库仅保留力量动作 | 官方 932 条力量动作替代原 1324 条（删非力量 107 条、冷门与冗余变体）；`get_training_library` 与动作库写工具移除 `category` 参数（服务端固定力量），`options` 去掉 `categories`，标准器械 31→19 类；新增幂等清理迁移 `20261241_training_library_strength_only.sql` | 已实现 |
 | V3.01 健身动作库第二批清理与热身/康复分类 | 删除第二批 73 条冷门动作（保留 `器械跪姿转体`、`绳索坐姿肩内旋`、`绳索站姿肩外旋`，另删全部 4 条驴式提踵相关动作），官方种子 932→859 条；恢复 `category` 参数、表单与分类筛选，分类改为「力量 / 热身/康复」两类，21 条明显偏热身/康复动作改标为 `热身/康复`（力量 838 条）；新增迁移 `20261242_training_library_warmup_rehab_category.sql`；模板脚本版本 `20261242a`、SW `sh-static-v44` | 已实现 |
+| V3.18 饮食每日目标 AI 推荐 | `goal_config.py` + `goal_ai.py` 实现四档目标、BMR（Katch-McArdle / Mifflin-St Jeor）、PAL 步数基准与运动加成、TDEE、训练日/休息日两套热量与三大营养素、安全下限与宏量校验；LLM 仅对 PAL 做 ±0.10 以内微调（功能键 `diet.goal_pal`、提示词 `diet_goal_pal.v1`），异常重试 1 次后回退规则值；复用 `diet_goals` 新增 8 列（迁移 `20261244`/`20261245`），`day_type` 单字段随时切换训练日/休息日；新增 context/preview/apply/day-type 四接口与前端多步 AI 流程 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1196,6 +1197,10 @@ V2.9 已交付 `ask_user` + `interrupt()` 的暂停/恢复，问答留在原轮�
 ### 6. 饮食自定义食物 AI 估算（已实现，见 V2.97）
 
 2026-12-26 交付：饮食页自定义食物表单新增「问问 AI」（折叠输入框 + 询问按钮，一次点击一次调用），`POST /api/diet/foods/ai` 走新功能键 `diet.food_ai` 与提示词 `diet_food_ai.v1` 单次结构化调用，只返回自定义食物表单字段（每 100g 营养 + 别名 + 常用份量），前端预览后由用户「取消」或「保存该食物」回填表单；不落库、不进会话。2026-12-26 追加：管理员官方食物库 `/system/diet` 复用同一功能键与提示词，新增受管理员门禁保护的 `POST /api/system/diet/foods/ai`（前端 `system_diet.js` 同套「问问 AI」预览/回填生命周期），不新增模型功能键。后续可选方向：按用户历史常吃食物给推荐示例、结果标注数据来源/置信度。
+
+### 7. 饮食每日目标 AI 推荐（已实现，见 V3.18）
+
+2026-12-29 交付：基于最终确认的设计文档实现饮食模块「每日目标 AI 推荐」与手动设置并存。确定性算法由 `app/modules/diet/goal_config.py` 与 `goal_ai.py` 完成（四档目标、BMR 双公式、PAL 规则档位与力量/有氧加成、TDEE、训练日/休息日热量偏移、安全下限与增重上限、三大营养素与碳水不足回退、近 30 天记录态运动统计）；LLM 仅承担 PAL 的 ±0.10 以内微调（新增功能键 `diet.goal_pal` 与提示词 `diet_goal_pal.v1`，异常重试 1 次后回退规则值，D 模式不调用模型）；复用 `diet_goals` 新增休息日四项、`day_type`、`goal_subtype`、`pal`、`meta` 8 列（迁移 `20261244` / `20261245`）；新增 `GET /api/diet/goal/ai/context`、`POST /api/diet/goal/ai/preview`、`POST /api/diet/goal/ai/apply`、`PUT /api/diet/goal/day-type`，前端恢复目标弹窗 AI 多步流程并支持目标卡切换训练日/休息日。后续可选方向：历史目标对比、训练日自动按当日运动记录建议标准（需另行确认，不改变当前单字段手动切换口径）。
 ## 后续候选方向
 
 RAG 用于可信运动知识和指南检索，用户运动数据仍直接查业务表；MCP 用于外部客户端或设备接入已稳定的领域工具；多 agent 只在单一 agent 的任务分工或质量出现明确瓶颈时考虑。计划定制与节点打卡图作为产品功能，在数据问答、Skill 和画像能力稳定后另定版本，不预设进入本轮基础路线。

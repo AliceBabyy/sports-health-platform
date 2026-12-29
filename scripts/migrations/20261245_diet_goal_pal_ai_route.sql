@@ -9,4 +9,4 @@ FROM ai_feature_routes r
 WHERE r.feature_key = 'import.text'
 ON CONFLICT (feature_key) DO NOTHING;
 
-COMMENT ON COLUMN ai_feature_routes.feature_key IS '功能键（唯一），取值由代码常量固定：agent.chat / agent.skill_parse / import.text / import.vision / report.weekly / report.monthly / advice.daily / diet.food_ai / diet.goal_pal';
+COMMENT ON COLUMN ai_feature_routes.feature_key IS '功能键（唯一），取值由代码常量固定：agent.chat / agent.skill_parse / import.text / import.vision / report.weekly / report.monthly / advice.daily / diet.food_ai / diet.goal_pal / embed.notes / embed.note_chunks';

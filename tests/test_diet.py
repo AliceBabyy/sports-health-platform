@@ -11,14 +11,19 @@ from pydantic import ValidationError
 
 from app.core.exceptions import AppError
 from app.core.templating import NAV_GROUPS, templates
+from app.ai.models.registry import FEATURES, ModelConfigurationError
+from app.ai.prompts import loader as prompt_loader
+from app.core.sport_contract import SportStatus
 from app.modules.auth.models import User
 from app.modules.body.models import BodyBasicRecord
-from app.modules.diet import ai_food, importer, search, service, supplements
+from app.modules.dance.models import DanceRecord
+from app.modules.diet import ai_food, goal_ai, importer, search, service, supplements
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodFavorite,
     DietFoodPortion,
     DietFoodsLibrary,
+    DietGoal,
     DietRecord,
     DietSupplementLibrary,
     DietSupplementRecord,
@@ -26,15 +31,19 @@ from app.modules.diet.models import (
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
     AdminDietFoodPayload,
+    DietDayTypeUpdate,
     DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
+    DietGoalAiRequest,
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
     DietSupplementCreate,
     DietSupplementUpdate,
 )
+from app.modules.swim.models import SwimRecord
+from app.modules.training.models import TrainingRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "scripts" / "migrations" / "20261223_diet_module.sql"
@@ -432,7 +441,13 @@ def test_records_daily_summary_and_goal(db, seeded):
 
     # 每日目标未设置：无生效目标、汇总不返回剩余额度
     goal = service.goal_info(db, male)
-    assert goal == {"saved": None, "effective": None}
+    assert goal == {
+        "saved": None,
+        "effective": None,
+        "is_split": False,
+        "day_type": None,
+        "current_target": None,
+    }
     assert summary["remaining"] is None
 
     # 手动目标：需四项齐全；保存后生效
@@ -446,15 +461,28 @@ def test_records_daily_summary_and_goal(db, seeded):
     saved = service.save_goal(
         db, male, DietGoalUpdate(target_kcal=1800, protein_g=120, fat_g=50, carb_g=200)
     )
-    assert saved["saved"] == {"target_kcal": 1800.0, "protein_g": 120.0, "fat_g": 50.0, "carb_g": 200.0}
-    assert saved["effective"] == saved["saved"]
+    assert saved["saved"] == {
+        "mode": "manual",
+        "goal_type": "maintain",
+        "goal_subtype": None,
+        "goal_type_label": None,
+        "is_split": False,
+        "training": {"target_kcal": 1800.0, "protein_g": 120.0, "fat_g": 50.0, "carb_g": 200.0},
+        "rest": None,
+        "day_type": None,
+        "pal": None,
+        "meta": None,
+    }
+    assert saved["effective"] == saved["current_target"] == saved["saved"]["training"]
+    assert saved["is_split"] is False and saved["day_type"] is None
     summary2 = service.daily_summary(db, male, day)
     assert summary2["remaining"]["energy_kcal"] == 1458.0 and summary2["remaining"]["fat_g"] == 45.8
     # 再次保存直接覆盖已存目标
     saved2 = service.save_goal(
         db, male, DietGoalUpdate(target_kcal=2000, protein_g=130, fat_g=60, carb_g=220)
     )
-    assert saved2["saved"]["target_kcal"] == 2000.0 and saved2["effective"] == saved2["saved"]
+    assert saved2["saved"]["training"]["target_kcal"] == 2000.0
+    assert saved2["effective"] == saved2["current_target"] == saved2["saved"]["training"]
     summary3 = service.daily_summary(db, male, day)
     assert summary3["remaining"]["energy_kcal"] == 1658.0
 
@@ -836,7 +864,9 @@ def test_templates_navigation_and_static_assets():
     for marker in ('id="dietApp"', 'id="dietAddModal"', 'id="dietAddStepSearch"', 'id="dietAddStepPortion"',
                    'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"',
                    'id="dietSubCategoryChips"',
-                   'id="dietGoalStepCurrent"', 'id="dietGoalCurrent"', 'id="dietGoalReset"',
+                   'id="dietGoalStepCurrent"', 'id="dietGoalCurrent"',
+                   'id="dietGoalManualStart"', 'id="dietGoalAiStart"',
+                   'id="dietGoalAiStep"', 'id="dietGoalAiBody"',
                    'id="dietGoalManualForm"', 'id="dietGoalManualBack"', 'id="dietSaveGoalManual"', '填写每日热量、蛋白质、脂肪与碳水目标',
                    'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"',
                    'id="dietKcalRing"', 'id="dietRingFill"', 'id="dietRingOver"', 'id="dietRingDanger"', 'class="diet-ring-track"',
@@ -862,7 +892,8 @@ def test_templates_navigation_and_static_assets():
     for field in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg"):
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in desktop
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in mobile
-    # 每日目标仅保留手动设置：智能推荐相关模板与接口标记均已移除
+    # 每日目标：手动设置 + AI 推荐入口；旧「智能推荐」旧模板标识不再出现
+    assert 'id="dietGoalReset"' not in desktop and 'id="dietGoalReset"' not in mobile
     assert "智能推荐" not in desktop and "智能推荐" not in mobile
     assert "自动推荐" not in desktop and "自动推荐" not in mobile
     for gone in ('id="dietGoalStepChoose"', 'id="dietGoalAutoForm"', 'id="dietGoalType"', 'id="dietGoalAutoPreview"',
@@ -879,6 +910,11 @@ def test_templates_navigation_and_static_assets():
 
     js = (ROOT / "app" / "static" / "js" / "diet.js").read_text(encoding="utf-8")
     for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
+                   "/api/diet/goal/ai/context", "/api/diet/goal/ai/preview", "/api/diet/goal/ai/apply",
+                   "/api/diet/goal/day-type",
+                   "dietGoalAiStart", "startGoalAi", "runGoalPreview", "applyGoalAi", "retryGoalAiPal",
+                   "switchGoalDay", "goalAiStepHtml", "goalAiBmrInfo", "goalAiConfirmHtml", "goalAiResultHtml",
+                   "data-ga-action", "data-goal-day", "dietGoalAiBody",
                    "dietCustomForm", "dietEditCustomBtn", "dietMealChips",
                    "dietSubCategoryChips", "browseSubCategory",
                    "goalCurrentHtml", "setGoalStep", "enterGoalManual", "saveGoalManual", "goalMetricGridHtml",
@@ -911,6 +947,9 @@ def test_templates_navigation_and_static_assets():
                  "dietGoalType", "智能推荐", "自动推荐"):
         assert gone not in js
     for selector in (".diet-goal-grid", ".diet-goal-current-card",
+                     ".diet-goal-day-switch", ".diet-goal-day-btn", ".diet-goal-other", ".diet-goal-meta",
+                     ".diet-goal-ai-form", ".diet-goal-ai-option", ".diet-goal-ai-metrics", ".diet-goal-ai-target",
+                     ".diet-goal-ai-loading", ".diet-goal-ai-spinner", ".diet-goal-ai-fallback", ".diet-goal-ai-retry",
                      ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
                      ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
                      ".diet-ring-fill-yellow", ".diet-ring-fill-red", ".diet-macro-over", ".diet-meal-detail-modal", ".diet-meal-detail-close", ".diet-ai-tip",
@@ -1309,3 +1348,357 @@ def test_official_food_admin_routes_registered_and_gated(db):
     assert get_admin_user in deps
     api_source = (ROOT / "app" / "modules" / "diet" / "router_admin_api.py").read_text(encoding="utf-8")
     assert "ai_food.estimate_food" in api_source and 'prefix="/diet"' in api_source
+
+
+# ---------------------------------------------------------------------------
+# 每日目标 AI 推荐（算法 / LLM 边界 / 数据统计 / 服务落库 / 迁移与注册）
+# ---------------------------------------------------------------------------
+
+def _goal_ai_example(**overrides):
+    data = {
+        "goal_type": "mild_lose",
+        "exercise_mode": "C",
+        "steps": 8000,
+        "gender": "女",
+        "age": 30,
+        "height_cm": 165,
+        "weight_kg": 60,
+        "body_fat_pct": None,
+        "strength_freq": 3,
+        "strength_min": 60,
+        "aerobic_freq": 2,
+        "aerobic_min": 30,
+        "training_days": 4,
+        "llm_enhance": False,
+    }
+    data.update(overrides)
+    return data
+
+
+def test_goal_ai_algorithm_example_and_safety_bounds():
+    r = goal_ai.compute_recommendation(_goal_ai_example())
+    assert r["bmr_kcal"] == 1320.3 and r["bmr_formula"] == "mifflin"
+    assert r["pal"] == 1.5 and r["pal_rule"] == 1.5 and r["pal_source"] == "rule"
+    assert r["pal_fallback"] is False and r["pal_estimated"] is False
+    assert r["pal_detail"] == {"pal": 1.5, "steps_base": 1.35, "strength_bonus": 0.1, "aerobic_bonus": 0.05, "steps_estimated": False}
+    assert r["tdee_kcal"] == 1980.4 and r["weekly_avg_kcal"] == 1665.7
+    assert r["is_split"] is True and r["training_days"] == 4
+    assert r["training"]["target_kcal"] == 1730
+    assert (r["training"]["protein_g"], r["training"]["fat_g"], r["training"]["carb_g"]) == (102.0, 48.0, 222.5)
+    assert r["rest"]["target_kcal"] == 1580
+    assert (r["rest"]["protein_g"], r["rest"]["fat_g"], r["rest"]["carb_g"]) == (102.0, 48.0, 185.0)
+    assert r["training"]["kcal_check_ok"] is True and r["rest"]["kcal_check_ok"] is True
+    assert abs(4 * 102 + 9 * 48 + 4 * 222.5 - 1730) <= 0.5
+    assert abs(4 * 102 + 9 * 48 + 4 * 185 - 1580) <= 0.5
+
+    # 有效体脂率走 Katch-McArdle
+    katch = goal_ai.compute_recommendation(_goal_ai_example(body_fat_pct=25))
+    assert katch["bmr_formula"] == "katch_mcardle" and katch["bmr_kcal"] == 1342.0
+    assert katch["body_fat_ignored"] is False
+
+    # 异常体脂率忽略并回退 Mifflin
+    ignored = goal_ai.compute_recommendation(_goal_ai_example(body_fat_pct=70))
+    assert ignored["bmr_formula"] == "mifflin" and ignored["bmr_kcal"] == 1320.3
+    assert ignored["body_fat_ignored"] is True
+    assert any("体脂率异常" in item for item in ignored["adjustments"])
+
+    # 无运动习惯 D：不拆分、不调 LLM、步数缺失估算
+    calls = []
+    d = goal_ai.compute_recommendation({
+        "goal_type": "maintain", "exercise_mode": "D", "steps": None,
+        "gender": "男", "age": 30, "height_cm": 175, "weight_kg": 70,
+        "llm_enhance": True, "training_days": 5,
+        "strength_freq": 4, "strength_min": 60, "aerobic_freq": 4, "aerobic_min": 60,
+    })
+    assert calls == []
+    assert d["pal"] == 1.2 and d["pal_estimated"] is True and d["pal_fallback"] is False
+    assert d["is_split"] is False and d["rest"] is None and d["training_days"] == 0
+    assert d["training"]["target_kcal"] == 1929 and d["weekly_avg_kcal"] == 1929.0
+    assert any("步数未填写" in item for item in d["adjustments"])
+
+    # BMI < 18.5 禁止减脂
+    with pytest.raises(goal_ai.GoalInputError) as exc:
+        goal_ai.compute_recommendation(_goal_ai_example(weight_kg=45, height_cm=170))
+    assert "BMI 偏低" in str(exc.value)
+    # 同样体重允许维持
+    ok = goal_ai.compute_recommendation(_goal_ai_example(weight_kg=45, height_cm=170, goal_type="maintain"))
+    assert ok["goal_type"] == "maintain" and ok["bmi"] == 15.6
+
+    # 安全下限：低于 1200 被抬高并标记
+    floor = goal_ai.compute_recommendation({
+        "goal_type": "standard_lose", "exercise_mode": "D", "steps": 0,
+        "gender": "女", "age": 50, "height_cm": 150, "weight_kg": 45, "llm_enhance": False,
+    })
+    assert floor["training"]["target_kcal"] == 1200
+    assert floor["training"]["calorie_adjusted"] is True
+    assert any("安全下限" in item for item in floor["adjustments"])
+    assert floor["training"]["kcal_check_ok"] is True
+
+    # 增重盈余上限 20%
+    gain = goal_ai.compute_recommendation({
+        "goal_type": "gain", "exercise_mode": "D", "steps": 0,
+        "gender": "女", "age": 50, "height_cm": 150, "weight_kg": 45, "llm_enhance": False,
+    })
+    assert gain["training"]["target_kcal"] == 1348
+    assert gain["training"]["calorie_adjusted"] is True
+    assert any("增重盈余超过 20%" in item for item in gain["adjustments"])
+
+    # 热量无法满足蛋白/脂肪/碳水下限时报错
+    with pytest.raises(goal_ai.GoalInfeasibleError) as exc:
+        goal_ai.compute_recommendation({
+            "goal_type": "standard_lose", "exercise_mode": "D", "steps": 0,
+            "gender": "女", "age": 120, "height_cm": 100, "weight_kg": 150, "llm_enhance": False,
+        })
+    assert "无法同时满足" in str(exc.value)
+
+
+def test_goal_ai_llm_boundary_and_fallback(monkeypatch):
+    # 合法微调（偏差 0.05）
+    seen = []
+
+    def fake_ok(input_text):
+        seen.append(input_text)
+        return goal_ai.PalAiOut(pal=1.55, reason="运动强度略高")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_ok)
+    r = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True))
+    assert len(seen) == 1
+    assert "规则参考活动系数：1.50" in seen[0] and "日均步数：8000" in seen[0]
+    assert r["pal"] == 1.55 and r["pal_source"] == "llm" and r["pal_fallback"] is False
+    assert r["pal_reason"] == "运动强度略高" and r["pal_rule"] == 1.5
+    assert r["meta"]["pal_llm_attempted"] is True
+
+    # 偏离超过 0.10：重试 1 次后回退规则值
+    attempts = []
+
+    def fake_dev(input_text):
+        attempts.append(1)
+        return goal_ai.PalAiOut(pal=1.9, reason="过高")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_dev)
+    fallback = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True))
+    assert len(attempts) == 2
+    assert fallback["pal"] == 1.5 and fallback["pal_rule"] == 1.5
+    assert fallback["pal_source"] == "rule" and fallback["pal_fallback"] is True
+    assert any("兜底" in item for item in fallback["adjustments"])
+
+    # 非 0.05 倍数：同样重试后回退
+    attempts2 = []
+
+    def fake_grid(input_text):
+        attempts2.append(1)
+        return goal_ai.PalAiOut(pal=1.53, reason="步长不对")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_grid)
+    grid_fallback = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True))
+    assert len(attempts2) == 2 and grid_fallback["pal_fallback"] is True and grid_fallback["pal"] == 1.5
+
+    # 抛异常：重试 1 次后回退
+    attempts3 = []
+
+    def fake_error(input_text):
+        attempts3.append(1)
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_error)
+    err_fallback = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True))
+    assert len(attempts3) == 2 and err_fallback["pal_fallback"] is True and err_fallback["pal"] == 1.5
+
+    # 模型未配置：不重试立即回退
+    attempts4 = []
+
+    def fake_config_error(input_text):
+        attempts4.append(1)
+        raise ModelConfigurationError("未配置模型")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_config_error)
+    cfg_fallback = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True))
+    assert len(attempts4) == 1 and cfg_fallback["pal_fallback"] is True and cfg_fallback["pal"] == 1.5
+    assert any("未配置" in item for item in cfg_fallback["adjustments"])
+
+    # accepted_pal 直接复用合法值，不调用 LLM
+    accepted_attempts = []
+
+    def fake_should_not_call(input_text):
+        accepted_attempts.append(1)
+        return goal_ai.PalAiOut(pal=1.55, reason="x")
+
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", fake_should_not_call)
+    accepted = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=True, accepted_pal=1.45))
+    assert accepted_attempts == []
+    assert accepted["pal"] == 1.45 and accepted["pal_source"] == "llm"
+    accepted_bad = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=False, accepted_pal=1.8))
+    assert accepted_bad["pal"] == 1.5 and accepted_bad["pal_source"] == "rule"
+
+    # llm_enhance=False 与 D 模式都不调用 LLM
+    off_attempts = []
+    monkeypatch.setattr(goal_ai, "_invoke_pal_llm", lambda text: off_attempts.append(1) or goal_ai.PalAiOut(pal=1.5, reason=""))
+    off = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=False))
+    assert off_attempts == [] and off["meta"]["pal_llm_attempted"] is False
+    d_off = goal_ai.compute_recommendation(_goal_ai_example(exercise_mode="D", llm_enhance=True))
+    assert off_attempts == [] and d_off["is_split"] is False
+
+
+def test_goal_ai_context_and_service_apply_switch(db):
+    user = _user(db, "goal_ai_service", gender="女", age=30)
+    today = date.today()
+    db.add(BodyBasicRecord(user_id=user.id, record_date=today, height_cm=165, weight_kg=60))
+    # 力量 3 条记录（60 分钟） + 有氧 2 条（舞蹈 30 分钟、游泳由起止时间推导 30 分钟）
+    for offset in (1, 2, 3):
+        db.add(TrainingRecord(
+            user_id=user.id, date=today - timedelta(days=offset), status=SportStatus.RECORDED, duration_s=3600
+        ))
+    db.add(DanceRecord(
+        user_id=user.id, date=today - timedelta(days=6), status=SportStatus.RECORDED, duration_s=1800
+    ))
+    from datetime import datetime
+    db.add(SwimRecord(
+        user_id=user.id, date=today - timedelta(days=5), status=SportStatus.RECORDED,
+        start_time=datetime(2026, 12, 24, 18, 0), end_time=datetime(2026, 12, 24, 18, 30),
+    ))
+    # 计划态、窗口外、其他用户都不应统计
+    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=4), status=SportStatus.PLANNED, duration_s=3600))
+    db.add(TrainingRecord(user_id=user.id, date=today - timedelta(days=40), status=SportStatus.RECORDED, duration_s=3600))
+    other = _user(db, "goal_ai_other")
+    db.add(TrainingRecord(user_id=other.id, date=today - timedelta(days=1), status=SportStatus.RECORDED, duration_s=3600))
+    db.commit()
+
+    ctx = service.goal_ai_context(db, user)
+    assert ctx["basic"]["missing"] == []
+    assert ctx["basic"]["gender"] == "女" and ctx["basic"]["age"] == 30
+    assert ctx["basic"]["height_cm"] == 165.0 and ctx["basic"]["weight_kg"] == 60.0
+    assert ctx["bmr"]["bmr_kcal"] == 1320.3 and ctx["bmr"]["bmr_formula"] == "mifflin"
+    act = ctx["activity"]
+    assert act["strength"]["record_count"] == 3 and act["strength"]["freq"] == 0.7 and act["strength"]["minutes"] == 60
+    assert act["aerobic"]["record_count"] == 2 and act["aerobic"]["freq"] == 0.5 and act["aerobic"]["minutes"] == 30
+    assert act["training_days"] == 1 and act["has_records"] is True
+    assert act["window_end"] == today.isoformat()
+
+    payload = DietGoalAiRequest(
+        goal_type="mild_lose", exercise_mode="C", steps=8000,
+        strength_freq=3, strength_min=60, aerobic_freq=2, aerobic_min=30,
+        training_days=4, llm_enhance=False,
+    )
+    preview = service.preview_goal_ai(db, user, payload)
+    assert preview["training"]["target_kcal"] == 1730 and preview["rest"]["target_kcal"] == 1580
+    assert preview["weekly_avg_kcal"] == 1665.7
+    assert db.get(DietGoal, user.id) is None  # preview 不落库
+
+    saved = service.apply_goal_ai(db, user, payload)
+    row = db.get(DietGoal, user.id)
+    assert row.mode == "auto" and row.goal_type == "lose" and row.goal_subtype == "mild_lose"
+    assert row.day_type == "rest" and float(row.pal) == 1.5
+    assert row.rest_target_kcal == Decimal("1580.0") and row.rest_protein_g == Decimal("102.0")
+    assert row.meta and row.meta["tdee"] == 1980.4
+    assert saved["is_split"] is True and saved["day_type"] == "rest"
+    assert saved["saved"]["goal_subtype"] == "mild_lose" and saved["saved"]["goal_type_label"] == "温和减脂"
+    assert saved["saved"]["mode"] == "auto" and saved["saved"]["pal"] == 1.5
+    assert saved["saved"]["training"] != saved["current_target"]
+    assert saved["saved"]["rest"] == saved["effective"] == saved["current_target"]
+    assert saved["saved"]["training"]["target_kcal"] == 1730
+    # 历史日期按当前目标 + 当前 day_type 回算
+    day = today
+    daily_rest = service.daily_summary(db, user, day)
+    assert daily_rest["goal"]["effective"]["target_kcal"] == 1580
+    assert daily_rest["remaining"]["energy_kcal"] == 1580.0
+
+    # 切换到训练日：只改 day_type，四项立即切换
+    switched = service.set_day_type(db, user, DietDayTypeUpdate(day_type="training"))
+    assert switched["day_type"] == "training" and switched["effective"]["target_kcal"] == 1730
+    assert switched["saved"]["rest"]["target_kcal"] == 1580
+    assert db.get(DietGoal, user.id).day_type == "training"
+    daily_train = service.daily_summary(db, user, day)
+    assert daily_train["goal"]["effective"]["target_kcal"] == 1730
+    assert daily_train["remaining"]["energy_kcal"] == 1730.0
+    switched_back = service.set_day_type(db, user, DietDayTypeUpdate(day_type="rest"))
+    assert switched_back["effective"]["target_kcal"] == 1580
+
+    # 手动保存覆盖 AI 目标并清空扩展字段，恢复单套
+    manual = service.save_goal(db, user, DietGoalUpdate(target_kcal=1900, protein_g=110, fat_g=55, carb_g=220))
+    row = db.get(DietGoal, user.id)
+    assert manual["is_split"] is False and manual["day_type"] is None and manual["saved"]["mode"] == "manual"
+    assert manual["saved"]["rest"] is None and manual["saved"]["goal_subtype"] is None
+    assert manual["saved"]["pal"] is None and manual["saved"]["meta"] is None
+    assert row.rest_target_kcal is None and row.rest_protein_g is None and row.pal is None and row.meta is None
+    assert row.day_type == "rest" and row.goal_subtype is None
+    assert manual["effective"]["target_kcal"] == 1900.0
+    with pytest.raises(AppError) as exc:
+        service.set_day_type(db, user, DietDayTypeUpdate(day_type="training"))
+    assert exc.value.status == 400
+
+    # 缺失基础资料：context 提示缺失，preview/apply 返回 400 不落库
+    missing_user = _user(db, "goal_ai_missing")
+    mctx = service.goal_ai_context(db, missing_user)
+    assert {item["key"] for item in mctx["basic"]["missing"]} == {"gender", "age", "height_cm", "weight_kg"}
+    assert mctx["bmr"] is None
+    with pytest.raises(AppError) as exc:
+        service.preview_goal_ai(db, missing_user, DietGoalAiRequest(goal_type="maintain", exercise_mode="D", llm_enhance=False))
+    assert exc.value.status == 400
+    with pytest.raises(AppError) as exc:
+        service.apply_goal_ai(db, missing_user, DietGoalAiRequest(goal_type="maintain", exercise_mode="D", llm_enhance=False))
+    assert exc.value.status == 400
+    assert db.get(DietGoal, missing_user.id) is None
+    filled = service.preview_goal_ai(db, missing_user, DietGoalAiRequest(
+        goal_type="maintain", exercise_mode="D", llm_enhance=False,
+        gender="男", age=25, height_cm=175, weight_kg=70,
+    ))
+    assert filled["bmr_kcal"] == 1673.8 and filled["pal"] == 1.2
+
+    # 异常体脂率：自动读取被忽略并回退 Mifflin；手动覆盖有效体脂率后改用 Katch
+    bf_user = _user(db, "goal_ai_bf", gender="男", age=25)
+    db.add(BodyBasicRecord(user_id=bf_user.id, record_date=today, height_cm=175, weight_kg=70, body_fat_pct=70))
+    db.commit()
+    bf_ctx = service.goal_ai_context(db, bf_user)
+    assert bf_ctx["basic"]["body_fat_ignored"] is True and bf_ctx["basic"]["body_fat_pct"] is None
+    assert bf_ctx["basic"]["body_fat_raw"] == 70.0
+    assert bf_ctx["bmr"]["body_fat_ignored"] is True and bf_ctx["bmr"]["bmr_formula"] == "mifflin"
+    bf_auto = service.preview_goal_ai(db, bf_user, DietGoalAiRequest(
+        goal_type="maintain", exercise_mode="D", steps=8000, llm_enhance=False,
+    ))
+    assert bf_auto["body_fat_ignored"] is True and bf_auto["bmr_formula"] == "mifflin"
+    bf_fixed = service.preview_goal_ai(db, bf_user, DietGoalAiRequest(
+        goal_type="maintain", exercise_mode="D", steps=8000, llm_enhance=False, body_fat_pct=20,
+    ))
+    assert bf_fixed["body_fat_ignored"] is False and bf_fixed["bmr_formula"] == "katch_mcardle"
+
+
+def test_goal_ai_migrations_routes_and_prompt_registration():
+    migration = (ROOT / "scripts" / "migrations" / "20261244_diet_goal_ai_recommend.sql").read_text(encoding="utf-8")
+    for marker in (
+        "ADD COLUMN IF NOT EXISTS rest_target_kcal",
+        "ADD COLUMN IF NOT EXISTS rest_protein_g",
+        "ADD COLUMN IF NOT EXISTS rest_fat_g",
+        "ADD COLUMN IF NOT EXISTS rest_carb_g",
+        "ADD COLUMN IF NOT EXISTS day_type varchar(8) NOT NULL DEFAULT 'rest'",
+        "ADD COLUMN IF NOT EXISTS goal_subtype",
+        "ADD COLUMN IF NOT EXISTS pal numeric(4,2)",
+        "ADD COLUMN IF NOT EXISTS meta jsonb",
+        "ck_diet_goals_day_type", "ck_diet_goals_subtype", "ck_diet_goals_pal",
+        "COMMENT ON COLUMN diet_goals.day_type",
+        "COMMENT ON COLUMN diet_goals.meta",
+    ):
+        assert marker in migration
+    route_migration = (ROOT / "scripts" / "migrations" / "20261245_diet_goal_pal_ai_route.sql").read_text(encoding="utf-8")
+    assert "'diet.goal_pal'" in route_migration and "r.feature_key = 'import.text'" in route_migration
+    assert "ON CONFLICT (feature_key) DO NOTHING" in route_migration
+    columns = {column.name for column in DietGoal.__table__.columns}
+    for name in ("rest_target_kcal", "rest_protein_g", "rest_fat_g", "rest_carb_g",
+                 "day_type", "goal_subtype", "pal", "meta"):
+        assert name in columns
+
+    assert prompt_loader.PROMPTS["diet_goal_pal.v1"] == "diet_goal_pal_v1.txt"
+    prompt_text = prompt_loader.load_system_prompt("diet_goal_pal.v1")
+    assert "0.10" in prompt_text and "1.15" in prompt_text and "0.05" in prompt_text
+    assert "diet.goal_pal" in FEATURES
+    assert FEATURES["diet.goal_pal"]["required"] == frozenset({"text", "structured_output"})
+    assert (ROOT / "app" / "ai" / "prompts" / "diet_goal_pal_v1.txt").exists()
+
+    from main import app
+    paths = app.openapi()["paths"]
+    assert "get" in paths["/api/diet/goal/ai/context"]
+    assert "post" in paths["/api/diet/goal/ai/preview"]
+    assert "post" in paths["/api/diet/goal/ai/apply"]
+    assert "put" in paths["/api/diet/goal/day-type"]
+    assert {"get", "put"} <= set(paths["/api/diet/goal"])
+    assert "requestBody" in paths["/api/diet/goal/ai/preview"]["post"]
+    assert "requestBody" in paths["/api/diet/goal/day-type"]["put"]

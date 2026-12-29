@@ -22,7 +22,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - ORM 使用 psycopg2；Agent checkpointer 使用 psycopg3 异步连接。
 - **模型配置以数据库三表为唯一运行时事实源**：`ai_providers`（来源：`base_url` + 密钥来源 + 默认超时/重试/附加请求头）、`ai_models`（业务别名 → 来源 + 上游模型名 + 能力 + 结构化方式 + 模型级超时 + `extra_body`/通用参数 + 是否进对话下拉）、`ai_feature_routes`（功能键 → 单个模型别名 + 该功能超时 + `params_override`）。`.env` 不再保存模型名、地址、密钥或模型超时，只保留数据库连接、`SECRET_KEY`、导入限制、自动任务与联网搜索等运行配置；新增来源、换地址或换模型只改表。
 - 解析入口统一为 `app/ai/models/registry.py::resolve_model(feature, model_name)`：先按功能键取路由别名（显式 `model_name` 时以显式值为准），再用别名取模型与来源，最后构造 `ChatOpenAI`。数据库不可读、功能未配路由或模型别名未登记时直接报错，不再回落 `.env` 或代码内置模型清单；路由已启用但模型缺失/停用同样报错，不静默换模型。
-- 功能键是代码契约，管理页只能在这 10 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily` / `diet.food_ai`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）、`embed.notes` / `embed.note_chunks`（需 `embedding`）。能力声明与路由保存都在服务端校验，页面不得绕过。
+- 功能键是代码契约，管理页只能在这 11 个键内配置：`agent.chat`（需 `tools`）、`agent.skill_parse` / `import.text` / `report.weekly` / `report.monthly` / `advice.daily` / `diet.food_ai` / `diet.goal_pal`（需 `structured_output`）、`import.vision`（需 `vision` + `structured_output`）、`embed.notes` / `embed.note_chunks`（需 `embedding`）。能力声明与路由保存都在服务端校验，页面不得绕过。
 - 别名与上游模型名分离：代码、会话 `model_name`、报告/建议元信息与前端下拉只认别名；真正发给服务商的 `model` 字段取 `upstream_name`。因此同一上游模型可在不同来源下用不同别名，或同一别名换上游名而不影响业务代码。
 - 密钥优先取 `api_key_cipher`（管理页写入时用 `SECRET_KEY` 派生 Fernet 加密，`cryptography` 依赖）；`api_key_env` 仅作为可选的进程环境变量引用，不再读取 `.env` 模型键。接口只返回 `key_state`（`db`/`env`/`missing`）与掩码，不返回明文。
 - `base_url` 按用户填写原样入库；运行时缺协议时补 `https://`，不改写库内值，也不强加 `/v1`（兼容网关根路径与 `/v1` 均可）。`extra_headers` 作为 `default_headers` 透传。
@@ -42,6 +42,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `report.monthly` | AI 月报 | `text` + `structured_output` |
 | `advice.daily` | 每日训练建议 | `text` + `structured_output` |
 | `diet.food_ai` | 饮食自定义食物 / 官方食物库「问问 AI」估算 | `text` + `structured_output` |
+| `diet.goal_pal` | 饮食每日目标 AI 推荐中对活动系数 PAL 的 ±0.10 以内微调 | `text` + `structured_output` |
 | `embed.notes` | 随记整篇语义检索 | `embedding` |
 | `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
@@ -464,6 +465,17 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 - 结构化输出：解码 schema `AiCustomFoodOut`（`extra=forbid`，名称/别名/热量/蛋白质/脂肪/碳水/纤维/钠/份量名/份量克数，数值宽松接住），随后 `normalize` 收敛到表单合法范围：名称去空后为空报 400「没能识别出食物信息」；热能缺失时按 `4×蛋白 + 4×碳水 + 9×脂肪` 推导，三者与热量全缺报 400；宏量缺省 0；纤维 0~100 g、钠 0~100000 mg（保留 1 位小数）；`serving_name` 与 `serving_grams` 任一缺失则整体清空；最终经 `DietFoodCustomCreate` 再校验一次（与手动新建同口径）。`AIServiceError` → 502，`ModelConfigurationError` → 503。
 - 前端生命周期（`app/static/js/diet.js`）：自定义食物步骤标题下「✦ 问问 AI」折叠按钮展开面板（输入框 + 询问按钮），请求中禁用按钮防止重复调用，`state.aiFood.seq` 防竞态，`setStep` 离开自定义步即作废；返回后在面板内渲染预览卡（名称、四格营养、纤维/钠/别名/常用份量、「取消」「保存该食物」）。点「保存该食物」只把结果回填到下方自定义食物表单对应输入框并收起预览（不直接调 `POST /api/diet/foods`），点「取消」清空预览；一次生命周期到此结束，重新打开表单重置输入与结果。管理员页 `app/static/js/system_diet.js` 复用同一套交互（`#sdAiToggle / #sdAiInput / #sdAiAsk / #sdAiResult`），确认后只回填表单字段（食物名称、别名、营养与份量），分类保留用户选择，保存仍走管理员正常 `POST/PUT /api/system/diet/foods`。
 - 不变量：不改写任何饮食业务数据、不写入对话历史、不进入 Agent 工具清单、不新增 embedding 功能键；输出字段集合必须覆盖且仅覆盖 `DietFoodCustomCreate` 字段；`tests/test_diet.py::test_diet_ai_food_feature_prompt_and_normalize` 覆盖特征键/提示词加载、输入校验、收敛规则与单次调用参数。
+
+## 九补、饮食每日目标 AI 推荐（V3.18）
+
+- 定位：饮食页「每日目标 → AI 智能推荐」的确定性算法（BMR/PAL 规则/TDEE/热量/三大营养素）由 `app/modules/diet/goal_config.py` 与 `goal_ai.py` 完成，AI 只承担**可选**的活动系数（PAL）微调，不计算热量、不做推荐决策、不写库；LLM 输入全部来自用户填写或后端 30 天统计的确定性结果。
+- 触发条件：仅当 `llm_enhance=true`、运动习惯 `exercise_mode != "D"` 且未传 `accepted_pal` 时调用一次；`D`（不运动）与手动设置模式完全不调用模型。`accepted_pal` 是前端在 `pal_fallback` 时用户点「重试 AI 估算」/回传已接受值的路径：合法（1.15~1.90、0.05 倍数）且与规则值偏差 ≤0.10 时直接复用，不再调 LLM。
+- 模型与提示词：功能键 `diet.goal_pal`（`text` + `structured_output`，迁移 `20261245_diet_goal_pal_ai_route.sql` 从 `import.text` 复制默认模型别名与参数、超时 20 秒，可在 `/system/ai` 独立调整；当前 `FEATURES` 共 11 个键）；提示词 `diet_goal_pal.v1`（`app/ai/prompts/diet_goal_pal_v1.txt`，无模板变量，规则表与后端代码逐行一致，用户信息经 `input_text` 传入），只要求输出 `{pal, reason}`（`PalAiOut`，`extra=forbid`）。调用固定 `invoke_structured(feature="diet.goal_pal", prompt_id="diet_goal_pal.v1", variables={}, timeout=20)`，不进入 Agent 工具清单、不写会话、不落库用户数据。
+- 输入信息：日均步数（未填标默认估算）、运动习惯 A 有氧 / B 无氧 / C 都有 / D 无、按模式给出的力量/有氧每周次数与每次分钟数、规则算法明细（步数基准 + 力量加成 + 有氧加成）与规则参考 PAL。
+- 输出校验与兜底：`try_llm_pal` 对每次调用校验 `pal` 为有限数、1.15~1.90、0.05 倍数、与规则参考值绝对偏差 ≤0.10；失败（非结构化/越界/非 0.05 倍数/超偏差/调用异常）重试 1 次，仍失败则回退规则值并置 `pal_fallback=true`、`pal_reason` 写明原因；未配置路由（`ModelConfigurationError`）直接回退规则值并提示未配置，不重试。`pal_source` 取 `llm`（接受值与规则值不同）或 `rule`；`pal_rule`/`pal_detail`/`pal_llm_attempted`/`pal_llm_reason` 等完整写入 `meta` 快照与预览响应，前端展示来源标签与兜底重试入口。
+- 接口与边界：`POST /api/diet/goal/ai/preview` 只计算不落库（LLM 例外），`POST /api/diet/goal/ai/apply` 由后端重新计算并校验后落库（`diet_goals` 的 `mode=auto`、`goal_subtype`、训练日/休息日两套或单套目标、`pal`、`meta`，`day_type=rest`），`PUT /api/diet/goal` 手动保存清空 AI 扩展字段；确定性校验错误（基础资料缺失/越界、BMI<18.5 减脂、宏量下限不可行）在 service 转 400，与模型可用性解耦——模型未配置或异常时推荐流程仍可正常落到规则值完成。
+- 测试：`tests/test_diet.py` 覆盖 `diet.goal_pal` 功能键/提示词注册、迁移 SQL、合法微调接受、越界/非 0.05 倍数/异常回退、未配置路由立即回退、重试一次、接受值复用不调 LLM、D 模式不调 LLM、预览不落库、应用落库与 `day_type` 切换。
+
 ## 十、AI 开发契约
 
 1. 新增或修改 AI 功能前，必须先阅读本文件、`docs/ARCHITECTURE.md` 和 `docs/AIplan.md`。

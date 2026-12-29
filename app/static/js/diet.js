@@ -44,6 +44,9 @@
     editingCustom: null,
     customReturn: 'search',
     goalStep: 'current',
+    goalAi: null,
+    goalAiSeq: 0,
+    goalSwitchSeq: 0,
     aiFood: { seq: 0, loading: false, result: null, open: false },
     supplementEditing: null,
     supplementPickerId: null,
@@ -1463,7 +1466,755 @@
     }
   }
 
-// ---------- 每日目标（手动设置） ----------
+// ---------- 每日目标（手动设置 / AI 推荐 / 训练日·休息日切换） ----------
+  var GOAL_AI_LABELS = {
+    mild_lose: '温和减脂',
+    standard_lose: '标准减脂',
+    maintain: '维持',
+    gain: '增重'
+  };
+  var GOAL_AI_DESCS = {
+    mild_lose: '小幅热量缺口，更易坚持',
+    standard_lose: '标准热量缺口，进度更快',
+    maintain: '保持当前体重与状态',
+    gain: '适量热量盈余，帮助增重'
+  };
+  var EXERCISE_MODE_LABELS = {
+    A: '有氧',
+    B: '无氧',
+    C: '都有',
+    D: '无'
+  };
+  var EXERCISE_MODE_DESCS = {
+    A: '舞蹈 / 游泳',
+    B: '力量 / 健身',
+    C: '力量 + 有氧',
+    D: '不运动'
+  };
+
+  function fmt2(v) {
+    return (Math.round(Number(v || 0) * 100) / 100).toFixed(2);
+  }
+
+  function goalAiBasicView(ai) {
+    var basic = Object.assign({}, (ai && ai.ctx && ai.ctx.basic) || {});
+    var o = (ai && ai.overrides) || {};
+    ['gender', 'age', 'height_cm', 'weight_kg', 'body_fat_pct'].forEach(function (k) {
+      if (o[k] !== undefined && o[k] !== null && o[k] !== '') basic[k] = o[k];
+    });
+    return basic;
+  }
+
+  function goalAiMissing(ai) {
+    var list = (ai && ai.ctx && ai.ctx.basic && ai.ctx.basic.missing) || [];
+    var o = (ai && ai.overrides) || {};
+    return list.filter(function (item) {
+      return o[item.key] === undefined || o[item.key] === null || o[item.key] === '';
+    });
+  }
+
+  function goalAiBmi(ai) {
+    var b = goalAiBasicView(ai);
+    var h = Number(b.height_cm);
+    var w = Number(b.weight_kg);
+    if (!isFinite(h) || !isFinite(w) || h <= 0 || w <= 0) return null;
+    return Math.round(w / Math.pow(h / 100, 2) * 10) / 10;
+  }
+
+  function goalAiBmrInfo(ai, basicOverride) {
+    var b = basicOverride ? Object.assign({}, goalAiBasicView(ai), basicOverride) : goalAiBasicView(ai);
+    var o = (ai && ai.overrides) || {};
+    var ctxBasic = (ai && ai.ctx && ai.ctx.basic) || {};
+    var hasBfOverride = basicOverride && basicOverride.body_fat_pct !== undefined && basicOverride.body_fat_pct !== null
+      || (o.body_fat_pct !== undefined && o.body_fat_pct !== null && o.body_fat_pct !== '');
+    var bf = b.body_fat_pct;
+    if (!hasBfOverride && ctxBasic.body_fat_ignored && ctxBasic.body_fat_raw != null) bf = ctxBasic.body_fat_raw;
+    var bfNum = (bf === undefined || bf === null || bf === '') ? null : Number(bf);
+    var validBf = bfNum !== null && isFinite(bfNum) && bfNum >= 3 && bfNum <= 60;
+    var ignored = bfNum !== null && isFinite(bfNum) && !validBf;
+    var gender = b.gender;
+    var age = Number(b.age);
+    var height = Number(b.height_cm);
+    var weight = Number(b.weight_kg);
+    if (!(gender === '男' || gender === '女') || !isFinite(age) || !isFinite(height) || !isFinite(weight)) return null;
+    var kcal;
+    var formula;
+    if (validBf) {
+      var lbm = weight * (1 - bfNum / 100);
+      kcal = 370 + 21.6 * lbm;
+      formula = 'katch_mcardle';
+    } else {
+      kcal = gender === '男'
+        ? 10 * weight + 6.25 * height - 5 * age + 5
+        : 10 * weight + 6.25 * height - 5 * age - 161;
+      formula = 'mifflin';
+    }
+    return {
+      kcal: Math.round(kcal * 10) / 10,
+      formula: formula,
+      ignored: ignored,
+      bfProvided: bfNum !== null && isFinite(bfNum)
+    };
+  }
+
+  function goalAiFormulaLabel(formula) {
+    return formula === 'katch_mcardle' ? 'Katch-McArdle' : 'Mifflin-St Jeor';
+  }
+
+  function goalAiBmrNoteHtml(info) {
+    if (!info) return '';
+    if (info.ignored) return '体脂率异常已忽略，基础代谢改用 Mifflin-St Jeor 公式';
+    if (!info.bfProvided) return '未提供体脂率，基础代谢按 Mifflin-St Jeor 公式计算';
+    return '基础代谢按 Katch-McArdle 公式计算';
+  }
+
+  function goalAiLoadingHtml(title, desc) {
+    return '<div class="diet-goal-ai-loading">' +
+      '<span class="diet-goal-ai-spinner" aria-hidden="true"></span>' +
+      '<div class="diet-goal-ai-loading-title">' + esc(title) + '</div>' +
+      '<div class="diet-goal-ai-loading-desc">' + esc(desc) + '</div>' +
+      '</div>';
+  }
+
+  function goalAiGoalTypeHtml(ai) {
+    var bmi = goalAiBmi(ai);
+    var loseDisabled = bmi !== null && bmi < 18.5;
+    var missing = goalAiMissing(ai);
+    var html = '<div class="diet-goal-ai-title">选择目标类型</div>';
+    if (ai.notice) html += '<div class="diet-goal-ai-warn">' + esc(ai.notice) + '</div>';
+    if (bmi !== null) {
+      html += '<div class="diet-goal-ai-bmi' + (loseDisabled ? ' is-low' : '') + '">当前 BMI <strong>' + fmtTrim(bmi) + '</strong>' +
+        (loseDisabled ? '，偏低，不建议减脂' : '') + '</div>';
+    }
+    html += '<div class="diet-goal-ai-options">';
+    Object.keys(GOAL_AI_LABELS).forEach(function (key) {
+      var disabled = (key === 'mild_lose' || key === 'standard_lose') && loseDisabled;
+      html += '<button type="button" class="diet-goal-ai-option' + (ai.goal_type === key ? ' is-active' : '') + '"' +
+        ' data-ga-action="pick-goal" data-value="' + key + '"' + (disabled ? ' disabled' : '') + '>' +
+        '<span class="diet-goal-ai-option-name">' + GOAL_AI_LABELS[key] + '</span>' +
+        '<span class="diet-goal-ai-option-desc">' + (disabled ? 'BMI 偏低，不建议减脂' : GOAL_AI_DESCS[key]) + '</span>' +
+        '</button>';
+    });
+    html += '</div>';
+    if (missing.length) {
+      html += '<div class="diet-goal-ai-note">基础资料缺少：' + esc(missing.map(function (m) { return m.label; }).join('、')) + '，下一步补充</div>';
+    }
+    html += '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn btn-primary" data-ga-action="goal-next"' + (ai.goal_type ? '' : ' disabled') + '>下一步</button>' +
+      '</div>';
+    return html;
+  }
+
+  function goalAiBasicsHtml(ai) {
+    var missing = (ai.ctx && ai.ctx.basic && ai.ctx.basic.missing) || [];
+    var html = '<div class="diet-goal-ai-title">补充基础资料</div>' +
+      '<div class="diet-goal-ai-desc">用于计算基础代谢，本次填写仅用于本次推荐。</div>' +
+      '<form id="dietGoalAiBasicsForm" class="diet-goal-ai-form" autocomplete="off">' +
+      '<div class="diet-goal-ai-grid2">';
+    missing.forEach(function (item) {
+      var value = (ai.overrides && ai.overrides[item.key] != null) ? ai.overrides[item.key] : '';
+      html += '<label class="diet-goal-ai-field"><span>' + esc(item.label) + (item.unit ? '（' + esc(item.unit) + '）' : '') + ' *</span>';
+      if (item.kind === 'select') {
+        html += '<select class="select" name="' + esc(item.key) + '">' +
+          '<option value="">请选择</option>' +
+          (item.options || []).map(function (opt) {
+            return '<option value="' + esc(opt) + '"' + (String(value) === String(opt) ? ' selected' : '') + '>' + esc(opt) + '</option>';
+          }).join('') +
+          '</select>';
+      } else {
+        html += '<input class="input" name="' + esc(item.key) + '" type="number" inputmode="decimal" min="' + esc(item.min) + '" max="' + esc(item.max) + '" step="1" value="' + esc(value) + '" required>';
+      }
+      html += '</label>';
+    });
+    html += '</div>' +
+      '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="back" data-to="goal_type">上一步</button>' +
+      '<button type="submit" class="btn btn-primary">确认</button>' +
+      '</div></form>';
+    return html;
+  }
+
+  function goalAiStepsHtml(ai) {
+    var bmr = goalAiBmrInfo(ai);
+    var html = '';
+    if (bmr) {
+      html += '<div class="diet-goal-ai-card">' +
+        '<div class="diet-goal-ai-card-row"><span>基础代谢 BMR</span>' +
+        '<strong>' + esc(fmtTrim(bmr.kcal)) + ' <em>kcal</em></strong></div>' +
+        '<div class="diet-goal-ai-card-sub">公式：' + goalAiFormulaLabel(bmr.formula) + ' · ' + esc(goalAiBmrNoteHtml(bmr)) + '</div>' +
+        '</div>';
+    }
+    html += '<div class="diet-goal-ai-title">你的日均步数是多少？</div>' +
+      '<div class="diet-goal-ai-desc">选填；留空将按默认档 1.20 估算，并在结果中标注「步数按默认档估算」。</div>' +
+      '<form id="dietGoalAiStepsForm" class="diet-goal-ai-form" autocomplete="off">' +
+      '<label class="diet-goal-ai-field"><span>日均步数（步）</span>' +
+      '<input class="input" name="steps" type="number" inputmode="numeric" min="0" max="100000" step="1" value="' + esc(ai.steps != null ? ai.steps : '') + '" placeholder="如 8000"></label>' +
+      '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="back" data-to="goal_type">上一步</button>' +
+      '<button type="button" class="btn" data-ga-action="steps-skip">跳过</button>' +
+      '<button type="submit" class="btn btn-primary">下一步</button>' +
+      '</div></form>';
+    return html;
+  }
+
+  function goalAiExerciseHtml(ai) {
+    var html = '<div class="diet-goal-ai-title">是否有运动习惯？</div>' +
+      '<div class="diet-goal-ai-desc">选择后会自动读取近 30 天运动记录（仅用于计算活动系数）。</div>' +
+      '<div class="diet-goal-ai-options is-two">';
+    ['A', 'B', 'C', 'D'].forEach(function (mode) {
+      html += '<button type="button" class="diet-goal-ai-option' + (ai.exercise_mode === mode ? ' is-active' : '') + '"' +
+        ' data-ga-action="pick-exercise" data-value="' + mode + '">' +
+        '<span class="diet-goal-ai-option-name">' + mode + ' · ' + EXERCISE_MODE_LABELS[mode] + '</span>' +
+        '<span class="diet-goal-ai-option-desc">' + EXERCISE_MODE_DESCS[mode] + '</span>' +
+        '</button>';
+    });
+    html += '</div>' +
+      '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="back" data-to="steps">上一步</button>' +
+      '<button type="button" class="btn btn-primary" data-ga-action="exercise-next"' + (ai.exercise_mode ? '' : ' disabled') + '>下一步</button>' +
+      '</div>';
+    return html;
+  }
+
+  function goalAiManualStatsHtml(ai) {
+    var html = '<div class="diet-goal-ai-title">手动填写运动情况</div>' +
+      '<div class="diet-goal-ai-desc">近 30 天没有查到对应运动记录，请填写每周次数与平均每次时长，按同一套规则计算活动系数。</div>' +
+      '<form id="dietGoalAiManualForm" class="diet-goal-ai-form" autocomplete="off">';
+    var labels = { strength: '力量训练（无氧）', aerobic: '有氧训练（舞蹈 / 游泳）' };
+    (ai.manualTypes || []).forEach(function (type) {
+      html += '<div class="diet-goal-ai-stat-box"><div class="diet-goal-ai-subtitle">' + labels[type] + '</div>' +
+        '<div class="diet-goal-ai-grid2">' +
+        '<label class="diet-goal-ai-field"><span>每周次数 *</span>' +
+        '<input class="input" name="' + type + '_freq" type="number" inputmode="decimal" min="0" max="14" step="0.1" placeholder="如 3" required></label>' +
+        '<label class="diet-goal-ai-field"><span>平均每次（分钟）*</span>' +
+        '<input class="input" name="' + type + '_min" type="number" inputmode="numeric" min="0" max="600" step="1" placeholder="如 60" required></label>' +
+        '</div></div>';
+    });
+    html += '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="back" data-to="exercise">上一步</button>' +
+      '<button type="submit" class="btn btn-primary">确认</button>' +
+      '</div></form>';
+    return html;
+  }
+
+  function goalAiConfirmHtml(ai) {
+    var b = goalAiBasicView(ai);
+    var bmr = goalAiBmrInfo(ai);
+    var mode = ai.exercise_mode;
+    var useStrength = mode === 'B' || mode === 'C';
+    var useAerobic = mode === 'A' || mode === 'C';
+    var ctxBasic = (ai.ctx && ai.ctx.basic) || {};
+    var bfPlaceholder = ctxBasic.body_fat_ignored && ctxBasic.body_fat_raw != null
+      ? ('原记录 ' + fmtTrim(ctxBasic.body_fat_raw) + '% 异常，忽略')
+      : '选填，如 22';
+    var html = '<div class="diet-goal-ai-title">确认基础与运动数据</div>' +
+      '<div class="diet-goal-ai-desc">' + esc(b.gender || '—') + ' · ' + esc(b.age || '—') + ' 岁 · 身高 ' + esc(fmtTrim(b.height_cm)) + ' cm，体重与体脂率可修改。</div>' +
+      '<form id="dietGoalAiConfirmForm" class="diet-goal-ai-form" autocomplete="off">' +
+      '<div class="diet-goal-ai-grid2">' +
+      '<label class="diet-goal-ai-field"><span>体重（kg）*</span>' +
+      '<input class="input" name="weight_kg" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="' + esc(b.weight_kg != null ? b.weight_kg : '') + '" required></label>' +
+      '<label class="diet-goal-ai-field"><span>体脂率（%）</span>' +
+      '<input class="input" name="body_fat_pct" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="' + esc(b.body_fat_pct != null ? b.body_fat_pct : '') + '" placeholder="' + esc(bfPlaceholder) + '"></label>' +
+      '</div>';
+    html += '<div class="diet-goal-ai-card"><div class="diet-goal-ai-card-row"><span>基础代谢 BMR</span>' +
+      '<strong><span id="dietGoalAiConfirmBmrValue">' + (bmr ? esc(fmtTrim(bmr.kcal)) : '—') + '</span> <em>kcal</em></strong></div>' +
+      '<div class="diet-goal-ai-card-sub" id="dietGoalAiConfirmBmrNote">' + esc(bmr ? ('公式：' + goalAiFormulaLabel(bmr.formula) + ' · ' + goalAiBmrNoteHtml(bmr)) : '') + '</div></div>';
+    html += '<div class="diet-goal-ai-subtitle">近 30 天运动统计（可修改）</div>';
+    if (useStrength) {
+      var sf = ai.stats && ai.stats.strength ? ai.stats.strength.freq : 0;
+      var sm = ai.stats && ai.stats.strength ? ai.stats.strength.min : 0;
+      html += '<div class="diet-goal-ai-stat-box"><div class="diet-goal-ai-subtitle">力量训练（无氧）</div>' +
+        '<div class="diet-goal-ai-grid2">' +
+        '<label class="diet-goal-ai-field"><span>每周次数</span><input class="input" name="strength_freq" type="number" inputmode="decimal" min="0" max="14" step="0.1" value="' + esc(sf) + '"></label>' +
+        '<label class="diet-goal-ai-field"><span>平均每次（分钟）</span><input class="input" name="strength_min" type="number" inputmode="numeric" min="0" max="600" step="1" value="' + esc(sm) + '"></label>' +
+        '</div></div>';
+    }
+    if (useAerobic) {
+      var af = ai.stats && ai.stats.aerobic ? ai.stats.aerobic.freq : 0;
+      var am = ai.stats && ai.stats.aerobic ? ai.stats.aerobic.min : 0;
+      html += '<div class="diet-goal-ai-stat-box"><div class="diet-goal-ai-subtitle">有氧训练（舞蹈 / 游泳）</div>' +
+        '<div class="diet-goal-ai-grid2">' +
+        '<label class="diet-goal-ai-field"><span>每周次数</span><input class="input" name="aerobic_freq" type="number" inputmode="decimal" min="0" max="14" step="0.1" value="' + esc(af) + '"></label>' +
+        '<label class="diet-goal-ai-field"><span>平均每次（分钟）</span><input class="input" name="aerobic_min" type="number" inputmode="numeric" min="0" max="600" step="1" value="' + esc(am) + '"></label>' +
+        '</div></div>';
+    }
+    html += '<label class="diet-goal-ai-field"><span>每周训练天数（1~7 天）*</span>' +
+      '<input class="input" name="training_days" type="number" inputmode="numeric" min="1" max="7" step="1" value="' + esc(ai.training_days != null ? ai.training_days : 1) + '" required></label>' +
+      '<div class="diet-goal-ai-note">训练天数用于估算每周平均摄入，默认按近 30 天去重日期自动统计，可手动调整。</div>' +
+      '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="back" data-to="exercise">上一步</button>' +
+      '<button type="submit" class="btn btn-primary">生成推荐</button>' +
+      '</div></form>';
+    return html;
+  }
+
+  function goalAiTargetHtml(title, sub, obj, highlight) {
+    return '<div class="diet-goal-ai-target' + (highlight ? ' is-active' : '') + '">' +
+      '<div class="diet-goal-ai-target-head"><strong>' + esc(title) + '</strong><span>' + esc(sub || '') + '</span></div>' +
+      goalMetricGridHtml(obj) +
+      '</div>';
+  }
+
+  function goalAiResultHtml(ai) {
+    var r = ai.result || {};
+    var meta = r.meta || {};
+    var sourceLabel = r.pal_source === 'llm' ? 'AI 微调' : (r.pal_fallback ? '规则兜底' : '规则计算');
+    if (r.pal_estimated) sourceLabel += ' · 步数估算';
+    var html = '<div class="diet-goal-ai-title">' + esc(r.goal_type_label || GOAL_AI_LABELS[r.goal_type] || '') + '推荐结果</div>';
+    if (r.pal_fallback) {
+      html += '<div class="diet-goal-ai-warn diet-goal-ai-fallback">' +
+        '<span>活动系数由规则估算（AI 估算异常已兜底）</span>' +
+        '<button type="button" class="btn btn-sm diet-goal-ai-retry" data-ga-action="retry-ai"' + (ai.retrying ? ' disabled' : '') + '>' +
+        (ai.retrying ? '重试中…' : '重试 AI 估算') + '</button>' +
+        '</div>';
+    }
+    html += '<div class="diet-goal-ai-card">' +
+      '<div class="diet-goal-ai-metrics">' +
+      '<div><span>基础代谢 BMR</span><strong>' + esc(fmtTrim(r.bmr_kcal)) + '</strong><em>' + goalAiFormulaLabel(r.bmr_formula) + '</em></div>' +
+      '<div><span>活动系数 PAL</span><strong>' + esc(fmt2(r.pal)) + '</strong><em>' + esc(sourceLabel) + '</em></div>' +
+      '<div><span>每日消耗 TDEE</span><strong>' + esc(fmtTrim(r.tdee_kcal)) + '</strong><em>kcal</em></div>' +
+      '<div><span>每周平均摄入</span><strong>' + esc(fmtTrim(r.weekly_avg_kcal)) + '</strong><em>kcal</em></div>' +
+      '</div>';
+    var pd = r.pal_detail || {};
+    var palDetailText = 'PAL：步数基准 ' + fmt2(pd.steps_base) + ' + 力量加成 ' + fmt2(pd.strength_bonus) + ' + 有氧加成 ' + fmt2(pd.aerobic_bonus);
+    if (meta.exercise_mode === 'D') palDetailText = 'PAL：步数基准 ' + fmt2(pd.steps_base) + '（无运动习惯，不加运动分）';
+    html += '<div class="diet-goal-ai-card-sub">' + esc(palDetailText) + '</div>';
+    if (r.pal_source === 'llm' && r.pal_reason) {
+      html += '<div class="diet-goal-ai-card-sub">AI 微调理由：' + esc(r.pal_reason) + '</div>';
+    }
+    html += '</div>';
+
+    if (r.is_split && r.rest) {
+      html += '<div class="diet-goal-ai-targets">' +
+        goalAiTargetHtml('训练日', '每周 ' + r.training_days + ' 天', r.training, false) +
+        goalAiTargetHtml('休息日', '默认生效', r.rest, true) +
+        '</div>' +
+        '<div class="diet-goal-ai-note">训练日与休息日蛋白质、脂肪相同，仅热量与碳水不同；采纳后默认按休息日计算，可在目标卡随时切换。</div>';
+    } else {
+      html += goalAiTargetHtml('每日目标', '不区分训练日/休息日', r.training, true);
+    }
+
+    var adj = r.adjustments || [];
+    if (adj.length) {
+      html += '<div class="diet-goal-ai-adjust"><div class="diet-goal-ai-subtitle">推荐依据与调整说明</div><ul>' +
+        adj.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') +
+        '</ul></div>';
+    }
+    html += '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn btn-primary" data-ga-action="apply-goal"' + (ai.applying ? ' disabled' : '') + '>' +
+      (ai.applying ? '保存中…' : '确认采纳') + '</button>' +
+      '</div>';
+    return html;
+  }
+
+  function goalAiStepHtml(ai) {
+    if (!ai) return '';
+    switch (ai.step) {
+      case 'loading_context':
+        return goalAiLoadingHtml('正在获取数据中…', '读取基础资料与身体数据');
+      case 'loading_records':
+        return goalAiLoadingHtml('正在获取运动记录…', '统计近 30 天力量与有氧运动');
+      case 'loading_preview':
+        return goalAiLoadingHtml('正在计算推荐目标…', '按公式计算 BMR、PAL、TDEE 与营养素');
+      case 'goal_type': return goalAiGoalTypeHtml(ai);
+      case 'basics': return goalAiBasicsHtml(ai);
+      case 'steps': return goalAiStepsHtml(ai);
+      case 'exercise': return goalAiExerciseHtml(ai);
+      case 'manual_stats': return goalAiManualStatsHtml(ai);
+      case 'confirm': return goalAiConfirmHtml(ai);
+      case 'result': return goalAiResultHtml(ai);
+      case 'error':
+        return '<div class="diet-goal-ai-title">无法生成目标</div>' +
+          '<div class="diet-goal-ai-warn">' + esc(ai.error || '计算失败，请稍后重试') + '</div>' +
+          '<div class="diet-goal-ai-actions">' +
+          '<button type="button" class="btn btn-primary" data-ga-action="ai-back">返回修改</button>' +
+          '</div>';
+      default:
+        return '';
+    }
+  }
+
+  function renderGoalAi() {
+    var body = $('dietGoalAiBody');
+    if (!body) return;
+    if (!state.goalAi) { body.innerHTML = ''; return; }
+    body.innerHTML = goalAiStepHtml(state.goalAi);
+  }
+
+  function goalAiRequestBody(ai) {
+    var body = {
+      goal_type: ai.goal_type,
+      exercise_mode: ai.exercise_mode || 'D',
+      steps: ai.steps == null ? null : ai.steps,
+      llm_enhance: true
+    };
+    var o = ai.overrides || {};
+    ['gender', 'age', 'height_cm', 'weight_kg', 'body_fat_pct'].forEach(function (k) {
+      if (o[k] !== undefined && o[k] !== null && o[k] !== '') body[k] = o[k];
+    });
+    if (body.exercise_mode !== 'D') {
+      body.strength_freq = ai.stats && ai.stats.strength ? Number(ai.stats.strength.freq || 0) : 0;
+      body.strength_min = ai.stats && ai.stats.strength ? Number(ai.stats.strength.min || 0) : 0;
+      body.aerobic_freq = ai.stats && ai.stats.aerobic ? Number(ai.stats.aerobic.freq || 0) : 0;
+      body.aerobic_min = ai.stats && ai.stats.aerobic ? Number(ai.stats.aerobic.min || 0) : 0;
+      body.training_days = ai.training_days || 1;
+    }
+    return body;
+  }
+
+  async function startGoalAi() {
+    var seq = ++state.goalAiSeq;
+    state.goalAi = {
+      seq: seq,
+      step: 'loading_context',
+      ctx: null,
+      overrides: {},
+      goal_type: '',
+      steps: null,
+      exercise_mode: '',
+      stats: { strength: { freq: 0, min: 0 }, aerobic: { freq: 0, min: 0 } },
+      training_days: null,
+      manualTypes: [],
+      result: null,
+      retrying: false,
+      applying: false,
+      notice: '',
+      error: '',
+      prevStep: 'goal_type'
+    };
+    setGoalStep('ai');
+    renderGoalAi();
+    try {
+      var ctx = await App.api('/api/diet/goal/ai/context');
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.ctx = ctx;
+      state.goalAi.step = 'goal_type';
+      renderGoalAi();
+    } catch (err) {
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.error = err.message || '获取数据失败';
+      state.goalAi.prevStep = 'goal_type';
+      state.goalAi.step = 'error';
+      renderGoalAi();
+    }
+  }
+
+  async function runGoalPreview() {
+    if (!state.goalAi) return;
+    var ai = state.goalAi;
+    var seq = ai.seq;
+    ai.error = '';
+    ai.step = 'loading_preview';
+    renderGoalAi();
+    try {
+      var res = await App.api('/api/diet/goal/ai/preview', { method: 'POST', body: goalAiRequestBody(ai) });
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.result = res;
+      state.goalAi.step = 'result';
+      renderGoalAi();
+    } catch (err) {
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.error = err.message || '生成失败，请稍后重试';
+      state.goalAi.prevStep = ai.exercise_mode === 'D' ? 'steps' : 'confirm';
+      state.goalAi.step = 'error';
+      renderGoalAi();
+    }
+  }
+
+  async function retryGoalAiPal() {
+    if (!state.goalAi || state.goalAi.retrying || !state.goalAi.result) return;
+    var ai = state.goalAi;
+    var seq = ai.seq;
+    ai.retrying = true;
+    var btn = document.querySelector('#dietGoalAiBody [data-ga-action="retry-ai"]');
+    if (btn) { btn.disabled = true; btn.textContent = '重试中…'; }
+    try {
+      var res = await App.api('/api/diet/goal/ai/preview', { method: 'POST', body: goalAiRequestBody(ai) });
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.result = res;
+    } catch (err) {
+      if (state.goalAi && state.goalAi.seq === seq) App.toast(err.message || 'AI 重试失败，仍使用规则值', true);
+    } finally {
+      if (state.goalAi && state.goalAi.seq === seq) {
+        state.goalAi.retrying = false;
+        renderGoalAi();
+      }
+    }
+  }
+
+  async function applyGoalAi() {
+    if (!state.goalAi || !state.goalAi.result || state.goalAi.applying) return;
+    var ai = state.goalAi;
+    var seq = ai.seq;
+    ai.applying = true;
+    renderGoalAi();
+    try {
+      var saved = await App.api('/api/diet/goal/ai/apply', { method: 'POST', body: goalAiRequestBody(ai) });
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi = null;
+      state.goal = saved;
+      App.closeModal('dietGoalModal');
+      App.toast('每日目标已更新');
+      await loadDaily();
+    } catch (err) {
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.applying = false;
+      renderGoalAi();
+      App.toast(err.message || '保存失败', true);
+    }
+  }
+
+  function openGoalAiStep(nextStep) {
+    if (!state.goalAi) return;
+    state.goalAi.step = nextStep;
+    renderGoalAi();
+  }
+
+  function startExerciseFlow() {
+    var ai = state.goalAi;
+    if (!ai || !ai.exercise_mode) return;
+    if (ai.exercise_mode === 'D') {
+      ai.stats = { strength: { freq: 0, min: 0 }, aerobic: { freq: 0, min: 0 } };
+      ai.training_days = 0;
+      ai.manualTypes = [];
+      runGoalPreview();
+      return;
+    }
+    var act = (ai.ctx && ai.ctx.activity) || {};
+    var s = act.strength || {};
+    var a = act.aerobic || {};
+    var useStrength = ai.exercise_mode === 'B' || ai.exercise_mode === 'C';
+    var useAerobic = ai.exercise_mode === 'A' || ai.exercise_mode === 'C';
+    ai.stats = {
+      strength: { freq: useStrength ? Number(s.freq || 0) : 0, min: useStrength ? Number(s.minutes || 0) : 0 },
+      aerobic: { freq: useAerobic ? Number(a.freq || 0) : 0, min: useAerobic ? Number(a.minutes || 0) : 0 }
+    };
+    var manual = [];
+    if (useStrength && Number(s.record_count || 0) === 0) manual.push('strength');
+    if (useAerobic && Number(a.record_count || 0) === 0) manual.push('aerobic');
+    ai.manualTypes = manual;
+    var td = Number(act.training_days || 0);
+    ai.training_days = (td >= 1 && td <= 7) ? Math.round(td) : 1;
+    var seq = ai.seq;
+    ai.step = 'loading_records';
+    renderGoalAi();
+    setTimeout(function () {
+      if (!state.goalAi || state.goalAi.seq !== seq) return;
+      state.goalAi.step = manual.length ? 'manual_stats' : 'confirm';
+      renderGoalAi();
+    }, 0);
+  }
+
+  function submitBasicsForm(form) {
+    var ai = state.goalAi;
+    if (!ai) return;
+    var missing = (ai.ctx && ai.ctx.basic && ai.ctx.basic.missing) || [];
+    var next = Object.assign({}, ai.overrides || {});
+    for (var i = 0; i < missing.length; i++) {
+      var item = missing[i];
+      var el = form.elements[item.key];
+      if (!el) continue;
+      var raw = String(el.value || '').trim();
+      if (item.kind === 'select') {
+        if (!raw) { App.toast('请选择' + item.label, true); return; }
+        next[item.key] = raw;
+      } else {
+        if (!raw) { App.toast('请填写' + item.label, true); return; }
+        var num = Number(raw);
+        if (!isFinite(num) || num < item.min || num > item.max) {
+          App.toast(item.label + '需在 ' + item.min + '~' + item.max + (item.unit || '') + ' 之间', true);
+          return;
+        }
+        next[item.key] = item.key === 'age' ? Math.round(num) : num;
+      }
+    }
+    ai.overrides = next;
+    var bmi = goalAiBmi(ai);
+    if (bmi !== null && bmi < 18.5 && (ai.goal_type === 'mild_lose' || ai.goal_type === 'standard_lose')) {
+      ai.goal_type = '';
+      ai.notice = 'BMI 偏低（' + fmtTrim(bmi) + '），不建议减脂，请选择维持或增重';
+      ai.step = 'goal_type';
+      renderGoalAi();
+      return;
+    }
+    ai.notice = '';
+    ai.step = 'steps';
+    renderGoalAi();
+  }
+
+  function submitStepsForm(form, skip) {
+    var ai = state.goalAi;
+    if (!ai) return;
+    if (skip) {
+      ai.steps = null;
+    } else {
+      var raw = String(form.elements.steps.value || '').trim();
+      if (raw === '') {
+        ai.steps = null;
+      } else {
+        var n = Number(raw);
+        if (!isFinite(n) || Math.floor(n) !== n || n < 0 || n > 100000) {
+          App.toast('日均步数需在 0~100000 之间的整数', true);
+          return;
+        }
+        ai.steps = n;
+      }
+    }
+    ai.step = 'exercise';
+    renderGoalAi();
+  }
+
+  function submitManualStatsForm(form) {
+    var ai = state.goalAi;
+    if (!ai) return;
+    var labels = { strength: '力量训练', aerobic: '有氧训练' };
+    var next = {
+      strength: Object.assign({}, ai.stats && ai.stats.strength || { freq: 0, min: 0 }),
+      aerobic: Object.assign({}, ai.stats && ai.stats.aerobic || { freq: 0, min: 0 })
+    };
+    for (var i = 0; i < (ai.manualTypes || []).length; i++) {
+      var type = ai.manualTypes[i];
+      var freq = numOrNull(form.elements[type + '_freq'].value);
+      var min = numOrNull(form.elements[type + '_min'].value);
+      if (freq == null || min == null) {
+        App.toast('请填写完整的' + labels[type] + '每周次数与平均时长', true);
+        return;
+      }
+      if (freq < 0 || freq > 14) { App.toast(labels[type] + '每周次数需在 0~14 之间', true); return; }
+      if (min < 0 || min > 600) { App.toast(labels[type] + '平均每次时长需在 0~600 分钟之间', true); return; }
+      if (freq > 0 && min <= 0) { App.toast('请填写' + labels[type] + '平均每次运动时长', true); return; }
+      next[type] = { freq: freq, min: min };
+    }
+    ai.stats = next;
+    ai.step = 'confirm';
+    renderGoalAi();
+  }
+
+  function updateConfirmBmr() {
+    var form = $('dietGoalAiConfirmForm');
+    if (!form || !state.goalAi) return;
+    var ai = state.goalAi;
+    var w = numOrNull(form.elements.weight_kg.value);
+    var bfRaw = String(form.elements.body_fat_pct.value || '').trim();
+    var override = {};
+    if (w != null && w >= 20 && w <= 300) override.weight_kg = w;
+    if (bfRaw !== '') {
+      var bf = numOrNull(bfRaw);
+      if (bf != null) override.body_fat_pct = bf;
+    }
+    var info = goalAiBmrInfo(ai, override);
+    var valEl = $('dietGoalAiConfirmBmrValue');
+    var noteEl = $('dietGoalAiConfirmBmrNote');
+    if (valEl) valEl.textContent = info ? fmtTrim(info.kcal) : '—';
+    if (noteEl) noteEl.textContent = info ? ('公式：' + goalAiFormulaLabel(info.formula) + ' · ' + goalAiBmrNoteHtml(info)) : '';
+  }
+
+  function submitConfirmForm(form) {
+    var ai = state.goalAi;
+    if (!ai) return;
+    var w = numOrNull(form.elements.weight_kg.value);
+    if (w == null || w < 20 || w > 300) {
+      App.toast('体重需在 20~300 kg 之间', true);
+      return;
+    }
+    var bfRaw = String(form.elements.body_fat_pct.value || '').trim();
+    var bf = null;
+    if (bfRaw !== '') {
+      bf = numOrNull(bfRaw);
+      if (bf == null || bf < 0 || bf > 100) {
+        App.toast('体脂率需在 0~100 之间', true);
+        return;
+      }
+    }
+    var mode = ai.exercise_mode;
+    var nextStats = {
+      strength: { freq: 0, min: 0 },
+      aerobic: { freq: 0, min: 0 }
+    };
+    var labels = { strength: '力量训练', aerobic: '有氧训练' };
+    var need = [];
+    if (mode === 'B' || mode === 'C') need.push('strength');
+    if (mode === 'A' || mode === 'C') need.push('aerobic');
+    for (var i = 0; i < need.length; i++) {
+      var type = need[i];
+      var freq = numOrNull(form.elements[type + '_freq'] ? form.elements[type + '_freq'].value : '0');
+      var min = numOrNull(form.elements[type + '_min'] ? form.elements[type + '_min'].value : '0');
+      if (freq == null) freq = 0;
+      if (min == null) min = 0;
+      if (freq < 0 || freq > 14) { App.toast(labels[type] + '每周次数需在 0~14 之间', true); return; }
+      if (min < 0 || min > 600) { App.toast(labels[type] + '平均每次时长需在 0~600 分钟之间', true); return; }
+      if (freq > 0 && min <= 0) { App.toast('请填写' + labels[type] + '平均每次运动时长', true); return; }
+      nextStats[type] = { freq: freq, min: min };
+    }
+    var td = numOrNull(form.elements.training_days.value);
+    if (td == null || Math.floor(td) !== td || td < 1 || td > 7) {
+      App.toast('每周训练天数需为 1~7 的整数', true);
+      return;
+    }
+    ai.overrides = ai.overrides || {};
+    ai.overrides.weight_kg = w;
+    if (bfRaw !== '') ai.overrides.body_fat_pct = bf;
+    else delete ai.overrides.body_fat_pct;
+    ai.stats = nextStats;
+    ai.training_days = td;
+    runGoalPreview();
+  }
+
+  function onGoalAiClick(e) {
+    var btn = e.target.closest('[data-ga-action]');
+    if (!btn || btn.disabled || !state.goalAi) return;
+    var action = btn.dataset.gaAction;
+    var ai = state.goalAi;
+    if (action === 'pick-goal') {
+      ai.goal_type = btn.dataset.value;
+      ai.notice = '';
+      renderGoalAi();
+    } else if (action === 'goal-next') {
+      if (!ai.goal_type) return;
+      ai.step = goalAiMissing(ai).length ? 'basics' : 'steps';
+      renderGoalAi();
+    } else if (action === 'back') {
+      ai.step = btn.dataset.to || 'goal_type';
+      ai.notice = '';
+      renderGoalAi();
+    } else if (action === 'ai-back') {
+      ai.step = ai.prevStep || 'goal_type';
+      ai.error = '';
+      renderGoalAi();
+    } else if (action === 'steps-skip') {
+      ai.steps = null;
+      ai.step = 'exercise';
+      renderGoalAi();
+    } else if (action === 'pick-exercise') {
+      ai.exercise_mode = btn.dataset.value;
+      renderGoalAi();
+    } else if (action === 'exercise-next') {
+      startExerciseFlow();
+    } else if (action === 'apply-goal') {
+      applyGoalAi();
+    } else if (action === 'retry-ai') {
+      retryGoalAiPal();
+    }
+  }
+
+  function onGoalAiSubmit(e) {
+    var form = e.target;
+    if (!form || !form.id) return;
+    if (form.id === 'dietGoalAiBasicsForm') {
+      e.preventDefault();
+      submitBasicsForm(form);
+    } else if (form.id === 'dietGoalAiStepsForm') {
+      e.preventDefault();
+      submitStepsForm(form, false);
+    } else if (form.id === 'dietGoalAiManualForm') {
+      e.preventDefault();
+      submitManualStatsForm(form);
+    } else if (form.id === 'dietGoalAiConfirmForm') {
+      e.preventDefault();
+      submitConfirmForm(form);
+    }
+  }
+
   function goalMetricGridHtml(obj) {
     return '<div class="diet-goal-grid">' +
       '<div><span>每日热量</span><strong>' + fmtInt(obj.target_kcal) + '</strong><em>kcal</em></div>' +
@@ -1475,28 +2226,57 @@
 
   function goalCurrentHtml(goal) {
     var eff = goal && goal.effective;
+    var saved = goal && goal.saved;
     if (!eff) {
       return '<div class="diet-goal-current-card is-empty">' +
         '<div class="diet-goal-current-empty-title">还没有设置每日目标</div>' +
         '<div class="diet-goal-current-empty-desc">设定后，每天会自动统计已摄入与剩余额度</div>' +
         '</div>';
     }
-    return '<div class="diet-goal-current-card">' +
+    var split = !!(goal.is_split && saved && saved.training && saved.rest);
+    var curDay = goal.day_type || 'rest';
+    var tagText = '手动设置';
+    if (saved && saved.mode === 'auto') {
+      tagText = 'AI 推荐' + (saved.goal_type_label ? ' · ' + saved.goal_type_label : '');
+    }
+    var html = '<div class="diet-goal-current-card">' +
       '<div class="diet-goal-current-head">' +
       '<span class="diet-goal-current-title">当前生效目标</span>' +
-      '<span class="diet-goal-tag">手动设置</span>' +
-      '</div>' +
-      goalMetricGridHtml(eff) +
+      '<span class="diet-goal-tag">' + esc(tagText) + '</span>' +
       '</div>';
+    if (split) {
+      html += '<div class="diet-goal-day-switch" role="group" aria-label="切换训练日与休息日标准">' +
+        '<button type="button" class="diet-goal-day-btn' + (curDay === 'training' ? ' is-active' : '') + '" data-goal-day="training" aria-pressed="' + (curDay === 'training') + '">训练日</button>' +
+        '<button type="button" class="diet-goal-day-btn' + (curDay === 'rest' ? ' is-active' : '') + '" data-goal-day="rest" aria-pressed="' + (curDay === 'rest') + '">休息日</button>' +
+        '</div>' +
+        '<div class="diet-goal-day-hint">当前按' + (curDay === 'rest' ? '休息日' : '训练日') + '标准计算，可随时切换</div>';
+    }
+    html += goalMetricGridHtml(eff);
+    if (split && saved) {
+      var other = curDay === 'training' ? saved.rest : saved.training;
+      var otherLabel = curDay === 'training' ? '休息日' : '训练日';
+      if (other) html += '<div class="diet-goal-other">另一套（' + otherLabel + '）：' + fmtInt(other.target_kcal) + ' kcal</div>';
+    }
+    if (saved && saved.mode === 'auto' && saved.meta && saved.meta.bmr != null) {
+      var m = saved.meta;
+      html += '<div class="diet-goal-meta">BMR ' + fmtTrim(m.bmr) + ' kcal · PAL ' + fmt2(m.pal) + ' · TDEE ' + fmtTrim(m.tdee) + ' kcal' +
+        (m.pal_estimated ? ' · 步数估算' : '') + '</div>';
+    }
+    html += '</div>';
+    return html;
   }
 
   function setGoalStep(step) {
     state.goalStep = step;
     $('dietGoalStepCurrent').hidden = step !== 'current';
+    $('dietGoalAiStep').hidden = step !== 'ai';
     $('dietGoalManualForm').hidden = step !== 'manual';
   }
 
   function closeGoalModal() {
+    state.goalAiSeq++;
+    state.goalAi = null;
+    state.goalSwitchSeq++;
     App.closeModal('dietGoalModal');
   }
 
@@ -1505,7 +2285,6 @@
       var goal = await App.api('/api/diet/goal');
       state.goal = goal;
       $('dietGoalCurrent').innerHTML = goalCurrentHtml(goal);
-      $('dietGoalReset').textContent = goal.effective ? '重设目标' : '设置目标';
       setGoalStep('current');
       App.openModal('dietGoalModal');
     } catch (err) {
@@ -1513,10 +2292,30 @@
     }
   }
 
+  async function switchGoalDay(dayType) {
+    if (!state.goal || !state.goal.is_split || state.goal.day_type === dayType) return;
+    var seq = ++state.goalSwitchSeq;
+    var buttons = $('dietGoalCurrent').querySelectorAll('[data-goal-day]');
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = true;
+    try {
+      var updated = await App.api('/api/diet/goal/day-type', { method: 'PUT', body: { day_type: dayType } });
+      if (seq !== state.goalSwitchSeq) return;
+      state.goal = updated;
+      $('dietGoalCurrent').innerHTML = goalCurrentHtml(updated);
+      await loadDaily(true);
+      if (seq !== state.goalSwitchSeq) return;
+      App.toast(dayType === 'training' ? '已切换为训练日标准' : '已切换为休息日标准');
+    } catch (err) {
+      if (seq !== state.goalSwitchSeq) return;
+      App.toast(err.message || '切换失败', true);
+      $('dietGoalCurrent').innerHTML = goalCurrentHtml(state.goal);
+    }
+  }
+
   function enterGoalManual() {
     var form = $('dietGoalManualForm');
     var goal = state.goal || {};
-    var prefill = goal.saved || goal.effective || {};
+    var prefill = goal.current_target || goal.effective || (goal.saved && goal.saved.training) || {};
     form.elements.target_kcal.value = prefill.target_kcal != null ? fmtTrim(prefill.target_kcal) : '';
     form.elements.protein_g.value = prefill.protein_g != null ? fmtTrim(prefill.protein_g) : '';
     form.elements.fat_g.value = prefill.fat_g != null ? fmtTrim(prefill.fat_g) : '';
@@ -1542,6 +2341,8 @@
     try {
       var saved = await App.api('/api/diet/goal', { method: 'PUT', body: payload });
       state.goal = saved;
+      state.goalAiSeq++;
+      state.goalAi = null;
       App.closeModal('dietGoalModal');
       App.toast('每日目标已更新');
       await loadDaily();
@@ -1709,9 +2510,22 @@
   function bindGoalEvents() {
     $('dietGoalClose').addEventListener('click', closeGoalModal);
     $('dietGoalCancel').addEventListener('click', closeGoalModal);
-    $('dietGoalReset').addEventListener('click', enterGoalManual);
+    $('dietGoalManualStart').addEventListener('click', enterGoalManual);
+    $('dietGoalAiStart').addEventListener('click', startGoalAi);
     $('dietGoalManualBack').addEventListener('click', function () { setGoalStep('current'); });
     $('dietGoalManualForm').addEventListener('submit', saveGoalManual);
+    $('dietGoalCurrent').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-goal-day]');
+      if (!btn || btn.disabled) return;
+      switchGoalDay(btn.dataset.goalDay);
+    });
+    var aiStep = $('dietGoalAiStep');
+    aiStep.addEventListener('click', onGoalAiClick);
+    aiStep.addEventListener('submit', onGoalAiSubmit);
+    aiStep.addEventListener('input', function (e) {
+      if (!state.goalAi || state.goalAi.step !== 'confirm') return;
+      if (e.target && (e.target.name === 'weight_kg' || e.target.name === 'body_fat_pct')) updateConfirmBmr();
+    });
   }
 
   /* 供手机端状态快捷记录（食欲）读取当前饮食页选中日期 */

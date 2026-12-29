@@ -8,12 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
+from app.modules.diet import goal_ai
 from app.modules.diet.constants import (
     MEAL_LABELS,
     MEAL_ORDER,
     SOURCE_CUSTOM,
     SOURCE_OFFICIAL,
 )
+from app.modules.diet.goal_config import GOAL_TYPE_LABELS, GOAL_TYPE_LEGACY
 from app.modules.diet.models import (
     DietFoodAlias,
     DietFoodFavorite,
@@ -28,8 +30,10 @@ from app.modules.diet.models import (
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
     AdminDietFoodPayload,
+    DietDayTypeUpdate,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
+    DietGoalAiRequest,
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
@@ -672,33 +676,78 @@ def delete_supplement(db: Session, user_id: int, record_id: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 每日目标（手动设置）
+# 每日目标（手动设置 / AI 推荐 / 训练日·休息日切换）
 # ---------------------------------------------------------------------------
 
-def _stored_goal(row: DietGoal | None) -> dict | None:
-    if row is None:
-        return None
-    if None in (row.target_kcal, row.protein_g, row.fat_g, row.carb_g):
+def _goal_four(row: DietGoal, rest: bool = False) -> dict | None:
+    values = (
+        (row.rest_target_kcal, row.rest_protein_g, row.rest_fat_g, row.rest_carb_g)
+        if rest
+        else (row.target_kcal, row.protein_g, row.fat_g, row.carb_g)
+    )
+    if None in values:
         return None
     return {
-        "target_kcal": _num(row.target_kcal, 1),
-        "protein_g": _num(row.protein_g, 1),
-        "fat_g": _num(row.fat_g, 1),
-        "carb_g": _num(row.carb_g, 1),
+        "target_kcal": _num(values[0], 1),
+        "protein_g": _num(values[1], 1),
+        "fat_g": _num(values[2], 1),
+        "carb_g": _num(values[3], 1),
+    }
+
+
+def _has_split(row: DietGoal | None) -> bool:
+    return bool(row is not None and _goal_four(row) is not None and _goal_four(row, rest=True) is not None)
+
+
+def _active_target(row: DietGoal | None) -> dict | None:
+    if row is None:
+        return None
+    training = _goal_four(row)
+    if training is None:
+        return None
+    if _has_split(row) and row.day_type == "rest":
+        return _goal_four(row, rest=True)
+    return training
+
+
+def _goal_payload(row: DietGoal | None) -> dict | None:
+    if row is None:
+        return None
+    training = _goal_four(row)
+    if training is None:
+        return None
+    split = _has_split(row)
+    subtype = row.goal_subtype
+    return {
+        "mode": row.mode,
+        "goal_type": row.goal_type,
+        "goal_subtype": subtype,
+        "goal_type_label": GOAL_TYPE_LABELS.get(subtype) if subtype else None,
+        "is_split": split,
+        "training": training,
+        "rest": _goal_four(row, rest=True) if split else None,
+        "day_type": row.day_type if split else None,
+        "pal": float(row.pal) if row.pal is not None else None,
+        "meta": row.meta or None,
     }
 
 
 def goal_info(db: Session, user: User) -> dict:
-    """读取每日目标：已保存的四项目标与当前生效目标。"""
+    """读取每日目标：已保存结构、当前生效标准与当前生效的四项数值。"""
     row = db.get(DietGoal, user.id)
-    stored = _stored_goal(row)
+    saved = _goal_payload(row)
+    active = _active_target(row)
     return {
-        "saved": stored,
-        "effective": dict(stored) if stored else None,
+        "saved": saved,
+        "effective": active,
+        "is_split": bool(saved and saved["is_split"]),
+        "day_type": saved["day_type"] if saved else None,
+        "current_target": active,
     }
 
 
 def save_goal(db: Session, user: User, payload: DietGoalUpdate) -> dict:
+    """手动设置四项目标（覆盖 AI 目标并清空休息日与推荐元数据）。"""
     values = (payload.target_kcal, payload.protein_g, payload.fat_g, payload.carb_g)
     if any(value is None for value in values):
         raise AppError(400, "需填写完整的热量、蛋白质、脂肪与碳水目标")
@@ -707,10 +756,111 @@ def save_goal(db: Session, user: User, payload: DietGoalUpdate) -> dict:
         row = DietGoal(user_id=user.id)
         db.add(row)
     row.mode = "manual"
+    row.goal_type = "maintain"
+    row.goal_subtype = None
+    row.day_type = "rest"
     row.target_kcal = _dec(payload.target_kcal, 1)
     row.protein_g = _dec(payload.protein_g, 1)
     row.fat_g = _dec(payload.fat_g, 1)
     row.carb_g = _dec(payload.carb_g, 1)
+    row.rest_target_kcal = None
+    row.rest_protein_g = None
+    row.rest_fat_g = None
+    row.rest_carb_g = None
+    row.pal = None
+    row.meta = None
+    db.commit()
+    db.refresh(row)
+    return goal_info(db, user)
+
+
+def goal_ai_context(db: Session, user: User) -> dict:
+    """AI 推荐数据获取：基础数据 + 近 30 天运动统计（只读，不保存）。"""
+    ctx = goal_ai.goal_ai_context(db, user)
+    basic = ctx["basic"]
+    if not basic["missing"]:
+        bf_for_calc = basic["body_fat_raw"] if basic.get("body_fat_ignored") else basic["body_fat_pct"]
+        bmr = goal_ai.calc_bmr(
+            basic["gender"], basic["age"], basic["height_cm"], basic["weight_kg"], bf_for_calc
+        )
+        ctx["bmr"] = {
+            "bmr_kcal": bmr["bmr_kcal"],
+            "bmr_formula": bmr["bmr_formula"],
+            "body_fat_ignored": bmr["body_fat_ignored"],
+        }
+    else:
+        ctx["bmr"] = None
+    return ctx
+
+
+def _compute_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
+    basic = goal_ai.basic_context(db, user)
+    payload_dict = payload.model_dump()
+    merged_basic = goal_ai.merge_basic_from_request(basic, payload_dict)
+    data = {
+        **merged_basic,
+        "goal_type": payload.goal_type,
+        "exercise_mode": payload.exercise_mode,
+        "steps": payload.steps,
+        "strength_freq": payload.strength_freq,
+        "strength_min": payload.strength_min,
+        "aerobic_freq": payload.aerobic_freq,
+        "aerobic_min": payload.aerobic_min,
+        "training_days": payload.training_days,
+        "llm_enhance": payload.llm_enhance,
+        "accepted_pal": payload.accepted_pal,
+    }
+    try:
+        return goal_ai.compute_recommendation(data)
+    except (goal_ai.GoalInputError, goal_ai.GoalInfeasibleError) as exc:
+        raise AppError(400, str(exc)) from exc
+
+
+def preview_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
+    """计算 AI 推荐目标并返回完整预览（不写库）。"""
+    return _compute_goal_ai(db, user, payload)
+
+
+def apply_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
+    """重新计算校验后保存 AI 推荐目标（默认当前生效标准为休息日）。"""
+    result = _compute_goal_ai(db, user, payload)
+    row = db.get(DietGoal, user.id)
+    if row is None:
+        row = DietGoal(user_id=user.id)
+        db.add(row)
+    training = result["training"]
+    rest = result["rest"]
+    row.mode = "auto"
+    row.goal_type = GOAL_TYPE_LEGACY[result["goal_subtype"]]
+    row.goal_subtype = result["goal_subtype"]
+    row.day_type = "rest"
+    row.target_kcal = _dec(training["target_kcal"], 1)
+    row.protein_g = _dec(training["protein_g"], 1)
+    row.fat_g = _dec(training["fat_g"], 1)
+    row.carb_g = _dec(training["carb_g"], 1)
+    if rest is not None:
+        row.rest_target_kcal = _dec(rest["target_kcal"], 1)
+        row.rest_protein_g = _dec(rest["protein_g"], 1)
+        row.rest_fat_g = _dec(rest["fat_g"], 1)
+        row.rest_carb_g = _dec(rest["carb_g"], 1)
+    else:
+        row.rest_target_kcal = None
+        row.rest_protein_g = None
+        row.rest_fat_g = None
+        row.rest_carb_g = None
+    row.pal = _dec(result["pal"], 2)
+    row.meta = result["meta"]
+    db.commit()
+    db.refresh(row)
+    return goal_info(db, user)
+
+
+def set_day_type(db: Session, user: User, payload: DietDayTypeUpdate) -> dict:
+    """切换当前生效标准（训练日/休息日），只更新 diet_goals.day_type 一个字段。"""
+    row = db.get(DietGoal, user.id)
+    if row is None or not _has_split(row):
+        raise AppError(400, "当前目标未区分训练日/休息日，无法切换")
+    row.day_type = payload.day_type
     db.commit()
     db.refresh(row)
     return goal_info(db, user)

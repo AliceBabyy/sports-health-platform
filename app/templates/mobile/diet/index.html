@@ -197,11 +197,16 @@
 
     <div class="diet-goal-step" id="dietGoalStepCurrent">
       <div id="dietGoalCurrent"></div>
-      <div class="diet-goal-reset-hint">想换一个目标吗？可以重新设定。</div>
+      <div class="diet-goal-reset-hint">想换一个目标吗？可以选择 AI 推荐或手动设置。</div>
       <div class="modal-actions">
         <button type="button" class="btn" id="dietGoalCancel">关闭</button>
-        <button type="button" class="btn btn-primary" id="dietGoalReset">重设目标</button>
+        <button type="button" class="btn" id="dietGoalManualStart">手动设置</button>
+        <button type="button" class="btn btn-primary" id="dietGoalAiStart">AI 推荐</button>
       </div>
+    </div>
+
+    <div class="diet-goal-step" id="dietGoalAiStep" hidden>
+      <div id="dietGoalAiBody"></div>
     </div>
 
     <form id="dietGoalManualForm" class="diet-goal-form" autocomplete="off" hidden>

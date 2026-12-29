@@ -8,9 +8,11 @@ from app.core.deps import get_current_user
 from app.modules.auth.models import User
 from app.modules.diet import ai_food, search, service
 from app.modules.diet.schemas import (
+    DietDayTypeUpdate,
     DietFoodAiAsk,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
+    DietGoalAiRequest,
     DietGoalUpdate,
     DietRecordCreate,
     DietRecordUpdate,
@@ -234,8 +236,47 @@ def get_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """读取每日目标：已保存设置与当前生效目标。"""
+    """读取每日目标：已保存结构、当前生效标准与当前生效四项数值。"""
     return service.goal_info(db, user)
+
+
+@router.get("/goal/ai/context")
+def get_goal_ai_context(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """AI 推荐前置数据：基础资料、缺失项与近 30 天运动记录统计（只读，不保存）。"""
+    return service.goal_ai_context(db, user)
+
+
+@router.post("/goal/ai/preview")
+def preview_goal_ai(
+    payload: DietGoalAiRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """计算 AI 推荐目标并返回完整预览（BMR/PAL/TDEE/训练日与休息日目标/调整说明），不落库。"""
+    return service.preview_goal_ai(db, user, payload)
+
+
+@router.post("/goal/ai/apply")
+def apply_goal_ai(
+    payload: DietGoalAiRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """重新计算校验并保存 AI 推荐目标（默认当前生效标准为休息日）。"""
+    return service.apply_goal_ai(db, user, payload)
+
+
+@router.put("/goal/day-type")
+def update_day_type(
+    payload: DietDayTypeUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """切换当前生效标准（训练日/休息日），只更新 day_type 字段。"""
+    return service.set_day_type(db, user, payload)
 
 
 @router.put("/goal")

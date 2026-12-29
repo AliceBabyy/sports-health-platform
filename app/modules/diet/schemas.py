@@ -180,6 +180,36 @@ class DietGoalUpdate(BaseModel):
     carb_g: float | None = Field(default=None, ge=0, le=1000)
 
 
+class DietGoalAiRequest(BaseModel):
+    """每日目标 AI 推荐：preview 与 apply 共用入参（严格校验，拒绝多余字段）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    goal_type: Literal["mild_lose", "standard_lose", "maintain", "gain"]
+    exercise_mode: Literal["A", "B", "C", "D"] = "D"
+    steps: int | None = Field(default=None, ge=0, le=100000)
+    gender: Literal["男", "女"] | None = None
+    age: int | None = Field(default=None, ge=10, le=120)
+    height_cm: float | None = Field(default=None, ge=100, le=250)
+    weight_kg: float | None = Field(default=None, ge=20, le=300)
+    body_fat_pct: float | None = Field(default=None, ge=0, le=100)
+    strength_freq: float = Field(default=0, ge=0, le=14)
+    strength_min: float = Field(default=0, ge=0, le=600)
+    aerobic_freq: float = Field(default=0, ge=0, le=14)
+    aerobic_min: float = Field(default=0, ge=0, le=600)
+    training_days: int | None = Field(default=None, ge=1, le=7)
+    llm_enhance: bool = True
+    accepted_pal: float | None = Field(default=None, ge=1.15, le=1.9)
+
+
+class DietDayTypeUpdate(BaseModel):
+    """切换当前生效的每日目标标准：训练日 / 休息日（只更新一个字段）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day_type: Literal["training", "rest"]
+
+
 SupplementUnit = Literal["mg", "g", "μg", "IU", "mL", "粒", "片", "袋", "勺"]
 
 

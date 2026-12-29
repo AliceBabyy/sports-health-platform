@@ -64,6 +64,11 @@ FEATURES: dict[str, dict] = {
         "required": frozenset({"text", "structured_output"}),
         "desc": "自定义食物「问问 AI」估算每 100g 营养字段，必须支持结构化输出",
     },
+    "diet.goal_pal": {
+        "label": "饮食目标 AI 活动系数",
+        "required": frozenset({"text", "structured_output"}),
+        "desc": "每日目标推荐中对活动系数做 ±0.10 以内微调，必须支持结构化输出",
+    },
     "embed.notes": {
         "label": "随记语义检索",
         "required": frozenset({"embedding"}),

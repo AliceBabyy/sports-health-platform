@@ -176,13 +176,27 @@ class DietRecord(Base):
 
 
 class DietGoal(Base):
-    """饮食每日目标。"""
+    """饮食每日目标。
+
+    - 手动模式（manual）：四项目标直接保存在 target_kcal/protein_g/fat_g/carb_g。
+    - AI 推荐模式（auto）：target_* 为训练日目标（无拆分时为单套目标），
+      rest_* 为休息日目标（为空表示不区分训练日/休息日）；day_type 记录当前生效标准。
+    """
 
     __tablename__ = "diet_goals"
     __table_args__ = (
         CheckConstraint("mode IN ('auto', 'manual')", name="ck_diet_goals_mode"),
         CheckConstraint("activity_level IN ('sedentary', 'light', 'moderate', 'active', 'very_active')", name="ck_diet_goals_activity"),
         CheckConstraint("goal_type IN ('lose', 'maintain', 'gain')", name="ck_diet_goals_type"),
+        CheckConstraint(
+            "day_type IN ('training', 'rest')",
+            name="ck_diet_goals_day_type",
+        ),
+        CheckConstraint(
+            "goal_subtype IS NULL OR goal_subtype IN ('mild_lose', 'standard_lose', 'maintain', 'gain')",
+            name="ck_diet_goals_subtype",
+        ),
+        CheckConstraint("pal IS NULL OR (pal >= 1.15 AND pal <= 1.9)", name="ck_diet_goals_pal"),
         CheckConstraint(
             "mode = 'auto' OR (target_kcal IS NOT NULL AND protein_g IS NOT NULL AND fat_g IS NOT NULL AND carb_g IS NOT NULL)",
             name="ck_diet_goals_manual",
@@ -192,12 +206,20 @@ class DietGoal(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, comment="用户 PK/FK")
     mode: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto", comment="目标模式")
-    activity_level: Mapped[str] = mapped_column(String(16), nullable=False, default="light", server_default="light", comment="活动水平")
-    goal_type: Mapped[str] = mapped_column(String(16), nullable=False, default="maintain", server_default="maintain", comment="目标类型")
-    target_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标热量 kcal")
-    protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标蛋白质 g")
-    fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标脂肪 g")
-    carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标碳水 g")
+    activity_level: Mapped[str] = mapped_column(String(16), nullable=False, default="light", server_default="light", comment="活动水平（历史保留字段）")
+    goal_type: Mapped[str] = mapped_column(String(16), nullable=False, default="maintain", server_default="maintain", comment="目标类型（粗粒度：lose/maintain/gain）")
+    target_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="目标热量 kcal（训练日/单套）")
+    protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="目标蛋白质 g（训练日/单套）")
+    fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="目标脂肪 g（训练日/单套）")
+    carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="目标碳水 g（训练日/单套）")
+    rest_target_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标热量 kcal（为空表示不区分训练日/休息日）")
+    rest_protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标蛋白质 g")
+    rest_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标脂肪 g")
+    rest_carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标碳水 g")
+    day_type: Mapped[str] = mapped_column(String(8), nullable=False, default="rest", server_default="rest", comment="当前生效标准：training 训练日 / rest 休息日")
+    goal_subtype: Mapped[str | None] = mapped_column(String(16), nullable=True, comment="AI 目标档位：mild_lose/standard_lose/maintain/gain")
+    pal: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True, comment="推荐使用的活动系数")
+    meta: Mapped[dict | None] = mapped_column(JsonType, nullable=True, comment="AI 推荐快照（BMR/TDEE/统计/兜底标记等）")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 

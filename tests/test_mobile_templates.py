@@ -270,7 +270,7 @@ def test_mobile_navigation_entries_and_2026_12_24_layout_refinements():
     ):
         assert marker in css
     base_html = (mobile / "base.html").read_text(encoding="utf-8")
-    assert "/static/mobile/css/ui-v3.css?v=20261228a" in base_html
+    assert "/static/mobile/css/ui-v3.css?v=20261229a" in base_html
 
 
 def test_mobile_v268_home_analysis_diet_and_quick_state_entries():

@@ -52,9 +52,9 @@
 | 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/system/diet`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library`、`/api/system/diet` | 8 | 54 | 62 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
-| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 23 | 24 |
+| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 21 | 22 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **32** | **233** | **265** |
+| **合计** | — | **32** | **231** | **263** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -462,7 +462,7 @@
 
 ## 19. 饮食管理 diet
 
-> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物，另含管理员在 `/system/diet` 新建的 `source=official` 官方食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义/官方食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。收藏口径：`diet_food_favorites` 记录 `(user_id, food_id)` 唯一收藏，只能收藏当前可见食物；搜索/浏览/详情均回传 `is_favorited`，浏览支持 `scope=favorite` 查看我的收藏。营养素/补剂口径：`diet_supplements_library` 内置常用补剂/维生素预置目录（`scripts/seed_diet_supplements.py --ensure` 幂等补齐缺失名称，不覆盖已有条目），`diet_supplement_favorites` 按用户收藏目录条目（`(user_id, supplement_id)` 唯一），`diet_supplement_records` 保存每日纯剂量记录（名称 1~60 字、剂量 >0 且 ≤100000、最多 2 位小数、单位限 mg/g/μg/IU/mL/粒/片/袋/勺）；补剂记录不参与热量/蛋白质/脂肪/碳水统计，不进入四餐；按当前用户隔离，编辑不改日期，改名时解除目录关联，越权 404。目标自动推荐口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果（仁果核果、柑橘浆果热带、瓜果、其他水果）、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、中西餐/快餐（速冻米面、方便速食、中餐、西餐、熟食小吃）、饮品（原饮料酒水，含碳酸饮料、果汁饮料、茶饮、咖啡、乳饮及植物饮品、其他饮品、酒类）、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
+> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物，另含管理员在 `/system/diet` 新建的 `source=official` 官方食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义/官方食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。收藏口径：`diet_food_favorites` 记录 `(user_id, food_id)` 唯一收藏，只能收藏当前可见食物；搜索/浏览/详情均回传 `is_favorited`，浏览支持 `scope=favorite` 查看我的收藏。营养素/补剂口径：`diet_supplements_library` 内置常用补剂/维生素预置目录（`scripts/seed_diet_supplements.py --ensure` 幂等补齐缺失名称，不覆盖已有条目），`diet_supplement_favorites` 按用户收藏目录条目（`(user_id, supplement_id)` 唯一），`diet_supplement_records` 保存每日纯剂量记录（名称 1~60 字、剂量 >0 且 ≤100000、最多 2 位小数、单位限 mg/g/μg/IU/mL/粒/片/袋/勺）；补剂记录不参与热量/蛋白质/脂肪/碳水统计，不进入四餐；按当前用户隔离，编辑不改日期，改名时解除目录关联，越权 404。每日目标仅手动设置四项（`PUT /api/diet/goal` 缺项 400），口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果（仁果核果、柑橘浆果热带、瓜果、其他水果）、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、中西餐/快餐（速冻米面、方便速食、中餐、西餐、熟食小吃）、饮品（原饮料酒水，含碳酸饮料、果汁饮料、茶饮、咖啡、乳饮及植物饮品、其他饮品、酒类）、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -486,10 +486,8 @@
 | `POST /api/diet/supplements` | JSON | `record_date`（YYYY-MM-DD，可空，默认服务端当天）、`supplement_id`（>0，可空，关联预置补剂目录，不存在 404）、`name`（1~60，必填，去首尾空白）、`amount`（>0 且 ≤100000，必填，最多 2 位小数）、`unit`（`mg`/`g`/`μg`/`IU`/`mL`/`粒`/`片`/`袋`/`勺`，默认 `mg`）；`extra=forbid` | `diet_supplement_record`（A.32，201） | 新增一条营养素/补剂记录（纯剂量，不参与热量与宏量营养统计） |
 | `PUT /api/diet/supplements/{record_id}` | 路径参数 + JSON | `name`（1~60）、`amount`（>0 且 ≤100000，最多 2 位小数）、`unit`（同白名单），均可选且至少传一个；`extra=forbid`（不接受日期） | `diet_supplement_record`（A.32） | 修改本人营养素/补剂记录；改名时解除目录关联；不存在或属于他人 404 |
 | `DELETE /api/diet/supplements/{record_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人营养素/补剂记录；不存在或属于他人 404 |
-| `GET /api/diet/goal` | 查询参数 | `goal_type`（`lose`/`maintain`/`gain`，可空，仅用于预览智能推荐，不落库）；`activity_level`（同枚举，兼容保留，不参与计算） | `diet_goal_info`（A.32） | 读取每日目标：保存设置、已确认/实时推荐值与当前生效目标 |
-| `GET /api/diet/goal/auto` | 查询参数 | `goal_type`（`lose`/`maintain`/`gain`，默认 `maintain`）、`strength_sessions`/`aerobic_sessions`（0~14）、`strength_minutes`/`aerobic_minutes`（0~300）；后四个需同时提供（成对校验：有次数时单次 5~300 分钟，次数 0 时时长必须 0），表示本次自填运动量，不落库 | `diet_goal_auto_preview`（A.32） | 智能推荐预览（不落库）：缺失基础数据、最近 30 天运动统计或本次自填状态、推荐结果与来源说明；缺基础数据或运动记录不足 14 天且未自填时 `result=null` 并给出 `auto_reason` |
-| `POST /api/diet/goal/auto/basics` | JSON | `gender`（`男`/`女`）、`age`（1~120）、`height_cm`（80~250）、`weight_kg`（20~300）、`body_fat_pct`（3~60，选填），至少传一项；`extra=forbid` | `{ok:true, messages:[str], basics:{同 diet_goal_auto_preview.basics}}` | 补全自动推荐缺失的基础数据：性别/年龄写回账号资料，身高/体重/体脂写回今日身材快照；`messages` 为更新提示（如「今日体重已更新为 55 kg」） |
-| `PUT /api/diet/goal` | JSON | `mode`（`auto`/`manual`，必填）、`goal_type`（`lose`/`maintain`/`gain`，默认 `maintain`）、`activity`（可空，`{strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes}`，范围校验同 `GET /api/diet/goal/auto`，仅 `auto` 且仅本次计算用，不落库）、`activity_level`（同枚举，默认 `light`，兼容保留）；手动四项 `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），仅 `manual` 时四项必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标；`manual` 缺项返回 400 且不改库；`auto` 由服务端按基础数据 + 本次 `activity`（未传则取运动统计）重算并写入确认快照，缺基础数据或运动记录不足且未自填返回 400 |
+| `GET /api/diet/goal` | 无 | 无 | `diet_goal_info`（A.32） | 读取每日目标：已保存目标与当前生效目标 |
+| `PUT /api/diet/goal` | JSON | `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），四项均必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标（手动填写四项）；缺项返回 400 且不改库 |
 
 ## 20. 文件 file
 
@@ -954,25 +952,8 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `mode` | `auto` 自动推荐 / `manual` 手动填写 |
-| `activity_level` / `activity_label` | 历史保留字段（`diet_goals.activity_level`），自动推荐公式 v2 不再参与计算 |
-| `goal_type` / `goal_type_label` | 已保存的目标类型键与中文标签（减脂/保持/增重） |
-| `saved` | 已保存的确认目标快照 `{target_kcal, protein_g, fat_g, carb_g}`（`manual` 保存或 `auto` 确认保存），没有则为 `null` |
-| `auto` | 自动推荐结果 `{bmr_kcal, tdee_kcal, activity_factor, extra_kcal, target_kcal, protein_g, fat_g, carb_g, bmr_formula, capped, activity_source, sources[]}`；仅当基础数据齐全且运动记录满足自动统计（起步 14 天、最近 30 天）时返回，否则 `null`。`bmr_formula`：`katch_mcardle`/`mifflin`；`activity_source`：`stats`/`manual`；`capped=true` 表示触发每周 600 分钟或等效活动系数 1.9 上限；`sources` 为来源说明文案列表 |
-| `auto_reason` | `auto` 为 `null` 时的原因文案（缺基础数据 / 暂无运动记录或记录不足 2 周） |
-| `effective` | 当前生效目标 `{target_kcal, protein_g, fat_g, carb_g}`：`manual` 取已存手动值；`auto` 优先取已保存的确认快照，没有时取实时 `auto`；都没有则为 `null` |
-
-**`diet_goal_auto_preview`**
-
-| 字段 | 说明 |
-| --- | --- |
-| `goal_type` | 本次预览使用的目标类型（`lose`/`maintain`/`gain`） |
-| `basics` | `{gender, age, height_cm, weight_kg, weight_date, weight_stale, body_fat_pct, body_fat_date}`：账号性别/年龄 + 身材快照；体重超过 14 天 `weight_stale=true`；体脂率超过 14 天不参与计算，`body_fat_pct=null` |
-| `missing[]` | 缺失或过期的必填基础数据（不可跳过）：`{key, label, unit?, min?, max?, options?（gender 为 `["男","女"]`）, value?（过期体重带回原值）, stale_date?}`；`key ∈ gender/age/height_cm/weight_kg`；非空时 `result=null` |
-| `optional_missing[]` | 选填缺失项（当前仅体脂率）：`{key:"body_fat_pct", label:"体脂率", unit:"%", min:3, max:60, value?, stale_date?}`；`value`/`stale_date` 为过期体脂率带回的原值 |
-| `activity` | `{status, window_start, window_end, window_days, earliest_date, record_days, strength:{sessions_per_week, minutes_per_session}, aerobic:{sessions_per_week, minutes_per_session}, manual:{strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes}\|null, reason}`；`status`：`stats` 按记录统计待确认 / `manual` 使用本次自填 / `insufficient` 无记录或不足 14 天需自填；`reason` 仅 `insufficient` 有值；`manual` 仅 `status=manual` 时有值 |
-| `result` | 推荐结果，字段同 `diet_goal_info.auto`；缺基础数据或需自填运动量时为 `null` |
-| `auto_reason` | 无法给出 `result` 时的原因文案（缺基础数据 / 暂无运动记录 / 运动记录不足 2 周），可算时为 `null` |
+| `saved` | 已保存的目标 `{target_kcal, protein_g, fat_g, carb_g}`，没有则为 `null` |
+| `effective` | 当前生效目标 `{target_kcal, protein_g, fat_g, carb_g}`，与 `saved` 一致；没有则为 `null` |
 
 ### A.33 文件对象 FileObject
 

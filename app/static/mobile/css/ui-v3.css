@@ -3737,12 +3737,6 @@ body.mobile-view .diet-page .diet-macro-top { gap: 3px; }
 body.mobile-view .diet-page .diet-macro-label { color: #8a9891; font-size: 11px; }
 body.mobile-view .diet-page .diet-macro-value { color: #45524c; font-size: 11.5px; }
 body.mobile-view .diet-page .diet-bar { height: 4px; margin-top: 7px; background: #e8f0ec; }
-body.mobile-view .diet-page .diet-goal-hint {
-  width: 100%; margin-top: 2px; padding: 9px 12px;
-  border: 1px solid #ebf2ee; border-radius: 12px; background: #fff;
-  color: #7d8b84; font-size: 11.5px; text-align: left;
-}
-
 body.mobile-view .diet-page .diet-meals { gap: 10px; }
 body.mobile-view .diet-page .diet-meal {
   padding: 14px 14px 8px; border: 1px solid #ebf1ee !important; border-radius: 16px !important;
@@ -3894,16 +3888,6 @@ body.mobile-view .diet-modal .modal-actions .btn-primary {
 body.mobile-view .diet-modal .modal-actions .btn:not(.btn-primary) {
   border: 1px solid #e4ebe7 !important; background: #fff !important; color: #68756f !important;
 }
-body.mobile-view .diet-mode-chips { gap: 8px; }
-body.mobile-view .diet-mode-chip span {
-  padding: 11px 8px; border: 0; border-radius: 12px; background: #f3f6f4;
-  color: #65726c; font-size: 13px;
-}
-body.mobile-view .diet-mode-chip input:checked + span {
-  background: #e5f6ee; color: var(--m-accent-deep);
-  box-shadow: inset 0 0 0 1px #b8e2d0; font-weight: 500;
-}
-body.mobile-view .diet-auto-preview { border: 1px solid #ebf2ee; border-radius: 14px; background: #f7f9f8; }
 
 /* 随记：底栏「随记」+ 便签 / 笔记直接切换 + 两页分别美化 */
 body.mobile-view .notes-head { margin-bottom: 16px !important; }

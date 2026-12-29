@@ -700,6 +700,38 @@ def test_diet_training_combo_auto_flow(db):
     assert service._compute_rest(basic_m_small, "lose", None)["target_kcal"] == 1500
 
 
+def test_goal_auto_route_accepts_int_query_params(db):
+    """路由层回归：addback_pct 走查询参数时必须被 FastAPI 正常解析，不能返回 422。"""
+    from fastapi.testclient import TestClient
+    from app.core.deps import get_current_user
+    from database import get_db
+    from main import app
+
+    user = _user(db, "diet_auto_route", gender="男", age=30)
+    db.add(BodyBasicRecord(user_id=user.id, record_date=date.today() - timedelta(days=2), height_cm=175, weight_kg=70))
+    db.commit()
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: user
+    client = TestClient(app)
+    try:
+        ok = client.get("/api/diet/goal/auto", params={
+            "goal_type": "lose",
+            "default_strength_level": "medium",
+            "default_cardio_level": "none",
+            "addback_pct": "50",
+            "clear_average_steps": "1",
+        })
+        assert ok.status_code == 200
+        body = ok.json()
+        assert body["goal_type"] == "lose" and body["result"]["addback_pct"] == 50
+        bad = client.get("/api/diet/goal/auto", params={"goal_type": "lose", "addback_pct": "30"})
+        assert bad.status_code == 422 and bad.json()["code"] == "REQUEST_FAILED"
+    finally:
+        client.close()
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
 def test_migration_sql_contents():
     sql = MIGRATION.read_text(encoding="utf-8")
     assert "CREATE EXTENSION IF NOT EXISTS pg_trgm" in sql

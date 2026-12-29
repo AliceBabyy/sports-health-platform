@@ -1,6 +1,5 @@
 """饮食管理 API 路由（/api/diet）：食物搜索/浏览、自定义食物、饮食记录、当日汇总、每日目标。"""
 from datetime import date
-from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -256,13 +255,15 @@ def preview_auto_goal(
     goal_type: str | None = Query(None, pattern="^(lose|maintain|gain)$"),
     default_strength_level: str | None = Query(None, pattern="^(none|light|medium|high)$"),
     default_cardio_level: str | None = Query(None, pattern="^(none|light|medium|high)$"),
-    addback_pct: Literal[0, 50, 100] | None = Query(None),
+    addback_pct: int | None = Query(None),
     average_steps: int | None = Query(None, ge=0, le=100000),
     clear_average_steps: bool = Query(False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """智能推荐预览：按休息日基础 + 16 种训练组合的默认组合计算（不读取运动记录、不落库）。"""
+    if addback_pct is not None and addback_pct not in (0, 50, 100):
+        raise AppError(422, "运动热量加回比例只能是 0、50 或 100")
     steps_arg = service._UNSET
     if clear_average_steps:
         steps_arg = None

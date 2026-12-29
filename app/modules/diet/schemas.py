@@ -169,7 +169,26 @@ class DietFoodCustomUpdate(BaseModel):
         return self
 
 
-TrainingLevel = Literal["none", "light", "medium", "high"]
+class GoalActivityInput(BaseModel):
+    """自动推荐的运动量输入（用户在确认卡选「自己填」时一次性提交，不落库）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strength_sessions: float = Field(ge=0, le=14)
+    strength_minutes: float = Field(ge=0, le=300)
+    aerobic_sessions: float = Field(ge=0, le=14)
+    aerobic_minutes: float = Field(ge=0, le=300)
+
+    @model_validator(mode="after")
+    def _check_pairs(self):
+        for prefix, label in (("strength", "抗阻"), ("aerobic", "有氧")):
+            sessions = getattr(self, f"{prefix}_sessions")
+            minutes = getattr(self, f"{prefix}_minutes")
+            if sessions > 0 and not (5 <= minutes <= 300):
+                raise ValueError(f"{label}训练有次数时单次时长需在 5~300 分钟")
+            if sessions == 0 and minutes != 0:
+                raise ValueError(f"{label}训练次数为 0 时时长需为 0")
+        return self
 
 
 class DietGoalBasicsUpdate(BaseModel):
@@ -196,24 +215,11 @@ class DietGoalUpdate(BaseModel):
     mode: Literal["auto", "manual"]
     activity_level: Literal["sedentary", "light", "moderate", "active", "very_active"] = "light"
     goal_type: Literal["lose", "maintain", "gain"] = "maintain"
-    default_strength_level: TrainingLevel = "none"
-    default_cardio_level: TrainingLevel = "none"
-    addback_pct: Literal[0, 50, 100] | None = None
-    average_steps: int | None = Field(default=None, ge=0, le=100000)
     target_kcal: float | None = Field(default=None, ge=500, le=8000)
     protein_g: float | None = Field(default=None, ge=0, le=1000)
     fat_g: float | None = Field(default=None, ge=0, le=1000)
     carb_g: float | None = Field(default=None, ge=0, le=1000)
-
-
-class DietDailyTrainingUpdate(BaseModel):
-    """保存某日训练组合（有氧/力量各 4 档，两者均无视为休息日）。"""
-
-    model_config = ConfigDict(extra="forbid")
-
-    record_date: date | None = None
-    strength_level: TrainingLevel = "none"
-    cardio_level: TrainingLevel = "none"
+    activity: GoalActivityInput | None = None
 
 
 SupplementUnit = Literal["mg", "g", "μg", "IU", "mL", "粒", "片", "袋", "勺"]

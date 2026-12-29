@@ -12,7 +12,6 @@ from app.modules.diet.models import (  # noqa: F401
     DietFoodAlias,
     DietFoodPortion,
     DietFoodsLibrary,
-    DietDailyTraining,
     DietGoal,
     DietRecord,
     DietSupplementFavorite,

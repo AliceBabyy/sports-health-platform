@@ -52,7 +52,7 @@
 | 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/system/diet`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library`、`/api/system/diet` | 8 | 54 | 62 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
-| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 24 | 25 |
+| 饮食管理 diet | `/diet`、`/api/diet` | 1 | 23 | 24 |
 | 文件 file | `/file` | 0 | 4 | 4 |
 | **合计** | — | **32** | **233** | **265** |
 
@@ -486,11 +486,10 @@
 | `POST /api/diet/supplements` | JSON | `record_date`（YYYY-MM-DD，可空，默认服务端当天）、`supplement_id`（>0，可空，关联预置补剂目录，不存在 404）、`name`（1~60，必填，去首尾空白）、`amount`（>0 且 ≤100000，必填，最多 2 位小数）、`unit`（`mg`/`g`/`μg`/`IU`/`mL`/`粒`/`片`/`袋`/`勺`，默认 `mg`）；`extra=forbid` | `diet_supplement_record`（A.32，201） | 新增一条营养素/补剂记录（纯剂量，不参与热量与宏量营养统计） |
 | `PUT /api/diet/supplements/{record_id}` | 路径参数 + JSON | `name`（1~60）、`amount`（>0 且 ≤100000，最多 2 位小数）、`unit`（同白名单），均可选且至少传一个；`extra=forbid`（不接受日期） | `diet_supplement_record`（A.32） | 修改本人营养素/补剂记录；改名时解除目录关联；不存在或属于他人 404 |
 | `DELETE /api/diet/supplements/{record_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人营养素/补剂记录；不存在或属于他人 404 |
-| `GET /api/diet/goal` | 查询参数 | `date`（YYYY-MM-DD，可空，默认服务端当天，用于计算指定日期的当日组合）、`goal_type`（`lose`/`maintain`/`gain`，可空，仅用于预览智能推荐，不落库）；`activity_level`（同枚举，兼容保留，不参与计算） | `diet_goal_info`（A.32） | 读取每日目标：保存设置、休息日基础、指定日期生效目标与实时智能推荐 |
-| `GET /api/diet/goal/auto` | 查询参数 | `goal_type`（`lose`/`maintain`/`gain`，可空，默认沿用已存设置或 `maintain`）、`default_strength_level`/`default_cardio_level`（`none`/`light`/`medium`/`high`，可空）、`addback_pct`（`0`/`50`/`100`，可空）、`average_steps`（0~100000，可空）、`clear_average_steps`（bool，可选，显式按未填步数处理）；不传的字段沿用已存设置 | `diet_goal_auto_preview`（A.32） | 智能推荐预览（不落库）：按休息日基础 + 16 种训练组合的常用默认组合计算，并返回缺失基础数据、可选项、设置与训练选项 |
+| `GET /api/diet/goal` | 查询参数 | `goal_type`（`lose`/`maintain`/`gain`，可空，仅用于预览智能推荐，不落库）；`activity_level`（同枚举，兼容保留，不参与计算） | `diet_goal_info`（A.32） | 读取每日目标：保存设置、已确认/实时推荐值与当前生效目标 |
+| `GET /api/diet/goal/auto` | 查询参数 | `goal_type`（`lose`/`maintain`/`gain`，默认 `maintain`）、`strength_sessions`/`aerobic_sessions`（0~14）、`strength_minutes`/`aerobic_minutes`（0~300）；后四个需同时提供（成对校验：有次数时单次 5~300 分钟，次数 0 时时长必须 0），表示本次自填运动量，不落库 | `diet_goal_auto_preview`（A.32） | 智能推荐预览（不落库）：缺失基础数据、最近 30 天运动统计或本次自填状态、推荐结果与来源说明；缺基础数据或运动记录不足 14 天且未自填时 `result=null` 并给出 `auto_reason` |
 | `POST /api/diet/goal/auto/basics` | JSON | `gender`（`男`/`女`）、`age`（1~120）、`height_cm`（80~250）、`weight_kg`（20~300）、`body_fat_pct`（3~60，选填），至少传一项；`extra=forbid` | `{ok:true, messages:[str], basics:{同 diet_goal_auto_preview.basics}}` | 补全自动推荐缺失的基础数据：性别/年龄写回账号资料，身高/体重/体脂写回今日身材快照；`messages` 为更新提示（如「今日体重已更新为 55 kg」） |
-| `PUT /api/diet/goal` | JSON | `mode`（`auto`/`manual`，必填）、`goal_type`（`lose`/`maintain`/`gain`，默认 `maintain`）、`activity_level`（同枚举，默认 `light`，兼容保留）；`auto` 可传 `default_strength_level`/`default_cardio_level`（`none`/`light`/`medium`/`high`，默认 `none`）、`addback_pct`（`0`/`50`/`100`，可空，空值按目标类型默认：减脂 50、其余 100）、`average_steps`（0~100000，可空）；手动四项 `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），仅 `manual` 时四项必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标；`manual` 缺项返回 400 且不改库；`auto` 按基础数据 + 平均步数 + 目标类型重算休息日基础快照，并保存常用默认训练组合/加回比例，缺基础数据返回 400 |
-| `PUT /api/diet/daily-training` | JSON | `record_date`（YYYY-MM-DD，可空，默认服务端当天）、`strength_level`/`cardio_level`（`none`/`light`/`medium`/`high`，默认 `none`，两者均 `none` 视为休息日）；`extra=forbid` | `{ok:true, date, strength_level, cardio_level, daily_training, goal}` | 保存某日训练组合（按 `(user_id, record_date)` upsert），返回该日组合拆解与更新后的 `diet_goal_info` |
+| `PUT /api/diet/goal` | JSON | `mode`（`auto`/`manual`，必填）、`goal_type`（`lose`/`maintain`/`gain`，默认 `maintain`）、`activity`（可空，`{strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes}`，范围校验同 `GET /api/diet/goal/auto`，仅 `auto` 且仅本次计算用，不落库）、`activity_level`（同枚举，默认 `light`，兼容保留）；手动四项 `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），仅 `manual` 时四项必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标；`manual` 缺项返回 400 且不改库；`auto` 由服务端按基础数据 + 本次 `activity`（未传则取运动统计）重算并写入确认快照，缺基础数据或运动记录不足且未自填返回 400 |
 
 ## 20. 文件 file
 
@@ -956,16 +955,12 @@
 | 字段 | 说明 |
 | --- | --- |
 | `mode` | `auto` 自动推荐 / `manual` 手动填写 |
-| `activity_level` / `activity_label` | 历史保留字段（`diet_goals.activity_level`），不参与计算 |
+| `activity_level` / `activity_label` | 历史保留字段（`diet_goals.activity_level`），自动推荐公式 v2 不再参与计算 |
 | `goal_type` / `goal_type_label` | 已保存的目标类型键与中文标签（减脂/保持/增重） |
-| `settings` | 已保存设置：`{goal_type, default_strength_level, default_cardio_level, addback_pct, average_steps}` |
-| `saved` | 已保存的确认目标快照 `{target_kcal, protein_g, fat_g, carb_g}`：`manual` 为手填值；`auto` 为休息日基础目标（不含每日训练加回）；没有则为 `null` |
-| `auto` | 实时智能推荐结果（按当前基础数据 + 已保存设置/默认组合计算）：字段同 `diet_goal_auto_preview.result`；基础数据不全时为 `null` |
-| `auto_reason` | `auto` 为 `null` 时的原因文案（缺基础数据），可算时为 `null` |
-| `rest_target` | 休息日基础目标 `{target_kcal, protein_g, fat_g, carb_g}`（`auto` 取已保存快照，`manual` 同 `effective`），没有则为 `null` |
-| `daily_training` | 指定日期训练组合与拆解：`{date, is_default, strength_level, cardio_level, strength_label, cardio_label, training_label, strength_coeff, cardio_coeff, combo_coeff, exercise_kcal, addback_pct, addback_kcal, extra_carb_g, is_rest, weight_missing, rest_target_kcal, rest_protein_g, rest_fat_g, rest_carb_g, target_kcal, protein_g, fat_g, carb_g}`；`manual` 模式为 `null` |
-| `effective` | 指定日期生效目标 `{target_kcal, protein_g, fat_g, carb_g}`：`manual` 取手填值；`auto` 取休息日基础 + 当日训练组合加回；未保存目标或未设置时 `null` |
-| `training_options` | 前端选择器选项：`{levels:[{key,label,strength_coeff,cardio_coeff}], addback_options, default_addback_by_goal, step_default_factor, step_bands}` |
+| `saved` | 已保存的确认目标快照 `{target_kcal, protein_g, fat_g, carb_g}`（`manual` 保存或 `auto` 确认保存），没有则为 `null` |
+| `auto` | 自动推荐结果 `{bmr_kcal, tdee_kcal, activity_factor, extra_kcal, target_kcal, protein_g, fat_g, carb_g, bmr_formula, capped, activity_source, sources[]}`；仅当基础数据齐全且运动记录满足自动统计（起步 14 天、最近 30 天）时返回，否则 `null`。`bmr_formula`：`katch_mcardle`/`mifflin`；`activity_source`：`stats`/`manual`；`capped=true` 表示触发每周 600 分钟或等效活动系数 1.9 上限；`sources` 为来源说明文案列表 |
+| `auto_reason` | `auto` 为 `null` 时的原因文案（缺基础数据 / 暂无运动记录或记录不足 2 周） |
+| `effective` | 当前生效目标 `{target_kcal, protein_g, fat_g, carb_g}`：`manual` 取已存手动值；`auto` 优先取已保存的确认快照，没有时取实时 `auto`；都没有则为 `null` |
 
 **`diet_goal_auto_preview`**
 
@@ -975,11 +970,9 @@
 | `basics` | `{gender, age, height_cm, weight_kg, weight_date, weight_stale, body_fat_pct, body_fat_date}`：账号性别/年龄 + 身材快照；体重超过 14 天 `weight_stale=true`；体脂率超过 14 天不参与计算，`body_fat_pct=null` |
 | `missing[]` | 缺失或过期的必填基础数据（不可跳过）：`{key, label, unit?, min?, max?, options?（gender 为 `["男","女"]`）, value?（过期体重带回原值）, stale_date?}`；`key ∈ gender/age/height_cm/weight_kg`；非空时 `result=null` |
 | `optional_missing[]` | 选填缺失项（当前仅体脂率）：`{key:"body_fat_pct", label:"体脂率", unit:"%", min:3, max:60, value?, stale_date?}`；`value`/`stale_date` 为过期体脂率带回的原值 |
-| `settings` | 本次预览采用的设置：`{goal_type, default_strength_level, default_cardio_level, addback_pct, average_steps}` |
-| `training_options` | 同 `diet_goal_info.training_options` |
-| `rest` | 休息日基础结果：`{bmr_kcal, bmr_formula, step_activity_factor, step_band_label, average_steps, maintenance_kcal, goal_delta_kcal, target_kcal, protein_g, fat_g, carb_g}`；缺必填基础数据时为 `null` |
-| `result` | 推荐结果（休息日基础 + 常用训练组合）：`{target_kcal, protein_g, fat_g, carb_g, rest_target_kcal, rest_protein_g, rest_fat_g, rest_carb_g, weight_missing, strength_level, cardio_level, strength_label, cardio_label, training_label, strength_coeff, cardio_coeff, combo_coeff, exercise_kcal, addback_pct, addback_kcal, extra_carb_g, is_rest, bmr_kcal, bmr_formula, step_activity_factor, step_band_label, average_steps, maintenance_kcal, goal_delta_kcal, sources[]}`；缺必填基础数据时为 `null` |
-| `auto_reason` | 无法给出 `result` 时的原因文案（缺基础数据），可算时为 `null` |
+| `activity` | `{status, window_start, window_end, window_days, earliest_date, record_days, strength:{sessions_per_week, minutes_per_session}, aerobic:{sessions_per_week, minutes_per_session}, manual:{strength_sessions, strength_minutes, aerobic_sessions, aerobic_minutes}\|null, reason}`；`status`：`stats` 按记录统计待确认 / `manual` 使用本次自填 / `insufficient` 无记录或不足 14 天需自填；`reason` 仅 `insufficient` 有值；`manual` 仅 `status=manual` 时有值 |
+| `result` | 推荐结果，字段同 `diet_goal_info.auto`；缺基础数据或需自填运动量时为 `null` |
+| `auto_reason` | 无法给出 `result` 时的原因文案（缺基础数据 / 暂无运动记录 / 运动记录不足 2 周），可算时为 `null` |
 
 ### A.33 文件对象 FileObject
 

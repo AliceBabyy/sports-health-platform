@@ -9,10 +9,18 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.modules.auth.models import User
 from app.modules.body import service as body_service
+from app.modules.diet.activity import activity_stats
 from app.modules.diet.constants import (
+    ACTIVITY_MAX_SESSIONS,
+    ACTIVITY_MAX_MINUTES,
+    ACTIVITY_MIN_SESSIONS,
+    ACTIVITY_MIN_MINUTES,
+    AEROBIC_KCAL_PER_KG_MIN,
+    AUTO_BASE_ACTIVITY_FACTOR,
+    AUTO_MAX_ACTIVITY_FACTOR,
+    AUTO_MAX_WEEKLY_MINUTES,
     BODY_FAT_FRESH_DAYS,
     FAT_ENERGY_RATIO,
-    FAT_MIN_PER_KG,
     GAIN_SURPLUS_KCAL,
     GOAL_TYPE_LABELS,
     KCAL_FLOOR_FEMALE,
@@ -25,11 +33,11 @@ from app.modules.diet.constants import (
     PROTEIN_PER_KG,
     SOURCE_CUSTOM,
     SOURCE_OFFICIAL,
+    STRENGTH_KCAL_PER_KG_MIN,
     WEIGHT_FRESH_DAYS,
 )
 from app.modules.diet.constants import ACTIVITY_LABELS
 from app.modules.diet.models import (
-    DietDailyTraining,
     DietFoodAlias,
     DietFoodFavorite,
     DietFoodPortion,
@@ -43,7 +51,6 @@ from app.modules.diet.models import (
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
 from app.modules.diet.schemas import (
     AdminDietFoodPayload,
-    DietDailyTrainingUpdate,
     DietFoodCustomCreate,
     DietFoodCustomUpdate,
     DietGoalUpdate,
@@ -52,15 +59,7 @@ from app.modules.diet.schemas import (
     DietSupplementCreate,
     DietSupplementUpdate,
 )
-from app.modules.diet.training import (
-    exercise_summary,
-    normalize_addback,
-    normalize_level,
-    round10,
-    round_half_up,
-    step_activity_factor,
-    training_options,
-)
+
 
 def _f(value) -> float | None:
     return None if value is None else round(float(value), 2)
@@ -696,14 +695,11 @@ def delete_supplement(db: Session, user_id: int, record_id: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 每日目标与智能推荐（休息日基础 + 16 种训练组合）
+# 每日目标与自动推荐
 # ---------------------------------------------------------------------------
 
-_UNSET = object()
-
-
 def _basic_info(db: Session, user: User, today: date) -> dict:
-    """智能推荐的基础数据：账号性别/年龄 + 身材快照身高/体重/体脂（含新鲜度）。"""
+    """自动推荐的基础数据：账号性别/年龄 + 身材快照身高/体重/体脂（含新鲜度）。"""
     snap = body_service.latest_snapshot(db, user.id)
     gender = (user.gender or "").strip()
     if gender not in ("男", "女"):
@@ -780,28 +776,37 @@ def _basics_payload(basic: dict) -> dict:
     }
 
 
-def _saved_settings(row: DietGoal | None) -> dict:
-    goal_type = row.goal_type if row and row.goal_type in GOAL_TYPE_LABELS else "maintain"
+def _stats_to_activity(stats: dict) -> dict:
     return {
-        "goal_type": goal_type,
-        "default_strength_level": normalize_level(row.default_strength_level if row else None),
-        "default_cardio_level": normalize_level(row.default_cardio_level if row else None),
-        "addback_pct": normalize_addback(row.addback_pct if row else None, goal_type),
-        "average_steps": row.average_steps if row else None,
+        "strength_sessions": float(stats["strength"]["sessions_per_week"]),
+        "strength_minutes": float(stats["strength"]["minutes_per_session"]),
+        "aerobic_sessions": float(stats["aerobic"]["sessions_per_week"]),
+        "aerobic_minutes": float(stats["aerobic"]["minutes_per_session"]),
     }
 
 
-def _targets_dict(values: dict) -> dict:
+def _clamp_activity(activity: dict) -> dict:
+    def pair(sessions_key: str, minutes_key: str) -> tuple[float, float]:
+        sessions = min(max(float(activity[sessions_key]), ACTIVITY_MIN_SESSIONS), ACTIVITY_MAX_SESSIONS)
+        minutes = float(activity[minutes_key])
+        if sessions > 0:
+            minutes = min(max(minutes, ACTIVITY_MIN_MINUTES), ACTIVITY_MAX_MINUTES)
+        else:
+            minutes = 0.0
+        return sessions, minutes
+
+    s_sessions, s_minutes = pair("strength_sessions", "strength_minutes")
+    a_sessions, a_minutes = pair("aerobic_sessions", "aerobic_minutes")
     return {
-        "target_kcal": float(values["target_kcal"]),
-        "protein_g": float(values["protein_g"]),
-        "fat_g": float(values["fat_g"]),
-        "carb_g": float(values["carb_g"]),
+        "strength_sessions": s_sessions,
+        "strength_minutes": s_minutes,
+        "aerobic_sessions": a_sessions,
+        "aerobic_minutes": a_minutes,
     }
 
 
-def _compute_rest(basic: dict, goal_type: str, average_steps: int | None) -> dict:
-    """休息日基础目标：BMR × 步数活动系数 + 目标调整，再分配宏量。"""
+def _compute_auto(basic: dict, goal_type: str, activity: dict) -> dict:
+    """公式 v2：BMR（Katch-McArdle/Mifflin）+ BMR×1.25 + 运动消耗加成 → 目标热量 → 宏量。"""
     weight = float(basic["weight_kg"])
     height = float(basic["height_cm"])
     age = int(basic["age"])
@@ -817,134 +822,111 @@ def _compute_rest(basic: dict, goal_type: str, average_steps: int | None) -> dic
     else:
         bmr = 10 * weight + 6.25 * height - 5 * age - 161
         bmr_formula = "mifflin"
-
-    step_factor, step_band_label = step_activity_factor(average_steps)
-    maintenance = bmr * step_factor
     floor_kcal = float(KCAL_FLOOR_MALE if gender == "男" else KCAL_FLOOR_FEMALE)
+
+    used = _clamp_activity(activity)
+    weekly_minutes = (
+        used["strength_sessions"] * used["strength_minutes"]
+        + used["aerobic_sessions"] * used["aerobic_minutes"]
+    )
+    weekly_kcal = weight * (
+        used["strength_sessions"] * used["strength_minutes"] * STRENGTH_KCAL_PER_KG_MIN
+        + used["aerobic_sessions"] * used["aerobic_minutes"] * AEROBIC_KCAL_PER_KG_MIN
+    )
+    capped = False
+    if weekly_minutes > AUTO_MAX_WEEKLY_MINUTES:
+        weekly_kcal *= AUTO_MAX_WEEKLY_MINUTES / weekly_minutes
+        capped = True
+    extra_daily = weekly_kcal / 7.0
+    base_tdee = bmr * AUTO_BASE_ACTIVITY_FACTOR
+    tdee = base_tdee + extra_daily
+    if tdee / bmr > AUTO_MAX_ACTIVITY_FACTOR:
+        tdee = bmr * AUTO_MAX_ACTIVITY_FACTOR
+        extra_daily = tdee - base_tdee
+        capped = True
+
     if goal_type == "lose":
-        target = max(maintenance - LOSE_DEFICIT_KCAL, min(floor_kcal, maintenance))
-        goal_delta = -LOSE_DEFICIT_KCAL
+        target = max(tdee - LOSE_DEFICIT_KCAL, min(floor_kcal, tdee))
     elif goal_type == "gain":
-        target = maintenance + GAIN_SURPLUS_KCAL
-        goal_delta = GAIN_SURPLUS_KCAL
+        target = tdee + GAIN_SURPLUS_KCAL
     else:
-        target = maintenance
-        goal_delta = 0
-    target_kcal = round10(target)
-    protein_g = max(round_half_up(weight * PROTEIN_PER_KG), 0)
-    fat_g = max(round_half_up(target_kcal * FAT_ENERGY_RATIO / 9.0), round_half_up(weight * FAT_MIN_PER_KG))
-    fat_g = min(fat_g, max(round_half_up((target_kcal - protein_g * 4) / 9.0), 0))
-    carb_g = max(round_half_up((target_kcal - protein_g * 4 - fat_g * 9) / 4.0), 0)
+        target = tdee
+    target_kcal = round(target)
+    protein_g = max(round(weight * PROTEIN_PER_KG), 0)
+    fat_g = max(round(target_kcal * FAT_ENERGY_RATIO / 9.0), 0)
+    carb_g = max(round((target_kcal - protein_g * 4 - fat_g * 9) / 4.0), 0)
     return {
-        "bmr_kcal": round_half_up(bmr),
-        "bmr_formula": bmr_formula,
-        "step_activity_factor": round(step_factor, 2),
-        "step_band_label": step_band_label,
-        "average_steps": average_steps,
-        "maintenance_kcal": round10(maintenance),
-        "goal_delta_kcal": goal_delta,
+        "bmr_kcal": round(bmr),
+        "tdee_kcal": round(tdee),
+        "activity_factor": round(tdee / bmr, 2),
+        "extra_kcal": round(extra_daily),
         "target_kcal": target_kcal,
         "protein_g": protein_g,
         "fat_g": fat_g,
         "carb_g": carb_g,
+        "bmr_formula": bmr_formula,
+        "capped": capped,
     }
 
 
-def _apply_training(base: dict, weight_kg: float | None, strength_level: str, cardio_level: str, addback_pct: int) -> dict:
-    """在休息日基础上叠加当天训练组合；体重缺失时只返回基础目标并标记。"""
-    pct = int(addback_pct)
-    if weight_kg is None:
-        summary = {
-            "strength_level": normalize_level(strength_level),
-            "cardio_level": normalize_level(cardio_level),
-            "strength_label": "",
-            "cardio_label": "",
-            "training_label": "体重缺失",
-            "strength_coeff": 0.0,
-            "cardio_coeff": 0.0,
-            "combo_coeff": 0.0,
-            "exercise_kcal": 0,
-            "addback_pct": pct,
-            "addback_kcal": 0,
-            "extra_carb_g": 0,
-            "is_rest": True,
-        }
-    else:
-        summary = exercise_summary(weight_kg, strength_level, cardio_level, pct)
-    rest_target = int(round(float(base["target_kcal"])))
-    rest_protein = int(round(float(base["protein_g"])))
-    rest_fat = int(round(float(base["fat_g"])))
-    rest_carb = int(round(float(base["carb_g"])))
-    return {
-        "target_kcal": rest_target + int(summary["addback_kcal"]),
-        "protein_g": rest_protein,
-        "fat_g": rest_fat,
-        "carb_g": rest_carb + int(summary["extra_carb_g"]),
-        "rest_target_kcal": rest_target,
-        "rest_protein_g": rest_protein,
-        "rest_fat_g": rest_fat,
-        "rest_carb_g": rest_carb,
-        "weight_missing": weight_kg is None,
-        **summary,
-    }
+def _activity_text(activity: dict) -> str:
+    return (
+        f"抗阻每周 {activity['strength_sessions']:g} 次 × {activity['strength_minutes']:g} 分钟，"
+        f"有氧每周 {activity['aerobic_sessions']:g} 次 × {activity['aerobic_minutes']:g} 分钟"
+    )
 
 
-def _rest_sources(basic: dict, rest: dict) -> list[str]:
+def _auto_sources(basic: dict, activity_source: str, activity: dict, result: dict, stats: dict | None) -> list[str]:
     sources = [
         f"体重 {basic['weight_kg']:g} kg（{basic['weight_date'] or '—'}）· 身高 {basic['height_cm']:g} cm · {basic['age']} 岁 · {basic['gender']}",
     ]
-    if rest["bmr_formula"] == "katch_mcardle":
-        sources.append(f"体脂率 {basic['body_fat_pct']:g}%（{basic['body_fat_date']}），基础代谢按 Katch-McArdle 公式")
+    if result["bmr_formula"] == "katch_mcardle":
+        sources.append(
+            f"体脂率 {basic['body_fat_pct']:g}%（{basic['body_fat_date']}），基础代谢按 Katch-McArdle 公式"
+        )
     else:
         sources.append("基础代谢按 Mifflin-St Jeor 公式")
-    if rest["average_steps"] is None:
-        sources.append("未填平均步数，日常活动系数按默认 1.25")
-    else:
-        sources.append(f"日常平均步数 {rest['average_steps']} 步，活动系数 {rest['step_activity_factor']}")
-    return sources
-
-
-def _result_sources(basic: dict, rest: dict, result: dict) -> list[str]:
-    sources = _rest_sources(basic, rest)
-    if result["is_rest"]:
-        sources.append("今日为休息日，不叠加运动消耗")
-    else:
+    if activity_source == "stats" and stats:
         sources.append(
-            f"今日组合：{result['training_label']}；估算运动消耗 {result['exercise_kcal']} kcal，"
-            f"按 {result['addback_pct']}% 加回 {result['addback_kcal']} kcal（主要加到碳水）"
+            f"运动量按 {stats['window_start']} 至 {stats['window_end']} 的记录统计：{_activity_text(activity)}"
         )
+    else:
+        sources.append(f"运动量按本次填写：{_activity_text(activity)}（仅本次计算）")
+    if result["capped"]:
+        sources.append("运动量较大，已按上限估算（等效活动系数 1.9 / 每周 600 分钟）")
     return sources
 
 
-def _resolve_training(db: Session, user_id: int, target_date: date, row: DietGoal | None) -> dict:
-    daily = (
-        db.query(DietDailyTraining)
-        .filter(DietDailyTraining.user_id == user_id, DietDailyTraining.record_date == target_date)
-        .first()
-    )
-    if daily is not None:
-        return {
-            "strength_level": normalize_level(daily.strength_level),
-            "cardio_level": normalize_level(daily.cardio_level),
-            "is_default": False,
-        }
-    settings = _saved_settings(row)
-    return {
-        "strength_level": settings["default_strength_level"],
-        "cardio_level": settings["default_cardio_level"],
-        "is_default": True,
-    }
-
-
-def _daily_training_payload(db: Session, user_id: int, target_date: date, row: DietGoal | None, base: dict, weight_kg: float | None) -> dict:
-    resolved = _resolve_training(db, user_id, target_date, row)
-    addback_pct = _saved_settings(row)["addback_pct"]
-    result = _apply_training(base, weight_kg, resolved["strength_level"], resolved["cardio_level"], addback_pct)
-    return {
-        "date": target_date.isoformat(),
-        "is_default": resolved["is_default"],
-        **result,
-    }
+def _auto_targets(
+    db: Session,
+    user: User,
+    goal_type: str,
+    *,
+    activity: dict | None = None,
+    today: date | None = None,
+) -> tuple[dict | None, str | None]:
+    """自动推荐（公式 v2）；缺失基础数据或运动记录不足 14 天且未自填时返回原因。"""
+    today = today or date.today()
+    if goal_type not in GOAL_TYPE_LABELS:
+        goal_type = "maintain"
+    basic = _basic_info(db, user, today)
+    missing = _missing_required(basic)
+    if missing:
+        return None, "需先完善" + "、".join(item["label"] for item in missing) + "后才能生成推荐目标"
+    stats = None
+    if activity is not None:
+        used = {k: float(activity[k]) for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")}
+        source = "manual"
+    else:
+        stats = activity_stats(db, user.id, today)
+        if stats["status"] != "ready":
+            return None, stats["reason"]
+        used = _stats_to_activity(stats)
+        source = "stats"
+    result = _compute_auto(basic, goal_type, used)
+    result["activity_source"] = source
+    result["sources"] = _auto_sources(basic, source, used, result, stats)
+    return result, None
 
 
 def auto_preview(
@@ -952,74 +934,63 @@ def auto_preview(
     user: User,
     *,
     goal_type: str | None = None,
-    default_strength_level: str | None = None,
-    default_cardio_level: str | None = None,
-    addback_pct: int | None = None,
-    average_steps: object = _UNSET,
+    activity: dict | None = None,
     today: date | None = None,
 ) -> dict:
-    """智能推荐预览：休息日基础 + 默认训练组合后的目标（不落库）。"""
+    """自动推荐预览：缺什么基础数据、运动统计与确认、可算则给推荐结果。"""
     today = today or date.today()
-    row = db.get(DietGoal, user.id)
-    saved = _saved_settings(row)
-    goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else saved["goal_type"]
-    strength = normalize_level(default_strength_level) if default_strength_level is not None else saved["default_strength_level"]
-    cardio = normalize_level(default_cardio_level) if default_cardio_level is not None else saved["default_cardio_level"]
-    if addback_pct is None:
-        if row is not None and goal_type == saved["goal_type"]:
-            addback = saved["addback_pct"]
-        else:
-            addback = normalize_addback(None, goal_type)
-    else:
-        addback = normalize_addback(addback_pct, goal_type)
-    if average_steps is _UNSET:
-        steps = saved["average_steps"]
-    else:
-        steps = None if average_steps is None else int(average_steps)
+    goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else "maintain"
     basic = _basic_info(db, user, today)
     missing = _missing_required(basic)
-    settings = {
-        "goal_type": goal_type,
-        "default_strength_level": strength,
-        "default_cardio_level": cardio,
-        "addback_pct": addback,
-        "average_steps": steps,
-    }
+    stats = activity_stats(db, user.id, today)
+
+    activity_status = "insufficient"
+    source: str | None = None
+    used: dict | None = None
+    if activity is not None:
+        used = {k: float(activity[k]) for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")}
+        activity_status = "manual"
+        source = "manual"
+    elif stats["status"] == "ready":
+        used = _stats_to_activity(stats)
+        activity_status = "stats"
+        source = "stats"
+
     result = None
-    rest = None
     reason = None
     if missing:
         reason = "需先完善" + "、".join(item["label"] for item in missing) + "后才能生成推荐目标"
+    elif used is None:
+        reason = stats["reason"]
     else:
-        rest = _compute_rest(basic, goal_type, steps)
-        result = _apply_training(rest, basic["weight_kg"], strength, cardio, addback)
-        result.update(
-            {
-                "bmr_kcal": rest["bmr_kcal"],
-                "bmr_formula": rest["bmr_formula"],
-                "step_activity_factor": rest["step_activity_factor"],
-                "step_band_label": rest["step_band_label"],
-                "average_steps": rest["average_steps"],
-                "maintenance_kcal": rest["maintenance_kcal"],
-                "goal_delta_kcal": rest["goal_delta_kcal"],
-            }
-        )
-        result["sources"] = _result_sources(basic, rest, result)
+        result = _compute_auto(basic, goal_type, used)
+        result["activity_source"] = source
+        result["sources"] = _auto_sources(basic, source, used, result, stats if source == "stats" else None)
+
     return {
         "goal_type": goal_type,
         "basics": _basics_payload(basic),
         "missing": missing,
         "optional_missing": _optional_missing(basic),
-        "settings": settings,
-        "training_options": training_options(),
-        "rest": rest,
+        "activity": {
+            "status": activity_status,
+            "window_start": stats["window_start"],
+            "window_end": stats["window_end"],
+            "window_days": stats["window_days"],
+            "earliest_date": stats.get("earliest_date"),
+            "record_days": stats.get("record_days", 0),
+            "strength": stats["strength"],
+            "aerobic": stats["aerobic"],
+            "manual": {k: used[k] for k in ("strength_sessions", "strength_minutes", "aerobic_sessions", "aerobic_minutes")} if source == "manual" else None,
+            "reason": stats.get("reason"),
+        },
         "result": result,
         "auto_reason": reason,
     }
 
 
 def save_auto_basics(db: Session, user: User, payload, today: date | None = None) -> dict:
-    """补全智能推荐缺失的基础数据：账号性别/年龄写回 users，身高/体重/体脂写回今日身材快照。"""
+    """补全自动推荐缺失的基础数据：账号性别/年龄写回 users，身高/体重/体脂写回今日身材快照。"""
     today = today or date.today()
     messages: list[str] = []
     if payload.gender is not None:
@@ -1050,14 +1021,12 @@ def _stored_goal(row: DietGoal | None) -> dict | None:
         return None
     if None in (row.target_kcal, row.protein_g, row.fat_g, row.carb_g):
         return None
-    return _targets_dict(
-        {
-            "target_kcal": row.target_kcal,
-            "protein_g": row.protein_g,
-            "fat_g": row.fat_g,
-            "carb_g": row.carb_g,
-        }
-    )
+    return {
+        "target_kcal": _num(row.target_kcal, 1),
+        "protein_g": _num(row.protein_g, 1),
+        "fat_g": _num(row.fat_g, 1),
+        "carb_g": _num(row.carb_g, 1),
+    }
 
 
 def goal_info(
@@ -1066,92 +1035,34 @@ def goal_info(
     *,
     activity_level: str | None = None,
     goal_type: str | None = None,
-    target_date: date | None = None,
     today: date | None = None,
 ) -> dict:
-    """读取目标设置；effective 为指定日期叠加当天训练组合后的实际目标。"""
-    today = today or date.today()
-    target_date = target_date or today
+    """读取目标设置；auto 的 effective 取已保存的确认值，没有时回落实时推荐。"""
     row = db.get(DietGoal, user.id)
-    saved_settings = _saved_settings(row)
     mode = row.mode if row else "auto"
     saved_activity = row.activity_level if row else "light"
-    preview_goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else saved_settings["goal_type"]
-    live = auto_preview(
-        db,
-        user,
-        goal_type=preview_goal_type,
-        default_strength_level=saved_settings["default_strength_level"],
-        default_cardio_level=saved_settings["default_cardio_level"],
-        addback_pct=saved_settings["addback_pct"],
-        average_steps=saved_settings["average_steps"],
-        today=today,
-    )
-    auto = live["result"]
-    reason = live["auto_reason"]
+    saved_goal_type = row.goal_type if row else "maintain"
+    preview_goal_type = goal_type if goal_type in GOAL_TYPE_LABELS else saved_goal_type
+    auto, reason = _auto_targets(db, user, preview_goal_type, today=today)
     stored = _stored_goal(row)
-    basic = _basic_info(db, user, today)
-    daily_training = None
-    rest_target = None
-    effective = None
     if mode == "manual":
         effective = dict(stored) if stored else None
-        rest_target = dict(effective) if effective else None
     elif mode == "auto":
-        if stored is not None:
-            rest_target = dict(stored)
-            daily_training = _daily_training_payload(db, user.id, target_date, row, rest_target, basic["weight_kg"])
-            effective = _targets_dict(daily_training)
+        effective = dict(stored) if stored else (
+            {k: auto[k] for k in ("target_kcal", "protein_g", "fat_g", "carb_g")} if auto else None
+        )
+    else:
+        effective = None
     return {
         "mode": mode,
         "activity_level": saved_activity,
         "activity_label": ACTIVITY_LABELS.get(saved_activity, saved_activity),
-        "goal_type": saved_settings["goal_type"],
-        "goal_type_label": GOAL_TYPE_LABELS.get(saved_settings["goal_type"], saved_settings["goal_type"]),
-        "settings": saved_settings,
+        "goal_type": saved_goal_type,
+        "goal_type_label": GOAL_TYPE_LABELS.get(saved_goal_type, saved_goal_type),
         "saved": stored,
         "auto": auto,
         "auto_reason": reason,
-        "rest_target": rest_target,
-        "daily_training": daily_training,
         "effective": effective,
-        "training_options": training_options(),
-    }
-
-
-def _upsert_daily_training(db: Session, user_id: int, target_date: date, strength_level: str, cardio_level: str) -> DietDailyTraining:
-    row = (
-        db.query(DietDailyTraining)
-        .filter(DietDailyTraining.user_id == user_id, DietDailyTraining.record_date == target_date)
-        .first()
-    )
-    if row is None:
-        row = DietDailyTraining(user_id=user_id, record_date=target_date)
-        db.add(row)
-    row.strength_level = normalize_level(strength_level)
-    row.cardio_level = normalize_level(cardio_level)
-    return row
-
-
-def save_daily_training(
-    db: Session,
-    user: User,
-    payload: DietDailyTrainingUpdate,
-    today: date | None = None,
-) -> dict:
-    """保存某日训练组合；两者均无视为休息日，并返回该日更新后的目标。"""
-    today = today or date.today()
-    target_date = payload.record_date or today
-    _upsert_daily_training(db, user.id, target_date, payload.strength_level, payload.cardio_level)
-    db.commit()
-    goal = goal_info(db, user, target_date=target_date, today=today)
-    return {
-        "ok": True,
-        "date": target_date.isoformat(),
-        "strength_level": normalize_level(payload.strength_level),
-        "cardio_level": normalize_level(payload.cardio_level),
-        "daily_training": goal["daily_training"],
-        "goal": goal,
     }
 
 
@@ -1171,30 +1082,20 @@ def save_goal(db: Session, user: User, payload: DietGoalUpdate, today: date | No
             "fat_g": payload.fat_g,
             "carb_g": payload.carb_g,
         }
-        row.default_strength_level = normalize_level((row.default_strength_level if row else None))
-        row.default_cardio_level = normalize_level((row.default_cardio_level if row else None))
-        if row.addback_pct is None:
-            row.addback_pct = normalize_addback(None, payload.goal_type)
     else:
         basic = _basic_info(db, user, today)
         missing = _missing_required(basic)
         if missing:
             raise AppError(400, "需先完善" + "、".join(item["label"] for item in missing) + "后才能保存智能推荐目标")
-        strength = normalize_level(payload.default_strength_level)
-        cardio = normalize_level(payload.default_cardio_level)
-        addback_pct = normalize_addback(payload.addback_pct, payload.goal_type)
-        rest = _compute_rest(basic, payload.goal_type, payload.average_steps)
-        targets = {
-            "target_kcal": rest["target_kcal"],
-            "protein_g": rest["protein_g"],
-            "fat_g": rest["fat_g"],
-            "carb_g": rest["carb_g"],
-        }
-        row.default_strength_level = strength
-        row.default_cardio_level = cardio
-        row.addback_pct = addback_pct
-        row.average_steps = payload.average_steps
-        _upsert_daily_training(db, user.id, today, strength, cardio)
+        if payload.activity is not None:
+            used = payload.activity.model_dump()
+        else:
+            stats = activity_stats(db, user.id, today)
+            if stats["status"] != "ready":
+                raise AppError(400, stats["reason"] or "运动记录不足 2 周，请填写每周运动情况")
+            used = _stats_to_activity(stats)
+        result = _compute_auto(basic, payload.goal_type, used)
+        targets = {k: result[k] for k in ("target_kcal", "protein_g", "fat_g", "carb_g")}
     row.mode = payload.mode
     row.activity_level = payload.activity_level
     row.goal_type = payload.goal_type
@@ -1204,7 +1105,7 @@ def save_goal(db: Session, user: User, payload: DietGoalUpdate, today: date | No
     row.carb_g = _dec(targets["carb_g"], 1)
     db.commit()
     db.refresh(row)
-    return goal_info(db, user, target_date=today, today=today)
+    return goal_info(db, user, today=today)
 
 
 def daily_summary(db: Session, user: User, target_date: date) -> dict:
@@ -1247,7 +1148,7 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         .all()
     )
     supplements = [_supplement_dict(row) for row in supplement_rows]
-    goal = goal_info(db, user, target_date=target_date)
+    goal = goal_info(db, user)
     effective = goal["effective"]
     remaining = None
     if effective:

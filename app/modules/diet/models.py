@@ -1,4 +1,4 @@
-"""饮食管理模块 10 表模型。
+"""饮食管理模块 8 表模型。
 
 表名统一 diet_ 前缀：
 - diet_foods_library        食物库（owner_user_id 为空 = 官方/系统食物，非空 = 用户自定义食物）
@@ -6,8 +6,7 @@
 - diet_food_portions        常用份量（如 1 碗 = 150g）
 - diet_food_favorites       用户收藏的官方/系统食物
 - diet_records              饮食记录（营养值写入时快照）
-- diet_goals                每日目标（auto 智能推荐 / manual 手动设置）
-- diet_daily_training       每日训练组合（有氧/力量各 4 档，共 16 种组合）
+- diet_goals                每日目标（auto 自动推荐 / manual 手动设置）
 - diet_supplements_library  常用营养素 / 补剂预置目录
 - diet_supplement_favorites 用户收藏的常用营养素 / 补剂
 - diet_supplement_records   每日营养素 / 补剂记录（纯剂量，不参与热量统计）
@@ -177,7 +176,7 @@ class DietRecord(Base):
 
 
 class DietGoal(Base):
-    """饮食每日目标（自动模式保存休息日基础快照；每日训练组合另表记录）。"""
+    """饮食每日目标。"""
 
     __tablename__ = "diet_goals"
     __table_args__ = (
@@ -185,61 +184,20 @@ class DietGoal(Base):
         CheckConstraint("activity_level IN ('sedentary', 'light', 'moderate', 'active', 'very_active')", name="ck_diet_goals_activity"),
         CheckConstraint("goal_type IN ('lose', 'maintain', 'gain')", name="ck_diet_goals_type"),
         CheckConstraint(
-            "default_strength_level IN ('none', 'light', 'medium', 'high')",
-            name="ck_diet_goals_strength_level",
-        ),
-        CheckConstraint(
-            "default_cardio_level IN ('none', 'light', 'medium', 'high')",
-            name="ck_diet_goals_cardio_level",
-        ),
-        CheckConstraint("addback_pct IN (0, 50, 100)", name="ck_diet_goals_addback_pct"),
-        CheckConstraint("average_steps IS NULL OR (average_steps >= 0 AND average_steps <= 100000)", name="ck_diet_goals_average_steps"),
-        CheckConstraint(
             "mode = 'auto' OR (target_kcal IS NOT NULL AND protein_g IS NOT NULL AND fat_g IS NOT NULL AND carb_g IS NOT NULL)",
             name="ck_diet_goals_manual",
         ),
-        {"comment": "饮食每日目标（自动模式保存休息日基础目标快照，每日运动组合加回后生效；手动模式保存手填四项）"},
+        {"comment": "饮食每日目标"},
     )
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, comment="用户 PK/FK")
-    mode: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto", comment="目标模式：auto 智能推荐 / manual 手动设置")
-    activity_level: Mapped[str] = mapped_column(String(16), nullable=False, default="light", server_default="light", comment="历史保留的活动水平字段（新公式不再参与计算）")
-    goal_type: Mapped[str] = mapped_column(String(16), nullable=False, default="maintain", server_default="maintain", comment="目标类型：lose 减脂 / maintain 保持 / gain 增重")
-    target_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标热量 kcal；自动模式为休息日基础热量快照")
-    protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标蛋白质 g；自动模式为休息日基础蛋白质快照")
-    fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标脂肪 g；自动模式为休息日基础脂肪快照")
-    carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标碳水 g；自动模式为休息日基础碳水快照")
-    default_strength_level: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none", comment="常用力量训练档位：none / light / medium / high")
-    default_cardio_level: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none", comment="常用有氧训练档位：none / light / medium / high")
-    addback_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=50, server_default="50", comment="运动消耗加回比例（0 / 50 / 100）")
-    average_steps: Mapped[int | None] = mapped_column(Integer, nullable=True, comment="日常平均步数（选填，用于休息日活动系数；空值按 1.25）")
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
-
-
-class DietDailyTraining(Base):
-    """每日训练组合（16 种：力量 4 档 × 有氧 4 档）。"""
-
-    __tablename__ = "diet_daily_training"
-    __table_args__ = (
-        UniqueConstraint("user_id", "record_date", name="uq_diet_daily_training_user_date"),
-        CheckConstraint(
-            "strength_level IN ('none', 'light', 'medium', 'high')",
-            name="ck_diet_daily_training_strength_level",
-        ),
-        CheckConstraint(
-            "cardio_level IN ('none', 'light', 'medium', 'high')",
-            name="ck_diet_daily_training_cardio_level",
-        ),
-        Index("ix_diet_daily_training_user_date", "user_id", "record_date"),
-        {"comment": "饮食每日训练组合（按日记录有氧/力量档位，两者均无视为休息日）"},
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, comment="主键")
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, comment="归属用户 FK")
-    record_date: Mapped[date] = mapped_column(Date, nullable=False, comment="日期")
-    strength_level: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none", comment="力量训练档位：none / light / medium / high")
-    cardio_level: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none", comment="有氧训练档位：none / light / medium / high")
+    mode: Mapped[str] = mapped_column(String(8), nullable=False, default="auto", server_default="auto", comment="目标模式")
+    activity_level: Mapped[str] = mapped_column(String(16), nullable=False, default="light", server_default="light", comment="活动水平")
+    goal_type: Mapped[str] = mapped_column(String(16), nullable=False, default="maintain", server_default="maintain", comment="目标类型")
+    target_kcal: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标热量 kcal")
+    protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标蛋白质 g")
+    fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标脂肪 g")
+    carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="手动目标碳水 g")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 

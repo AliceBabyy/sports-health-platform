@@ -1,5 +1,5 @@
 """昨日饮食报告（AI）：事实组装、输出清洗硬约束、状态机、到期扫描、接口与迁移/提示词基线。"""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -328,7 +328,7 @@ def _ready_row(db, day=YESTERDAY, summary="热量基本达标，蛋白质偏少�
         content={"summary": summary, "macro": {"items": []}, "groups": []},
         facts={},
         data_hash=data_hash,
-        generated_at=datetime.now(),
+        generated_at=service._now(),
         attempts=1,
     )
     db.add(row)
@@ -486,6 +486,14 @@ def test_generate_due_skips_and_isolates_failures(db, monkeypatch):
 
 
 # ---------- 接口 / 页面 / 注册表 / 提示词 / 迁移 ----------
+def test_timezone_aware_datetimes_in_reuse_and_stale_checks():
+    now_aware = datetime.now(timezone.utc)
+    assert service._since(now_aware - timedelta(seconds=20)).total_seconds() < 60
+    assert service._since(datetime.now() - timedelta(seconds=20)).total_seconds() < 60
+    assert service._is_stale_generating(SimpleNamespace(updated_at=now_aware - timedelta(minutes=1))) is False
+    assert service._is_stale_generating(SimpleNamespace(updated_at=now_aware - timedelta(minutes=10))) is True
+
+
 def test_api_routes_and_auth(db, monkeypatch):
     from fastapi.testclient import TestClient
     from app.core.deps import get_current_user

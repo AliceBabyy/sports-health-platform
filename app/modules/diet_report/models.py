@@ -132,16 +132,16 @@ class DietDailyReport(Base):
     error_code: Mapped[str | None] = mapped_column(String(48), nullable=True, comment="失败错误码")
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True, comment="失败信息")
     generated_at: Mapped[datetime | None] = mapped_column(
-        DateTime, nullable=True, comment="生成完成时间"
+        DateTime(timezone=True), nullable=True, comment="生成完成时间"
     )
     viewed_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=True,
         comment="用户最近查看时间；新生成时清空，未查看新报告时页面显示未读标识",
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime,
+        DateTime(timezone=True),
         server_default=func.now(),
         onupdate=func.now(),
         comment="更新时间（ORM onupdate 自动刷新；也用于判断 generating 是否卡死）",

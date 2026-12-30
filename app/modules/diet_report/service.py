@@ -6,7 +6,7 @@
 import hashlib
 import json
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,6 +37,20 @@ def yesterday_of(day: date | None = None) -> date:
     return (day or today_local()) - timedelta(days=1)
 
 
+def _now() -> datetime:
+    """统一使用带时区的 UTC 时间（数据库列为 TIMESTAMPTZ）。"""
+    return datetime.now(timezone.utc)
+
+
+def _since(then: datetime | None) -> timedelta:
+    """距现在的时长；兼容无时区的历史值/测试库（按本地时间理解）。"""
+    if then is None:
+        return timedelta.max
+    if then.tzinfo is None:
+        return datetime.now() - then
+    return _now() - then
+
+
 def data_hash(facts: dict) -> str:
     """facts 的稳定哈希：用于同日复用与陈旧检测。"""
     raw = json.dumps(facts, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -63,7 +77,7 @@ def _has_records(db: Session, user_id: int, day: date) -> bool:
 def _is_stale_generating(row: DietReportRow) -> bool:
     if not row.updated_at:
         return True
-    return datetime.now() - row.updated_at > timedelta(minutes=GENERATING_STALE_MINUTES)
+    return _since(row.updated_at) > timedelta(minutes=GENERATING_STALE_MINUTES)
 
 
 def _is_unread(row: DietReportRow) -> bool:
@@ -148,7 +162,7 @@ def mark_viewed(db: Session, user, day: date | None = None) -> dict:
     if not row:
         return _empty_payload(day, facts_summary)
     if _is_unread(row):
-        row.viewed_at = datetime.now()
+        row.viewed_at = _now()
         db.commit()
         db.refresh(row)
     return _payload(db, user.id, row, data_hash(facts), facts_summary)
@@ -180,14 +194,14 @@ def generate(
         and force
         and row.data_hash == facts_hash
         and row.generated_at
-        and (datetime.now() - row.generated_at).total_seconds() < MANUAL_REUSE_SECONDS
+        and _since(row.generated_at).total_seconds() < MANUAL_REUSE_SECONDS
     ):
         return _payload(db, user.id, row, facts_hash, facts_summary)
     if row and row.status == STATUS_GENERATING and not _is_stale_generating(row):
         raise AppError(409, "昨日饮食报告正在生成中，请稍后再试")
 
     if row is None:
-        now = datetime.now()
+        now = _now()
         row = DietReportRow(
             user_id=user.id,
             report_date=day,
@@ -206,7 +220,7 @@ def generate(
         row.attempts = (row.attempts or 0) + 1
         row.error_code = None
         row.error_message = None
-        row.updated_at = datetime.now()
+        row.updated_at = _now()
     row.viewed_at = None  # 每次新生成都重新计为未查看
     try:
         db.commit()
@@ -215,14 +229,14 @@ def generate(
         raise AppError(409, "昨日饮食报告正在生成中，请稍后再试") from None
     db.refresh(row)
 
-    started = datetime.now()
+    started = _now()
     try:
         content, meta = ai.generate_report(facts, model_name)
     except AIServiceError as exc:
         row.status = STATUS_FAILED
         row.error_code = "AI_FAILED"
         row.error_message = str(exc)[:500]
-        row.generation_ms = int((datetime.now() - started).total_seconds() * 1000)
+        row.generation_ms = int((_now() - started).total_seconds() * 1000)
         db.commit()
         logger.warning(
             "diet daily report generation failed: user=%s day=%s err=%s", user.id, day, exc
@@ -233,8 +247,8 @@ def generate(
     row.content = content
     row.model_name = meta.get("model")
     row.prompt_version = meta.get("prompt_version")
-    row.generation_ms = int((datetime.now() - started).total_seconds() * 1000)
-    row.generated_at = datetime.now()
+    row.generation_ms = int((_now() - started).total_seconds() * 1000)
+    row.generated_at = _now()
     row.error_code = None
     row.error_message = None
     db.commit()

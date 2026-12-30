@@ -133,6 +133,7 @@ def test_sodium_in_pool_and_upper_limit_sanitize(db, monkeypatch):
     assert len(sodium_items) == 1
     assert sodium_items[0]["level"] == "偏高"
     assert "2,600" in sodium_items[0]["amount_text"]
+    assert sodium_items[0]["ref_text"] == "建议每日不超过 2,000 mg"
     assert sodium_items[0]["source"] == "library"
     assert len(sodium_items[0]["role"]) <= 24
 
@@ -225,6 +226,7 @@ def test_sanitize_uses_code_numbers_and_fixed_macro(db, monkeypatch):
     calcium = content["groups"][0]["items"][0]
     assert calcium["name"] == "钙"
     assert calcium["amount_text"] == "约 552 mg"  # 52 库 + 500 补剂
+    assert calcium["ref_text"] == "建议每日摄入约 800 mg"
     assert calcium["source"] == "mixed"
     assert calcium["confidence"] is None
     assert calcium["level_tone"] == "warn"

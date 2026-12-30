@@ -185,6 +185,7 @@
     return '<div class="dr-nrow">' +
       '<div class="dr-nr-top"><span class="dr-nr-name">' + esc(item.name || '') + '</span>' + tag(item.level, item.level_tone) + '</div>' +
       (item.amount_text ? '<div class="dr-nr-val num">' + esc(item.amount_text) + '</div>' : '') +
+      (item.ref_text ? '<div class="dr-nr-ref">' + esc(item.ref_text) + '</div>' : '') +
       (item.role ? '<div class="dr-nr-role">' + esc(item.role) + '</div>' : '') +
       (item.note ? '<div class="dr-nr-note">' + esc(item.note) + '</div>' : '') +
       '<div class="dr-nr-src">' + sourceHtml(item) + '</div>' +

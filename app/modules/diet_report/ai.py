@@ -324,6 +324,23 @@ def _format_micro_amount(key: str, facts: dict) -> str:
     return f"约 {number} {defn['unit']}"
 
 
+def _format_ref_text(key: str, facts: dict) -> str:
+    """食物库核算项的建议摄入参考文案；钠等上限项写「不超过」。"""
+    defn = library_micro_defs().get(key)
+    micro = (facts.get("micros") or {}).get(key) or {}
+    if not defn or micro.get("ref") is None:
+        return ""
+    ref = float(micro["ref"])
+    dec = defn["dec"]
+    if dec:
+        number = f"{ref:,.{dec}f}".rstrip("0").rstrip(".")
+    else:
+        number = f"{int(round(ref)):,}"
+    if micro.get("direction") == "upper" or defn.get("direction") == "upper":
+        return f"建议每日不超过 {number} {defn['unit']}"
+    return f"建议每日摄入约 {number} {defn['unit']}"
+
+
 def sanitize(raw: DietDailyReport, facts: dict) -> tuple[dict, list[str]]:
     """按硬约束清洗模型输出，返回 (结构化报告 dict, warnings)。"""
     warnings: list[str] = []
@@ -450,6 +467,9 @@ def sanitize(raw: DietDailyReport, facts: dict) -> tuple[dict, list[str]]:
                     amount_text = ""
                 if level == "未摄入":
                     amount_text = ""
+                ref_text = ""
+                if lib_key and lib_key in micros and source in ("library", "mixed"):
+                    ref_text = _format_ref_text(lib_key, facts)
 
                 seen_names.add(name)
                 total_items += 1
@@ -460,6 +480,7 @@ def sanitize(raw: DietDailyReport, facts: dict) -> tuple[dict, list[str]]:
                         "level": level,
                         "level_tone": LEVEL_TONES.get(level, "gray"),
                         "amount_text": amount_text,
+                        "ref_text": ref_text,
                         "note": note,
                         "confidence": confidence,
                         "source": source,

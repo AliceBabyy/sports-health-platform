@@ -172,7 +172,7 @@ Tool（V2.4）                               角色专用写工具，仅授权�
 5. 图装配：启动时构建系统图；用户有私有技能、角色显式工具/技能白名单或角色专用工具时，按 `(user_id, 技能版本指纹, 角色指纹)` 编译独立图并缓存（上限 32）。技能工具名 `skill_<key>`，执行前再次校验 active/current version/owner。
 6. 对话链路：`/技能名 自由文本` 命中 key/name/alias 后解析参数；齐全时注入 `AIMessage(tool_calls)` 并 `aupdate_state(..., as_node="agent")` 续跑，缺参数则追问；SSE 工具事件携带 `label/kind/origin/version/skill`。对话页输入 `/` 时按 `GET /api/agent/skills` 的 active 技能浮出建议，按 name/key/slash_alias 过滤并支持键盘插入。
 7. 管理页：`/agent/skills` 挂在“AI助手”分组下，整页白底铺满、左侧列表 + 右侧编辑区；提供平台/我的技能列表、用户提示词文本域、平台声明式只读展示、校验、保存、发布、停用、删除、试运行和运行记录；平台技能字段只读。
-8. 提示词：当前为 `agent_chat.v20`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建，V2.43 增加训练热身动作，V2.46 增加游泳练习计划与计划修改，V2.65 增加内置知识库先检索再作答规则，V2.66 增加健身动作库先查后写规则，V2.71 更新健身动作库官方只读/收藏/自定义规则），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v19`/`v18`/`v17`/`v16`/`v15`/`v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
+8. 提示词：当前为 `agent_chat.v21`（V2.9 起，V2.10 增加 `run_mode`，V2.13 增加联网搜索规则，V2.21 增加运动记录导入规则，V2.25 改为健身计划不限日期，V2.26 增加随记检索规则，V2.30 改为关键词优先检索并增加随记修改流程，V2.31 增加健身计划修改/删除与健身记录修改流程，V2.32 把随记改写拆成元数据与正文局部写，V2.33 增加块级读取与块级写入，V2.39 增加随记新建，V2.43 增加训练热身动作，V2.46 增加游泳练习计划与计划修改，V2.65 增加内置知识库先检索再作答规则，V2.66 增加健身动作库先查后写规则，V2.71 更新健身动作库官方只读/收藏/自定义规则，V2.100 调整内置知识库定位：知识库是参考依据之一，检索后评估是否切题/全面，不足时用自身通用知识补充并区分来源），使用 `today/weekday/now_time/capabilities/persona_block/run_mode`，日期与时刻按每次调用时的本机时间实时注入（局域网 HTTP 下浏览器端不提供时钟，时间只能由服务端给）；`skill_arg_parse.v1` 负责参数抽取，参数定义逐行传递，避免 JSON 花括号被 `ChatPromptTemplate` 当作变量。旧 `agent_chat.v20`/`v19`/`v18`/`v17`/`v16`/`v15`/`v14`/`v13`/`v12`/`v11`/`v10`/`v9`/`v8`/`v7`/`v6`/`v5`/`v4` 已删除。
 9. 提示词技能：定义 `{"schema_version":1,"prompt":"..."}`；包装为普通 `skill_<key>` 工具，执行时把提示词放入结果 `summary`（`outputs=[]`、`sample_size=0`），由 `capabilities`/工具描述要求模型把 summary 当指令遵循；斜杠路径不抽参数、不追问。
 10. 多角色数据层：`agent_personas`（`scope=system/user`、归属、键、名称、定位、状态、排序、当前版本、`tool_grants`、`skill_grants`）、`agent_persona_versions`（定义 `{schema_version:1,prompt}`、哈希、发布时间）；`agent_conversations` 增加 `persona_id` + `persona_version_no` 与两列一致性约束。迁移脚本 `scripts/migrate_agent_personas.py`、`scripts/migrate_agent_persona_grants.py`，种子脚本 `scripts/seed_agent_personas.py` 写入 `nutrition`（营养师）、`e_trainer`（电子私教）与 `health_profile_test`（健康档案测试）。
 11. 角色运行时：`personas/runtime.py` 按会话记录的角色版本读取定义并渲染 `persona_block`，普通会话传固定默认句；角色定义只提供提示词，不进入 checkpointer。角色级 `tool_grants` / `skill_grants` 由管理员配置，非空时进入图装配与缓存指纹；`NULL` 时沿用默认范围。角色改版后老会话仍用创建时版本；停用只禁新建，已绑定会话继续；删除被会话引用的角色返回 409。
@@ -1110,6 +1110,16 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 3. 管理员侧：`GET /system/training-library` 页面与 `/api/system/training-library` 6 个接口（列表/新建/上传图片/详情/更新/删除），`Depends(get_admin_user)` + 前缀门禁；图片复用 `normalize_image` 转 WebP 主图 + 缩略图写 `media/exercises/`，公开只读路由 `GET /media/exercises/{filename}`；替换/删除时清理孤儿文件；`docker-compose.yml` 挂载 `./media`，备份脚本同步打包 `sh-media-*.tar`。
 4. AI：`get_training_library` 新增 `scope`，`update_training_library_item` 新增 `favorited`，官方动作只读、新建进入「我的自定义动作」；`agent_chat.v20`（删除 v19）更新动作库章节，`loader.py`/`graph.py`/`tests/test_agent_personas.py` 同步。
 5. 测试与文档：`tests/test_training_library.py` 重写为 12 项，全量 `653 passed`；SW 缓存升 `sh-static-v18`；同步更新 README、ARCHITECTURE、API_REFERENCE、数据库建表设计、AI_ARCHITECTURE、FRONTEND_GUIDELINES 与本节。
+
+## V2.100 健身问答角色与内置知识库定位调整（已实现，2026-12-30）
+
+**目标**：解决健身教练·问答版过度依赖知识库、几乎每条回答都以知识库为依据的问题，同时保持较高的知识库检索触发率，并允许在检索结果为空/不全面时用模型自身通用知识补充。
+
+### 实现要点
+
+1. `agent_chat.v21`（替换并删除 `agent_chat.v20`）：将「内置知识库：先检索，再作答」改写为“知识库是参考依据之一，不是每条回答必须依赖的唯一来源”；检索后必须先评估命中片段是否切题、正确且足够全面，够用时以片段要点为主要依据并结合通用知识讲清楚，无关/片面/过泛/不完整或空结果时说明知识库覆盖有限并直接用自身通用知识补充完整，区分来源且不把补充说成知识库内容；同步调整「你能做什么」和「回答要求」中的“以工具返回为唯一依据”为仅针对用户个人记录/档案数据，通用健身知识允许用自身知识补充；补充知识库与自身知识冲突时优先主流共识/证据并说明分歧。`loader.py`、`graph.py`、测试同步 v21 并断言新规则；旧 v20 删除。
+2. 健身教练·问答版角色提示词（模板 `persona_training_coach_qa_v1.txt` 同步，生产库写入新版本）：保持“先调用 `search_knowledge` 检索作为参考”，新增检索后充分性判断、不硬引知识库、不因知识库没写而缩小回答范围、空结果/未命中/覆盖有限时用自身通用健身知识正常回答（可注明非来自平台知识库）、区分知识库与通用知识补充，以及个人数据仍只以工具事实为准；保留最近 2 个月取数窗口等原有规则。
+3. 测试：`tests/test_agent_personas.py` 更新问答版提示词断言与 v21 知识库规则断言，`tests/test_training_library.py` 更新 v21 提示词注册/文件断言；同步 `docs/AI_ARCHITECTURE.md`、`docs/AIplan.md`、`README.md`。
 
 ## V2.98 知识库检索思考提示显示库名（已实现，2026-12-26）
 

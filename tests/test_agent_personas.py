@@ -410,7 +410,10 @@ def test_training_coach_qa_prompt_and_grants():
     assert "search_skill_knowledge" in prompt
     assert "tanchengyi_fitness" in prompt
     assert "get_training_library" in prompt
-    assert "最早一条健身记录" in prompt
+    assert "最近2个月" in prompt
+    assert "知识库是参考之一" in prompt and "不是每条回答都必须依赖" in prompt
+    assert "用你自身已有的通用知识补充完整" in prompt
+    assert "不要只回一句“知识库没找到”就结束" in prompt
     assert "skill_custom_fitness_plan" not in prompt
     assert "create_training_plans" not in prompt
 
@@ -484,12 +487,16 @@ def test_prompt_v18_persona_block_and_older_removed():
     assert "agent_chat.v17" not in PROMPTS
     assert "agent_chat.v18" not in PROMPTS
     assert "agent_chat.v19" not in PROMPTS
+    assert "agent_chat.v20" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v20", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v21", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
     assert "search_knowledge" in text and "get_knowledge_chunks" in text
     assert "内置知识库：先检索，再作答" in text
+    assert "知识库是参考依据之一，不是每条回答必须依赖的唯一来源" in text
+    assert "再用你自身已有的通用知识补充完整" in text
+    assert "不要只回一句“知识库没找到”就结束" in text
     assert "角色设定" in text and "当前角色：营养师（v1）" in text
     assert text.index("规则优先级") > text.index("角色设定")
     assert "本轮模式：常规" in text

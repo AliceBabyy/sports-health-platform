@@ -43,18 +43,17 @@ OFFICIAL_MIGRATION = ROOT / "scripts" / "migrations" / "20261229_training_librar
 STRENGTH_MIGRATION = ROOT / "scripts" / "migrations" / "20261241_training_library_strength_only.sql"
 WARMUP_MIGRATION = ROOT / "scripts" / "migrations" / "20261242_training_library_warmup_rehab_category.sql"
 POPULARITY_MIGRATION = ROOT / "scripts" / "migrations" / "20261251_training_library_popularity.sql"
+CLEANUP_MIGRATION = ROOT / "scripts" / "migrations" / "20261252_training_library_cleanup_retag.sql"
 OLD_SEED_COUNT = 1324
-SEED_COUNT = 859
-STRENGTH_COUNT = 838
-WARMUP_REHAB_COUNT = 21
-POPULARITY_COUNTS = {"3_star": 157, "2_star": 473, "1_star": 229}
+SEED_COUNT = 397
+STRENGTH_COUNT = 383
+WARMUP_REHAB_COUNT = 14
+POPULARITY_COUNTS = {"3_star": 146, "2_star": 119, "1_star": 132}
 WARMUP_REHAB_NAMES = {
-    "绳索坐姿肩内旋", "绳索站姿肩外旋", "哑铃仰卧外肩旋转", "哑铃直立肩外旋",
-    "上斜肩胛骨俯卧撑", "肩胛骨臂屈伸", "肩胛骨俯卧撑", "肩胛引体向上",
-    "单臂靠墙", "等长胸部挤压", "弹力带仰卧髋内旋", "弹力带坐姿髋内旋",
+    "绳索坐姿肩内旋", "绳索站姿肩外旋", "哑铃直立肩外旋", "上斜肩胛骨俯卧撑",
+    "肩胛骨臂屈伸", "肩胛骨俯卧撑", "肩胛引体向上", "等长胸部挤压",
     "骨盆倾斜", "骨盆倾斜进入桥式", "站姿骨盆倾斜", "臀桥行军步",
-    "怪物行走", "深蹲至过头伸展", "深蹲至过头伸展带转体", "后侧步至过头伸展",
-    "阻力带腿伸展",
+    "怪物行走", "深蹲至过头伸展",
 }
 
 
@@ -287,7 +286,7 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     assert library_service.list_items(db, seed_user.id, body_part="颈部")["total"] == 0
     first_page = library_service.list_items(db, seed_user.id, page=1, page_size=50)
     second_page = library_service.list_items(db, seed_user.id, page=2, page_size=50)
-    assert first_page["total"] == SEED_COUNT and first_page["pages"] == 18
+    assert first_page["total"] == SEED_COUNT and first_page["pages"] == 8
     assert first_page["options"]["categories"] == ["力量", "热身/康复"]
     strength_list = library_service.list_items(db, seed_user.id, category="力量", page_size=1)
     assert strength_list["total"] == STRENGTH_COUNT
@@ -302,7 +301,7 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     keyword = library_service.list_items(db, seed_user.id, q="卧推")
     assert keyword["total"] >= 2 and all("卧推" in item["name"] for item in keyword["list"])
     assert library_service.list_items(db, seed_user.id, q="%")["total"] == 0
-    assert library_service.list_items(db, seed_user.id, equipment="壶铃")["total"] == 29
+    assert library_service.list_items(db, seed_user.id, equipment="壶铃")["total"] == 17
     options = library_service.list_items(db, seed_user.id, page_size=1)["options"]
     assert options["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
     assert [o["value"] for o in options["popularity_options"]] == ["3_star", "2_star", "1_star"]
@@ -318,24 +317,24 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
         filtered = library_service.list_items(db, seed_user.id, popularity=code, page_size=50)
         assert filtered["total"] == expected
         assert all(it["is_official"] and it["popularity_code"] == code for it in filtered["list"])
-    assert library_service.list_items(db, seed_user.id, popularity="★★★ 最主流", page_size=1)["total"] == 157
+    assert library_service.list_items(db, seed_user.id, popularity="★★★ 最主流", page_size=1)["total"] == 146
     assert library_service.list_items(db, seed_user.id, popularity="3_star", scope="mine", page_size=1)["total"] == 0
     with pytest.raises(AppError) as exc:
         library_service.list_items(db, seed_user.id, popularity="bad")
     assert exc.value.status == 400
     fixed = library_service.list_items(db, seed_user.id, equipment="固定器械")
-    assert fixed["total"] == 70
+    assert fixed["total"] == 40
     assert {"器械推胸", "高位下拉", "腿举"} <= {item["name"] for item in fixed["list"]}
-    assert library_service.list_items(db, seed_user.id, equipment="绳索")["total"] == 131
-    assert library_service.list_items(db, seed_user.id, equipment="弹力带")["total"] == 58
+    assert library_service.list_items(db, seed_user.id, equipment="绳索")["total"] == 67
+    assert library_service.list_items(db, seed_user.id, equipment="弹力带")["total"] == 19
     assert library_service.list_items(db, seed_user.id, equipment="不存在的器械")["total"] == 0
     assert library_service.list_items(db, seed_user.id, equipment="%")["total"] == 0
     dumbbell = library_service.list_items(db, seed_user.id, equipment="哑铃")
     barbell = library_service.list_items(db, seed_user.id, equipment="杠铃")
-    assert dumbbell["total"] == 210 and barbell["total"] == 116
-    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "杠铃"])["total"] == 321
-    assert library_service.list_items(db, seed_user.id, equipment=["固定器械", "绳索"])["total"] == 200
-    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "哑铃", " ", ""])["total"] == 210
+    assert dumbbell["total"] == 79 and barbell["total"] == 59
+    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "杠铃"])["total"] == 133
+    assert library_service.list_items(db, seed_user.id, equipment=["固定器械", "绳索"])["total"] == 106
+    assert library_service.list_items(db, seed_user.id, equipment=["哑铃", "哑铃", " ", ""])["total"] == 79
     assert library_service.list_items(db, seed_user.id, equipment=["六角杠", "战绳"])["total"] == 2
     with pytest.raises(AppError) as exc:
         library_service.list_items(db, seed_user.id, equipment=["哑铃"] * 51)
@@ -436,7 +435,7 @@ def test_admin_official_crud_and_image_maintenance(db, tmp_path, monkeypatch):
         filtered = library_service.admin_list_items(db, popularity=code, page_size=50)
         assert filtered["total"] == expected + extra
         assert all(it["popularity_code"] == code for it in filtered["list"])
-    assert library_service.admin_list_items(db, popularity="★★ 常见", page_size=1)["total"] == 474
+    assert library_service.admin_list_items(db, popularity="★★ 常见", page_size=1)["total"] == 120
     with pytest.raises(AppError) as exc:
         library_service.admin_list_items(db, popularity="bad")
     assert exc.value.status == 400
@@ -566,10 +565,10 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     bad_category = run(library_tools.get_training_library, {"category": "有氧"})
     assert bad_category["ok"] is False and bad_category["status"] == "invalid"
     fixed = run(library_tools.get_training_library, {"equipment": "固定器械", "limit": 5})
-    assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 70
+    assert fixed["ok"] is True and fixed["count"] == 5 and fixed["total"] == 40
     assert fixed["options"]["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
     multi = run(library_tools.get_training_library, {"equipment": ["哑铃", "杠铃"], "include_disabled": True, "limit": 5})
-    assert multi["ok"] is True and multi["count"] == 5 and multi["total"] == 321
+    assert multi["ok"] is True and multi["count"] == 5 and multi["total"] == 133
     too_many = run(library_tools.get_training_library, {"equipment": ["哑铃"] * 51})
     assert too_many["ok"] is False and too_many["status"] == "invalid"
 
@@ -755,6 +754,30 @@ def test_popularity_migration_sql_contents():
     assert "('杠铃卧推', '3_star')" in sql
     assert "BEGIN;" in sql and "COMMIT;" in sql
     assert "ck_training_library_popularity" not in sql
+
+
+def test_cleanup_retag_migration_sql_contents():
+    sql = CLEANUP_MIGRATION.read_text(encoding="utf-8")
+    assert sql.strip().startswith("--") and "BEGIN;" in sql and "COMMIT;" in sql
+    assert "DELETE FROM training_library_user_state AS s" in sql
+    assert sql.index("-- 1)") < sql.index("-- 2)") < sql.index("-- 3)") < sql.index("-- 4)")
+    assert "WHERE owner_user_id IS NULL" in sql
+    assert "DELETE FROM training_library\nWHERE owner_user_id IS NULL" in sql
+    assert sql.count("t.owner_user_id IS NULL") >= 2
+    # 原 1_star 小众 229 条 + 重复/高度重复/疑似重复 233 条 = 462 条删除名单
+    delete_block = sql[sql.index("-- 2) 删除官方待清理动作"):sql.index("-- 3) 对保留的")]
+    assert delete_block.count("'") == 462 * 2
+    # 保留 397 条重新分级
+    values_block = sql[sql.index("VALUES"):sql.index("-- 4) 其余既有官方动作兜底")]
+    assert values_block.count("('") == 397
+    assert values_block.count("'3_star'") == 146
+    assert values_block.count("'2_star'") == 119
+    assert values_block.count("'1_star'") == 132
+    assert "('杠铃卧推', '3_star')" in sql
+    assert "('器械跪姿转体', '1_star')" in sql
+    assert "('驴式提踵'" not in sql and "('绳索侧卷腹', '2_star')" not in sql
+    assert "SET popularity = '2_star'" in sql and "popularity IS NULL" in sql
+    assert "popularity NOT IN ('3_star', '2_star', '1_star')" in sql
 
 
 def test_templates_navigation_and_static_assets():

@@ -57,8 +57,14 @@
     return map;
   }
 
-  function nodeLabel(node) { return node.label || node.name || node.code || ''; }
-  function nodeCode(node) { return node.code || node.name || ''; }
+  function nodeLabel(node) {
+    if (typeof node === 'string') return node;
+    return node.label || node.name || node.code || '';
+  }
+  function nodeCode(node) {
+    if (typeof node === 'string') return node;
+    return node.code || node.name || '';
+  }
 
   function fillFilterCategories() {
     var c1 = $('sdCat1');

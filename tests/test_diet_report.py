@@ -19,7 +19,7 @@ from app.modules.diet_report.models import (
     STATUS_READY,
     DietDailyReport as ReportRow,
 )
-from app.modules.diet_report.schemas import DietDailyReport
+from app.modules.diet_report.schemas import DietDailyReport, NutrientItem
 
 TODAY = date(2026, 12, 30)
 YESTERDAY = date(2026, 12, 29)
@@ -38,7 +38,7 @@ def _goal(day_type="training"):
 
 
 def _record(db, day=YESTERDAY, meal="lunch", name="米饭", energy=300, protein=6, fat=1, carb=66,
-            fiber=1, amount=200, extra=None, user_id=1):
+            fiber=1, amount=200, extra=None, user_id=1, sodium=None):
     row = DietRecord(
         user_id=user_id,
         record_date=day,
@@ -50,6 +50,7 @@ def _record(db, day=YESTERDAY, meal="lunch", name="米饭", energy=300, protein=
         fat_g=fat,
         carb_g=carb,
         fiber_g=fiber,
+        sodium_mg=sodium,
         extra_nutrients=extra or {},
     )
     db.add(row)
@@ -106,6 +107,41 @@ def _raw(**kw):
     }
     data.update(kw)
     return DietDailyReport(**data)
+
+
+def test_sodium_in_pool_and_upper_limit_sanitize(db, monkeypatch):
+    # 无钠记录时不进池，避免把「未知」当 0
+    _record(db, name="米饭", sodium=None)
+    data = facts.build_facts(db, _user(), YESTERDAY)
+    assert "sodium" not in data["micros"]
+
+    db.delete(db.query(DietRecord).first())
+    db.commit()
+    _record(db, name="外卖盖饭", sodium=2600)
+    data = facts.build_facts(db, _user(), YESTERDAY)
+    assert data["micros"]["sodium"]["amount"] == 2600
+    assert data["micros"]["sodium"]["direction"] == "upper"
+    assert data["micros"]["sodium"]["ref"] == 2000
+
+    raw = _raw()
+    raw.groups[0].items.extend([
+        NutrientItem(name="钠", role="随便写的", level="偏高", amount_text="约 100 mg",
+                     note="外卖偏多", confidence="high", source="ai"),
+    ])
+    content, _warnings = ai.sanitize(raw, data)
+    sodium_items = [i for i in content["groups"][0]["items"] if i["name"] == "钠"]
+    assert len(sodium_items) == 1
+    assert sodium_items[0]["level"] == "偏高"
+    assert "2,600" in sodium_items[0]["amount_text"]
+    assert sodium_items[0]["source"] == "library"
+    assert len(sodium_items[0]["role"]) <= 24
+
+    low_raw = _raw()
+    low_raw.groups[0].items = [NutrientItem(name="钠", role="", level="偏少", amount_text="", note="", confidence=None, source="ai")]
+    low_content, low_warnings = ai.sanitize(low_raw, data)
+    low_sodium = [i for i in low_content["groups"][0]["items"] if i["name"] == "钠"]
+    assert low_sodium and low_sodium[0]["level"] == "适中"
+    assert any("钠不按偏低评价" in w for w in low_warnings)
 
 
 # ---------- 事实层 ----------
@@ -519,9 +555,9 @@ def test_api_read_and_regenerate_with_override(db, monkeypatch):
 def test_ai_feature_scheduler_prompt_and_migration():
     assert "diet.daily_report" in FEATURES
     assert {"text", "structured_output"} <= FEATURES["diet.daily_report"]["required"]
-    assert "diet_daily_report.v1" in prompt_loader.PROMPTS
+    assert "diet_daily_report.v2" in prompt_loader.PROMPTS
     text = prompt_loader.load_system_prompt(
-        "diet_daily_report.v1", report_date="2026-12-29", weekday="周二", gender_label="女"
+        "diet_daily_report.v2", report_date="2026-12-29", weekday="周二", gender_label="女"
     )
     assert "不超过 50 字" in text
     assert "预防" in text  # 明确禁用功效承诺

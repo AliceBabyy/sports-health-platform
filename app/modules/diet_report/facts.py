@@ -87,6 +87,12 @@ FIBER_DEF = {
     "name": "膳食纤维", "unit": "g", "dec": 1, "ref_kind": "AI",
     "ref": {"男": 25, "女": 25, "default": 25},
 }
+# 钠按「建议上限」看（AI 2000 mg/日，约等于 5 g 盐），不追求达到、也不鼓励偏低
+SODIUM_DEF = {
+    "name": "钠", "unit": "mg", "dec": 0, "ref_kind": "AI",
+    "ref": {"男": 2000, "女": 2000, "default": 2000},
+    "direction": "upper",
+}
 
 # 补剂名称 → 指标 key（只映射能换算为单位剂量的单项补剂；复合维生素不拆项）
 SUPPLEMENT_ALIASES: dict[str, str] = {
@@ -178,6 +184,7 @@ def _format_amount(value: float, defn: dict) -> str:
 def library_micro_defs() -> dict[str, dict]:
     defs = {key: dict(defn) for key, defn in LIBRARY_NUTRIENTS.items()}
     defs["fiber"] = dict(FIBER_DEF)
+    defs["sodium"] = dict(SODIUM_DEF)
     return defs
 
 
@@ -328,6 +335,10 @@ def build_facts(db: Session, user: User, day: date) -> dict:
         if key == "fiber":
             lib_amount = intake["fiber_g"] if intake["fiber_g"] > 0 else 0.0
             has_lib = lib_amount > 0
+        elif key == "sodium":
+            # 所有记录都没填钠（食物源值缺失）时不进池，避免把「未知」当成 0
+            lib_amount = intake["sodium_mg"]
+            has_lib = any(row.sodium_mg is not None for row in rows) and lib_amount > 0
         else:
             lib_amount = totals.get(key, 0.0)
             has_lib = bool(has_any.get(key))
@@ -347,6 +358,8 @@ def build_facts(db: Session, user: User, day: date) -> dict:
             "library_amount": _round(lib_amount, defn["dec"]),
             "supplement_amount": _round(sup_amount, defn["dec"]),
         }
+        if defn.get("direction"):
+            micros[key]["direction"] = defn["direction"]
 
     goal_raw = goal_info(db, user, day)
     effective = goal_raw.get("effective")

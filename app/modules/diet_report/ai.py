@@ -31,7 +31,7 @@ from app.modules.diet_report.models import (
 )
 from app.modules.diet_report.schemas import DietDailyReport
 
-PROMPT_ID = "diet_daily_report.v1"
+PROMPT_ID = "diet_daily_report.v2"
 WEEKDAY_CN = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 
 SUMMARY_MAX = 50
@@ -64,6 +64,7 @@ INCOMPLETE_CAVEAT = "记录不完整时，结论仅供方向参考。"
 # 通俗作用介绍词典（≤24 字，只写基础生理功能，不写功效承诺）；模型缺失或命中功效词时兜底
 ROLE_DICT: dict[str, str] = {
     "钙": "骨骼和牙齿的主要成分，也帮助肌肉收缩",
+    "钠": "维持体液平衡，吃得多时会给血压添负担",
     "铁": "血红蛋白的原料，负责把氧气运到全身",
     "锌": "参与免疫、伤口愈合和多种酶的合成",
     "硒": "参与抗氧化酶工作，帮助保护细胞",
@@ -113,6 +114,7 @@ NAME_ALIASES: dict[str, str] = {
     "b3": "烟酸", "维生素b3": "烟酸", "vb3": "烟酸",
     "b9": "叶酸", "维生素b9": "叶酸", "叶酸盐": "叶酸",
     "ca": "钙", "钙ca": "钙",
+    "na": "钠", "钠na": "钠", "盐": "钠",
     "fe": "铁",
     "zn": "锌",
     "se": "硒",
@@ -137,6 +139,7 @@ LIBRARY_KEY_BY_NAME: dict[str, str] = {
     "镁": "magnesium", "磷": "phosphorus", "铜": "copper", "锰": "manganese", "碘": "iodine",
     "维生素 A": "vitamin_a", "维生素 C": "vitamin_c", "维生素 E": "vitamin_e",
     "维生素 B1": "thiamin", "维生素 B2": "riboflavin", "烟酸": "niacin", "膳食纤维": "fiber",
+    "钠": "sodium",
 }
 
 
@@ -414,6 +417,10 @@ def sanitize(raw: DietDailyReport, facts: dict) -> tuple[dict, list[str]]:
                     continue
                 level_raw = (getattr(item, "level", "") or "").strip()
                 level = level_raw if level_raw in LEVELS else "无法判断"
+                if name == "钠" and level in ("偏少", "偏低"):
+                    # 钠按建议上限看，不把「吃得少」当成成绩或不足
+                    level = "适中"
+                    warnings.append("钠不按偏低评价，已归为适中")
                 amount_text = _truncate(_strip(getattr(item, "amount_text", "")), AMOUNT_TEXT_MAX)
                 note, note_hit = _clean_text(getattr(item, "note", ""), NOTE_MAX)
                 if note_hit:

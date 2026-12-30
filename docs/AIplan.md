@@ -1220,7 +1220,7 @@ V2.9 已交付 `ask_user` + `interrupt()` 的暂停/恢复，问答留在原轮�
 
 ### 8. 昨日饮食报告（AI）（已实现，见 V3.20）
 
-2026-12-30 交付：饮食页最底部入口卡片跳转独立报告页 `/diet/report`，每天 01:00 由调度 `diet_report.daily` 为昨天有饮食记录的启用账号生成一份（`diet_daily_reports`，迁移 `20261249_diet_daily_reports.sql` 同迁移为 `diet_records` 加 `extra_nutrients` 快照）。事实由 `app/modules/diet_report/facts.py` 确定性计算（目标、当日摄入与供能比、餐次明细、补剂、食物库与补剂合并的微量候选池和参考值、记录完整性），模型通过功能键 `diet.daily_report` / 提示词 `diet_daily_report.v1` 做一次结构化解释；`ai.sanitize` 强制：总结 ≤50 字只讲热量与三大营养素；宏量 4 项纯文字对照、无进度条百分比；四类营养素（必需 / 条件必需 / 非必需但有益 / 其他-酒精）按当天实际自选 0~6 项、全局 ≤16 项，每项带 ≤24 字通俗作用介绍 `role`，库核算项数字以代码为准，无红色告警、禁用制造焦虑词与功效承诺词。接口 `GET /api/diet/report?date=`、`POST /api/diet/report/regenerate`、`POST /api/diet/report/viewed`；支持按日期回看、记录更新后 `stale` 提示与手动重新生成。后续可选方向：历史多日趋势对比、把报告摘要带入总览或助手问答（需另行确认）。
+2026-12-30 交付：饮食页最底部入口卡片跳转独立报告页 `/diet/report`，每天 01:00 由调度 `diet_report.daily` 为昨天有饮食记录的启用账号生成一份（`diet_daily_reports`，迁移 `20261249_diet_daily_reports.sql` 同迁移为 `diet_records` 加 `extra_nutrients` 快照）。事实由 `app/modules/diet_report/facts.py` 确定性计算（目标、当日摄入与供能比、餐次明细、补剂、食物库与补剂合并的微量候选池和参考值、记录完整性），模型通过功能键 `diet.daily_report` / 提示词 `diet_daily_report.v2` 做一次结构化解释；`ai.sanitize` 强制：总结 ≤50 字只讲热量与三大营养素；宏量 4 项纯文字对照、无进度条百分比；四类营养素（必需 / 条件必需 / 非必需但有益 / 其他-酒精）按当天实际自选 0~6 项、全局 ≤16 项，每项带 ≤24 字通俗作用介绍 `role`，库核算项数字以代码为准，无红色告警、禁用制造焦虑词与功效承诺词。接口 `GET /api/diet/report?date=`、`POST /api/diet/report/regenerate`、`POST /api/diet/report/viewed`；支持按日期回看、记录更新后 `stale` 提示与手动重新生成。后续可选方向：历史多日趋势对比、把报告摘要带入总览或助手问答（需另行确认）。
 ## 后续候选方向
 
 RAG 用于可信运动知识和指南检索，用户运动数据仍直接查业务表；MCP 用于外部客户端或设备接入已稳定的领域工具；多 agent 只在单一 agent 的任务分工或质量出现明确瓶颈时考虑。计划定制与节点打卡图作为产品功能，在数据问答、Skill 和画像能力稳定后另定版本，不预设进入本轮基础路线。

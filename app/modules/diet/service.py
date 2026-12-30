@@ -434,6 +434,20 @@ def _record_dict(row: DietRecord) -> dict:
     }
 
 
+def _scale_extra(extra: dict | None, ratio: float) -> dict:
+    """把食物库 extra_nutrients（每 100g）按食用量折算为本次摄入快照。"""
+    scaled: dict[str, float] = {}
+    for key, value in (extra or {}).items():
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            continue
+        if num < 0:
+            continue
+        scaled[key] = round(num * ratio, 4)
+    return scaled
+
+
 def _snapshot_from_food(food: DietFoodsLibrary, amount_g: float) -> dict:
     ratio = amount_g / 100.0
     return {
@@ -445,6 +459,7 @@ def _snapshot_from_food(food: DietFoodsLibrary, amount_g: float) -> dict:
         "carb_g": _dec(_num(food.carb_g, 2) * ratio, 1),
         "fiber_g": _dec(_num(food.fiber_g, 2) * ratio, 1) if food.fiber_g is not None else None,
         "sodium_mg": _dec(_num(food.sodium_mg, 2) * ratio, 1) if food.sodium_mg is not None else None,
+        "extra_nutrients": _scale_extra(food.extra_nutrients, ratio),
     }
 
 
@@ -539,6 +554,7 @@ def update_record(db: Session, user_id: int, record_id: int, payload: DietRecord
                 row.fiber_g = _dec(_num(row.fiber_g) * ratio, 1)
             if row.sodium_mg is not None:
                 row.sodium_mg = _dec(_num(row.sodium_mg) * ratio, 1)
+            row.extra_nutrients = _scale_extra(row.extra_nutrients, ratio)
         row.amount_g = _dec(new_amount, 1)
     db.commit()
     db.refresh(row)

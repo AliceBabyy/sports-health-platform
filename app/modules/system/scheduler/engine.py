@@ -20,6 +20,7 @@ from config import settings
 logger = logging.getLogger("scheduler")
 _scheduler: BackgroundScheduler | None = None
 ADVICE_CATCHUP_JOB_ID = "advice-catchup"
+DIET_REPORT_CATCHUP_JOB_ID = "diet-report-catchup"
 
 
 def job_id(job_pk: int) -> str:
@@ -62,6 +63,7 @@ def start_scheduler() -> BackgroundScheduler | None:
 
     service.bootstrap()
     _schedule_advice_catchup(sched)
+    _schedule_diet_report_catchup(sched)
     logger.info("调度器已启动，时区 %s", settings.scheduler_timezone)
     return sched
 
@@ -101,6 +103,41 @@ def _advice_catchup() -> None:
         logger.info("每日训练建议启动补跑完成：%s", result)
     except Exception:
         logger.exception("每日训练建议启动补跑失败")
+    finally:
+        db.close()
+
+
+def _schedule_diet_report_catchup(sched: BackgroundScheduler) -> None:
+    """启动补跑：延迟一段时间补齐昨天缺失的饮食报告，避免 01:00 服务重启导致缺报。"""
+    if not settings.diet_report_auto_enabled:
+        return
+    delay = settings.diet_report_startup_catchup_seconds
+    if delay <= 0:
+        return
+    run_date = datetime.now(get_tz(settings.scheduler_timezone)) + timedelta(seconds=delay)
+    try:
+        sched.add_job(
+            _diet_report_catchup,
+            trigger="date",
+            run_date=run_date,
+            id=DIET_REPORT_CATCHUP_JOB_ID,
+            replace_existing=True,
+            misfire_grace_time=settings.scheduler_misfire_grace_seconds,
+        )
+    except Exception:
+        logger.exception("昨日饮食报告启动补跑注册失败")
+
+
+def _diet_report_catchup() -> None:
+    from app.modules.diet_report.service import generate_due
+    from database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        result = generate_due(db)
+        logger.info("昨日饮食报告启动补跑完成：%s", result)
+    except Exception:
+        logger.exception("昨日饮食报告启动补跑失败")
     finally:
         db.close()
 

@@ -69,6 +69,11 @@ FEATURES: dict[str, dict] = {
         "required": frozenset({"text", "structured_output"}),
         "desc": "每日目标推荐中对活动系数做 ±0.10 以内微调，必须支持结构化输出",
     },
+    "diet.daily_report": {
+        "label": "昨日饮食报告",
+        "required": frozenset({"text", "structured_output"}),
+        "desc": "根据昨日饮食记录估算营养素并点评，一次结构化调用，必须支持结构化输出",
+    },
     "embed.notes": {
         "label": "随记语义检索",
         "required": frozenset({"embedding"}),

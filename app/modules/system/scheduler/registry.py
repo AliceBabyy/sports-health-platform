@@ -73,6 +73,19 @@ def _advice_scan(db, params: dict) -> dict:
     return generate_due(db, limit=params.get("limit", 100), check_switch=False)
 
 
+def _diet_report_daily(db, params: dict) -> dict:
+    from app.modules.diet_report.service import generate_due
+
+    return generate_due(db)
+
+
+def _diet_report_scan(db, params: dict) -> dict:
+    from app.modules.diet_report.service import generate_due
+
+    # 手动兜底：忽略 diet_report_auto_enabled，用户主动要求就补跑昨天的报告
+    return generate_due(db, limit=params.get("limit", 100), check_switch=False)
+
+
 REGISTRY: dict[str, JobSpec] = {
     "report.weekly": JobSpec(
         key="report.weekly",
@@ -115,6 +128,23 @@ REGISTRY: dict[str, JobSpec] = {
         desc="一次性补齐当天缺失或失败的训练建议（手动执行，不排期）",
         func=_advice_scan,
         lock_scope="advice",
+        params_schema=ScanParams,
+    ),
+    "diet_report.daily": JobSpec(
+        key="diet_report.daily",
+        name="昨日饮食报告",
+        desc="每天 01:00 为昨天有饮食记录的启用账号生成昨日饮食报告；已生成、失败达上限与生成中的跳过",
+        func=_diet_report_daily,
+        lock_scope="diet_report",
+        default_trigger_type="cron",
+        default_trigger_expr="0 1 * * *",
+    ),
+    "diet_report.scan": JobSpec(
+        key="diet_report.scan",
+        name="昨日饮食报告兜底扫描",
+        desc="一次性补齐昨天缺失或失败的饮食报告（手动执行，不排期）",
+        func=_diet_report_scan,
+        lock_scope="diet_report",
         params_schema=ScanParams,
     ),
 }

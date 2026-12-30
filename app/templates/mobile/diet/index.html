@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261230b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261230c">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -65,6 +65,18 @@
     </div>
     <div class="diet-supplement-list" id="dietSupplementList"></div>
   </section>
+
+  {% set re = diet_report_entry %}
+  <a class="report-entry" href="/diet/report" aria-label="昨日饮食报告">
+    <span class="report-entry-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><rect x="7" y="11" width="3" height="5" rx="1" fill="currentColor" stroke="none" opacity=".55"/><rect x="12" y="8" width="3" height="8" rx="1" fill="currentColor" stroke="none" opacity=".8"/><rect x="17" y="5.5" width="3" height="10.5" rx="1" fill="currentColor" stroke="none"/></svg>
+    </span>
+    <span class="report-entry-main">
+      <span class="report-entry-title">昨日饮食报告 <span class="report-entry-ai">AI</span>{% if re.unread %}<span class="report-entry-dot" aria-label="未读"></span>{% endif %}</span>
+      <span class="report-entry-sub num">{{ re.subtitle }}</span>
+    </span>
+    <span class="report-entry-chev" aria-hidden="true">›</span>
+  </a>
 </div>
 
 <div class="modal-mask" id="dietAddModal">
@@ -307,6 +319,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261230b"></script>
+<script src="/static/js/diet.js?v=20261230c"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261226c"></script>
 {% endblock %}

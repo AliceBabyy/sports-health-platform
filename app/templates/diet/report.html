@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}昨日饮食报告 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet_report.css?v=20261230a">{% endblock %}
+{% block content %}
+<div id="dietReportApp" class="dr-page" data-date="{{ report_date }}" data-yesterday="{{ yesterday_iso }}" data-view="desktop">
+  <div class="page-head dr-head">
+    <div>
+      <h1>昨日饮食报告</h1>
+      <p class="dr-sub" id="drSub">AI 根据当天饮食记录估算营养素，并给出简短点评</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" id="drRegenBtn">重新生成</button>
+    </div>
+  </div>
+
+  <div class="dr-datebar">
+    <div class="dr-datenav" role="group" aria-label="切换日期">
+      <button type="button" class="btn btn-sm" id="drPrevBtn" aria-label="前一天">‹</button>
+      <span class="dr-datecur"><b id="drDateLabel" class="num">{{ report_date }}</b><span id="drWeekday">{{ report_weekday }}</span></span>
+      <button type="button" class="btn btn-sm" id="drNextBtn" aria-label="后一天">›</button>
+      <button type="button" class="btn btn-sm dr-today-btn" id="drBackYesterday">回到昨天</button>
+    </div>
+    <div class="dr-genmeta" id="drGenMeta"></div>
+  </div>
+
+  <div class="dr-stale" id="drStale" hidden></div>
+  <div id="drBody"><div class="dr-state">加载中…</div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/diet_report.js?v=20261230a"></script>
+{% endblock %}

@@ -412,6 +412,7 @@ def test_mobile_back_navigation_contract_covers_all_non_root_pages():
     expected_fallbacks = {
         "/training": "/overview", "/swim": "/overview", "/dance": "/overview",
         "/state-record": "/overview", "/cycle": "/body", "/body/analysis": "/body",
+        "/diet/report": "/diet",
         "/training-library": "/profile?home=1", "/reports": "/profile?home=1",
         "/profile": "/profile?home=1", "/profile/health-profile": "/body",
         "/agent/skills": "/agent", "/agent/personas": "/agent",
@@ -428,6 +429,7 @@ def test_mobile_back_navigation_contract_covers_all_non_root_pages():
     # 动态注入依赖 .content 内存在 .page-head；无页头的用户详情改用静态返回键
     dynamic_head_templates = [
         "agent/skills.html", "agent/personas.html", "report/index.html",
+        "diet/report.html",
         "profile/index.html", "profile/health_profile.html",
         "training/index.html", "swim/index.html", "dance/index.html",
         "cycle/index.html", "state_record/index.html", "state_record/home.html",

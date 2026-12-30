@@ -115,6 +115,7 @@ from app.modules.training_library.router_api import router as training_library_a
 from app.modules.training_library.router_media import router as training_library_media
 from app.modules.diet.router_pages import router as diet_pages
 from app.modules.diet.router_api import router as diet_api
+from app.modules.diet_report.router_api import router as diet_report_api
 from app.modules.file.router_api import router as file_api
 
 _include(auth_pages)
@@ -151,6 +152,7 @@ _include(training_library_api)
 _include(training_library_media)
 _include(diet_pages)
 _include(diet_api)
+_include(diet_report_api)
 _include(file_api)
 
 

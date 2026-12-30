@@ -24,6 +24,7 @@ AI 能力分为两种运行方式：
 | V2.6 受控写工具 | 首个写操作工具：用户确认后把健身动作写入今日 planned 计划，代码强制安全边界 | 已实现 |
 | V2.7 应用内定时任务 | APScheduler 后台调度、cron/date/interval 三种触发、任务定义进库 + `/system/scheduler` 管理页（侧栏「系统设置」）；周报/月报改为 cron 触发，不再依赖系统计划任务 | 已实现 |
 | V2.8 侧栏每日训练建议 | 「今天」卡下方常驻一段模型生成的一日训练建议（是否练 / 有氧还是无氧 / 强度 / 部位），00:01 定时生成 | 已实现 |
+| V3.20 昨日饮食报告（AI） | 饮食页底部入口跳转独立报告页：每天 01:00 一次结构化调用，总结热量与三大营养素并自适应点评四类营养素，无进度条、不制造达标焦虑，每条营养素带通俗作用介绍 | 已实现 |
 | V2.9 对话中途提问 | `ask_user` 工具 + LangGraph `interrupt()` 暂停、问答卡片、作答后用 `Command(resume)` 在同一轮继续 | 已实现 |
 | V2.10 中断生成与续写 | 发送按钮就地变停止按钮、`AbortController` 断流 + 服务端收口、半截回答保留为中断态；「继续」在原轮次接着写（不重复不重开场），刷新后可恢复 | 已实现 |
 | V2.11 会话恢复与生成中状态 | 选中会话写入 URL/localStorage、切页或刷新后自动恢复；`GET messages` 返回 `generating`，前端占位并轮询到生成结束 | 已实现 |
@@ -1214,6 +1215,10 @@ V2.9 已交付 `ask_user` + `interrupt()` 的暂停/恢复，问答留在原轮�
 2026-12-29 交付：基于最终确认的设计文档实现饮食模块「每日目标 AI 推荐」与手动设置并存。确定性算法由 `app/modules/diet/goal_config.py` 与 `goal_ai.py` 完成（四档目标、BMR 双公式、PAL 规则档位与力量/有氧加成、TDEE、训练日/休息日热量偏移、安全下限与增重上限、三大营养素与碳水不足回退、近 30 天记录态运动统计）；LLM 仅承担 PAL 的 ±0.10 以内微调（新增功能键 `diet.goal_pal` 与提示词 `diet_goal_pal.v1`，异常重试 1 次后回退规则值，D 模式不调用模型）；复用 `diet_goals` 新增休息日四项、`day_type`、`goal_subtype`、`pal`、`meta` 8 列（迁移 `20261244` / `20261245`）；新增 `GET /api/diet/goal/ai/context`、`POST /api/diet/goal/ai/preview`、`POST /api/diet/goal/ai/apply`、`PUT /api/diet/goal/day-type`，前端恢复目标弹窗 AI 多步流程并支持目标卡切换训练日/休息日。
 
 2026-12-30 整改（V3.19）：页面名称改「目标设定」；训练日/休息日改为按日期生效（`diet_day_types`，迁移 `20261246`），切换按钮移入热量统计卡；推荐方式拆分 手动设置 / 智能推荐（`llm_enhance=false` 纯规则兜底不调 LLM，结果 `recommend_mode=smart`）/ AI 推荐（`llm_enhance=true`，结果 `recommend_mode=ai`）；推荐流程改为「重新设置 → 方式 → 目标类型 → BMR/步数 → 运动习惯 → 只读检测确认卡/可编辑统计卡（支持 1 位小数）→ 结果页选默认生效模式」；`training_days` 与运动统计分钟数保留 1 位小数。后续可选方向：历史目标对比、按历史记录自动建议当日标准（需另行确认）。
+
+### 8. 昨日饮食报告（AI）（已实现，见 V3.20）
+
+2026-12-30 交付：饮食页最底部入口卡片跳转独立报告页 `/diet/report`，每天 01:00 由调度 `diet_report.daily` 为昨天有饮食记录的启用账号生成一份（`diet_daily_reports`，迁移 `20261249_diet_daily_reports.sql` 同迁移为 `diet_records` 加 `extra_nutrients` 快照）。事实由 `app/modules/diet_report/facts.py` 确定性计算（目标、当日摄入与供能比、餐次明细、补剂、食物库与补剂合并的微量候选池和参考值、记录完整性），模型通过功能键 `diet.daily_report` / 提示词 `diet_daily_report.v1` 做一次结构化解释；`ai.sanitize` 强制：总结 ≤50 字只讲热量与三大营养素；宏量 4 项纯文字对照、无进度条百分比；四类营养素（必需 / 条件必需 / 非必需但有益 / 其他-酒精）按当天实际自选 0~6 项、全局 ≤16 项，每项带 ≤24 字通俗作用介绍 `role`，库核算项数字以代码为准，无红色告警、禁用制造焦虑词与功效承诺词。接口 `GET /api/diet/report?date=`、`POST /api/diet/report/regenerate`、`POST /api/diet/report/viewed`；支持按日期回看、记录更新后 `stale` 提示与手动重新生成。后续可选方向：历史多日趋势对比、把报告摘要带入总览或助手问答（需另行确认）。
 ## 后续候选方向
 
 RAG 用于可信运动知识和指南检索，用户运动数据仍直接查业务表；MCP 用于外部客户端或设备接入已稳定的领域工具；多 agent 只在单一 agent 的任务分工或质量出现明确瓶颈时考虑。计划定制与节点打卡图作为产品功能，在数据问答、Skill 和画像能力稳定后另定版本，不预设进入本轮基础路线。

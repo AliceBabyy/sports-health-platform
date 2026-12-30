@@ -664,6 +664,7 @@
     const rules = {
       '/training': '/overview', '/swim': '/overview', '/dance': '/overview',
       '/state-record': '/overview', '/cycle': '/body', '/body/analysis': '/body',
+      '/diet/report': '/diet',
       '/training-library': '/profile?home=1', '/reports': '/profile?home=1',
       '/profile': '/profile?home=1', '/profile/health-profile': '/body',
       '/agent/skills': '/agent', '/agent/personas': '/agent',

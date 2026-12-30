@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     advice_max_attempts: int = 3
     # 启动补跑延迟秒数；0 表示不补跑（错过仍可手动刷新）
     advice_startup_catchup_seconds: int = 60
+    # 昨日饮食报告（AI）：每天 01:00 为昨天有饮食记录的启用账号生成一份
+    diet_report_auto_enabled: bool = True
+    diet_report_max_attempts: int = 3
+    # 启动补跑延迟秒数；0 表示不补跑（错过仍可在报告页手动重新生成）
+    diet_report_startup_catchup_seconds: int = 60
     # 角色与管理员区（2026-11-19）：`/system` 与 `/api/system` 仅管理员可访问；
     # 无管理员时启动自动提升 user_id 最小的启用账号，配置项可按登录名追加指定管理员（逗号分隔）
     admin_usernames: str = ""

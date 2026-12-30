@@ -1,0 +1,267 @@
+/* 昨日饮食报告（AI）桌面端页面样式：只用中性 / 薄荷 / 浅琥珀，不用红色告警。 */
+.dr-page .dr-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.dr-datebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.dr-datenav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dr-datecur {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 14px;
+  color: var(--color-text);
+}
+.dr-datecur b { font-weight: 500; }
+.dr-datecur span { font-size: 12.5px; color: var(--color-text-tertiary); }
+.dr-datebar .dr-today-btn { color: var(--color-accent-strong); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.dr-genmeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.dr-stale {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--tag-average-bg);
+  color: var(--tag-average-fg);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* 轻标签：中性灰 / 薄荷绿 / 浅琥珀 */
+.dr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.dr-tag::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .85;
+}
+.dr-tone-good { background: var(--tag-good-bg); color: var(--tag-good-fg); }
+.dr-tone-warn { background: var(--tag-average-bg); color: var(--tag-average-fg); }
+.dr-tone-gray { background: var(--tag-gray-bg); color: var(--tag-gray-fg); }
+
+/* 开头总结：不套卡片，字号与正文一致，只讲热量与三大营养素 */
+.dr-summary-block {
+  padding: 2px 2px 16px;
+}
+.dr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
+  color: var(--color-accent-strong);
+  letter-spacing: .4px;
+}
+.dr-eyebrow i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.dr-summary-text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.75;
+  color: var(--color-text);
+}
+
+/* 热量与三大营养素：纯文字对照，无标题行、无进度条、无百分比 */
+.dr-macro-card { padding: 16px 18px; }
+.dr-mtiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.dr-mtile {
+  padding: 12px 13px 11px;
+  border-radius: 8px;
+  background: var(--bg-section);
+}
+.dr-mtile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dr-mtile-name { font-size: 13px; font-weight: 500; color: var(--color-text); }
+.dr-mtile-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+.dr-mtile-val b { font-size: 22px; font-weight: 500; line-height: 1.2; }
+.dr-mtile-val span { font-size: 11.5px; color: var(--color-text-tertiary); }
+.dr-mtile-cmt {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+
+/* 营养板块 */
+.dr-group { padding: 18px 20px; }
+.dr-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.dr-group-ttl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dr-group-ttl h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.dr-group-desc { font-size: 12px; line-height: 1.6; color: var(--color-text-tertiary); }
+.dr-gsum {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--color-text);
+}
+.dr-nlist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dr-nrow {
+  padding: 11px 13px 10px;
+  border-radius: 8px;
+  background: var(--bg-section);
+}
+.dr-nr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dr-nr-name { font-size: 13.5px; font-weight: 500; color: var(--color-text); }
+.dr-nr-val { margin-top: 3px; font-size: 13px; color: var(--color-text); }
+.dr-nr-role { margin-top: 3px; font-size: 12px; line-height: 1.6; color: #4c5a63; }
+.dr-nr-note { margin-top: 3px; font-size: 12px; line-height: 1.65; color: var(--color-text-secondary); }
+.dr-nr-src { margin-top: 6px; font-size: 11px; color: var(--color-text-tertiary); }
+.dr-src { display: inline-flex; align-items: center; gap: 4px; }
+.dr-src::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #9aa4b2;
+}
+.dr-src-lib { color: #3e8c83; }
+.dr-src-lib::before { background: var(--color-accent-strong); }
+.dr-src-ai { color: #7d76ae; }
+.dr-src-ai::before { background: #9b8fd6; }
+.dr-src-sup { color: #9a7a2e; }
+.dr-src-sup::before { background: #d3a238; }
+.dr-other-empty {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--bg-section);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+/* 点评与建议 */
+.dr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.dr-card-head h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.dr-card-note { font-size: 12px; color: var(--color-text-tertiary); }
+.dr-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 22px;
+}
+.dr-subh { margin-bottom: 10px; font-size: 13px; font-weight: 500; }
+.dr-tk-list { display: flex; flex-direction: column; gap: 10px; }
+.dr-tk { display: flex; gap: 9px; font-size: 13px; line-height: 1.75; color: var(--color-text); }
+.dr-tk-ic {
+  flex: 0 0 18px;
+  height: 18px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--tag-good-bg);
+  color: var(--tag-good-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.dr-sg-list { display: flex; flex-direction: column; }
+.dr-sg { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--color-border); }
+.dr-sg:first-child { border-top: 0; padding-top: 0; }
+.dr-sg:last-child { padding-bottom: 0; }
+.dr-sg-no {
+  flex: 0 0 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dr-sg-tt { font-size: 13.5px; font-weight: 500; margin-bottom: 2px; }
+.dr-sg-dd { font-size: 12.5px; line-height: 1.75; color: var(--color-text-secondary); }
+
+.dr-notes {
+  margin-top: 4px;
+  padding: 4px 4px 0;
+  font-size: 11.5px;
+  line-height: 1.85;
+  color: var(--color-text-tertiary);
+}
+.dr-notes b { font-weight: 400; color: var(--color-text-secondary); }
+
+/* 状态卡 */
+.dr-state-card { padding: 28px 24px; text-align: center; }
+.dr-state-title { font-size: 15px; font-weight: 500; color: var(--color-text); }
+.dr-state-desc { margin-top: 6px; font-size: 13px; color: var(--color-text-secondary); line-height: 1.7; }
+.dr-state-actions { margin-top: 14px; display: flex; justify-content: center; gap: 8px; }
+.dr-state { padding: 28px 0; text-align: center; font-size: 13px; color: var(--color-text-tertiary); }
+
+@media (max-width: 1000px) {
+  .dr-mtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dr-nlist { grid-template-columns: minmax(0, 1fr); }
+  .dr-two { grid-template-columns: minmax(0, 1fr); }
+}

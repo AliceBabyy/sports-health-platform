@@ -81,11 +81,11 @@ def test_describe_common_forms():
 
 # ---------- 默认任务与 CRUD ----------
 def test_seed_defaults_is_idempotent(db):
-    assert service.seed_defaults(db) == 3
+    assert service.seed_defaults(db) == 4
     assert service.seed_defaults(db) == 0
-    assert db.query(ScheduledJob).count() == 3
+    assert db.query(ScheduledJob).count() == 4
     keys = {row.job_key for row in db.query(ScheduledJob).all()}
-    assert keys == {"report.weekly", "report.monthly", "advice.daily"}
+    assert keys == {"report.weekly", "report.monthly", "advice.daily", "diet_report.daily"}
 
 
 def test_create_job_and_list(db):

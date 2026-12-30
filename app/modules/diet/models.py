@@ -171,6 +171,13 @@ class DietRecord(Base):
     carb_g: Mapped[Decimal] = mapped_column(Numeric(10, 1), nullable=False, default=0, server_default="0", comment="本次摄入碳水 g")
     fiber_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="本次摄入膳食纤维 g")
     sodium_mg: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="本次摄入钠 mg")
+    extra_nutrients: Mapped[dict[str, Any]] = mapped_column(
+        JsonType,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'"),
+        comment="本次摄入的其余营养成分快照（食物库 extra_nutrients 按食用量折算）jsonb",
+    )
     note: Mapped[str] = mapped_column(String(200), nullable=False, default="", server_default="", comment="备注")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")

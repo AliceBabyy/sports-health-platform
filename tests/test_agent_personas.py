@@ -435,6 +435,35 @@ def test_training_coach_qa_prompt_and_grants():
     }
 
 
+def test_nutrition_prompt_and_diet_tool_grants():
+    """营养师：显式只读工具 + 饮食目标/记录，不开放写入；提示词允许知识库不足时自行补充。"""
+    from app.modules.agent.tools.catalog import tool_options
+    from scripts.seed_agent_personas import (
+        NUTRITION_KNOWLEDGE, NUTRITION_TOOLS, PLATFORM_PERSONAS,
+    )
+
+    prompt = load_system_prompt("persona_nutrition.v1")
+    assert "你是用户的营养师" in prompt
+    assert "get_diet_goal" in prompt and "get_diet_records" in prompt
+    assert "search_knowledge" in prompt
+    assert "知识库是参考依据之一" in prompt and "不是每条回答都必须依赖" in prompt
+    assert "不要只回一句“知识库没找到”" in prompt
+    assert "用户可能问任何问题" in prompt
+    assert "不提供疾病诊断" in prompt
+
+    kinds = {item["name"]: item["kind"] for item in tool_options()}
+    write_tools = {name for name, kind in kinds.items() if kind == "write"}
+    nutrition = next(item for item in PLATFORM_PERSONAS if item["key"] == "nutrition")
+    assert nutrition["tool_grants"] == NUTRITION_TOOLS
+    assert {"get_diet_goal", "get_diet_records", "get_workout_summary", "search_knowledge"} <= set(
+        nutrition["tool_grants"]
+    )
+    assert not (set(nutrition["tool_grants"]) & write_tools)
+    assert nutrition["skill_grants"] == []
+    assert nutrition["knowledge_grants"] == NUTRITION_KNOWLEDGE
+    assert set(nutrition["knowledge_grants"]) == {"nutrition_basics", "sports_nutrition"}
+
+
 def test_seed_personas_only_initializes_missing(db):
     """数据库是唯一维护入口：种子对已存在的角色一律跳过，不覆盖页面改过的提示词/授权/状态。"""
     from datetime import datetime

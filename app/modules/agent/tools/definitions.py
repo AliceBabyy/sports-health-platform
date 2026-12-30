@@ -19,6 +19,7 @@ from app.modules.auth.models import User
 from app.modules.state_record.models import STATE_TYPES
 from database import SessionLocal
 from . import queries
+from .diet import get_diet_goal, get_diet_records
 from .knowledge import get_knowledge_chunks, search_knowledge
 from .skill_knowledge import get_skill_chunks, search_skill_knowledge
 from .training_library import get_training_library
@@ -308,4 +309,6 @@ ALL_TOOLS = [
     search_skill_knowledge,
     get_skill_chunks,
     get_training_library,
+    get_diet_goal,
+    get_diet_records,
 ]

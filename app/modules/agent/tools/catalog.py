@@ -25,6 +25,8 @@ TOOL_LABELS = {
     "search_skill_knowledge": "检索技能知识",
     "get_skill_chunks": "读取技能知识块",
     "get_training_library": "查询健身动作库",
+    "get_diet_goal": "饮食目标设定",
+    "get_diet_records": "饮食记录",
     "create_training_library_item": "新建动作库动作",
     "update_training_library_item": "修改动作库动作",
     "delete_training_library_item": "删除动作库动作",

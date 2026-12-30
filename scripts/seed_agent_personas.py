@@ -115,6 +115,26 @@ COACH_QA_KNOWLEDGE = [
     "sports_nutrition",
 ]
 
+# 营养师：饮食目标/饮食记录等只读工具 + 交互工具，不开放写入工具
+NUTRITION_TOOLS = [
+    "ask_user",
+    "get_body_measurements",
+    "get_cycle_records",
+    "get_diet_goal",
+    "get_diet_records",
+    "get_profile_info",
+    "get_skill_chunks",
+    "get_state_records",
+    "get_workout_summary",
+    "search_knowledge",
+]
+
+# 营养师：当前页面勾选的两个营养知识库
+NUTRITION_KNOWLEDGE = [
+    "nutrition_basics",
+    "sports_nutrition",
+]
+
 PLATFORM_PERSONAS = [
     {
         "key": "nutrition",
@@ -122,6 +142,9 @@ PLATFORM_PERSONAS = [
         "description": "围绕饮食结构、热量与体重变化给建议",
         "prompt_id": "persona_nutrition.v1",
         "sort_order": 1,
+        "tool_grants": NUTRITION_TOOLS,
+        "skill_grants": [],
+        "knowledge_grants": NUTRITION_KNOWLEDGE,
     },
     {
         "key": "e_trainer",

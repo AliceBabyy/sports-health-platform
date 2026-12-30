@@ -20,7 +20,7 @@
     items: [],
     counts: { total: 0, with_images: 0 },
     options: { body_parts: [], categories: [], movement_patterns: [], popularity: [], equipment_types: [] },
-    filters: { q: '', body_part: '', category: '' },
+    filters: { q: '', body_part: '', category: '', popularity: '' },
     page: 1,
     pageSize: isMobile ? 30 : 50,
     total: 0,
@@ -36,7 +36,16 @@
   };
 
   function hasFilters() {
-    return !!(state.filters.q || state.filters.body_part || state.filters.category);
+    return !!(state.filters.q || state.filters.body_part || state.filters.category || state.filters.popularity);
+  }
+
+  function starsOnly(item) {
+    var code = item.popularity_code || '';
+    if (code === '3_star') return '★★★';
+    if (code === '2_star') return '★★';
+    if (code === '1_star') return '★';
+    var match = String(item.popularity || '').match(/★+/);
+    return match ? match[0] : '';
   }
 
   function optionPairs(kind, legacyKey) {
@@ -54,11 +63,15 @@
   function buildOptions() {
     var part = $('stlPart');
     var cat = $('stlCategory');
+    var filterPop = $('stlPopularity');
     if (part) {
       part.innerHTML = '<option value="">全部部位</option>' + optionsHtml(optionPairs('body_parts_options', 'body_parts'));
     }
     if (cat) {
       cat.innerHTML = '<option value="">全部分类</option>' + optionsHtml(optionPairs('categories_options', 'categories'));
+    }
+    if (filterPop) {
+      filterPop.innerHTML = '<option value="">全部主流程度</option>' + optionsHtml(optionPairs('popularity_options', 'popularity'));
     }
     var fcat = $('stlFormCategory');
     var fpop = $('stlFormPopularity');
@@ -78,12 +91,12 @@
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
     if (state.filters.category) params.set('category', state.filters.category);
+    if (state.filters.popularity) params.set('popularity', state.filters.popularity);
     return params;
   }
 
   function tagsHtml(item) {
     var html = '<span class="stl-tag stl-tag-part">' + esc(item.body_part) + '</span>';
-    if (item.popularity) html += '<span class="stl-tag stl-tag-star">' + esc(item.popularity) + '</span>';
     html += '<span class="stl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="stl-tag stl-tag-plain">' + esc(item.movement_pattern) + '</span>';
     if ((item.images || []).length) html += '<span class="stl-tag stl-tag-img">' + item.images.length + ' 图</span>';
@@ -137,6 +150,9 @@
         '<td><div class="stl-name">' + esc(item.name) + '</div>' +
           (item.alias ? '<div class="stl-alias">' + esc(item.alias) + '</div>' : '') +
           '<div class="stl-cell-id">#' + item.id + '</div></td>' +
+        '<td class="stl-pop-cell"><span class="stl-stars"' +
+          (item.popularity ? ' title="' + esc(item.popularity) + '"' : '') + '>' +
+          esc(starsOnly(item) || '—') + '</span></td>' +
         '<td><div class="stl-tags">' + tagsHtml(item) + '</div></td>' +
         '<td class="stl-col-extra stl-cell-clip" title="' + esc(item.equipment) + '">' + esc(item.equipment || '—') + '</td>' +
         '<td class="stl-col-extra stl-cell-clip" title="' + esc(item.target_muscles) + '">' + esc(item.target_muscles || '—') + '</td>' +
@@ -413,21 +429,23 @@
         load(false);
       }, 260);
     });
-    ['stlPart', 'stlCategory'].forEach(function (id) {
+    ['stlPart', 'stlCategory', 'stlPopularity'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
         state.filters.body_part = $('stlPart').value;
         state.filters.category = $('stlCategory').value;
+        state.filters.popularity = $('stlPopularity').value;
         load(false);
       });
     });
     $('stlReset').addEventListener('click', function () {
-      state.filters = { q: '', body_part: '', category: '' };
+      state.filters = { q: '', body_part: '', category: '', popularity: '' };
       clearTimeout(state.searchTimer);
       $('stlSearch').value = '';
       $('stlPart').value = '';
       $('stlCategory').value = '';
+      $('stlPopularity').value = '';
       load(false);
     });
     var more = $('stlLoadMore');

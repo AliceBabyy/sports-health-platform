@@ -313,6 +313,16 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
             if item["is_official"]:
                 official_counts[item["popularity_code"]] = official_counts.get(item["popularity_code"], 0) + 1
     assert official_counts == POPULARITY_COUNTS
+    # 按主流程度筛选（code 与 label 均可；用户自定义动作不会命中）
+    for code, expected in POPULARITY_COUNTS.items():
+        filtered = library_service.list_items(db, seed_user.id, popularity=code, page_size=50)
+        assert filtered["total"] == expected
+        assert all(it["is_official"] and it["popularity_code"] == code for it in filtered["list"])
+    assert library_service.list_items(db, seed_user.id, popularity="★★★ 最主流", page_size=1)["total"] == 157
+    assert library_service.list_items(db, seed_user.id, popularity="3_star", scope="mine", page_size=1)["total"] == 0
+    with pytest.raises(AppError) as exc:
+        library_service.list_items(db, seed_user.id, popularity="bad")
+    assert exc.value.status == 400
     fixed = library_service.list_items(db, seed_user.id, equipment="固定器械")
     assert fixed["total"] == 70
     assert {"器械推胸", "高位下拉", "腿举"} <= {item["name"] for item in fixed["list"]}
@@ -421,6 +431,15 @@ def test_admin_official_crud_and_image_maintenance(db, tmp_path, monkeypatch):
     listing = library_service.admin_list_items(db, q="官方测试动作")
     assert listing["total"] == 1 and listing["list"][0]["id"] == created["id"]
     assert listing["counts"]["total"] == SEED_COUNT + 1 and listing["counts"]["with_images"] == 1
+    for code, expected in POPULARITY_COUNTS.items():
+        extra = 1 if code == "2_star" else 0
+        filtered = library_service.admin_list_items(db, popularity=code, page_size=50)
+        assert filtered["total"] == expected + extra
+        assert all(it["popularity_code"] == code for it in filtered["list"])
+    assert library_service.admin_list_items(db, popularity="★★ 常见", page_size=1)["total"] == 474
+    with pytest.raises(AppError) as exc:
+        library_service.admin_list_items(db, popularity="bad")
+    assert exc.value.status == 400
     assert all(i["is_official"] for i in library_service.admin_list_items(db, page_size=5)["list"])
 
     # 用户收藏/停用该官方动作，随后管理员改图（旧图不再引用则清理）与删动作（用户状态一并清理）
@@ -768,6 +787,7 @@ def test_templates_navigation_and_static_assets():
     assert 'data-scope="favorites"' in desktop and 'data-scope="mine"' in desktop
     assert 'id="tlDetailFav"' in desktop and 'id="tlDetailToggle"' in desktop
     assert 'id="tlCategory"' in desktop and 'name="category"' in desktop
+    assert 'id="tlPopularity"' in desktop and "主流程度" in desktop
     assert "部位与分类" in desktop
     mobile = (ROOT / "app" / "templates" / "mobile" / "training_library" / "index.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/training_library.css" in mobile
@@ -776,8 +796,10 @@ def test_templates_navigation_and_static_assets():
     assert 'id="tlEquipmentBtn"' in mobile and 'id="tlEquipmentMenu"' in mobile
     assert 'id="tlTabs"' in mobile and 'data-scope="mine"' in mobile and 'id="tlDetailFav"' in mobile
     assert 'id="tlCategory"' in mobile and 'name="category"' in mobile
+    assert 'id="tlPopularity"' in mobile
     js = (ROOT / "app" / "static" / "js" / "training_library.js").read_text(encoding="utf-8")
     assert "tlCategory" in js and "categories" in js
+    assert "tlPopularity" in js and "params.set('popularity'" in js and "starsOnly" in js and "tl-stars" in js
     assert "page_size" in js and "state.pageSize" in js and "refreshLoaded" in js and "tlLoadMore" in js
     assert "equipment_types" in js and "tlEquipmentBtn" in js and "params.append('equipment'" in js
     assert "params.set('scope'" in js and "favorited" in js and "is_official" in js
@@ -794,21 +816,25 @@ def test_templates_navigation_and_static_assets():
     assert 'id="stlImageInput"' in admin_desktop and 'id="stlFormImages"' in admin_desktop
     assert 'id="stlAddBtn"' in admin_desktop and 'id="stlBody"' in admin_desktop
     assert 'id="stlCategory"' in admin_desktop and 'name="category"' in admin_desktop
+    assert 'id="stlPopularity"' in admin_desktop and "主流程度" in admin_desktop
     assert 'id="stlFormPopularity"' in admin_desktop and 'name="popularity"' in admin_desktop
     admin_mobile = (ROOT / "app" / "templates" / "mobile" / "system" / "training_library.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/system_training_library.css" in admin_mobile
     assert "/static/css/" not in admin_mobile
     assert 'id="stlImageInput"' in admin_mobile and 'id="stlTabs"' not in admin_mobile
     assert 'id="stlCategory"' in admin_mobile and 'name="category"' in admin_mobile
+    assert 'id="stlPopularity"' in admin_mobile and "主流程度" in admin_mobile
     assert 'id="stlFormPopularity"' in admin_mobile and 'name="popularity"' in admin_mobile
     admin_js = (ROOT / "app" / "static" / "js" / "system_training_library.js").read_text(encoding="utf-8")
     assert "stlCategory" in admin_js and "categories" in admin_js
-    assert "stlFormPopularity" in admin_js and "popularity_options" in admin_js and "stl-tag-star" in admin_js
+    assert "stlFormPopularity" in admin_js and "popularity_options" in admin_js
+    assert "stlPopularity" in admin_js and "params.set('popularity'" in admin_js
+    assert "starsOnly" in admin_js and "stl-stars" in admin_js and "stl-tag-star" not in admin_js
     assert "/api/system/training-library" in admin_js and "postMultipart" in admin_js
     assert "MAX_IMAGES" in admin_js and "data-img-action" in admin_js
     admin_mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "system_training_library.css").read_text(encoding="utf-8")
-    assert "overflow-x: auto" in admin_mobile_css and "min-width: 560px" in admin_mobile_css
-    assert ".stl-tag-star" in admin_mobile_css
+    assert "overflow-x: auto" in admin_mobile_css and "min-width: 640px" in admin_mobile_css
+    assert ".stl-stars" in admin_mobile_css and ".stl-tag-star" not in admin_mobile_css
     for rel in (
         "app/static/js/training_library.js",
         "app/static/css/pages/training_library.css",
@@ -818,4 +844,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/system_training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v54" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v55" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

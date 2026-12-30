@@ -16,7 +16,7 @@
     items: [],
     counts: { all: 0, favorites: 0, mine: 0, enabled: 0, disabled: 0 },
     options: { body_parts: [], categories: [], movement_patterns: [], popularity_options: [], equipment_types: [] },
-    filters: { q: '', body_part: '', category: '', equipment: [], enabled: '' },
+    filters: { q: '', body_part: '', category: '', popularity: '', equipment: [], enabled: '' },
     editingId: null,
     detailItem: null,
     optionsBuilt: false,
@@ -29,7 +29,7 @@
     loading: false
   };
 
-  var FILTER_KEYS = ['q', 'body_part', 'category', 'equipment', 'enabled'];
+  var FILTER_KEYS = ['q', 'body_part', 'category', 'popularity', 'equipment', 'enabled'];
   var FORM_TEXT_FIELDS = [
     'name', 'alias', 'category', 'body_part', 'movement_pattern',
     'target_muscles', 'equipment', 'steps', 'cues', 'common_mistakes',
@@ -59,11 +59,15 @@
   function buildFilterOptions() {
     var part = $('tlPart');
     var cat = $('tlCategory');
+    var pop = $('tlPopularity');
     if (!part || !cat) return;
     var partHtml = '<option value="">全部部位</option>' + optionsHtml(optionPairs('body_parts_options', 'body_parts'));
     part.innerHTML = partHtml;
     var catHtml = '<option value="">全部分类</option>' + optionsHtml(optionPairs('categories_options', 'categories'));
     cat.innerHTML = catHtml;
+    if (pop) {
+      pop.innerHTML = '<option value="">全部主流程度</option>' + optionsHtml(optionPairs('popularity_options', 'popularity'));
+    }
     var menu = $('tlEquipmentMenu');
     if (menu) {
       menu.innerHTML = '<div class="tl-multi-grid">' + (state.options.equipment_types || []).map(function (v) {
@@ -121,6 +125,7 @@
     $('tlSearch').value = state.filters.q;
     $('tlPart').value = state.filters.body_part;
     $('tlCategory').value = state.filters.category;
+    if ($('tlPopularity')) $('tlPopularity').value = state.filters.popularity;
     var menu = $('tlEquipmentMenu');
     if (menu) {
       Array.prototype.slice.call(menu.querySelectorAll('input[type="checkbox"]')).forEach(function (input) {
@@ -184,9 +189,17 @@
     return '动作库为空，点「新增动作」添加一条。';
   }
 
+  function starsOnly(item) {
+    var code = item.popularity_code || '';
+    if (code === '3_star') return '★★★';
+    if (code === '2_star') return '★★';
+    if (code === '1_star') return '★';
+    var match = String(item.popularity || '').match(/★+/);
+    return match ? match[0] : '';
+  }
+
   function tagsHtml(item) {
     var html = '<span class="tl-tag tl-tag-part">' + esc(item.body_part) + '</span>';
-    if (item.popularity) html += '<span class="tl-tag tl-tag-star">' + esc(item.popularity) + '</span>';
     html += '<span class="tl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="tl-tag tl-tag-plain">' + esc(item.movement_pattern) + '</span>';
     html += item.is_official
@@ -241,6 +254,9 @@
         '<td><div class="tl-name-cell">' + thumbHtml(item, 'tl-thumb') +
           '<div class="tl-name-wrap"><div class="tl-name">' + esc(item.name) + '</div>' +
           (item.alias ? '<div class="tl-alias">' + esc(item.alias) + '</div>' : '') + '</div></div></td>' +
+        '<td class="tl-pop-cell"><span class="tl-stars"' +
+          (item.popularity ? ' title="' + esc(item.popularity) + '"' : '') + '>' +
+          esc(starsOnly(item) || '—') + '</span></td>' +
         '<td><div class="tl-tags">' + tagsHtml(item) + '</div></td>' +
         '<td class="tl-cell-clip" title="' + esc(item.equipment) + '">' + esc(item.equipment || '—') + '</td>' +
         '<td class="tl-cell-clip" title="' + esc(item.target_muscles) + '">' + esc(item.target_muscles || '—') + '</td>' +
@@ -280,7 +296,8 @@
           '</div>' +
           '<div class="tl-item-tools">' + favBtnHtml(item) + switchHtml(item) + '</div>' +
         '</div>' +
-        '<div class="tl-tags">' + tagsHtml(item) + '</div>' +
+        '<div class="tl-tags">' + (item.popularity ? '<span class="tl-tag tl-tag-star">' + esc(starsOnly(item)) + '</span>' : '') +
+        tagsHtml(item) + '</div>' +
         (meta ? '<div class="tl-item-meta">' + meta + '</div>' : '') +
         '<div class="tl-item-actions">' + actions + '</div>' +
       '</article>';
@@ -316,6 +333,7 @@
     if (state.filters.q) params.set('q', state.filters.q);
     if (state.filters.body_part) params.set('body_part', state.filters.body_part);
     if (state.filters.category) params.set('category', state.filters.category);
+    if (state.filters.popularity) params.set('popularity', state.filters.popularity);
     (state.filters.equipment || []).forEach(function (v) { params.append('equipment', v); });
     if (state.filters.enabled !== '') params.set('enabled', state.filters.enabled);
     return params;
@@ -600,12 +618,13 @@
         load();
       }, 260);
     });
-    ['tlPart', 'tlCategory', 'tlStatus'].forEach(function (id) {
+    ['tlPart', 'tlCategory', 'tlPopularity', 'tlStatus'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
         state.filters.body_part = $('tlPart').value;
         state.filters.category = $('tlCategory').value;
+        if ($('tlPopularity')) state.filters.popularity = $('tlPopularity').value;
         state.filters.enabled = $('tlStatus').value;
         load();
       });
@@ -645,7 +664,7 @@
       });
     }
     $('tlReset').addEventListener('click', function () {
-      state.filters = { q: '', body_part: '', category: '', equipment: [], enabled: '' };
+      state.filters = { q: '', body_part: '', category: '', popularity: '', equipment: [], enabled: '' };
       clearTimeout(state.searchTimer);
       setEquipmentMenuOpen(false);
       syncFilterControls();

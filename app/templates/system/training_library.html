@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}官方动作库 · 系统设置 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/system_training_library.css?v=20261251a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/system_training_library.css?v=20261252a">{% endblock %}
 {% block content %}
 <div id="stlApp" class="stl-page" data-view="desktop">
   <div class="page-head stl-head">
@@ -17,6 +17,7 @@
     <input class="input stl-search" id="stlSearch" placeholder="搜索动作名、别名、肌群或器械" maxlength="80" autocomplete="off" aria-label="搜索官方动作">
     <select class="select" id="stlPart" aria-label="按部位筛选"></select>
     <select class="select" id="stlCategory" aria-label="按分类筛选"></select>
+    <select class="select" id="stlPopularity" aria-label="按主流程度筛选"></select>
     <button type="button" class="btn btn-sm" id="stlReset">重置</button>
   </div>
 
@@ -27,9 +28,10 @@
           <tr>
             <th style="width:76px">图片</th>
             <th style="width:24%">动作</th>
-            <th style="width:20%">部位与分类</th>
-            <th class="stl-col-extra" style="width:15%">器械</th>
-            <th class="stl-col-extra" style="width:18%">目标肌群</th>
+            <th style="width:96px">主流程度</th>
+            <th style="width:18%">部位与分类</th>
+            <th class="stl-col-extra" style="width:14%">器械</th>
+            <th class="stl-col-extra" style="width:16%">目标肌群</th>
             <th style="width:174px">操作</th>
           </tr>
         </thead>
@@ -142,5 +144,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/system_training_library.js?v=20261251a"></script>
+<script src="/static/js/system_training_library.js?v=20261252a"></script>
 {% endblock %}

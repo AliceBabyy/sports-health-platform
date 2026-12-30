@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261251a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/training_library.css?v=20261252a">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page" data-view="desktop">
   <div class="page-head tl-head">
@@ -23,6 +23,7 @@
     <input class="input tl-search" id="tlSearch" placeholder="搜索动作名、别名、肌群或器械" maxlength="80" autocomplete="off" aria-label="搜索动作">
     <select class="select" id="tlPart" aria-label="按部位筛选"></select>
     <select class="select" id="tlCategory" aria-label="按分类筛选"></select>
+    <select class="select" id="tlPopularity" aria-label="按主流程度筛选"></select>
     <div class="tl-multi" id="tlEquipment">
       <button type="button" class="tl-multi-btn" id="tlEquipmentBtn" aria-haspopup="true" aria-expanded="false" aria-controls="tlEquipmentMenu" aria-label="按器械类型筛选">全部器械</button>
       <div class="tl-multi-menu" id="tlEquipmentMenu" role="group" aria-label="器械类型多选" hidden></div>
@@ -40,10 +41,11 @@
       <table class="tbl tl-table">
         <thead>
           <tr>
-            <th style="width:24%">动作</th>
-            <th style="width:18%">部位与分类</th>
-            <th style="width:13%">器械</th>
-            <th style="width:18%">目标肌群</th>
+            <th style="width:22%">动作</th>
+            <th style="width:88px">主流程度</th>
+            <th style="width:16%">部位与分类</th>
+            <th style="width:12%">器械</th>
+            <th style="width:16%">目标肌群</th>
             <th style="width:68px">启用</th>
             <th style="width:58px">收藏</th>
             <th style="width:174px">操作</th>
@@ -149,5 +151,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261251a"></script>
+<script src="/static/js/training_library.js?v=20261252a"></script>
 {% endblock %}

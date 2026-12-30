@@ -34,6 +34,8 @@
   gap: 6px;
 }
 
+.tl-filter-row #tlPopularity { grid-column: 1 / -1; }
+
 .tl-filter-row .select {
   width: 100%;
   min-width: 0;
@@ -263,6 +265,7 @@
 .tl-tag-star {
   background: var(--tag-average-bg);
   color: var(--tag-average-fg);
+  letter-spacing: 1px;
 }
 
 .tl-tag-plain {

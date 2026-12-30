@@ -182,6 +182,16 @@
   color: var(--tag-average-fg);
 }
 
+.tl-pop-cell { white-space: nowrap; }
+.tl-stars {
+  display: inline-block;
+  color: var(--tag-average-fg);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
 .tl-tag-plain {
   background: transparent;
   color: var(--color-text-secondary);

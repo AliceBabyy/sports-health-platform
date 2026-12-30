@@ -28,7 +28,7 @@
 
 .stl-filter-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -49,7 +49,7 @@
 
 .stl-table {
   width: 100%;
-  min-width: 560px;
+  min-width: 640px;
 }
 
 .stl-table th, .stl-table td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
@@ -92,9 +92,17 @@
 }
 
 .stl-tag-part { background: var(--color-accent-soft); color: var(--color-accent-strong); }
-.stl-tag-star { background: var(--tag-average-bg); color: var(--tag-average-fg); }
 .stl-tag-plain { background: transparent; color: var(--color-text-secondary); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
 .stl-tag-img { background: var(--tag-good-bg); color: var(--tag-good-fg); }
+.stl-pop-cell { white-space: nowrap; }
+.stl-stars {
+  display: inline-block;
+  color: var(--tag-average-fg);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
 
 .stl-actions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .stl-actions .btn { min-height: 34px; padding: 4px 7px; font-size: 12px; }

@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}健身动作库 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261251a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/training_library.css?v=20261252a">{% endblock %}
 {% block content %}
 <div id="tlApp" class="tl-page tl-mobile-page" data-view="mobile">
   <div class="page-head tl-head">
@@ -26,6 +26,7 @@
     <div class="tl-filter-row">
       <select class="select" id="tlPart" aria-label="按部位筛选"></select>
       <select class="select" id="tlCategory" aria-label="按分类筛选"></select>
+      <select class="select" id="tlPopularity" aria-label="按主流程度筛选"></select>
       <div class="tl-multi" id="tlEquipment">
         <button type="button" class="tl-multi-btn" id="tlEquipmentBtn" aria-haspopup="true" aria-expanded="false" aria-controls="tlEquipmentMenu" aria-label="按器械类型筛选">全部器械</button>
         <div class="tl-multi-menu" id="tlEquipmentMenu" role="group" aria-label="器械类型多选" hidden></div>
@@ -139,5 +140,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/training_library.js?v=20261251a"></script>
+<script src="/static/js/training_library.js?v=20261252a"></script>
 {% endblock %}

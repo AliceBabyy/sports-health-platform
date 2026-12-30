@@ -309,6 +309,7 @@ def _apply_common_filters(
     body_part: str = "",
     category: str = "",
     movement_pattern: str = "",
+    popularity: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
 ) -> Query:
     keyword = (q or "").strip()
@@ -343,6 +344,15 @@ def _apply_common_filters(
         if not code:
             raise AppError(400, "动作模式筛选不合法")
         query = query.filter(TrainingLibraryItem.movement_pattern == code)
+    popularity = (popularity or "").strip()
+    if popularity:
+        code = dict_service.resolve_code(db, "training.popularity", popularity, allow_disabled=True)
+        if not code:
+            raise AppError(400, "主流程度筛选不合法")
+        query = query.filter(
+            TrainingLibraryItem.owner_user_id.is_(None),
+            TrainingLibraryItem.popularity == code,
+        )
     equipment_values = _normalize_equipment_filters(equipment)
     if equipment_values:
         aliases: list[str] = []
@@ -388,6 +398,7 @@ def list_items(
     body_part: str = "",
     category: str = "",
     movement_pattern: str = "",
+    popularity: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
     enabled: bool | None = None,
     page: int = 1,
@@ -415,6 +426,7 @@ def list_items(
         body_part=body_part,
         category=category,
         movement_pattern=movement_pattern,
+        popularity=popularity,
         equipment=equipment,
     )
     if enabled is not None:
@@ -602,6 +614,7 @@ def admin_list_items(
     body_part: str = "",
     category: str = "",
     movement_pattern: str = "",
+    popularity: str = "",
     equipment: str | list[str] | tuple[str, ...] | None = "",
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
@@ -616,6 +629,7 @@ def admin_list_items(
         body_part=body_part,
         category=category,
         movement_pattern=movement_pattern,
+        popularity=popularity,
         equipment=equipment,
     )
     total = query.count()

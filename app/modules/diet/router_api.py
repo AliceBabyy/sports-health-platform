@@ -1,4 +1,4 @@
-"""饮食管理 API 路由（/api/diet）：食物搜索/浏览、自定义食物、饮食记录、当日汇总、每日目标。"""
+"""饮食管理 API 路由（/api/diet）：食物搜索/浏览、自定义食物、饮食记录、当日汇总、目标设定。"""
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
@@ -233,11 +233,12 @@ def delete_supplement(
 
 @router.get("/goal")
 def get_goal(
+    target_date: date | None = Query(None, alias="date"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """读取每日目标：已保存结构、当前生效标准与当前生效四项数值。"""
-    return service.goal_info(db, user)
+    """读取目标设定：已保存结构、指定日期生效标准与生效四项数值。"""
+    return service.goal_info(db, user, target_date or date.today())
 
 
 @router.get("/goal/ai/context")
@@ -245,7 +246,7 @@ def get_goal_ai_context(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """AI 推荐前置数据：基础资料、缺失项与近 30 天运动记录统计（只读，不保存）。"""
+    """智能/AI 推荐前置数据：基础资料、缺失项与近 30 天运动记录统计（只读，不保存）。"""
     return service.goal_ai_context(db, user)
 
 
@@ -255,7 +256,7 @@ def preview_goal_ai(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """计算 AI 推荐目标并返回完整预览（BMR/PAL/TDEE/训练日与休息日目标/调整说明），不落库。"""
+    """计算推荐目标并返回完整预览（llm_enhance=false 为纯规则智能推荐），不落库。"""
     return service.preview_goal_ai(db, user, payload)
 
 
@@ -265,7 +266,7 @@ def apply_goal_ai(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """重新计算校验并保存 AI 推荐目标（默认当前生效标准为休息日）。"""
+    """重新计算校验并保存推荐目标；有拆分时写入默认生效标准（默认休息日）。"""
     return service.apply_goal_ai(db, user, payload)
 
 
@@ -275,7 +276,7 @@ def update_day_type(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """切换当前生效标准（训练日/休息日），只更新 day_type 字段。"""
+    """设置某日期生效标准（训练日/休息日），写入 diet_day_types。"""
     return service.set_day_type(db, user, payload)
 
 
@@ -285,5 +286,5 @@ def save_goal(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """保存每日目标（手动填写热量、蛋白质、脂肪与碳水四项）。"""
+    """保存目标设定（手动填写热量、蛋白质、脂肪与碳水四项）。"""
     return service.save_goal(db, user, payload)

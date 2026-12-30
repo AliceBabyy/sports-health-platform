@@ -12,7 +12,13 @@
 .diet-date-nav { display: flex; align-items: center; gap: 4px; }
 .diet-date-label { margin-top: 4px; font-size: 13px; color: var(--muted); }
 
-.diet-summary { padding: 22px 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.diet-summary { position: relative; padding: 22px 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.diet-summary.has-day-switch { padding-top: 48px; }
+/* 热量统计卡片：按日期切换训练日/休息日（桌面端右上角） */
+.diet-day-switch { position: absolute; top: 12px; right: 18px; display: inline-flex; padding: 3px; border-radius: 999px; background: var(--bg-section); border: 1px solid var(--line-soft); gap: 2px; z-index: 1; }
+.diet-day-btn { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; padding: 5px 13px; border-radius: 999px; cursor: pointer; min-height: 28px; }
+.diet-day-btn.is-active { background: #fff; color: var(--mint-deep, #0f766e); font-weight: 600; box-shadow: 0 1px 4px rgba(27, 36, 52, 0.10); }
+.diet-day-btn:disabled { opacity: .6; cursor: default; }
 .diet-summary-main { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; }
 .diet-kcal { min-width: 188px; display: flex; flex-direction: column; align-items: center; }
 .diet-ring-wrap { position: relative; width: 148px; height: 148px; display: flex; align-items: center; justify-content: center; }
@@ -181,10 +187,11 @@
   .diet-goal-ai-target .diet-goal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 4px; }
 }
 
-/* 每日目标：当前目标 → 手动填写四项 */
+/* 目标设定：当前目标 → 选择设置方式 → 手动 / 智能推荐 / AI 推荐 */
 .diet-goal-step { padding: 4px 20px 18px; overflow-y: auto; min-height: 0; }
 .diet-goal-step[hidden], .diet-goal-form[hidden] { display: none !important; }
 .diet-goal-step .modal-actions { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 8px; }
+.diet-goal-step .modal-actions .btn-primary { min-width: 120px; }
 .diet-goal-current-card { padding: 16px 16px 14px; border-radius: 14px; background: linear-gradient(150deg, #eefaf5 0%, #fbfdfc 72%); border: 1px solid #dcf0e7; }
 .diet-goal-current-card.is-empty { background: var(--bg-section); border-color: var(--line-soft); }
 .diet-goal-current-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -198,17 +205,14 @@
 .diet-goal-current-card .diet-goal-grid strong { font-size: 22px; }
 .diet-goal-current-empty-title { font-size: 15px; font-weight: 600; color: var(--ink); }
 .diet-goal-current-empty-desc { margin-top: 6px; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
-.diet-goal-reset-hint { margin-top:12px; text-align: center; font-size: 12px; color: var(--muted); }
 
-/* 每日目标：AI 推荐流程与训练日/休息日切换 */
-.diet-goal-day-switch { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--bg-section); border: 1px solid var(--line-soft); gap: 2px; margin-bottom: 6px; }
-.diet-goal-day-btn { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; padding: 5px 14px; border-radius: 999px; cursor: pointer; min-height: 28px; }
-.diet-goal-day-btn.is-active { background: #fff; color: var(--mint-deep, #0f766e); font-weight: 600; box-shadow: 0 1px 4px rgba(27, 36, 52, 0.10); }
-.diet-goal-day-btn:disabled { opacity: .6; cursor: default; }
-.diet-goal-day-hint { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+/* 目标设定：智能/AI 推荐流程 */
+.diet-goal-day-label { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
 .diet-goal-other { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
 .diet-goal-meta { margin-top: 8px; padding-top: 8px; border-top: 1px solid #dcf0e7; font-size: 11.5px; color: var(--muted); }
 
+.diet-goal-method-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.diet-goal-method-btn { width: 100%; }
 .diet-goal-ai-form { display: flex; flex-direction: column; gap: 12px; }
 .diet-goal-ai-title { font-size: 16px; font-weight: 600; color: var(--ink); margin: 2px 0 6px; }
 .diet-goal-ai-desc { font-size: 12.5px; line-height: 1.65; color: var(--muted); margin-bottom: 4px; }
@@ -217,7 +221,7 @@
 .diet-goal-ai-bmi strong { color: var(--ink); font-weight: 600; }
 .diet-goal-ai-bmi.is-low { background: #fff7e6; color: #8a5b12; }
 .diet-goal-ai-bmi.is-low strong { color: #8a5b12; }
-.diet-goal-ai-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 4px; }
+.diet-goal-ai-options { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 8px 0 4px; }
 .diet-goal-ai-option { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; text-align: left; color: var(--text); transition: border-color .12s, background .12s; }
 .diet-goal-ai-option:hover:not(:disabled) { border-color: var(--mint); }
 .diet-goal-ai-option.is-active { border-color: var(--mint); background: var(--mint-soft); }
@@ -230,6 +234,21 @@
 .diet-goal-ai-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .diet-goal-ai-actions .btn { min-width: 74px; }
 .diet-goal-ai-card { padding: 12px 14px; border-radius: 12px; background: var(--bg-section); border: 1px solid var(--line-soft); margin: 8px 0; }
+.diet-goal-ai-bmr-card { padding: 8px 12px; margin: 6px 0 10px; }
+.diet-goal-ai-bmr-card .diet-goal-ai-card-row strong { font-size: 18px; }
+.diet-goal-ai-bmr-card .diet-goal-ai-card-sub { margin-top: 2px; font-size: 11px; line-height: 1.45; }
+.diet-goal-ai-detect-card { display: flex; flex-direction: column; margin: 8px 0; padding: 2px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-section); }
+.diet-goal-ai-detect-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
+.diet-goal-ai-detect-row:last-child { border-bottom: 0; }
+.diet-goal-ai-detect-row strong { font-size: 12.5px; font-weight: 600; color: var(--ink); text-align: right; }
+.diet-goal-ai-detect-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.diet-goal-ai-detect-actions .btn { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; }
+.diet-goal-ai-default { margin: 12px 0 10px; }
+.diet-goal-ai-default .diet-goal-ai-subtitle { margin-top: 0; }
+.diet-goal-ai-default-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.diet-goal-ai-default-btn { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 12px; padding: 10px 8px; font-size: 13px; cursor: pointer; }
+.diet-goal-ai-default-btn.is-active { border-color: var(--mint); background: var(--mint-soft); color: var(--mint-deep, #0f766e); font-weight: 600; }
+.diet-goal-ai-overview { margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--bg-section); border: 1px solid var(--line-soft); }
 .diet-goal-ai-card-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .diet-goal-ai-card-row strong { font-size: 20px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .diet-goal-ai-card-row strong em { font-style: normal; font-size: 11px; font-weight: 400; color: var(--muted); }

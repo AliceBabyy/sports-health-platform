@@ -1,6 +1,6 @@
 {% extends "mobile/base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261229b">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet.css?v=20261230a">{% endblock %}
 {% block content %}
 {% set appetite_prompt = (quick_state_prompts or {}).get('appetite') %}
 <div id="dietApp" class="diet-page diet-mobile-page" data-view="mobile">
@@ -13,7 +13,7 @@
           <span>食欲状况</span>
           {% if appetite_prompt %}<span class="quick-state-dot" aria-hidden="true"></span>{% endif %}
         </button>
-        <button type="button" class="btn btn-sm" id="dietGoalBtn">每日目标</button>
+        <button type="button" class="btn btn-sm" id="dietGoalBtn">目标设定</button>
         <button type="button" class="btn btn-sm btn-primary" id="dietAddBtn">＋ 记录</button>
       </div>
     </div>
@@ -29,6 +29,7 @@
   </div>
 
   <section class="diet-summary" aria-label="当日摄入汇总">
+    <div class="diet-day-switch" id="dietDaySwitch" role="group" aria-label="本日目标标准" hidden></div>
     <div class="diet-summary-main">
       <div class="diet-kcal" id="dietKcalRing">
         <div class="diet-ring-wrap">
@@ -191,17 +192,14 @@
 <div class="modal-mask" id="dietGoalModal">
   <div class="modal diet-modal diet-goal-modal" role="dialog" aria-modal="true" aria-labelledby="dietGoalTitle">
     <div class="diet-modal-head">
-      <div class="modal-title" id="dietGoalTitle">每日目标</div>
+      <div class="modal-title" id="dietGoalTitle">目标设定</div>
       <button type="button" class="diet-x" id="dietGoalClose" aria-label="关闭">×</button>
     </div>
 
     <div class="diet-goal-step" id="dietGoalStepCurrent">
       <div id="dietGoalCurrent"></div>
-      <div class="diet-goal-reset-hint">想换一个目标吗？可以选择 AI 推荐或手动设置。</div>
       <div class="modal-actions">
-        <button type="button" class="btn" id="dietGoalCancel">关闭</button>
-        <button type="button" class="btn" id="dietGoalManualStart">手动设置</button>
-        <button type="button" class="btn btn-primary" id="dietGoalAiStart">AI 推荐</button>
+        <button type="button" class="btn btn-primary" id="dietGoalReset">重新设置</button>
       </div>
     </div>
 
@@ -309,6 +307,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261229b"></script>
+<script src="/static/js/diet.js?v=20261230a"></script>
 <script src="/static/mobile/js/quick-state.js?v=20261226c"></script>
 {% endblock %}

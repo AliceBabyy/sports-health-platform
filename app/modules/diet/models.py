@@ -1,4 +1,4 @@
-"""饮食管理模块 8 表模型。
+"""饮食管理模块 10 表模型。
 
 表名统一 diet_ 前缀：
 - diet_foods_library        食物库（owner_user_id 为空 = 官方/系统食物，非空 = 用户自定义食物）
@@ -6,7 +6,8 @@
 - diet_food_portions        常用份量（如 1 碗 = 150g）
 - diet_food_favorites       用户收藏的官方/系统食物
 - diet_records              饮食记录（营养值写入时快照）
-- diet_goals                每日目标（auto 自动推荐 / manual 手动设置）
+- diet_goals                目标设定（auto 智能/AI 推荐 / manual 手动设置；含训练日、休息日两套目标与默认生效标准）
+- diet_day_types            按日期记录当天生效标准（训练日 / 休息日；未指定的日期使用 diet_goals.day_type）
 - diet_supplements_library  常用营养素 / 补剂预置目录
 - diet_supplement_favorites 用户收藏的常用营养素 / 补剂
 - diet_supplement_records   每日营养素 / 补剂记录（纯剂量，不参与热量统计）
@@ -176,11 +177,12 @@ class DietRecord(Base):
 
 
 class DietGoal(Base):
-    """饮食每日目标。
+    """饮食目标设定。
 
     - 手动模式（manual）：四项目标直接保存在 target_kcal/protein_g/fat_g/carb_g。
-    - AI 推荐模式（auto）：target_* 为训练日目标（无拆分时为单套目标），
-      rest_* 为休息日目标（为空表示不区分训练日/休息日）；day_type 记录当前生效标准。
+    - 自动模式（auto）：智能推荐（规则计算）或 AI 推荐（规则 + LLM 微调 PAL）；
+      target_* 为训练日目标（无拆分时为单套目标），rest_* 为休息日目标
+      （为空表示不区分训练日/休息日）；day_type 为未单独指定日期时的默认生效标准。
     """
 
     __tablename__ = "diet_goals"
@@ -201,7 +203,7 @@ class DietGoal(Base):
             "mode = 'auto' OR (target_kcal IS NOT NULL AND protein_g IS NOT NULL AND fat_g IS NOT NULL AND carb_g IS NOT NULL)",
             name="ck_diet_goals_manual",
         ),
-        {"comment": "饮食每日目标"},
+        {"comment": "饮食目标设定"},
     )
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, comment="用户 PK/FK")
@@ -216,11 +218,26 @@ class DietGoal(Base):
     rest_protein_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标蛋白质 g")
     rest_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标脂肪 g")
     rest_carb_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 1), nullable=True, comment="休息日目标碳水 g")
-    day_type: Mapped[str] = mapped_column(String(8), nullable=False, default="rest", server_default="rest", comment="当前生效标准：training 训练日 / rest 休息日")
-    goal_subtype: Mapped[str | None] = mapped_column(String(16), nullable=True, comment="AI 目标档位：mild_lose/standard_lose/maintain/gain")
+    day_type: Mapped[str] = mapped_column(String(8), nullable=False, default="rest", server_default="rest", comment="默认生效标准：training 训练日 / rest 休息日（未单独指定日期的默认值）")
+    goal_subtype: Mapped[str | None] = mapped_column(String(16), nullable=True, comment="推荐目标档位：mild_lose/standard_lose/maintain/gain")
     pal: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True, comment="推荐使用的活动系数")
-    meta: Mapped[dict | None] = mapped_column(JsonType, nullable=True, comment="AI 推荐快照（BMR/TDEE/统计/兜底标记等）")
+    meta: Mapped[dict | None] = mapped_column(JsonType, nullable=True, comment="推荐快照（BMR/TDEE/统计/兜底标记等）")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
+
+
+class DietDayType(Base):
+    """饮食每日生效标准：按日期记录当天使用训练日还是休息日标准。"""
+
+    __tablename__ = "diet_day_types"
+    __table_args__ = (
+        CheckConstraint("day_type IN ('training', 'rest')", name="ck_diet_day_types_day_type"),
+        {"comment": "饮食每日生效标准（按日期覆盖默认标准）"},
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, comment="用户 PK/FK")
+    target_date: Mapped[date] = mapped_column(Date, primary_key=True, comment="日期")
+    day_type: Mapped[str] = mapped_column(String(8), nullable=False, default="rest", server_default="rest", comment="当天生效标准：training 训练日 / rest 休息日")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")
 
 

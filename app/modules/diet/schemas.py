@@ -170,7 +170,7 @@ class DietFoodCustomUpdate(BaseModel):
 
 
 class DietGoalUpdate(BaseModel):
-    """每日目标保存（手动填写四项，缺项由服务层返回 400）。"""
+    """目标设定保存（手动填写四项，缺项由服务层返回 400）。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -181,7 +181,7 @@ class DietGoalUpdate(BaseModel):
 
 
 class DietGoalAiRequest(BaseModel):
-    """每日目标 AI 推荐：preview 与 apply 共用入参（严格校验，拒绝多余字段）。"""
+    """目标设定智能推荐 / AI 推荐：preview 与 apply 共用入参（严格校验，拒绝多余字段）。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -197,16 +197,18 @@ class DietGoalAiRequest(BaseModel):
     strength_min: float = Field(default=0, ge=0, le=600)
     aerobic_freq: float = Field(default=0, ge=0, le=14)
     aerobic_min: float = Field(default=0, ge=0, le=600)
-    training_days: int | None = Field(default=None, ge=1, le=7)
+    training_days: float | None = Field(default=None, ge=1, le=7)
     llm_enhance: bool = True
     accepted_pal: float | None = Field(default=None, ge=1.15, le=1.9)
+    default_day_type: Literal["training", "rest"] | None = None
 
 
 class DietDayTypeUpdate(BaseModel):
-    """切换当前生效的每日目标标准：训练日 / 休息日（只更新一个字段）。"""
+    """切换某一天生效的目标标准：训练日 / 休息日（按日期保存到 diet_day_types）。"""
 
     model_config = ConfigDict(extra="forbid")
 
+    date: date
     day_type: Literal["training", "rest"]
 
 

@@ -198,17 +198,17 @@ def activity_stats(db: Session, user_id: int, today: date | None = None) -> dict
     all_dates = s_dates | a_dates
 
     def group(durations: list[float], count: int, dates: set[date]) -> dict:
-        avg_min = round_half_up(sum(durations) / len(durations), 0) if durations else 0
+        avg_min = round_half_up(sum(durations) / len(durations), 1) if durations else 0.0
         return {
             "freq": round_half_up(count / weeks, 1) if count else 0.0,
-            "minutes": int(avg_min),
+            "minutes": avg_min,
             "record_count": count,
             "date_count": len(dates),
             "duration_count": len(durations),
         }
 
-    training_days = int(round_half_up(len(all_dates) / weeks, 0)) if all_dates else 0
-    training_days = max(0, min(7, training_days))
+    training_days = round_half_up(len(all_dates) / weeks, 1) if all_dates else 0.0
+    training_days = max(0.0, min(7.0, training_days))
     return {
         "window_start": window_start.isoformat(),
         "window_end": today.isoformat(),
@@ -356,7 +356,7 @@ def _pal_input_text(
     def pair(freq: float, minutes: float) -> str:
         if freq <= 0:
             return "无"
-        return f"每周 {round_half_up(freq, 1):g} 次，每次约 {round_half_up(minutes, 0):g} 分钟"
+        return f"每周 {round_half_up(freq, 1):g} 次，每次约 {round_half_up(minutes, 1):g} 分钟"
 
     lines = [
         "用户运动信息：",
@@ -625,8 +625,16 @@ def compute_recommendation(data: dict) -> dict:
         training_days = data.get("training_days")
         if training_days is None:
             derived = strength_freq + aerobic_freq
-            training_days = int(round_half_up(derived, 0)) if derived > 0 else 1
-        training_days = max(1, min(7, int(training_days)))
+            training_days = round_half_up(derived, 1) if derived > 0 else 1.0
+        else:
+            try:
+                training_days = float(training_days)
+            except (TypeError, ValueError) as exc:
+                raise GoalInputError("每周训练天数需在 1~7 之间") from exc
+            if not (1.0 <= training_days <= 7.0):
+                raise GoalInputError("每周训练天数需在 1~7 之间")
+            training_days = round_half_up(training_days, 1)
+        training_days = max(1.0, min(7.0, training_days))
         split = True
     else:
         training_days = 0
@@ -663,6 +671,7 @@ def compute_recommendation(data: dict) -> dict:
         weekly_avg = float(training["target_kcal"])
 
     meta = {
+        "recommend_mode": "ai" if data.get("llm_enhance") else "smart",
         "bmr": bmr_info["bmr_kcal"],
         "bmr_formula": bmr_info["bmr_formula"],
         "tdee": tdee_rounded,
@@ -691,6 +700,7 @@ def compute_recommendation(data: dict) -> dict:
         "goal_type": goal_type,
         "goal_type_label": GOAL_TYPE_LABELS[goal_type],
         "goal_subtype": goal_type,
+        "recommend_mode": "ai" if data.get("llm_enhance") else "smart",
         "gender": gender,
         "age": age,
         "height_cm": round_half_up(height, 1),

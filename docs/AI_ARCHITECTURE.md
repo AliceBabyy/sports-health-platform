@@ -42,7 +42,7 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 | `report.monthly` | AI 月报 | `text` + `structured_output` |
 | `advice.daily` | 每日训练建议 | `text` + `structured_output` |
 | `diet.food_ai` | 饮食自定义食物 / 官方食物库「问问 AI」估算 | `text` + `structured_output` |
-| `diet.goal_pal` | 饮食每日目标 AI 推荐中对活动系数 PAL 的 ±0.10 以内微调 | `text` + `structured_output` |
+| `diet.goal_pal` | 饮食目标设定 AI 推荐中对活动系数 PAL 的 ±0.10 以内微调（智能推荐不调用） | `text` + `structured_output` |
 | `embed.notes` | 随记整篇语义检索 | `embedding` |
 | `embed.note_chunks` | 随记块级检索（未配置回落 `embed.notes`） | `embedding` |
 
@@ -468,13 +468,13 @@ AI 能力复用现有业务 service 和统计口径，不重复实现业务计�
 
 ## 九补、饮食每日目标 AI 推荐（V3.18）
 
-- 定位：饮食页「每日目标 → AI 智能推荐」的确定性算法（BMR/PAL 规则/TDEE/热量/三大营养素）由 `app/modules/diet/goal_config.py` 与 `goal_ai.py` 完成，AI 只承担**可选**的活动系数（PAL）微调，不计算热量、不做推荐决策、不写库；LLM 输入全部来自用户填写或后端 30 天统计的确定性结果。
+- 定位：饮食页「目标设定」的智能推荐 / AI 推荐共用同一套确定性算法（BMR/PAL 规则/TDEE/热量/三大营养素）由 `app/modules/diet/goal_config.py` 与 `goal_ai.py` 完成；**智能推荐** = `llm_enhance=false`，只跑规则兜底、不调用任何 LLM；**AI 推荐** = `llm_enhance=true`，AI 只承担**可选**的活动系数（PAL）微调，不计算热量、不做推荐决策、不写库；LLM 输入全部来自用户填写或后端 30 天统计的确定性结果。结果顶层与 `meta` 带 `recommend_mode`（`smart`/`ai`）供前端与落库快照区分来源。
 - 触发条件：仅当 `llm_enhance=true`、运动习惯 `exercise_mode != "D"` 且未传 `accepted_pal` 时调用一次；`D`（不运动）与手动设置模式完全不调用模型。`accepted_pal` 是前端在 `pal_fallback` 时用户点「重试 AI 估算」/回传已接受值的路径：合法（1.15~1.90、0.05 倍数）且与规则值偏差 ≤0.10 时直接复用，不再调 LLM。
 - 模型与提示词：功能键 `diet.goal_pal`（`text` + `structured_output`，迁移 `20261245_diet_goal_pal_ai_route.sql` 从 `import.text` 复制默认模型别名与参数、超时 20 秒，可在 `/system/ai` 独立调整；当前 `FEATURES` 共 11 个键）；提示词 `diet_goal_pal.v1`（`app/ai/prompts/diet_goal_pal_v1.txt`，无模板变量，规则表与后端代码逐行一致，用户信息经 `input_text` 传入），只要求输出 `{pal, reason}`（`PalAiOut`，`extra=forbid`）。调用固定 `invoke_structured(feature="diet.goal_pal", prompt_id="diet_goal_pal.v1", variables={}, timeout=20)`，不进入 Agent 工具清单、不写会话、不落库用户数据。
-- 输入信息：日均步数（未填标默认估算）、运动习惯 A 有氧 / B 无氧 / C 都有 / D 无、按模式给出的力量/有氧每周次数与每次分钟数、规则算法明细（步数基准 + 力量加成 + 有氧加成）与规则参考 PAL。
+- 输入信息：日均步数（未填标默认估算）、运动习惯 A 有氧 / B 无氧 / C 都有 / D 无、按模式给出的力量/有氧每周次数与每次分钟数（统计值与 `training_days` 可保留 1 位小数）、规则算法明细（步数基准 + 力量加成 + 有氧加成）与规则参考 PAL。
 - 输出校验与兜底：`try_llm_pal` 对每次调用校验 `pal` 为有限数、1.15~1.90、0.05 倍数、与规则参考值绝对偏差 ≤0.10；失败（非结构化/越界/非 0.05 倍数/超偏差/调用异常）重试 1 次，仍失败则回退规则值并置 `pal_fallback=true`、`pal_reason` 写明原因；未配置路由（`ModelConfigurationError`）直接回退规则值并提示未配置，不重试。`pal_source` 取 `llm`（接受值与规则值不同）或 `rule`；`pal_rule`/`pal_detail`/`pal_llm_attempted`/`pal_llm_reason` 等完整写入 `meta` 快照与预览响应，前端展示来源标签与兜底重试入口。
-- 接口与边界：`POST /api/diet/goal/ai/preview` 只计算不落库（LLM 例外），`POST /api/diet/goal/ai/apply` 由后端重新计算并校验后落库（`diet_goals` 的 `mode=auto`、`goal_subtype`、训练日/休息日两套或单套目标、`pal`、`meta`，`day_type=rest`），`PUT /api/diet/goal` 手动保存清空 AI 扩展字段；确定性校验错误（基础资料缺失/越界、BMI<18.5 减脂、宏量下限不可行）在 service 转 400，与模型可用性解耦——模型未配置或异常时推荐流程仍可正常落到规则值完成。
-- 测试：`tests/test_diet.py` 覆盖 `diet.goal_pal` 功能键/提示词注册、迁移 SQL、合法微调接受、越界/非 0.05 倍数/异常回退、未配置路由立即回退、重试一次、接受值复用不调 LLM、D 模式不调 LLM、预览不落库、应用落库与 `day_type` 切换。
+- 接口与边界：`POST /api/diet/goal/ai/preview` 只计算不落库（`llm_enhance=false` 智能推荐纯规则，`true` AI 推荐），`POST /api/diet/goal/ai/apply` 由后端重新计算并校验后落库（`diet_goals` 的 `mode=auto`、`goal_subtype`、训练日/休息日两套或单套目标、`pal`、`meta`（含 `recommend_mode`）、`day_type = default_day_type or "rest"` 作为默认生效标准，并清空 `diet_day_types` 历史按日覆盖），`PUT /api/diet/goal` 手动保存清空推荐扩展字段与 `diet_day_types`；确定性校验错误（基础资料缺失/越界、BMI<18.5 减脂、宏量下限不可行）在 service 转 400，与模型可用性解耦——模型未配置或异常时 AI 推荐流程仍可回退规则值完成，智能推荐则不依赖模型。
+- 测试：`tests/test_diet.py` 覆盖 `diet.goal_pal` 功能键/提示词注册、迁移 SQL（含 `20261246_diet_day_types.sql`）、合法微调接受、越界/非 0.05 倍数/异常回退、未配置路由立即回退、重试一次、接受值复用不调 LLM、D 模式不调 LLM、智能推荐 `recommend_mode=smart` 不调 LLM、预览不落库、应用落库与默认生效标准、按日期切换训练日/休息日互不影响、`training_days` 1 位小数。
 
 ## 十、AI 开发契约
 

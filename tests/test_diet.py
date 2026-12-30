@@ -19,6 +19,7 @@ from app.modules.body.models import BodyBasicRecord
 from app.modules.dance.models import DanceRecord
 from app.modules.diet import ai_food, goal_ai, importer, search, service, supplements
 from app.modules.diet.models import (
+    DietDayType,
     DietFoodAlias,
     DietFoodFavorite,
     DietFoodPortion,
@@ -439,14 +440,16 @@ def test_records_daily_summary_and_goal(db, seeded):
     assert summary["intake"]["energy_kcal"] == 342.0 and summary["intake"]["protein_g"] == 50.0
     assert summary["intake"]["fiber_g"] == 3.4  # 1.7*2 + 0.0
 
-    # 每日目标未设置：无生效目标、汇总不返回剩余额度
-    goal = service.goal_info(db, male)
+    # 目标设定未设置：无生效目标、汇总不返回剩余额度
+    goal = service.goal_info(db, male, day)
     assert goal == {
         "saved": None,
         "effective": None,
         "is_split": False,
         "day_type": None,
+        "default_day_type": None,
         "current_target": None,
+        "date": "2026-12-23",
     }
     assert summary["remaining"] is None
 
@@ -475,6 +478,7 @@ def test_records_daily_summary_and_goal(db, seeded):
     }
     assert saved["effective"] == saved["current_target"] == saved["saved"]["training"]
     assert saved["is_split"] is False and saved["day_type"] is None
+    assert saved["default_day_type"] is None and saved["date"] == date.today().isoformat()
     summary2 = service.daily_summary(db, male, day)
     assert summary2["remaining"]["energy_kcal"] == 1458.0 and summary2["remaining"]["fat_g"] == 45.8
     # 再次保存直接覆盖已存目标
@@ -864,8 +868,8 @@ def test_templates_navigation_and_static_assets():
     for marker in ('id="dietApp"', 'id="dietAddModal"', 'id="dietAddStepSearch"', 'id="dietAddStepPortion"',
                    'id="dietAddStepCustom"', 'id="dietGoalModal"', 'id="dietPortionChips"', 'id="dietGramInput"',
                    'id="dietSubCategoryChips"',
-                   'id="dietGoalStepCurrent"', 'id="dietGoalCurrent"',
-                   'id="dietGoalManualStart"', 'id="dietGoalAiStart"',
+                   'id="dietGoalStepCurrent"', 'id="dietGoalCurrent"', 'id="dietGoalReset"',
+                   '目标设定', 'id="dietDaySwitch"',
                    'id="dietGoalAiStep"', 'id="dietGoalAiBody"',
                    'id="dietGoalManualForm"', 'id="dietGoalManualBack"', 'id="dietSaveGoalManual"', '填写每日热量、蛋白质、脂肪与碳水目标',
                    'id="dietAiToggle"', 'id="dietAiPanel"', 'id="dietAiInput"', 'id="dietAiAsk"', 'id="dietAiResult"',
@@ -892,9 +896,11 @@ def test_templates_navigation_and_static_assets():
     for field in ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g", "sodium_mg"):
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in desktop
         assert f'name="{field}" type="number" inputmode="decimal" min="0"' in mobile
-    # 每日目标：手动设置 + AI 推荐入口；旧「智能推荐」旧模板标识不再出现
-    assert 'id="dietGoalReset"' not in desktop and 'id="dietGoalReset"' not in mobile
-    assert "智能推荐" not in desktop and "智能推荐" not in mobile
+    # 目标设定：当前目标只剩「重新设置」一个入口，具体方式在后续步骤选择；旧模板入口不再出现
+    assert 'id="dietGoalReset"' in desktop and 'id="dietGoalReset"' in mobile
+    assert 'id="dietGoalManualStart"' not in desktop and 'id="dietGoalManualStart"' not in mobile
+    assert 'id="dietGoalAiStart"' not in desktop and 'id="dietGoalAiStart"' not in mobile
+    assert 'id="dietGoalCancel"' not in desktop and 'id="dietGoalCancel"' not in mobile
     assert "自动推荐" not in desktop and "自动推荐" not in mobile
     for gone in ('id="dietGoalStepChoose"', 'id="dietGoalAutoForm"', 'id="dietGoalType"', 'id="dietGoalAutoPreview"',
                  'id="dietGoalAskMask"', 'id="dietGoalHint"', 'data-goal-choice=', 'id="dietGoalActivity"', 'name="mode"'):
@@ -912,9 +918,13 @@ def test_templates_navigation_and_static_assets():
     for marker in ("/api/diet/foods/search", "/api/diet/daily", "/api/diet/records", "/api/diet/goal",
                    "/api/diet/goal/ai/context", "/api/diet/goal/ai/preview", "/api/diet/goal/ai/apply",
                    "/api/diet/goal/day-type",
-                   "dietGoalAiStart", "startGoalAi", "runGoalPreview", "applyGoalAi", "retryGoalAiPal",
-                   "switchGoalDay", "goalAiStepHtml", "goalAiBmrInfo", "goalAiConfirmHtml", "goalAiResultHtml",
-                   "data-ga-action", "data-goal-day", "dietGoalAiBody",
+                   "startGoalAi", "runGoalPreview", "applyGoalAi", "retryGoalAiPal",
+                   "switchGoalDay", "goalAiStepHtml", "goalAiBmrInfo", "goalAiResultHtml",
+                   "goalAiMethodHtml", "goalAiConfirmReadHtml", "pick-method", "pick-default-day",
+                   "confirm-accurate", "edit-stats", "back-detect", "default_day_type",
+                   "根据近一个月运动记录", "如 8000（选填）", "准确，生成推荐", "不准确，手动编辑",
+                   "data-ga-action", "data-diet-day", "dietGoalAiBody", "dietDaySwitch", "renderDaySwitch",
+                   "openGoalMethod", "dietGoalReset",
                    "dietCustomForm", "dietEditCustomBtn", "dietMealChips",
                    "dietSubCategoryChips", "browseSubCategory",
                    "goalCurrentHtml", "setGoalStep", "enterGoalManual", "saveGoalManual", "goalMetricGridHtml",
@@ -941,14 +951,17 @@ def test_templates_navigation_and_static_assets():
     assert "dietGoalActivity" not in js and "goalPreviewTimer" not in js
     assert "switchUnitMode" not in js and "dietUnitSwitch" not in js and "data-unit-mode" not in js
     assert "activity-ok" not in js and "dietGoalForm" not in js
-    # 智能推荐整套前端逻辑已删除：无旧接口、旧状态与旧弹窗标识
+    # 旧的每日目标自动推荐整套逻辑已删除；新目标设定保留「智能推荐」（纯规则）与「AI 推荐」
     for gone in ("/api/diet/goal/auto", "goalAuto", "enterGoalAuto", "GoalAsk", "GOAL_STATS_PAUSE_MS",
                  "dietGoalStepChoose", "dietGoalAutoForm", "dietGoalAskMask", "dietGoalHint",
-                 "dietGoalType", "智能推荐", "自动推荐"):
+                 "dietGoalType", "自动推荐", "dietGoalManualStart", "dietGoalAiStart"):
         assert gone not in js
+    for marker in ("智能推荐", "pick-method", "openGoalMethod", "goalAiConfirmReadHtml", "data-diet-day"):
+        assert marker in js
     for selector in (".diet-goal-grid", ".diet-goal-current-card",
-                     ".diet-goal-day-switch", ".diet-goal-day-btn", ".diet-goal-other", ".diet-goal-meta",
-                     ".diet-goal-ai-form", ".diet-goal-ai-option", ".diet-goal-ai-metrics", ".diet-goal-ai-target",
+                     ".diet-day-switch", ".diet-day-btn", ".diet-goal-other", ".diet-goal-meta",
+                     ".diet-goal-method-list", ".diet-goal-ai-detect-card", ".diet-goal-ai-default-btn",
+                     ".diet-goal-ai-options", ".diet-goal-ai-form", ".diet-goal-ai-option", ".diet-goal-ai-metrics", ".diet-goal-ai-target",
                      ".diet-goal-ai-loading", ".diet-goal-ai-spinner", ".diet-goal-ai-fallback", ".diet-goal-ai-retry",
                      ".diet-ai-box", ".diet-ai-toggle", ".diet-ai-preview", ".diet-ai-grid",
                      ".diet-ai-input", ".diet-chip-favorite", ".diet-result-fav", ".diet-ring-wrap", ".diet-ring-fill", ".diet-kcal-target",
@@ -1383,7 +1396,14 @@ def test_goal_ai_algorithm_example_and_safety_bounds():
     assert r["pal_detail"] == {"pal": 1.5, "steps_base": 1.35, "strength_bonus": 0.1, "aerobic_bonus": 0.05, "steps_estimated": False}
     assert r["tdee_kcal"] == 1980.4 and r["weekly_avg_kcal"] == 1665.7
     assert r["is_split"] is True and r["training_days"] == 4
+    assert r["recommend_mode"] == "smart" and r["meta"]["recommend_mode"] == "smart"
     assert r["training"]["target_kcal"] == 1730
+    # 每周训练天数支持 1 位小数，参与周均计算
+    half_day = goal_ai.compute_recommendation(_goal_ai_example(training_days=4.5))
+    assert half_day["training_days"] == 4.5 and half_day["is_split"] is True
+    assert half_day["weekly_avg_kcal"] == round((4.5 * 1730 + 2.5 * 1580) / 7.0, 1)
+    with pytest.raises(goal_ai.GoalInputError):
+        goal_ai.compute_recommendation(_goal_ai_example(training_days=7.1))
     assert (r["training"]["protein_g"], r["training"]["fat_g"], r["training"]["carb_g"]) == (102.0, 48.0, 222.5)
     assert r["rest"]["target_kcal"] == 1580
     assert (r["rest"]["protein_g"], r["rest"]["fat_g"], r["rest"]["carb_g"]) == (102.0, 48.0, 185.0)
@@ -1535,8 +1555,10 @@ def test_goal_ai_llm_boundary_and_fallback(monkeypatch):
     monkeypatch.setattr(goal_ai, "_invoke_pal_llm", lambda text: off_attempts.append(1) or goal_ai.PalAiOut(pal=1.5, reason=""))
     off = goal_ai.compute_recommendation(_goal_ai_example(llm_enhance=False))
     assert off_attempts == [] and off["meta"]["pal_llm_attempted"] is False
+    assert off["recommend_mode"] == "smart" and off["pal_fallback"] is False
     d_off = goal_ai.compute_recommendation(_goal_ai_example(exercise_mode="D", llm_enhance=True))
     assert off_attempts == [] and d_off["is_split"] is False
+    assert d_off["recommend_mode"] == "ai"
 
 
 def test_goal_ai_context_and_service_apply_switch(db):
@@ -1570,8 +1592,9 @@ def test_goal_ai_context_and_service_apply_switch(db):
     assert ctx["bmr"]["bmr_kcal"] == 1320.3 and ctx["bmr"]["bmr_formula"] == "mifflin"
     act = ctx["activity"]
     assert act["strength"]["record_count"] == 3 and act["strength"]["freq"] == 0.7 and act["strength"]["minutes"] == 60
+    assert isinstance(act["strength"]["minutes"], float)
     assert act["aerobic"]["record_count"] == 2 and act["aerobic"]["freq"] == 0.5 and act["aerobic"]["minutes"] == 30
-    assert act["training_days"] == 1 and act["has_records"] is True
+    assert act["training_days"] == 1.2 and act["has_records"] is True  # 5 个训练日 / (30/7) = 1.2，保留 1 位小数
     assert act["window_end"] == today.isoformat()
 
     payload = DietGoalAiRequest(
@@ -1589,31 +1612,50 @@ def test_goal_ai_context_and_service_apply_switch(db):
     assert row.mode == "auto" and row.goal_type == "lose" and row.goal_subtype == "mild_lose"
     assert row.day_type == "rest" and float(row.pal) == 1.5
     assert row.rest_target_kcal == Decimal("1580.0") and row.rest_protein_g == Decimal("102.0")
-    assert row.meta and row.meta["tdee"] == 1980.4
+    assert row.meta and row.meta["tdee"] == 1980.4 and row.meta["recommend_mode"] == "smart"
     assert saved["is_split"] is True and saved["day_type"] == "rest"
+    assert saved["default_day_type"] == "rest" and saved["date"] == today.isoformat()
     assert saved["saved"]["goal_subtype"] == "mild_lose" and saved["saved"]["goal_type_label"] == "温和减脂"
     assert saved["saved"]["mode"] == "auto" and saved["saved"]["pal"] == 1.5
     assert saved["saved"]["training"] != saved["current_target"]
     assert saved["saved"]["rest"] == saved["effective"] == saved["current_target"]
     assert saved["saved"]["training"]["target_kcal"] == 1730
-    # 历史日期按当前目标 + 当前 day_type 回算
+    # 训练日 / 休息日按日期生效：今天与昨天互不影响，未指定日期沿用默认标准（rest）
     day = today
+    yesterday = today - timedelta(days=1)
     daily_rest = service.daily_summary(db, user, day)
     assert daily_rest["goal"]["effective"]["target_kcal"] == 1580
     assert daily_rest["remaining"]["energy_kcal"] == 1580.0
 
-    # 切换到训练日：只改 day_type，四项立即切换
-    switched = service.set_day_type(db, user, DietDayTypeUpdate(day_type="training"))
+    switched = service.set_day_type(db, user, DietDayTypeUpdate(date=day, day_type="training"))
     assert switched["day_type"] == "training" and switched["effective"]["target_kcal"] == 1730
+    assert switched["default_day_type"] == "rest" and switched["date"] == today.isoformat()
     assert switched["saved"]["rest"]["target_kcal"] == 1580
-    assert db.get(DietGoal, user.id).day_type == "training"
+    assert db.get(DietGoal, user.id).day_type == "rest"  # 默认标准不变
     daily_train = service.daily_summary(db, user, day)
     assert daily_train["goal"]["effective"]["target_kcal"] == 1730
     assert daily_train["remaining"]["energy_kcal"] == 1730.0
-    switched_back = service.set_day_type(db, user, DietDayTypeUpdate(day_type="rest"))
-    assert switched_back["effective"]["target_kcal"] == 1580
+    # 昨天仍是休息日
+    assert service.daily_summary(db, user, yesterday)["goal"]["effective"]["target_kcal"] == 1580
+    # 单独把昨天设为训练日，不影响今天
+    service.set_day_type(db, user, DietDayTypeUpdate(date=yesterday, day_type="training"))
+    assert service.daily_summary(db, user, yesterday)["goal"]["effective"]["target_kcal"] == 1730
+    assert service.daily_summary(db, user, day)["goal"]["effective"]["target_kcal"] == 1730
+    # 今天切回休息日，昨天保持训练日
+    service.set_day_type(db, user, DietDayTypeUpdate(date=day, day_type="rest"))
+    assert service.daily_summary(db, user, day)["goal"]["effective"]["target_kcal"] == 1580
+    assert service.daily_summary(db, user, yesterday)["goal"]["effective"]["target_kcal"] == 1730
+    assert db.query(DietDayType).filter(DietDayType.user_id == user.id).count() == 2
 
-    # 手动保存覆盖 AI 目标并清空扩展字段，恢复单套
+    # 结果页选择默认生效模式：apply 时保存默认标准并清空旧的按日期标准
+    saved_train_default = service.apply_goal_ai(db, user, payload.model_copy(update={"default_day_type": "training"}))
+    assert db.get(DietGoal, user.id).day_type == "training"
+    assert saved_train_default["default_day_type"] == "training"
+    assert db.query(DietDayType).filter(DietDayType.user_id == user.id).count() == 0
+    assert service.daily_summary(db, user, today)["goal"]["effective"]["target_kcal"] == 1730
+    assert service.daily_summary(db, user, yesterday)["goal"]["effective"]["target_kcal"] == 1730
+
+    # 手动保存覆盖推荐目标并清空扩展字段与按日期标准，恢复单套
     manual = service.save_goal(db, user, DietGoalUpdate(target_kcal=1900, protein_g=110, fat_g=55, carb_g=220))
     row = db.get(DietGoal, user.id)
     assert manual["is_split"] is False and manual["day_type"] is None and manual["saved"]["mode"] == "manual"
@@ -1622,8 +1664,9 @@ def test_goal_ai_context_and_service_apply_switch(db):
     assert row.rest_target_kcal is None and row.rest_protein_g is None and row.pal is None and row.meta is None
     assert row.day_type == "rest" and row.goal_subtype is None
     assert manual["effective"]["target_kcal"] == 1900.0
+    assert db.query(DietDayType).filter(DietDayType.user_id == user.id).count() == 0
     with pytest.raises(AppError) as exc:
-        service.set_day_type(db, user, DietDayTypeUpdate(day_type="training"))
+        service.set_day_type(db, user, DietDayTypeUpdate(date=day, day_type="training"))
     assert exc.value.status == 400
 
     # 缺失基础资料：context 提示缺失，preview/apply 返回 400 不落库
@@ -1685,6 +1728,18 @@ def test_goal_ai_migrations_routes_and_prompt_registration():
     for name in ("rest_target_kcal", "rest_protein_g", "rest_fat_g", "rest_carb_g",
                  "day_type", "goal_subtype", "pal", "meta"):
         assert name in columns
+    day_type_migration = (ROOT / "scripts" / "migrations" / "20261246_diet_day_types.sql").read_text(encoding="utf-8")
+    for marker in (
+        "CREATE TABLE IF NOT EXISTS diet_day_types",
+        "PRIMARY KEY (user_id, target_date)",
+        "target_date date NOT NULL",
+        "ck_diet_day_types_day_type",
+        "COMMENT ON TABLE diet_day_types",
+        "COMMENT ON COLUMN diet_goals.day_type",
+    ):
+        assert marker in day_type_migration
+    day_type_cols = {column.name for column in DietDayType.__table__.columns}
+    assert day_type_cols == {"user_id", "target_date", "day_type", "updated_at"}
 
     assert prompt_loader.PROMPTS["diet_goal_pal.v1"] == "diet_goal_pal_v1.txt"
     prompt_text = prompt_loader.load_system_prompt("diet_goal_pal.v1")
@@ -1702,3 +1757,9 @@ def test_goal_ai_migrations_routes_and_prompt_registration():
     assert {"get", "put"} <= set(paths["/api/diet/goal"])
     assert "requestBody" in paths["/api/diet/goal/ai/preview"]["post"]
     assert "requestBody" in paths["/api/diet/goal/day-type"]["put"]
+    day_params = paths["/api/diet/goal"]["get"].get("parameters", [])
+    assert any(p.get("name") == "date" and p.get("in") == "query" for p in day_params)
+    schemas = app.openapi()["components"]["schemas"]
+    assert "default_day_type" in schemas["DietGoalAiRequest"]["properties"]
+    assert "date" in schemas["DietDayTypeUpdate"]["required"]
+    assert "number" in str(schemas["DietGoalAiRequest"]["properties"]["training_days"])

@@ -1,4 +1,4 @@
-"""饮食模块业务逻辑：食物详情 / 自定义食物 / 饮食记录 / 当日汇总 / 每日目标。"""
+"""饮食模块业务逻辑：食物详情 / 自定义食物 / 饮食记录 / 当日汇总 / 目标设定。"""
 from __future__ import annotations
 
 from datetime import date
@@ -17,6 +17,7 @@ from app.modules.diet.constants import (
 )
 from app.modules.diet.goal_config import GOAL_TYPE_LABELS, GOAL_TYPE_LEGACY
 from app.modules.diet.models import (
+    DietDayType,
     DietFoodAlias,
     DietFoodFavorite,
     DietFoodPortion,
@@ -676,7 +677,7 @@ def delete_supplement(db: Session, user_id: int, record_id: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 每日目标（手动设置 / AI 推荐 / 训练日·休息日切换）
+# 目标设定（手动设置 / 智能推荐 / AI 推荐 / 按日期切换训练日·休息日）
 # ---------------------------------------------------------------------------
 
 def _goal_four(row: DietGoal, rest: bool = False) -> dict | None:
@@ -699,15 +700,33 @@ def _has_split(row: DietGoal | None) -> bool:
     return bool(row is not None and _goal_four(row) is not None and _goal_four(row, rest=True) is not None)
 
 
-def _active_target(row: DietGoal | None) -> dict | None:
+def _active_target(row: DietGoal | None, day_type: str | None = None) -> dict | None:
     if row is None:
         return None
     training = _goal_four(row)
     if training is None:
         return None
-    if _has_split(row) and row.day_type == "rest":
-        return _goal_four(row, rest=True)
+    if _has_split(row):
+        effective_day = day_type or row.day_type or "rest"
+        if effective_day == "rest":
+            return _goal_four(row, rest=True)
     return training
+
+
+def _clear_day_types(db: Session, user_id: int) -> None:
+    """目标重新设定后清空按日期的旧标准，统一按新目标的默认标准生效。"""
+    db.query(DietDayType).filter(DietDayType.user_id == user_id).delete(synchronize_session=False)
+
+
+def _effective_day_type(db: Session, row: DietGoal | None, target_date: date) -> str | None:
+    if row is None or not _has_split(row):
+        return None
+    override = (
+        db.query(DietDayType.day_type)
+        .filter(DietDayType.user_id == row.user_id, DietDayType.target_date == target_date)
+        .scalar()
+    )
+    return override or row.day_type or "rest"
 
 
 def _goal_payload(row: DietGoal | None) -> dict | None:
@@ -732,22 +751,27 @@ def _goal_payload(row: DietGoal | None) -> dict | None:
     }
 
 
-def goal_info(db: Session, user: User) -> dict:
-    """读取每日目标：已保存结构、当前生效标准与当前生效的四项数值。"""
+def goal_info(db: Session, user: User, on_date: date | None = None) -> dict:
+    """读取目标设定：已保存结构、某日期生效标准与生效四项（未指定日期用默认标准）。"""
+    on_date = on_date or date.today()
     row = db.get(DietGoal, user.id)
     saved = _goal_payload(row)
-    active = _active_target(row)
+    split = bool(saved and saved["is_split"])
+    effective_day = _effective_day_type(db, row, on_date)
+    active = _active_target(row, effective_day)
     return {
         "saved": saved,
         "effective": active,
-        "is_split": bool(saved and saved["is_split"]),
-        "day_type": saved["day_type"] if saved else None,
+        "is_split": split,
+        "day_type": effective_day,
+        "default_day_type": saved["day_type"] if saved else None,
         "current_target": active,
+        "date": on_date.isoformat(),
     }
 
 
 def save_goal(db: Session, user: User, payload: DietGoalUpdate) -> dict:
-    """手动设置四项目标（覆盖 AI 目标并清空休息日与推荐元数据）。"""
+    """手动设置四项目标（覆盖推荐目标并清空休息日、推荐元数据与按日期标准）。"""
     values = (payload.target_kcal, payload.protein_g, payload.fat_g, payload.carb_g)
     if any(value is None for value in values):
         raise AppError(400, "需填写完整的热量、蛋白质、脂肪与碳水目标")
@@ -769,6 +793,7 @@ def save_goal(db: Session, user: User, payload: DietGoalUpdate) -> dict:
     row.rest_carb_g = None
     row.pal = None
     row.meta = None
+    _clear_day_types(db, user.id)
     db.commit()
     db.refresh(row)
     return goal_info(db, user)
@@ -822,7 +847,7 @@ def preview_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict
 
 
 def apply_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
-    """重新计算校验后保存 AI 推荐目标（默认当前生效标准为休息日）。"""
+    """重新计算校验后保存推荐目标；有拆分时记录默认生效标准（默认休息日）。"""
     result = _compute_goal_ai(db, user, payload)
     row = db.get(DietGoal, user.id)
     if row is None:
@@ -833,7 +858,7 @@ def apply_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
     row.mode = "auto"
     row.goal_type = GOAL_TYPE_LEGACY[result["goal_subtype"]]
     row.goal_subtype = result["goal_subtype"]
-    row.day_type = "rest"
+    row.day_type = (payload.default_day_type or "rest") if rest is not None else "rest"
     row.target_kcal = _dec(training["target_kcal"], 1)
     row.protein_g = _dec(training["protein_g"], 1)
     row.fat_g = _dec(training["fat_g"], 1)
@@ -850,20 +875,28 @@ def apply_goal_ai(db: Session, user: User, payload: DietGoalAiRequest) -> dict:
         row.rest_carb_g = None
     row.pal = _dec(result["pal"], 2)
     row.meta = result["meta"]
+    _clear_day_types(db, user.id)
     db.commit()
     db.refresh(row)
     return goal_info(db, user)
 
 
 def set_day_type(db: Session, user: User, payload: DietDayTypeUpdate) -> dict:
-    """切换当前生效标准（训练日/休息日），只更新 diet_goals.day_type 一个字段。"""
+    """设置某一日期生效标准（训练日/休息日），按日期写入 diet_day_types。"""
     row = db.get(DietGoal, user.id)
     if row is None or not _has_split(row):
         raise AppError(400, "当前目标未区分训练日/休息日，无法切换")
-    row.day_type = payload.day_type
+    override = (
+        db.query(DietDayType)
+        .filter(DietDayType.user_id == user.id, DietDayType.target_date == payload.date)
+        .first()
+    )
+    if override is None:
+        db.add(DietDayType(user_id=user.id, target_date=payload.date, day_type=payload.day_type))
+    else:
+        override.day_type = payload.day_type
     db.commit()
-    db.refresh(row)
-    return goal_info(db, user)
+    return goal_info(db, user, payload.date)
 
 
 def daily_summary(db: Session, user: User, target_date: date) -> dict:
@@ -906,7 +939,7 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         .all()
     )
     supplements = [_supplement_dict(row) for row in supplement_rows]
-    goal = goal_info(db, user)
+    goal = goal_info(db, user, target_date)
     effective = goal["effective"]
     remaining = None
     if effective:

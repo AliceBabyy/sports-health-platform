@@ -462,7 +462,7 @@
 
 ## 19. 饮食管理 diet
 
-> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物，另含管理员在 `/system/diet` 新建的 `source=official` 官方食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义/官方食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。收藏口径：`diet_food_favorites` 记录 `(user_id, food_id)` 唯一收藏，只能收藏当前可见食物；搜索/浏览/详情均回传 `is_favorited`，浏览支持 `scope=favorite` 查看我的收藏。营养素/补剂口径：`diet_supplements_library` 内置常用补剂/维生素预置目录（`scripts/seed_diet_supplements.py --ensure` 幂等补齐缺失名称，不覆盖已有条目），`diet_supplement_favorites` 按用户收藏目录条目（`(user_id, supplement_id)` 唯一），`diet_supplement_records` 保存每日纯剂量记录（名称 1~60 字、剂量 >0 且 ≤100000、最多 2 位小数、单位限 mg/g/μg/IU/mL/粒/片/袋/勺）；补剂记录不参与热量/蛋白质/脂肪/碳水统计，不进入四餐；按当前用户隔离，编辑不改日期，改名时解除目录关联，越权 404。每日目标支持手动设置四项或 AI 推荐（目标 4 档，BMR/PAL/TDEE/热量与三大营养素由后端计算，LLM 仅在 `llm_enhance=true` 且非 D 模式时对 PAL 做 ±0.10 以内微调，异常回退规则值），有运动习惯时保存训练日/休息日两套目标，并用单字段 `day_type`（默认 `rest`）决定当前生效标准；口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果（仁果核果、柑橘浆果热带、瓜果、其他水果）、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、中西餐/快餐（速冻米面、方便速食、中餐、西餐、熟食小吃）、饮品（原饮料酒水，含碳酸饮料、果汁饮料、茶饮、咖啡、乳饮及植物饮品、其他饮品、酒类）、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
+> 饮食模块（`app/modules/diet`）只做「吃的记录」：系统食物库（`diet_foods_library`，系统行 `owner_user_id IS NULL`，源数据含 `cn_food_composition_v6` 中国食物成分表第 6 版、`cn_food_composition_cdc` 中国疾控中心食物营养成分查询平台补充类目，以及 `jp_mext_2020` 日本文部科学省食品标准成分表 / `usda_fdc` USDA FoodData Central / `hk_cfs` 香港食物安全中心精选的意面、拉面、奶茶等 12 条参考食物，另含管理员在 `/system/diet` 新建的 `source=official` 官方食物）+ 当前用户自定义食物（`source=custom`）；`GET /diet` 登录即可访问，桌面侧栏「饮食」（「运动」下）与手机底栏「饮食」直达。搜索与浏览只返回系统食物与本人自定义食物，他人自定义食物一律不可见（详情/修改/删除 404）；系统食物只读（修改/删除 403）；同一用户自定义食物重名（规范化后）409，不同用户可同名。接口前缀 `/api/diet` 全部按当前登录用户隔离，`extra=forbid`；`user_id` 一律从会话注入，不接受请求传入。营养快照在写入记录时按「每 100g 值 × 克数 / 100」四舍五入 1 位落库，之后改食物库不影响历史记录；删除自定义/官方食物仅把历史记录的 `food_id` 置空、保留名称与营养快照。搜索口径：名称 / 英文名 / 全拼 / 首字母 / 别名（自定义食物别名同样生成拼音与首字母）LIKE 预筛 + 应用层排序（完全一致 > 前缀 > 别名完全一致 > 名称包含 > 别名前缀 > 别名包含，同级「代表值」优先、再按名称长度与 id），PG 走 `pg_trgm` GIN 索引、SQLite 退化为 LIKE。收藏口径：`diet_food_favorites` 记录 `(user_id, food_id)` 唯一收藏，只能收藏当前可见食物；搜索/浏览/详情均回传 `is_favorited`，浏览支持 `scope=favorite` 查看我的收藏。营养素/补剂口径：`diet_supplements_library` 内置常用补剂/维生素预置目录（`scripts/seed_diet_supplements.py --ensure` 幂等补齐缺失名称，不覆盖已有条目），`diet_supplement_favorites` 按用户收藏目录条目（`(user_id, supplement_id)` 唯一），`diet_supplement_records` 保存每日纯剂量记录（名称 1~60 字、剂量 >0 且 ≤100000、最多 2 位小数、单位限 mg/g/μg/IU/mL/粒/片/袋/勺）；补剂记录不参与热量/蛋白质/脂肪/碳水统计，不进入四餐；按当前用户隔离，编辑不改日期，改名时解除目录关联，越权 404。每日目标（页面名称「目标设定」）支持手动设置四项、智能推荐（纯规则兜底，不调 LLM，`llm_enhance=false`）或 AI 推荐（`llm_enhance=true`，目标 4 档，BMR/PAL/TDEE/热量与三大营养素由后端计算，LLM 仅在非 D 模式时对 PAL 做 ±0.10 以内微调，异常回退规则值）；有运动习惯时保存训练日/休息日两套目标，`diet_goals.day_type` 为默认生效标准，具体日期可在 `diet_day_types` 按天覆盖（昨天训练日、今天休息日互不影响）；口径见 `docs/ARCHITECTURE.md` 第 8 节。导入脚本：`scripts/import_diet_foods.py --from-remote --ensure`（第 6 版，幂等，已有系统食物直接跳过）、`--cdc --ensure-cdc`（疾控补充类目，幂等，已有该来源食物直接跳过）与 `--reference --ensure-reference`（日本 MEXT / USDA FDC / 香港 CFS 精选参考食物 12 条，幂等，各来源均已有数据时跳过）。分类口径：`category_l1` 固定 9 个大类（主食谷薯、蔬菜菌藻、水果（仁果核果、柑橘浆果热带、瓜果、其他水果）、肉蛋奶豆、脂肪来源（树坚果、种子、植物油、动物油脂、调味品，由原坚果种子与油脂调味合并）、零食甜点、中西餐/快餐（速冻米面、方便速食、中餐、西餐、熟食小吃）、饮品（原饮料酒水，含碳酸饮料、果汁饮料、茶饮、咖啡、乳饮及植物饮品、其他饮品、酒类）、其他），`category_l2` 为其下小类，由 `app/modules/diet/taxonomy.py` 统一映射。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -486,12 +486,12 @@
 | `POST /api/diet/supplements` | JSON | `record_date`（YYYY-MM-DD，可空，默认服务端当天）、`supplement_id`（>0，可空，关联预置补剂目录，不存在 404）、`name`（1~60，必填，去首尾空白）、`amount`（>0 且 ≤100000，必填，最多 2 位小数）、`unit`（`mg`/`g`/`μg`/`IU`/`mL`/`粒`/`片`/`袋`/`勺`，默认 `mg`）；`extra=forbid` | `diet_supplement_record`（A.32，201） | 新增一条营养素/补剂记录（纯剂量，不参与热量与宏量营养统计） |
 | `PUT /api/diet/supplements/{record_id}` | 路径参数 + JSON | `name`（1~60）、`amount`（>0 且 ≤100000，最多 2 位小数）、`unit`（同白名单），均可选且至少传一个；`extra=forbid`（不接受日期） | `diet_supplement_record`（A.32） | 修改本人营养素/补剂记录；改名时解除目录关联；不存在或属于他人 404 |
 | `DELETE /api/diet/supplements/{record_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 删除本人营养素/补剂记录；不存在或属于他人 404 |
-| `GET /api/diet/goal` | 无 | 无 | `diet_goal_info`（A.32） | 读取每日目标：已保存结构（训练日/休息日两套、模式、档位、PAL、推荐快照）、当前生效标准与当前生效四项数值 |
-| `GET /api/diet/goal/ai/context` | 无 | 无 | `diet_goal_ai_context`（A.32） | AI 推荐前置数据（只读，不落库、不调 LLM）：基础资料（含缺失项清单）与近 30 天力量/有氧运动统计，并在基础资料齐全时返回 BMR 预览 |
-| `POST /api/diet/goal/ai/preview` | JSON | `goal_type`（`mild_lose`/`standard_lose`/`maintain`/`gain`，必填）、`exercise_mode`（`A`/`B`/`C`/`D`，默认 `D`）、`steps`（0~100000，可空）、`gender`（`男`/`女`，可空，覆盖自动读取）、`age`（10~120，可空）、`height_cm`（100~250，可空）、`weight_kg`（20~300，可空）、`body_fat_pct`（0~100，可空）、`strength_freq`（0~14，默认 0）、`strength_min`（0~600，默认 0）、`aerobic_freq`（0~14，默认 0）、`aerobic_min`（0~600，默认 0）、`training_days`（1~7，可空，自动推导）、`llm_enhance`（bool，默认 `true`）、`accepted_pal`（1.15~1.9，可空，仅复用已校验值）；`extra=forbid` | `diet_goal_ai_preview`（A.32） | 计算 AI 推荐目标并返回完整预览（BMR/PAL/TDEE/训练日与休息日/周均/调整说明/兜底标记），不落库；BMI < 18.5 选减脂、基础资料缺失或无法满足宏量下限返回 400 |
-| `POST /api/diet/goal/ai/apply` | JSON | 同 `POST /api/diet/goal/ai/preview` | `diet_goal_info`（A.32） | 使用同一入参由后端重新计算并校验后落库（`mode=auto`，写入训练日+休息日两套目标与推荐快照，无运动习惯时仅单套目标，`day_type` 默认 `rest`）；校验失败 400 不写库 |
-| `PUT /api/diet/goal/day-type` | JSON | `day_type`（`training`/`rest`，必填）；`extra=forbid` | `diet_goal_info`（A.32） | 切换当前生效标准：只更新 `diet_goals.day_type` 一个字段，立即按所选标准返回生效目标；当前目标未区分训练日/休息日（手动或单套）返回 400 |
-| `PUT /api/diet/goal` | JSON | `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），四项均必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存每日目标（手动填写四项）：覆盖 AI 目标并清空 `rest_*`、`goal_subtype`、`pal`、`meta`，恢复单套目标，`day_type` 回落 `rest`；缺项返回 400 且不改库 |
+| `GET /api/diet/goal` | 查询参数 | `date`（YYYY-MM-DD，可空，默认服务端当天） | `diet_goal_info`（A.32） | 读取目标设定：已保存结构（训练日/休息日两套、模式、档位、PAL、推荐快照）、指定日期生效标准与四项数值 |
+| `GET /api/diet/goal/ai/context` | 无 | 无 | `diet_goal_ai_context`（A.32） | 推荐前置数据（只读，不落库、不调 LLM）：基础资料（含缺失项清单）与近 30 天力量/有氧运动统计（时长与每周训练天数保留 1 位小数），并在基础资料齐全时返回 BMR 预览 |
+| `POST /api/diet/goal/ai/preview` | JSON | `goal_type`（`mild_lose`/`standard_lose`/`maintain`/`gain`，必填）、`exercise_mode`（`A`/`B`/`C`/`D`，默认 `D`）、`steps`（0~100000，可空）、`gender`（`男`/`女`，可空，覆盖自动读取）、`age`（10~120，可空）、`height_cm`（100~250，可空）、`weight_kg`（20~300，可空）、`body_fat_pct`（0~100，可空）、`strength_freq`（0~14，默认 0）、`strength_min`（0~600，默认 0）、`aerobic_freq`（0~14，默认 0）、`aerobic_min`（0~600，默认 0）、`training_days`（1~7，可空，支持 1 位小数，自动推导）、`llm_enhance`（bool，默认 `true`；`false` 为智能推荐纯规则，`true` 为 AI 推荐）、`accepted_pal`（1.15~1.9，可空，仅复用已校验值）、`default_day_type`（`training`/`rest`，可空，preview 忽略）；`extra=forbid` | `diet_goal_ai_preview`（A.32） | 计算推荐目标并返回完整预览（BMR/PAL/TDEE/训练日与休息日/周均/调整说明/兜底标记/`recommend_mode`），不落库；BMI < 18.5 选减脂、基础资料缺失或无法满足宏量下限返回 400 |
+| `POST /api/diet/goal/ai/apply` | JSON | 同 `POST /api/diet/goal/ai/preview` | `diet_goal_info`（A.32） | 使用同一入参由后端重新计算并校验后落库（`mode=auto`，写入训练日+休息日两套目标与推荐快照，无运动习惯时仅单套目标；`default_day_type` 保存为默认生效标准，单套强制 `rest`，并清空 `diet_day_types` 历史按日覆盖）；校验失败 400 不写库 |
+| `PUT /api/diet/goal/day-type` | JSON | `date`（YYYY-MM-DD，必填）、`day_type`（`training`/`rest`，必填）；`extra=forbid` | `diet_goal_info`（A.32） | 按日期切换生效标准：只 upsert `diet_day_types(user_id, target_date)` 该日记录，返回该日生效目标；当前目标未区分训练日/休息日（手动或单套）返回 400 |
+| `PUT /api/diet/goal` | JSON | `target_kcal`（500~8000）、`protein_g`/`fat_g`/`carb_g`（0~1000），四项均必填；`extra=forbid` | `diet_goal_info`（A.32） | 保存目标设定（手动填写四项）：覆盖推荐目标并清空 `rest_*`、`goal_subtype`、`pal`、`meta` 与 `diet_day_types` 按日覆盖，恢复单套目标，`day_type` 回落 `rest`；缺项返回 400 且不改库 |
 
 ## 20. 文件 file
 
@@ -956,11 +956,13 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `saved` | 已保存目标对象，没有则为 `null`：`{mode, goal_type, goal_subtype, goal_type_label, is_split, training:{target_kcal, protein_g, fat_g, carb_g}, rest:{...}或null, day_type, pal, meta}`；`training` 为训练日或单套目标，`rest` 仅在拆分时有值，`day_type` 无拆分时为 `null`，`meta` 为 AI 推荐快照对象或 `null` |
-| `effective` | 当前生效四项 `{target_kcal, protein_g, fat_g, carb_g}`（拆分时按 `day_type` 取 `training` 或 `rest`，否则取 `training`），没有则为 `null` |
+| `saved` | 已保存目标对象，没有则为 `null`：`{mode, goal_type, goal_subtype, goal_type_label, is_split, training:{target_kcal, protein_g, fat_g, carb_g}, rest:{...}或null, day_type, pal, meta}`；`training` 为训练日或单套目标，`rest` 仅在拆分时有值，`day_type` 为默认生效标准（`diet_goals.day_type`，无拆分时为 `null`），`meta` 为推荐快照对象（含 `recommend_mode`）或 `null` |
+| `effective` | 指定日期生效四项 `{target_kcal, protein_g, fat_g, carb_g}`（拆分时按该日生效标准取 `training` 或 `rest`，否则取 `training`），没有则为 `null` |
 | `is_split` | 是否区分训练日/休息日（布尔） |
-| `day_type` | 当前生效标准：`training` / `rest`；无拆分或未设置目标时为 `null` |
-| `current_target` | 与 `effective` 相同的当前生效四项 |
+| `day_type` | 指定日期生效标准：`training` / `rest`；无拆分或未设置目标时为 `null` |
+| `default_day_type` | 默认生效标准（未单独设置日期时沿用）：`training` / `rest`；无拆分或未设置目标时为 `null` |
+| `current_target` | 与 `effective` 相同的指定日期生效四项 |
+| `date` | 本次查询的日期（YYYY-MM-DD）；未设置目标时为 `null` |
 
 **`diet_goal_ai_context`**
 
@@ -968,7 +970,7 @@
 | --- | --- |
 | `today` | 服务端当天（YYYY-MM-DD） |
 | `basic` | 基础资料：`{gender, age, height_cm, height_date, weight_kg, weight_date, body_fat_pct, body_fat_date, body_fat_ignored, body_fat_raw, missing:[{key,label,kind?,unit?,min?,max?,options?}], optional_missing:[...]}`；每字段取最近一条非空身材记录，异常体脂率置空并标 `body_fat_ignored` |
-| `activity` | 近 30 天记录态运动统计：`{window_start, window_end, window_days, has_records, strength:{freq, minutes, record_count, date_count, duration_count}, aerobic:{...}, training_days}`；力量取 `training_records`，有氧合并 `dance_records + swim_records` |
+| `activity` | 近 30 天记录态运动统计：`{window_start, window_end, window_days, has_records, strength:{freq, minutes, record_count, date_count, duration_count}, aerobic:{...}, training_days}`；力量取 `training_records`，有氧合并 `dance_records + swim_records`；`minutes` 与 `training_days` 保留 1 位小数 |
 | `bmr` | 基础资料齐全时返回 `{bmr_kcal, bmr_formula, body_fat_ignored}`（`bmr_formula` 为 `mifflin`/`katch_mcardle`），否则 `null` |
 
 **`diet_goal_ai_preview`**
@@ -981,9 +983,10 @@
 | `pal` / `pal_rule` / `pal_source` / `pal_fallback` / `pal_estimated` / `pal_reason` | 采用的活动系数、规则值、来源（`rule`/`llm`）、是否兜底、是否步数估算、AI/兜底理由 |
 | `pal_detail` | `{pal, steps_base, strength_bonus, aerobic_bonus, steps_estimated}` |
 | `tdee_kcal` / `weekly_avg_kcal` | TDEE 与每周平均摄入（1 位小数） |
-| `training_days` / `is_split` | 每周训练天数；是否拆分训练日/休息日（无运动习惯为 `false`） |
+| `recommend_mode` | 推荐模式：`smart`（智能推荐，纯规则不调 LLM）/ `ai`（AI 推荐） |
+| `training_days` / `is_split` | 每周训练天数（支持 1 位小数）；是否拆分训练日/休息日（无运动习惯为 `false`） |
 | `training` / `rest` | 各自 `{target_kcal, protein_g, fat_g, carb_g, kcal_check_ok, kcal_diff, raw_kcal, calorie_adjusted}`；`rest` 不拆分时为 `null`，不拆分时 `training` 为单套目标 |
-| `adjustments[]` / `meta` | 安全下限、公式与兜底等调整说明列表；与 `diet_goals.meta` 同构的推荐快照对象 |
+| `adjustments[]` / `meta` | 安全下限、公式与兜底等调整说明列表；与 `diet_goals.meta` 同构的推荐快照对象（含 `recommend_mode`） |
 
 ### A.33 文件对象 FileObject
 

@@ -1825,6 +1825,7 @@
         '</div>';
     }
     html += '<div class="diet-goal-ai-actions">' +
+      '<button type="button" class="btn" data-ga-action="discard-result">不保存本次结果</button>' +
       '<button type="button" class="btn btn-primary" data-ga-action="apply-goal"' + (ai.applying ? ' disabled' : '') + '>' + (ai.applying ? '保存中…' : '确认采纳') + '</button>' +
       '</div>';
     return html;
@@ -2169,6 +2170,8 @@
       renderGoalAi();
     } else if (action === 'apply-goal') {
       applyGoalAi();
+    } else if (action === 'discard-result') {
+      closeGoalModal();
     } else if (action === 'retry-ai') {
       retryGoalAiPal();
     }

@@ -922,6 +922,7 @@ def test_templates_navigation_and_static_assets():
                    "switchGoalDay", "goalAiStepHtml", "goalAiBmrInfo", "goalAiResultHtml",
                    "goalAiMethodHtml", "goalAiConfirmReadHtml", "pick-method", "pick-default-day",
                    "confirm-accurate", "edit-stats", "back-detect", "default_day_type",
+                   "不保存本次结果", "discard-result",
                    "根据近一个月运动记录", "如 8000（选填）", "准确，生成推荐", "不准确，手动编辑",
                    "data-ga-action", "data-diet-day", "dietGoalAiBody", "dietDaySwitch", "renderDaySwitch",
                    "openGoalMethod", "dietGoalReset",

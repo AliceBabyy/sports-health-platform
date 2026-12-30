@@ -20,10 +20,10 @@
 
 /* 当日汇总 */
 .mobile-view .diet-summary { position: relative; padding: 14px 2px 20px; margin-bottom: 4px; border-bottom: 1px solid var(--m-line); }
-.mobile-view .diet-summary.has-day-switch { padding-top: 48px; }
-/* 热量统计卡片：按日期切换训练日/休息日（手机端左上角） */
-.mobile-view .diet-day-switch { position: absolute; top: 0; left: 0; display: inline-flex; padding: 3px; border-radius: 999px; background: #f2f5f4; border: 1px solid #e8efec; gap: 2px; z-index: 1; }
-.mobile-view .diet-day-btn { border: 0; background: transparent; color: #7e878c; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; min-height: 34px; cursor: pointer; }
+.mobile-view .diet-summary.has-day-switch { padding-top: 42px; }
+/* 热量统计卡片：按日期切换训练日/休息日（手机端左上角，缩小并与卡片边缘留白） */
+.mobile-view .diet-day-switch { position: absolute; top: 5px; left: 8px; display: inline-flex; padding: 2px; border-radius: 999px; background: #f2f5f4; border: 1px solid #e8efec; gap: 2px; z-index: 1; }
+.mobile-view .diet-day-btn { border: 0; background: transparent; color: #7e878c; font-size: 11.5px; padding: 4px 10px; border-radius: 999px; min-height: 28px; line-height: 1.2; cursor: pointer; }
 .mobile-view .diet-day-btn.is-active { background: #fff; color: #1f8f68; font-weight: 600; box-shadow: 0 1px 4px rgba(27, 36, 52, 0.10); }
 .mobile-view .diet-day-btn:disabled { opacity: .6; }
 .mobile-view .diet-summary-main { display: flex; flex-direction: column; gap: 20px; }

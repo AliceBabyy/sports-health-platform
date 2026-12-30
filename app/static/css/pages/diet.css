@@ -8,8 +8,21 @@
   --text: #1f2430;
   --line-soft: rgba(27, 36, 52, 0.06);
 }
-.diet-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.diet-date-nav { display: flex; align-items: center; gap: 4px; }
+.diet-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.diet-date-nav { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.diet-goal-entry {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 15px; border-radius: 999px;
+  border: 1px solid rgba(23, 179, 166, 0.28);
+  background: linear-gradient(135deg, #f4fcf9 0%, #e8f8f3 100%);
+  color: #0f766e; font-size: 13px; font-weight: 600; letter-spacing: 0.01em;
+  box-shadow: 0 2px 8px rgba(23, 179, 166, 0.12); cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease;
+}
+.diet-goal-entry svg { width: 15px; height: 15px; flex: none; }
+.diet-goal-entry:hover { background: linear-gradient(135deg, #ecfaf5 0%, #ddf4ec 100%); border-color: rgba(23, 179, 166, 0.42); box-shadow: 0 4px 12px rgba(23, 179, 166, 0.18); transform: translateY(-1px); }
+.diet-goal-entry:active { transform: translateY(0); box-shadow: 0 1px 4px rgba(23, 179, 166, 0.14); }
+.diet-goal-entry:focus-visible { outline: 2px solid rgba(23, 179, 166, 0.35); outline-offset: 2px; }
 .diet-date-label { margin-top: 4px; font-size: 13px; color: var(--muted); }
 
 .diet-summary { position: relative; padding: 22px 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }

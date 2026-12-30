@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}饮食 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261230a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet.css?v=20261230b">{% endblock %}
 {% block content %}
 <div id="dietApp" class="diet-page" data-view="desktop">
   <div class="page-head diet-head">
@@ -14,7 +14,10 @@
         <button type="button" class="btn btn-sm" id="dietTodayBtn">今天</button>
         <button type="button" class="btn btn-sm" id="dietNextDay" aria-label="后一天">›</button>
       </div>
-      <button type="button" class="btn btn-sm" id="dietGoalBtn">目标设定</button>
+      <button type="button" class="diet-goal-entry" id="dietGoalBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="3.4"/><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4"/></svg>
+        <span>目标设定</span>
+      </button>
       <button type="button" class="btn btn-primary" id="dietAddBtn">＋ 记录饮食</button>
     </div>
   </div>
@@ -298,5 +301,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet.js?v=20261230a"></script>
+<script src="/static/js/diet.js?v=20261230b"></script>
 {% endblock %}

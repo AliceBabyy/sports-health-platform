@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.modules.diet.taxonomy import TAXONOMY
+from app.modules.diet.taxonomy import CATEGORY_CODES, TAXONOMY
 
 
 @dataclass(frozen=True)
@@ -33,13 +33,14 @@ class DictTypeSpec:
 def _food_category_seeds() -> tuple[DictItemSeed, ...]:
     items: list[DictItemSeed] = []
     for l1_order, (l1, children) in enumerate(TAXONOMY):
-        items.append(DictItemSeed(code=l1, label=l1, sort_order=l1_order))
+        l1_code, child_codes = CATEGORY_CODES[l1]
+        items.append(DictItemSeed(code=l1_code, label=l1, sort_order=l1_order))
         for l2_order, l2 in enumerate(children):
             items.append(
                 DictItemSeed(
-                    code=l2,
+                    code=child_codes[l2],
                     label=l2,
-                    parent_code=l1,
+                    parent_code=l1_code,
                     sort_order=l2_order,
                 )
             )

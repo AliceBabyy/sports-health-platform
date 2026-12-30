@@ -22,7 +22,7 @@ from app.modules.diet.models import (
     DietFoodsLibrary,
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
-from app.modules.diet.taxonomy import classify_category
+from app.modules.diet.taxonomy import category_codes, classify_category
 
 CSV_URL = (
     "https://raw.githubusercontent.com/Sanotsu/china-food-composition-data/main/"
@@ -178,7 +178,8 @@ def row_to_food_fields(row: dict[str, Any]) -> dict[str, Any]:
     else:
         source_l1, source_l2 = category, ""
     name = (row.get("foodName") or "").strip()
-    category_l1, category_l2 = classify_category(source_l1, source_l2, name)
+    category_l1_label, category_l2_label = classify_category(source_l1, source_l2, name)
+    category_l1, category_l2 = category_codes(category_l1_label, category_l2_label)
     fields: dict[str, Any] = {
         "food_code": (row.get("foodCode") or "").strip() or None,
         "name": name,

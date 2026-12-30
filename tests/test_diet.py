@@ -189,7 +189,7 @@ def test_import_normalization_idempotent_and_aliases(db, seeded):
     rice = _food_by_name(db, "米饭（蒸，代表值）")
     assert rice.source == "cn_food_composition_v6"
     assert rice.owner_user_id is None
-    assert rice.category_l1 == "主食谷薯" and rice.category_l2 == "米及米制品"
+    assert rice.category_l1 == "staple_grains" and rice.category_l2 == "rice_products"
     assert rice.energy_kcal == Decimal("116.00")
     assert rice.sodium_mg == Decimal("2.50")
     assert rice.gi == Decimal("83.00")  # 通过主名称「米饭」匹配
@@ -281,7 +281,7 @@ def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
     names = {c["name"]: c["count"] for c in browse["categories"]}
     assert names["主食谷薯"] == 2 and names["蔬菜菌藻"] == 1
     main = next(c for c in browse["categories"] if c["name"] == "主食谷薯")
-    assert main["children"] == [{"code": "米及米制品", "name": "米及米制品", "count": 2}]
+    assert main["children"] == [{"code": "rice_products", "name": "米及米制品", "count": 2}]
     assert [c["name"] for c in browse["categories"]][:2] == ["主食谷薯", "蔬菜菌藻"]  # 按固定分类顺序
     custom_only = search.browse_foods(db, a.id, scope="custom")
     assert custom_only["total"] == 1 and custom_only["list"][0]["name"] == "自制番茄炒蛋"
@@ -754,7 +754,7 @@ def test_cdc_detail_parse_and_import_dedupes_existing_names(db, seeded):
     assert stats["inserted"] == 1 and stats["skipped"] == 1
     dumpling = _food_by_name(db, "水饺(猪肉白菜馅)")
     assert dumpling.source == "cn_food_composition_cdc"
-    assert dumpling.category_l1 == "中西餐/快餐" and dumpling.category_l2 == "速冻米面"
+    assert dumpling.category_l1 == "chinese_western_fastfood" and dumpling.category_l2 == "frozen_rice_flour"
     assert dumpling.energy_kcal == Decimal("224.67")
     assert dumpling.extra_nutrients["iodine"] == 12.3
     assert dumpling.extra_nutrients["vitaminA"] == 0.0
@@ -778,7 +778,7 @@ def test_reference_sources_import_search_and_portions(db, seeded):
 
     pasta = _food_by_name(db, "意大利面（水煮）［意面、通心粉］")
     assert pasta.source == "jp_mext_2020" and pasta.food_code == "mext_1064"
-    assert (pasta.category_l1, pasta.category_l2) == ("主食谷薯", "面及面制品")
+    assert (pasta.category_l1, pasta.category_l2) == ("staple_grains", "flour_products")
     assert pasta.energy_kcal == Decimal("150.0") and pasta.energy_kj == Decimal("636.0")
     assert pasta.protein_g == Decimal("5.8") and pasta.fat_g == Decimal("0.9")
     assert pasta.carb_g == Decimal("29.7") and pasta.fiber_g == Decimal("3.0")
@@ -792,14 +792,14 @@ def test_reference_sources_import_search_and_portions(db, seeded):
     assert portions.get("1 碗") == 200.0
 
     ramen = _food_by_name(db, "拉面（牛肉汤面）［拉面、牛肉拉面］")
-    assert ramen.source == "usda_fdc" and (ramen.category_l1, ramen.category_l2) == ("中西餐/快餐", "中餐")
+    assert ramen.source == "usda_fdc" and (ramen.category_l1, ramen.category_l2) == ("chinese_western_fastfood", "chinese_food")
     assert ramen.energy_kcal == Decimal("137.0") and ramen.sodium_mg == Decimal("353.0")
     spaghetti = _food_by_name(db, "焗肉酱意粉［肉酱意面、意式肉酱面］")
-    assert (spaghetti.category_l1, spaghetti.category_l2) == ("中西餐/快餐", "西餐")
+    assert (spaghetti.category_l1, spaghetti.category_l2) == ("chinese_western_fastfood", "western_food")
     assert ramen.raw_values["detailUrl"] == "https://fdc.nal.usda.gov/food-details/2709154/nutrients"
 
     milk_tea = _food_by_name(db, "港式奶茶［奶茶］")
-    assert milk_tea.source == "hk_cfs" and (milk_tea.category_l1, milk_tea.category_l2) == ("饮品", "茶饮")
+    assert milk_tea.source == "hk_cfs" and (milk_tea.category_l1, milk_tea.category_l2) == ("beverages", "tea_drinks")
     assert milk_tea.energy_kcal == Decimal("44.0") and milk_tea.sodium_mg == Decimal("38.0")
     assert "D=每毫升1.047克" in milk_tea.raw_values["note"]
     assert milk_tea.raw_values["detailUrl"] == reference_source.HK_CFS_URL

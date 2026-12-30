@@ -31,6 +31,125 @@ TAXONOMY: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("其他", ("婴幼儿食品", "其他")),
 )
 
+# 英文稳定编码：大类中文名 -> (大类 code, {小类中文名: 小类 code})
+# 业务表与业务字典只存英文 code，展示名称由字典 label 提供；新增分类后由管理页维护。
+CATEGORY_CODES: dict[str, tuple[str, dict[str, str]]] = {
+    "主食谷薯": (
+        "staple_grains",
+        {
+            "米及米制品": "rice_products",
+            "面及面制品": "flour_products",
+            "杂粮薯类": "coarse_grains_tubers",
+        },
+    ),
+    "蔬菜菌藻": (
+        "vegetables_fungi",
+        {
+            "叶菜花菜": "leafy_cruciferous",
+            "根茎瓜茄": "root_gourd_solanum",
+            "菌藻类": "fungi_algae",
+        },
+    ),
+    "水果": (
+        "fruits",
+        {
+            "仁果核果": "pome_stone_fruits",
+            "柑橘浆果热带": "citrus_berries_tropical",
+            "瓜果": "melons",
+            "其他水果": "other_fruits",
+        },
+    ),
+    "肉蛋奶豆": (
+        "meat_egg_dairy_legumes",
+        {
+            "畜肉": "red_meat",
+            "禽肉": "poultry",
+            "鱼虾蟹贝": "fish_shrimp_shellfish",
+            "蛋类": "eggs",
+            "乳类及制品": "dairy",
+            "豆类及制品": "legumes_products",
+        },
+    ),
+    "脂肪来源": (
+        "fats",
+        {
+            "树坚果": "tree_nuts",
+            "种子": "seeds",
+            "植物油": "vegetable_oils",
+            "动物油脂": "animal_fats",
+            "调味品": "condiments",
+        },
+    ),
+    "零食甜点": (
+        "snacks_desserts",
+        {
+            "烘焙糕点": "bakery",
+            "饼干膨化": "biscuits_extruded",
+            "糖果巧克力": "candy_chocolate",
+            "蜜饯果冻": "candied_jelly",
+            "糖与蜂蜜": "sugar_honey",
+            "冰品甜点": "frozen_desserts",
+        },
+    ),
+    "中西餐/快餐": (
+        "chinese_western_fastfood",
+        {
+            "速冻米面": "frozen_rice_flour",
+            "方便速食": "instant_food",
+            "中餐": "chinese_food",
+            "西餐": "western_food",
+            "熟食小吃": "deli_snacks",
+        },
+    ),
+    "饮品": (
+        "beverages",
+        {
+            "碳酸饮料": "carbonated_drinks",
+            "果汁饮料": "juice_drinks",
+            "茶饮": "tea_drinks",
+            "咖啡": "coffee",
+            "乳饮及植物饮品": "dairy_plant_drinks",
+            "其他饮品": "other_drinks",
+            "酒类": "alcoholic_drinks",
+        },
+    ),
+    "其他": (
+        "other",
+        {
+            "婴幼儿食品": "baby_food",
+            "其他": "miscellaneous",
+        },
+    ),
+}
+
+L1_CODE_BY_LABEL: dict[str, str] = {label: code for label, (code, _children) in CATEGORY_CODES.items()}
+L1_LABEL_BY_CODE: dict[str, str] = {code: label for label, (code, _children) in CATEGORY_CODES.items()}
+L2_CODE_BY_LABEL: dict[tuple[str, str], str] = {
+    (l1, l2): code
+    for l1, (_l1_code, children) in CATEGORY_CODES.items()
+    for l2, code in children.items()
+}
+L2_LABEL_BY_CODE: dict[str, str] = {code: label for code, label in ((c, l2) for (_l1, l2), c in L2_CODE_BY_LABEL.items())}
+
+
+def category_codes(category_l1: str, category_l2: str = "") -> tuple[str, str]:
+    """中文分类名/英文 code → (大类英文 code, 小类英文 code)，未知值保持原样。"""
+    l1 = (category_l1 or "").strip()
+    l2 = (category_l2 or "").strip()
+    l1_code = L1_CODE_BY_LABEL.get(l1, l1)
+    l2_code = L2_CODE_BY_LABEL.get((l1, l2), l2)
+    return l1_code, l2_code
+
+
+def category_labels(category_l1: str, category_l2: str = "") -> tuple[str, str]:
+    """英文 code/中文名 → (大类中文 label, 小类中文 label)。"""
+    l1 = (category_l1 or "").strip()
+    l2 = (category_l2 or "").strip()
+    l1_label = L1_LABEL_BY_CODE.get(l1, l1)
+    l2_label = L2_LABEL_BY_CODE.get(l2, l2)
+    return l1_label, l2_label
+
+
 _L1_ORDER: dict[str, int] = {l1: index for index, (l1, _children) in enumerate(TAXONOMY)}
 _L2_ORDER: dict[tuple[str, str], int] = {
     (l1, l2): index
@@ -261,9 +380,11 @@ def classify_category(category_l1: str, category_l2: str, name: str = "") -> tup
 
 
 def taxonomy_rank(category_l1: str, category_l2: str = "") -> tuple[int, int]:
-    """分类展示排序键：大类顺序 → 小类顺序 → 未知靠后。"""
-    l1_rank = _L1_ORDER.get(category_l1, len(TAXONOMY) + 1)
-    l2_rank = _L2_ORDER.get((category_l1, category_l2), 99 if category_l2 else -1)
+    """分类展示排序键：大类顺序 → 小类顺序 → 未知靠后（兼容中文名与英文 code）。"""
+    l1_label = L1_LABEL_BY_CODE.get((category_l1 or "").strip(), (category_l1 or "").strip())
+    l2_label = L2_LABEL_BY_CODE.get((category_l2 or "").strip(), (category_l2 or "").strip())
+    l1_rank = _L1_ORDER.get(l1_label, len(TAXONOMY) + 1)
+    l2_rank = _L2_ORDER.get((l1_label, l2_label), 99 if l2_label else -1)
     return l1_rank, l2_rank
 
 

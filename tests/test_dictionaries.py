@@ -54,6 +54,13 @@ def test_dictionary_seed_types_items_and_rename_keeps_food_relation(db):
 
 
 def test_dictionary_crud_validation_and_delete_protection(db):
+    # 支持新增大类（不选所属大类）
+    new_root = dict_service.create_item(
+        db, "diet.food_category", {"code": "test_drink", "label": "测试饮品类"}
+    )
+    assert new_root["parent_code"] is None and new_root["locked"] is False
+    assert dict_service.delete_item(db, "diet.food_category", new_root["id"])["ok"] is True
+
     # 新增二级分类
     created = dict_service.create_item(
         db,

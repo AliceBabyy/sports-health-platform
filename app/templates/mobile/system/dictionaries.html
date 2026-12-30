@@ -43,7 +43,7 @@
         <input class="input" name="code" maxlength="64" required autocomplete="off" placeholder="如：bakery">
       </label>
       <label class="dict-field" id="dictParentField" hidden>
-        <span>所属大类 *</span>
+        <span>所属大类（选填，不选则新增大类）</span>
         <select class="select" name="parent_code" id="dictParentSelect"></select>
       </label>
       <label class="dict-field">
@@ -63,5 +63,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/system_dictionaries.js?v=20261230a"></script>
+<script src="/static/js/system_dictionaries.js?v=20261230b"></script>
 {% endblock %}

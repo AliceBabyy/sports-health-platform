@@ -113,13 +113,18 @@
     var parentField = $('dictParentField');
     var parentSelect = $('dictParentSelect');
     if (spec && spec.hierarchical) {
-      parentField.hidden = false;
       var roots = state.items.filter(function (it) { return !it.parent_code; });
-      parentSelect.innerHTML = roots.map(function (r) {
-        return '<option value="' + esc(r.code) + '">' + esc(r.label) + '</option>';
-      }).join('');
-      parentSelect.value = item && item.parent_code ? item.parent_code : (roots[0] ? roots[0].code : '');
-      parentSelect.disabled = !!item;
+      if (item && !item.parent_code) {
+        // 编辑大类时不展示「所属大类」
+        parentField.hidden = true;
+      } else {
+        parentField.hidden = false;
+        parentSelect.innerHTML = (item ? '' : '<option value="">无（新增大类）</option>') + roots.map(function (r) {
+          return '<option value="' + esc(r.code) + '">' + esc(r.label) + '</option>';
+        }).join('');
+        parentSelect.value = item ? (item.parent_code || '') : '';
+        parentSelect.disabled = !!item;
+      }
     } else {
       parentField.hidden = true;
     }

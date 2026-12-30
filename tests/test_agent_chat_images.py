@@ -135,6 +135,32 @@ def test_attach_images_with_pure_image_message():
     assert out[0]["content"] == [{"type": "image_url", "image_url": {"url": "data:image/webp;base64,BBB"}}]
 
 
+def test_attach_images_handles_trimmed_base_messages():
+    """真实链路：trim_messages 会把 dict 还原成 BaseMessage，图片块不能丢。"""
+    from langchain_core.messages import convert_to_openai_messages
+    from langchain_core.messages.utils import trim_messages
+
+    messages = [
+        HumanMessage(content="上一轮", additional_kwargs={"images": [1]}),
+        AIMessage(content="好的"),
+        HumanMessage(content="这图里是什么", additional_kwargs={"images": [7]}),
+        AIMessage(content="稍等"),
+        HumanMessage(content="", additional_kwargs={"images": [9]}),
+    ]
+    trimmed = trim_messages(
+        convert_to_openai_messages(messages),
+        max_tokens=20,
+        strategy="last",
+        token_counter=len,
+        start_on="human",
+        include_system=True,
+    )
+    out = agent_graph._attach_images(trimmed, ["data:image/webp;base64,CCC"])
+    assert isinstance(out[-1], HumanMessage)
+    assert out[-1].content == [{"type": "image_url", "image_url": {"url": "data:image/webp;base64,CCC"}}]
+    assert out[0].content == "上一轮"
+
+
 def test_build_turns_returns_user_images():
     messages = [
         HumanMessage(content="", additional_kwargs={"images": [4, 6]}, id="m1"),

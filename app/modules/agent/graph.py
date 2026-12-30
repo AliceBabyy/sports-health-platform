@@ -183,23 +183,35 @@ def _load_image_urls(file_ids: list[int], user_id) -> list[str]:
     return urls
 
 
+def _content_blocks(content) -> list[dict]:
+    """把消息内容归一成 OpenAI 内容块列表（字符串 → text 块，已有块原样保留）。"""
+    if isinstance(content, list):
+        return [block for block in content if isinstance(block, dict)]
+    text = content if isinstance(content, str) else ""
+    return [{"type": "text", "text": text}] if text else []
+
+
 def _attach_images(trimmed: list, urls: list[str]) -> list:
-    """把最近一条用户消息的文本内容换成多模态内容块（文本 + image_url）。"""
+    """把最近一条用户消息的内容换成多模态内容块（文本 + image_url）。
+
+    trim_messages 会把 convert_to_openai_messages 产出的 dict 还原成 BaseMessage，
+    因此这里同时兼容 dict 与 BaseMessage 两种形态。
+    """
     if not urls:
         return trimmed
+    image_blocks = [{"type": "image_url", "image_url": {"url": url}} for url in urls]
     for index in range(len(trimmed) - 1, -1, -1):
         item = trimmed[index]
-        if not isinstance(item, dict) or item.get("role") != "user":
-            continue
-        content = item.get("content")
-        if isinstance(content, list):
-            blocks = [block for block in content if isinstance(block, dict)]
-        else:
-            text = content if isinstance(content, str) else ""
-            blocks = [{"type": "text", "text": text}] if text else []
-        blocks = [*blocks, *({"type": "image_url", "image_url": {"url": url}} for url in urls)]
-        trimmed[index] = {**item, "content": blocks}
-        break
+        if isinstance(item, dict):
+            if item.get("role") != "user":
+                continue
+            blocks = [*_content_blocks(item.get("content")), *image_blocks]
+            trimmed[index] = {**item, "content": blocks}
+            return trimmed
+        if getattr(item, "type", None) == "human":
+            blocks = [*_content_blocks(getattr(item, "content", "")), *image_blocks]
+            trimmed[index] = item.model_copy(update={"content": blocks})
+            return trimmed
     return trimmed
 
 

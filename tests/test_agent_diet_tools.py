@@ -75,6 +75,20 @@ def test_diet_tools_registered_as_read_only():
     assert options["get_diet_records"]["label"] == "饮食记录"
 
 
+def test_nutrition_prompt_guides_knowledge_trigger_and_precise_query():
+    from app.ai.prompts.loader import load_system_prompt
+
+    prompt = load_system_prompt("persona_nutrition.v1")
+    assert len(prompt) <= 3000
+    assert "先调用 search_knowledge 再组织回答" in prompt
+    assert "个人记录加评价/建议类问题" in prompt
+    assert "核心主题词 + 具体维度" in prompt
+    assert "kb_key=\"nutrition_basics\"" in prompt
+    assert "kb_key=\"sports_nutrition\"" in prompt
+    assert "最多换一组更具体的词" in prompt
+    assert "不要只回一句“知识库没找到”" in prompt
+
+
 def test_get_diet_goal_returns_saved_and_effective_target(db, monkeypatch):
     user = _user(db, "diet_goal_user")
     _ctx(db, monkeypatch)

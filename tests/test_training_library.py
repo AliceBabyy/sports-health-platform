@@ -42,10 +42,12 @@ FULL_MIGRATION = ROOT / "scripts" / "migrations" / "20261222_training_library_fu
 OFFICIAL_MIGRATION = ROOT / "scripts" / "migrations" / "20261229_training_library_official.sql"
 STRENGTH_MIGRATION = ROOT / "scripts" / "migrations" / "20261241_training_library_strength_only.sql"
 WARMUP_MIGRATION = ROOT / "scripts" / "migrations" / "20261242_training_library_warmup_rehab_category.sql"
+POPULARITY_MIGRATION = ROOT / "scripts" / "migrations" / "20261251_training_library_popularity.sql"
 OLD_SEED_COUNT = 1324
 SEED_COUNT = 859
 STRENGTH_COUNT = 838
 WARMUP_REHAB_COUNT = 21
+POPULARITY_COUNTS = {"3_star": 157, "2_star": 473, "1_star": 229}
 WARMUP_REHAB_NAMES = {
     "绳索坐姿肩内旋", "绳索站姿肩外旋", "哑铃仰卧外肩旋转", "哑铃直立肩外旋",
     "上斜肩胛骨俯卧撑", "肩胛骨臂屈伸", "肩胛骨俯卧撑", "肩胛引体向上",
@@ -116,6 +118,12 @@ def test_seed_data_complete_and_exercise_kb_removed():
         for category in CATEGORIES
     }
     assert category_counts == {"力量": STRENGTH_COUNT, "热身/康复": WARMUP_REHAB_COUNT}
+    popularity_counts = {}
+    for item in INITIAL_EXERCISES:
+        assert item["popularity"] in POPULARITY_COUNTS, item["name"]
+        popularity_counts[item["popularity"]] = popularity_counts.get(item["popularity"], 0) + 1
+    assert popularity_counts == POPULARITY_COUNTS
+    assert next(item for item in INITIAL_EXERCISES if item["name"] == "杠铃卧推")["popularity"] == "3_star"
     warmup_names = {item["name"] for item in INITIAL_EXERCISES if item["category"] == "热身/康复"}
     assert warmup_names == WARMUP_REHAB_NAMES
     assert next(item for item in INITIAL_EXERCISES if item["name"] == "器械跪姿转体")["category"] == "力量"
@@ -204,6 +212,7 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     assert created["alias"] == "Trap Bar Deadlift"
     assert created["enabled"] is True and created["favorited"] is False
     assert created["category"] == "力量"
+    assert created["popularity"] == "" and created["popularity_code"] == ""
     assert created["source"] == "user" and created["is_official"] is False
     assert created["editable"] is True and created["deletable"] is True
     assert created["notes"] == "" and created["images"] == []
@@ -230,6 +239,12 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     # 官方动作只读内容/不可删除，但可启停与收藏
     official = next(i for i in library_service.list_items(db, a.id, q="杠铃卧推", page_size=50)["list"] if i["name"] == "杠铃卧推")
     assert official["is_official"] is True and official["editable"] is False and official["deletable"] is False
+    assert official["popularity"] == "★★★ 最主流" and official["popularity_code"] == "3_star"
+    # 用户自定义动作不接受常用程度字段（只属于官方动作）
+    with pytest.raises(ValidationError):
+        TrainingLibraryCreate(name="带星级的自定义动作", body_part="胸", popularity="3_star")
+    with pytest.raises(ValidationError):
+        TrainingLibraryUpdate(popularity="2_star")
     with pytest.raises(AppError) as exc:
         library_service.update_item(db, a.id, official["id"], TrainingLibraryUpdate(cues="改一下"))
     assert exc.value.status == 403
@@ -290,6 +305,14 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     assert library_service.list_items(db, seed_user.id, equipment="壶铃")["total"] == 29
     options = library_service.list_items(db, seed_user.id, page_size=1)["options"]
     assert options["equipment_types"] == list(library_service.EQUIPMENT_TYPES)
+    assert [o["value"] for o in options["popularity_options"]] == ["3_star", "2_star", "1_star"]
+    assert [o["label"] for o in options["popularity_options"]] == ["★★★ 最主流", "★★ 常见", "★ 小众"]
+    official_counts = {}
+    for page in range(1, first_page["pages"] + 1):
+        for item in library_service.list_items(db, seed_user.id, page=page, page_size=50)["list"]:
+            if item["is_official"]:
+                official_counts[item["popularity_code"]] = official_counts.get(item["popularity_code"], 0) + 1
+    assert official_counts == POPULARITY_COUNTS
     fixed = library_service.list_items(db, seed_user.id, equipment="固定器械")
     assert fixed["total"] == 70
     assert {"器械推胸", "高位下拉", "腿举"} <= {item["name"] for item in fixed["list"]}
@@ -366,19 +389,32 @@ def test_admin_official_crud_and_image_maintenance(db, tmp_path, monkeypatch):
 
     created = library_service.admin_create_item(
         db,
-        AdminTrainingLibraryCreate(name="官方测试动作", body_part="胸", cues="要点", images=[up1["key"]]),
+        AdminTrainingLibraryCreate(
+            name="官方测试动作", body_part="胸", popularity="2_star", cues="要点", images=[up1["key"]]
+        ),
     )
     assert created["is_official"] is True and created["source"] == "official"
+    assert created["popularity"] == "★★ 常见" and created["popularity_code"] == "2_star"
     assert [img["key"] for img in created["images"]] == [up1["key"]]
     assert created["images"][0]["url"] == up1["url"]
     with pytest.raises(AppError) as exc:
-        library_service.admin_create_item(db, AdminTrainingLibraryCreate(name="官方测试动作", body_part="胸"))
+        library_service.admin_create_item(
+            db, AdminTrainingLibraryCreate(name="官方测试动作", body_part="胸", popularity="2_star")
+        )
     assert exc.value.status == 409
+    with pytest.raises(AppError) as exc:
+        library_service.admin_create_item(
+            db, AdminTrainingLibraryCreate(name="非法星级动作", body_part="胸", popularity="bad")
+        )
+    assert exc.value.status == 400
     with pytest.raises(ValidationError):
-        AdminTrainingLibraryCreate(name="坏图", body_part="胸", images=["../evil.webp"])
+        AdminTrainingLibraryCreate(name="缺常用程度", body_part="胸")
+    with pytest.raises(ValidationError):
+        AdminTrainingLibraryCreate(name="坏图", body_part="胸", popularity="2_star", images=["../evil.webp"])
     with pytest.raises(ValidationError):
         AdminTrainingLibraryCreate(
-            name="超量图", body_part="胸", images=[f"exercises/{i:032x}.webp" for i in range(7)]
+            name="超量图", body_part="胸", popularity="2_star",
+            images=[f"exercises/{i:032x}.webp" for i in range(7)],
         )
 
     # 管理员列表只列官方动作，带图片计数
@@ -394,15 +430,17 @@ def test_admin_official_crud_and_image_maintenance(db, tmp_path, monkeypatch):
     updated = library_service.admin_update_item(
         db,
         created["id"],
-        AdminTrainingLibraryUpdate(notes="管理员备注", images=[up2["key"]]),
+        AdminTrainingLibraryUpdate(notes="管理员备注", popularity="3_star", images=[up2["key"]]),
     )
     assert updated["notes"] == "管理员备注"
+    assert updated["popularity"] == "★★★ 最主流" and updated["popularity_code"] == "3_star"
     assert [img["key"] for img in updated["images"]] == [up2["key"]]
     assert not (tmp_path / up1["key"]).exists()  # 旧图文件被清理
     assert (tmp_path / up2["key"]).is_file()
     # 仍被其他动作引用的图片不会被误删
     other = library_service.admin_create_item(
-        db, AdminTrainingLibraryCreate(name="引用同一张图", body_part="背", images=[up2["key"]])
+        db,
+        AdminTrainingLibraryCreate(name="引用同一张图", body_part="背", popularity="1_star", images=[up2["key"]]),
     )
     library_service.admin_update_item(db, other["id"], AdminTrainingLibraryUpdate(images=[]))
     assert (tmp_path / up2["key"]).is_file()
@@ -473,6 +511,8 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     assert all(item["body_part"] == "胸" and item["enabled"] for item in chest["items"])
     assert "steps" in chest["items"][0] and "cues" in chest["items"][0]
     assert chest["items"][0]["is_official"] is True and "images" in chest["items"][0]
+    assert "popularity" in chest["items"][0] and "popularity_code" in chest["items"][0]
+    assert [o["value"] for o in chest["options"]["popularity_options"]] == ["3_star", "2_star", "1_star"]
     keyword = run(library_tools.get_training_library, {"keyword": "卧推"})
     assert keyword["ok"] is True and keyword["count"] >= 2
     invalid = run(library_tools.get_training_library, {"body_part": "不存在"})
@@ -532,6 +572,7 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
     assert created["item"]["category"] == "热身/康复"
     assert created["item"]["source"] == "ai" and created["item"]["enabled"] is True
     assert created["item"]["is_official"] is False and created["item"]["editable"] is True
+    assert created["item"]["popularity"] == "" and created["item"]["popularity_code"] == ""
     item_id = created["item_id"]
     assert run(library_tools.get_training_library, {"scope": "mine"})["count"] == 1
     dup = run(action_tools.create_training_library_item_tool, {"name": "绳索面拉", "body_part": "肩"})
@@ -555,6 +596,12 @@ def test_ai_tools_read_scope_and_write_flow(db, monkeypatch):
         action_tools.create_training_library_item_tool.args_schema(
             name="越权动作", body_part="胸", user_id=999
         )
+    with pytest.raises(ValidationError):
+        action_tools.create_training_library_item_tool.args_schema(
+            name="越权动作", body_part="胸", popularity="3_star"
+        )
+    with pytest.raises(ValidationError):
+        action_tools.update_training_library_item_tool.args_schema(item_id=item_id, popularity="2_star")
     with pytest.raises(ValidationError):
         action_tools.update_training_library_item_tool.args_schema(item_id=item_id)
     with pytest.raises(ValidationError):
@@ -676,6 +723,21 @@ def test_warmup_rehab_migration_sql_contents():
     assert sql.strip().startswith("--") and "BEGIN;" in sql and "COMMIT;" in sql
 
 
+def test_popularity_migration_sql_contents():
+    sql = POPULARITY_MIGRATION.read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS popularity varchar(16)" in sql
+    assert "COMMENT ON COLUMN training_library.popularity" in sql
+    assert "UPDATE training_library AS t" in sql and "FROM (" in sql and ") AS v(name, popularity)" in sql
+    assert "WHERE t.owner_user_id IS NULL" in sql and "t.popularity IS NULL" in sql
+    assert "SET popularity = '2_star'" in sql
+    assert "WHERE owner_user_id IS NULL" in sql and "popularity IS NULL" in sql
+    assert "SET popularity = NULL" in sql and "WHERE owner_user_id IS NOT NULL" in sql
+    assert sql.count("('") >= SEED_COUNT
+    assert "('杠铃卧推', '3_star')" in sql
+    assert "BEGIN;" in sql and "COMMIT;" in sql
+    assert "ck_training_library_popularity" not in sql
+
+
 def test_templates_navigation_and_static_assets():
     for rel in (
         "training_library/index.html",
@@ -720,9 +782,11 @@ def test_templates_navigation_and_static_assets():
     assert "equipment_types" in js and "tlEquipmentBtn" in js and "params.append('equipment'" in js
     assert "params.set('scope'" in js and "favorited" in js and "is_official" in js
     assert "data-action=\"favorite\"" in js and "tl-gallery" in js
+    assert "tl-tag-star" in js and "popularity" in js and "常用程度" in js
     mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "training_library.css").read_text(encoding="utf-8")
     assert "repeat(2, minmax(0, 1fr))" in mobile_css
     assert ".tl-tabs" in mobile_css and ".tl-fav-btn" in mobile_css and ".tl-gallery" in mobile_css
+    assert ".tl-tag-star" in mobile_css
 
     admin_desktop = (ROOT / "app" / "templates" / "system" / "training_library.html").read_text(encoding="utf-8")
     assert "/static/css/pages/system_training_library.css" in admin_desktop
@@ -730,17 +794,21 @@ def test_templates_navigation_and_static_assets():
     assert 'id="stlImageInput"' in admin_desktop and 'id="stlFormImages"' in admin_desktop
     assert 'id="stlAddBtn"' in admin_desktop and 'id="stlBody"' in admin_desktop
     assert 'id="stlCategory"' in admin_desktop and 'name="category"' in admin_desktop
+    assert 'id="stlFormPopularity"' in admin_desktop and 'name="popularity"' in admin_desktop
     admin_mobile = (ROOT / "app" / "templates" / "mobile" / "system" / "training_library.html").read_text(encoding="utf-8")
     assert "/static/mobile/css/pages/system_training_library.css" in admin_mobile
     assert "/static/css/" not in admin_mobile
     assert 'id="stlImageInput"' in admin_mobile and 'id="stlTabs"' not in admin_mobile
     assert 'id="stlCategory"' in admin_mobile and 'name="category"' in admin_mobile
+    assert 'id="stlFormPopularity"' in admin_mobile and 'name="popularity"' in admin_mobile
     admin_js = (ROOT / "app" / "static" / "js" / "system_training_library.js").read_text(encoding="utf-8")
     assert "stlCategory" in admin_js and "categories" in admin_js
+    assert "stlFormPopularity" in admin_js and "popularity_options" in admin_js and "stl-tag-star" in admin_js
     assert "/api/system/training-library" in admin_js and "postMultipart" in admin_js
     assert "MAX_IMAGES" in admin_js and "data-img-action" in admin_js
     admin_mobile_css = (ROOT / "app" / "static" / "mobile" / "css" / "pages" / "system_training_library.css").read_text(encoding="utf-8")
     assert "overflow-x: auto" in admin_mobile_css and "min-width: 560px" in admin_mobile_css
+    assert ".stl-tag-star" in admin_mobile_css
     for rel in (
         "app/static/js/training_library.js",
         "app/static/css/pages/training_library.css",
@@ -750,4 +818,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/system_training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v51" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v54" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

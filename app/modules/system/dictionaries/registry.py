@@ -100,6 +100,17 @@ SPECS: tuple[DictTypeSpec, ...] = (
         items=_flat(("水平推", "垂直推", "水平拉", "垂直拉", "膝主导", "髋主导", "单关节", "核心", "全身")),
     ),
     DictTypeSpec(
+        key="training.popularity",
+        name="动作常用程度",
+        description="官方健身动作库的主流程度（三颗星：3_star 最主流 / 2_star 常见 / 1_star 小众）",
+        module="运动",
+        items=(
+            DictItemSeed("3_star", "★★★ 最主流", sort_order=0, extra={"stars": 3}),
+            DictItemSeed("2_star", "★★ 常见", sort_order=1, extra={"stars": 2}),
+            DictItemSeed("1_star", "★ 小众", sort_order=2, extra={"stars": 1}),
+        ),
+    ),
+    DictTypeSpec(
         key="knowledge.category",
         name="知识库分类",
         description="内置知识库分类选项",

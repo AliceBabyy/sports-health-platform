@@ -15,6 +15,7 @@ def test_dictionary_seed_types_items_and_rename_keeps_food_relation(db):
         "diet.supplement_category",
         "diet.supplement_unit",
         "training.category",
+        "training.popularity",
         "training.body_part",
         "training.movement_pattern",
         "knowledge.category",
@@ -136,3 +137,45 @@ def test_dictionary_unit_drives_supplement_validation(db):
     assert created["code"] == "滴"
     options = dict_service.options(db, "diet.supplement_unit")
     assert any(o["value"] == "滴" and o["label"] == "滴" for o in options)
+
+
+def test_training_popularity_dictionary_seed_rename_and_delete_protection(db):
+    from app.modules.training_library.models import TrainingLibraryItem
+
+    options = dict_service.options(db, "training.popularity")
+    assert [(o["value"], o["label"]) for o in options] == [
+        ("3_star", "★★★ 最主流"),
+        ("2_star", "★★ 常见"),
+        ("1_star", "★ 小众"),
+    ]
+    three = next(it for it in dict_service.list_items(db, "training.popularity") if it["code"] == "3_star")
+    assert three["extra"] == {"stars": 3} and three["locked"] is True
+
+    # 字典项改名即时反映在动作常用程度展示上（业务表仍存 code）
+    renamed = dict_service.update_item(db, "training.popularity", three["id"], {"label": "三星主流"})
+    assert renamed["label"] == "三星主流"
+    assert dict_service.get_label(db, "training.popularity", "3_star") == "三星主流"
+
+    # 自定义常用程度项被官方动作引用时不可删除
+    custom = dict_service.create_item(
+        db, "training.popularity", {"code": "test_pop", "label": "测试档", "sort_order": 99}
+    )
+    db.add(
+        TrainingLibraryItem(
+            owner_user_id=None,
+            name="字典常用程度测试动作",
+            category="力量",
+            popularity="test_pop",
+            body_part="胸",
+            source="official",
+        )
+    )
+    db.commit()
+    with pytest.raises(AppError) as exc:
+        dict_service.delete_item(db, "training.popularity", custom["id"])
+    assert exc.value.status == 409
+    # 系统内置项（即使无引用）由 locked 保护，只能停用
+    one = next(it for it in dict_service.list_items(db, "training.popularity") if it["code"] == "1_star")
+    with pytest.raises(AppError) as exc:
+        dict_service.delete_item(db, "training.popularity", one["id"])
+    assert exc.value.status == 403

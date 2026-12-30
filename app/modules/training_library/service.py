@@ -48,7 +48,7 @@ MAX_EQUIPMENT_FILTER_ITEMS = 50
 SCOPES = ("all", "favorites", "mine")
 STATE_FIELDS = ("enabled", "favorited")
 CONTENT_FIELDS = (
-    "name", "alias", "category", "body_part", "movement_pattern",
+    "name", "alias", "category", "popularity", "body_part", "movement_pattern",
     "target_muscles", "equipment", "steps", "cues", "common_mistakes",
     "alternatives", "notes",
 )
@@ -100,6 +100,7 @@ def filter_options(db: Session) -> dict:
     body_parts = dict_service.options(db, "training.body_part")
     categories = dict_service.options(db, "training.category")
     movement_patterns = dict_service.options(db, "training.movement_pattern")
+    popularity = dict_service.options(db, "training.popularity")
     return {
         "body_parts": [item["label"] for item in body_parts],
         "categories": [item["label"] for item in categories],
@@ -108,12 +109,14 @@ def filter_options(db: Session) -> dict:
         "body_parts_options": body_parts,
         "categories_options": categories,
         "movement_patterns_options": movement_patterns,
+        "popularity_options": popularity,
     }
 
 
 def _dict_labels(db: Session) -> dict[str, dict[str, str]]:
     return {
         "category": dict_service.flat_map(db, "training.category"),
+        "popularity": dict_service.flat_map(db, "training.popularity"),
         "body_part": dict_service.flat_map(db, "training.body_part"),
         "movement_pattern": dict_service.flat_map(db, "training.movement_pattern"),
     }
@@ -186,6 +189,13 @@ def _clean_fields(db: Session, data: dict, *, partial: bool) -> dict:
         cleaned["category"] = dict_service.require_code(
             db, "training.category", data["category"], field="分类"
         )
+    if "popularity" in data:
+        raw_popularity = str(data["popularity"] or "").strip()
+        if not raw_popularity:
+            raise AppError(400, "常用程度不能为空")
+        cleaned["popularity"] = dict_service.require_code(
+            db, "training.popularity", raw_popularity, field="常用程度"
+        )
     if "body_part" in data:
         cleaned["body_part"] = dict_service.require_code(
             db, "training.body_part", data["body_part"], field="部位"
@@ -229,6 +239,7 @@ def to_dict(
     images = row.images if isinstance(row.images, list) else []
     label_map = labels or {}
     category_code = row.category or "力量"
+    popularity_code = (row.popularity or "") if official else ""
     body_part_code = row.body_part or ""
     pattern_code = row.movement_pattern or ""
     return {
@@ -237,6 +248,8 @@ def to_dict(
         "alias": row.alias or "",
         "category": label_map.get("category", {}).get(category_code, category_code),
         "category_code": category_code,
+        "popularity": label_map.get("popularity", {}).get(popularity_code, popularity_code),
+        "popularity_code": popularity_code,
         "body_part": label_map.get("body_part", {}).get(body_part_code, body_part_code),
         "body_part_code": body_part_code,
         "movement_pattern": label_map.get("movement_pattern", {}).get(pattern_code, pattern_code),
@@ -465,6 +478,7 @@ def create_item(
     db: Session, user_id: int, payload: TrainingLibraryCreate, *, source: str = "user"
 ) -> dict:
     data = _clean_fields(db, payload.model_dump(), partial=False)
+    data.pop("popularity", None)
     enabled = bool(data.pop("enabled", True))
     data.pop("favorited", None)
     _ensure_unique_name(db, user_id, data["name"])
@@ -489,6 +503,7 @@ def create_item(
 def update_item(db: Session, user_id: int, item_id: int, payload: TrainingLibraryUpdate) -> dict:
     row, state = _get_pair(db, user_id, item_id)
     data = _clean_fields(db, payload.model_dump(exclude_unset=True), partial=True)
+    data.pop("popularity", None)
     content = {k: v for k, v in data.items() if k not in STATE_FIELDS}
     state_changes = {k: v for k, v in data.items() if k in STATE_FIELDS}
 
@@ -709,6 +724,7 @@ def seed_official(db: Session) -> int:
                 name=item["name"],
                 alias=item["alias"],
                 category=item["category"],
+                popularity=item["popularity"],
                 body_part=item["body_part"],
                 movement_pattern=item["movement_pattern"],
                 target_muscles=item["target_muscles"],

@@ -260,6 +260,11 @@
   color: var(--color-accent-strong);
 }
 
+.tl-tag-star {
+  background: var(--tag-average-bg);
+  color: var(--tag-average-fg);
+}
+
 .tl-tag-plain {
   background: transparent;
   color: var(--color-text-secondary);

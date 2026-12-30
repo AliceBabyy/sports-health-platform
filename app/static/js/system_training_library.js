@@ -11,7 +11,7 @@
   var MAX_IMAGES = 6;
   var API = '/api/system/training-library';
   var FORM_FIELDS = [
-    'name', 'alias', 'category', 'body_part', 'movement_pattern',
+    'name', 'alias', 'category', 'popularity', 'body_part', 'movement_pattern',
     'target_muscles', 'equipment', 'steps', 'cues', 'common_mistakes',
     'alternatives', 'notes'
   ];
@@ -19,7 +19,7 @@
   var state = {
     items: [],
     counts: { total: 0, with_images: 0 },
-    options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
+    options: { body_parts: [], categories: [], movement_patterns: [], popularity: [], equipment_types: [] },
     filters: { q: '', body_part: '', category: '' },
     page: 1,
     pageSize: isMobile ? 30 : 50,
@@ -61,9 +61,11 @@
       cat.innerHTML = '<option value="">全部分类</option>' + optionsHtml(optionPairs('categories_options', 'categories'));
     }
     var fcat = $('stlFormCategory');
+    var fpop = $('stlFormPopularity');
     var fpart = $('stlFormPart');
     var fpattern = $('stlFormPattern');
     if (fcat) fcat.innerHTML = optionsHtml(optionPairs('categories_options', 'categories'));
+    if (fpop) fpop.innerHTML = optionsHtml(optionPairs('popularity_options', 'popularity'));
     if (fpart) fpart.innerHTML = '<option value="">请选择部位</option>' + optionsHtml(optionPairs('body_parts_options', 'body_parts'));
     if (fpattern) fpattern.innerHTML = '<option value="">不指定</option>' + optionsHtml(optionPairs('movement_patterns_options', 'movement_patterns'));
     state.optionsBuilt = true;
@@ -81,6 +83,7 @@
 
   function tagsHtml(item) {
     var html = '<span class="stl-tag stl-tag-part">' + esc(item.body_part) + '</span>';
+    if (item.popularity) html += '<span class="stl-tag stl-tag-star">' + esc(item.popularity) + '</span>';
     html += '<span class="stl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="stl-tag stl-tag-plain">' + esc(item.movement_pattern) + '</span>';
     if ((item.images || []).length) html += '<span class="stl-tag stl-tag-img">' + item.images.length + ' 图</span>';
@@ -241,6 +244,7 @@
       '<div class="stl-tags">' + tagsHtml(item) + '</div>';
     var html = galleryHtml(item);
     html += '<div class="stl-detail-grid">' +
+      '<div><span>常用程度</span><p>' + esc(item.popularity || '—') + '</p></div>' +
       '<div><span>目标肌群</span><p>' + esc(item.target_muscles || '—') + '</p></div>' +
       '<div><span>所需器械</span><p>' + esc(item.equipment || '—') + '</p></div>' +
       '</div>';
@@ -289,12 +293,16 @@
         if (field) field.value = item[key] || '';
       });
       form.elements.namedItem('category').value = item.category_code || item.category || '';
+      form.elements.namedItem('popularity').value = item.popularity_code || item.popularity || '';
       form.elements.namedItem('body_part').value = item.body_part_code || item.body_part || '';
       form.elements.namedItem('movement_pattern').value = item.movement_pattern_code || item.movement_pattern || '';
       state.formImages = (item.images || []).map(function (img) { return { key: img.key, url: img.url, thumb_url: img.thumb_url }; });
     } else {
       var firstCat = optionPairs('categories_options', 'categories')[0];
       form.elements.namedItem('category').value = firstCat ? firstCat.value : '力量';
+      var popPairs = optionPairs('popularity_options', 'popularity');
+      var defaultPop = popPairs.filter(function (o) { return o.value === '2_star'; })[0] || popPairs[0];
+      form.elements.namedItem('popularity').value = defaultPop ? defaultPop.value : '';
       form.elements.namedItem('body_part').value = '';
       form.elements.namedItem('movement_pattern').value = '';
       state.formImages = [];
@@ -353,6 +361,7 @@
     var payload = readFormPayload();
     if (!payload.name) { App.toast('请填写动作名称', true); return; }
     if (!payload.body_part) { App.toast('请选择主要部位', true); return; }
+    if (!payload.popularity) { App.toast('请选择常用程度', true); return; }
     var btn = $('stlFormSubmit');
     var oldText = btn.textContent;
     btn.disabled = true;

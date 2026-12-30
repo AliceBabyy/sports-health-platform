@@ -377,6 +377,7 @@ def _assert_unused(db: Session, type_key: str, item: dict) -> None:
                 "training.category": "category",
                 "training.body_part": "body_part",
                 "training.movement_pattern": "movement_pattern",
+                "training.popularity": "popularity",
             }[type_key]
             column = getattr(TrainingLibraryItem, field)
             if db.query(TrainingLibraryItem).filter(column == code).first():

@@ -15,7 +15,7 @@
     scope: 'all',
     items: [],
     counts: { all: 0, favorites: 0, mine: 0, enabled: 0, disabled: 0 },
-    options: { body_parts: [], categories: [], movement_patterns: [], equipment_types: [] },
+    options: { body_parts: [], categories: [], movement_patterns: [], popularity_options: [], equipment_types: [] },
     filters: { q: '', body_part: '', category: '', equipment: [], enabled: '' },
     editingId: null,
     detailItem: null,
@@ -186,6 +186,7 @@
 
   function tagsHtml(item) {
     var html = '<span class="tl-tag tl-tag-part">' + esc(item.body_part) + '</span>';
+    if (item.popularity) html += '<span class="tl-tag tl-tag-star">' + esc(item.popularity) + '</span>';
     html += '<span class="tl-tag">' + esc(item.category) + '</span>';
     if (item.movement_pattern) html += '<span class="tl-tag tl-tag-plain">' + esc(item.movement_pattern) + '</span>';
     html += item.is_official
@@ -437,6 +438,7 @@
 
     var html = galleryHtml(item);
     html += '<div class="tl-detail-grid">' +
+      (item.popularity ? '<div><span>常用程度</span><p>' + esc(item.popularity) + '</p></div>' : '') +
       '<div><span>目标肌群</span><p>' + esc(item.target_muscles || '—') + '</p></div>' +
       '<div><span>所需器械</span><p>' + esc(item.equipment || '—') + '</p></div>' +
       '</div>';

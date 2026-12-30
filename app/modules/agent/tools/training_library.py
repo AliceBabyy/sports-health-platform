@@ -36,7 +36,7 @@ async def get_training_library(
     limit: int | None = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """查询当前用户的健身动作库（官方动作 + 自己的自定义动作），返回动作名称、部位、图片、启用/收藏状态与动作说明。
+    """查询当前用户的健身动作库（官方动作 + 自己的自定义动作），返回动作名称、部位、主流程度、图片、启用/收藏状态与动作说明。
 
     什么时候用：
     - 制定、调整或讲解健身计划前，先按目标部位 / 关键词查询当前用户已启用的动作库，
@@ -54,10 +54,11 @@ async def get_training_library(
     - scope：视图范围，all（默认，全部动作）/ favorites（只看用户收藏的动作）/ mine（只看用户自建的自定义动作）；
     - limit：返回条数，默认 20，最多 50。
 
-    返回 items[] 每项带 id、name、alias、category、body_part、movement_pattern、
+    返回 items[] 每项带 id、name、alias、category、popularity（官方动作常用程度标签，如 ★★★ 最主流）、
+    popularity_code（3_star / 2_star / 1_star，用户自定义动作为空）、body_part、movement_pattern、
     target_muscles、equipment、steps、cues、common_mistakes、alternatives、notes、images、enabled、favorited、
     is_official（true 表示官方动作，只读，用户只能启用/停用或收藏）、editable。
-    动作库为空或筛选无结果时如实说明，不要编造动作。
+    推荐动作时可优先考虑官方动作里的 3_star 最主流动作；动作库为空或筛选无结果时如实说明，不要编造动作。
     """
     uid = _user_id(config)
     text = (keyword or "").strip()

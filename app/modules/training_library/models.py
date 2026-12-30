@@ -93,6 +93,10 @@ class TrainingLibraryItem(Base):
         String(16), nullable=False, default="力量", server_default="力量",
         comment="分类：力量 / 热身/康复",
     )
+    popularity: Mapped[str | None] = mapped_column(
+        String(16), nullable=True,
+        comment="官方动作常用程度 code，取自业务字典 training.popularity（3_star 最主流 / 2_star 常见 / 1_star 小众）；用户自定义动作为空",
+    )
     body_part: Mapped[str] = mapped_column(
         String(16), nullable=False, comment="主要部位：胸/背/肩/手臂/下肢/臀部/核心/全身/颈部"
     )

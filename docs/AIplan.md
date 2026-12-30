@@ -79,6 +79,7 @@ AI 能力分为两种运行方式：
 | V3.19 饮食目标设定整改 | 「每日目标」更名「目标设定」；训练日/休息日改为按日期生效（新增 `diet_day_types`，迁移 `20261246`，`diet_goals.day_type` 为默认生效标准），切换按钮移入热量统计卡（桌面右上/手机左上）；已有目标弹窗只留「重新设置」，后续 手动设置/智能推荐（纯规则兜底 `llm_enhance=false`）/AI 推荐 纵向选择；目标类型与运动习惯纵向；精简 BMR/步数卡；只读近 30 天检测卡 + 两按钮；可编辑运动统计与每周训练天数支持 1 位小数；结果页可选默认生效模式 | 已实现 |
 | V3.21 营养师饮食只读工具与提示词优化 | 新增 `get_diet_goal`（饮食目标与指定日期生效标准）与 `get_diet_records`（按范围/餐次读取饮食记录并按日汇总）两个只读工具，身份仅从 `RunnableConfig` 注入；营养师角色显式勾选这两个工具及既有只读/交互工具与 `nutrition_basics`/`sports_nutrition` 知识库；重写 `persona_nutrition.v1`：定位长期饮食顾问、允许回答任何问题、按需取数不编造、知识库优先检索但结果不足时用自身营养知识补充并区分来源、建议灵活不制造焦虑 | 已实现 |
 | V3.22 AI 会话图片理解（发图对话） | 会话支持随消息附带图片（选图 / 粘贴 / 拖拽）：先经 `/file/upload`（`purpose=chat_image`）落盘拿 `file_id`，单条最多 3 张、文字可为空（纯图片提问）；消息只在 `HumanMessage.additional_kwargs["images"]` 存 `file_id`，`agent_node` 仅把最近一条用户消息还原成 `text + image_url` 多模态块；带图轮次要求所选模型声明 `vision` 能力（不支持 400，不静默丢图）；斜杠命令、`ask_user` 等待期间不支持带图；编辑消息可增删图片；提示词升 `agent_chat.v22`，迁移 `20261250` 更新 `files.purpose` 注释，测试 `tests/test_agent_chat_images.py` | 已实现 |
+| V3.23 官方动作常用程度（三颗星） | 动作库新增 `popularity` 字段并接入统一业务字典 `training.popularity`（`3_star` ★★★ 最主流 / `2_star` ★★ 常见 / `1_star` ★ 小众，`extra.stars`=3/2/1），仅官方动作维护、用户自定义不接受；859 条官方动作分为 157 / 473 / 229 三档，迁移 `20261251_training_library_popularity.sql` 加列并回填（其余既有官方动作兜底 2_star）；`options` 增加 `popularity_options`，双端用户/管理员页面展示星级标签，管理员表单必填常用程度并可修改；AI 只读工具返回 `popularity/popularity_code`，写工具保持拒绝该字段；同步测试与文档 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 

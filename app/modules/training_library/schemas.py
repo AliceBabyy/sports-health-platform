@@ -114,8 +114,9 @@ class TrainingLibraryUpdate(BaseModel):
 
 
 class AdminTrainingLibraryCreate(TrainingLibraryCreate):
-    """管理员新建官方动作：在普通新建字段外可带图片 key 列表。"""
+    """管理员新建官方动作：在普通新建字段外必填常用程度，可带图片 key 列表。"""
 
+    popularity: str = Field(min_length=1, max_length=64, description="常用程度 code（业务字典 training.popularity）")
     images: list[str] = Field(default_factory=list, description="图片 key 列表，最多 6 张")
 
     @field_validator("images")
@@ -125,8 +126,9 @@ class AdminTrainingLibraryCreate(TrainingLibraryCreate):
 
 
 class AdminTrainingLibraryUpdate(TrainingLibraryUpdate):
-    """管理员更新官方动作：可同时更新内容字段与图片列表。"""
+    """管理员更新官方动作：可同时更新内容字段、常用程度与图片列表。"""
 
+    popularity: str | None = Field(default=None, max_length=64, description="常用程度 code（业务字典 training.popularity）")
     images: list[str] | None = Field(default=None, description="图片 key 列表，最多 6 张")
 
     @field_validator("images")

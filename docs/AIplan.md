@@ -81,6 +81,7 @@ AI 能力分为两种运行方式：
 | V3.22 AI 会话图片理解（发图对话） | 会话支持随消息附带图片（选图 / 粘贴 / 拖拽）：先经 `/file/upload`（`purpose=chat_image`）落盘拿 `file_id`，单条最多 3 张、文字可为空（纯图片提问）；消息只在 `HumanMessage.additional_kwargs["images"]` 存 `file_id`，`agent_node` 仅把最近一条用户消息还原成 `text + image_url` 多模态块；带图轮次要求所选模型声明 `vision` 能力（不支持 400，不静默丢图）；斜杠命令、`ask_user` 等待期间不支持带图；编辑消息可增删图片；提示词升 `agent_chat.v22`，迁移 `20261250` 更新 `files.purpose` 注释，测试 `tests/test_agent_chat_images.py` | 已实现 |
 | V3.23 官方动作常用程度（三颗星） | 动作库新增 `popularity` 字段并接入统一业务字典 `training.popularity`（`3_star` ★★★ 最主流 / `2_star` ★★ 常见 / `1_star` ★ 小众，`extra.stars`=3/2/1），仅官方动作维护、用户自定义不接受；859 条官方动作分为 157 / 473 / 229 三档，迁移 `20261251_training_library_popularity.sql` 加列并回填（其余既有官方动作兜底 2_star）；`options` 增加 `popularity_options`，双端用户/管理员页面展示星级标签，管理员表单必填常用程度并可修改；AI 只读工具返回 `popularity/popularity_code`，写工具保持拒绝该字段；同步测试与文档 | 已实现 |
 | V3.24 动作库主流程度独立列与筛选 | 管理员与用户桌面表格单开「主流程度」列，表头「主流程度」，内容只显示 `★★★/★★/★`（不再与部位分类标签混排）；手机卡片只显示星级；`GET /api/training-library` 与 `GET /api/system/training-library` 新增 `popularity` 筛选（支持字典 code/label，仅官方动作命中，非法值 400），双端筛选栏新增「全部主流程度」下拉；资源版本 `20261252a`，SW `sh-static-v55` | 已实现 |
+| V3.25 官方动作库清洗与重新分级 | 删除全部原 `1_star` 小众动作 229 条及重复/高度重复/疑似重复动作 233 条，官方种子 859→397 条（力量 383 + 热身/康复 14）；保留动作全部重新分级：3_star 146 / 2_star 119 / 1_star 132；新增幂等迁移 `20261252_training_library_cleanup_retag.sql`，同步更新种子、测试与文档 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 

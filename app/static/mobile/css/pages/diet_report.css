@@ -233,3 +233,30 @@ body.mobile-view .dr-state-desc { margin-top: 6px; font-size: 12.5px; line-heigh
 body.mobile-view .dr-state-actions { margin-top: 14px; display: flex; justify-content: center; gap: 8px; }
 body.mobile-view .dr-state-actions .btn { min-height: 40px; padding: 0 18px; border-radius: 12px; }
 body.mobile-view .dr-state { padding: 26px 0; text-align: center; font-size: 13px; color: #8a9499; }
+
+/* 顶部返回与生成按钮转圈标识 */
+body.mobile-view .dr-page .dr-head-main { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+body.mobile-view .dr-page .dr-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: -4px 0 0 -2px;
+  padding: 0 2px;
+  color: #8a9499;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+body.mobile-view .dr-page .dr-back:active { color: var(--color-accent-strong); }
+body.mobile-view .dr-page .dr-spin {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: dr-spin .7s linear infinite;
+}
+@keyframes dr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dr-spin { animation-duration: 1.6s; } }

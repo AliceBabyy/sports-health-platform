@@ -112,8 +112,9 @@
     const busy = state.loading || (data && data.status === 'generating');
     regenBtn.hidden = !hasRecord;
     regenBtn.disabled = busy || !hasRecord;
+    regenBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
     if (busy) {
-      regenBtn.textContent = '生成中…';
+      regenBtn.innerHTML = '<span class="dr-spin" aria-hidden="true"></span>生成中…';
     } else if (data && data.status === 'ready') {
       regenBtn.textContent = '重新生成';
     } else {
@@ -351,6 +352,10 @@
     if (state.loading) return;
     state.loading = true;
     updateRegenButton();
+    Array.prototype.forEach.call(document.querySelectorAll('#drEmptyGenBtn, #drRetryBtn'), function (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="dr-spin" aria-hidden="true"></span>生成中…';
+    });
     App.api('/api/diet/report/regenerate', { method: 'POST', body: { date: state.date } })
       .then(function () {
         state.loading = false;

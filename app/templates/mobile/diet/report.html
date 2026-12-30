@@ -1,10 +1,13 @@
 {% extends "mobile/base.html" %}
 {% block title %}昨日饮食报告 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet_report.css?v=20261230a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/diet_report.css?v=20261230b">{% endblock %}
 {% block content %}
 <div id="dietReportApp" class="dr-page dr-mobile-page" data-date="{{ report_date }}" data-yesterday="{{ yesterday_iso }}" data-view="mobile">
   <div class="page-head dr-head">
-    <h1>昨日饮食报告</h1>
+    <div class="dr-head-main">
+      <a class="dr-back" href="/diet" data-mobile-back="1">‹ 返回</a>
+      <h1>昨日饮食报告</h1>
+    </div>
     <div class="page-head-actions">
       <button type="button" class="btn btn-sm btn-primary" id="drRegenBtn">重新生成</button>
     </div>
@@ -26,5 +29,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet_report.js?v=20261230a"></script>
+<script src="/static/js/diet_report.js?v=20261230b"></script>
 {% endblock %}

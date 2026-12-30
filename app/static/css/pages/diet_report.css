@@ -265,3 +265,30 @@
   .dr-nlist { grid-template-columns: minmax(0, 1fr); }
   .dr-two { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 顶部返回与生成按钮转圈标识 */
+.dr-head-main { display: flex; flex-direction: column; align-items: flex-start; }
+.dr-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  margin: 0 0 4px -2px;
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+.dr-back:hover { color: var(--color-accent-strong); }
+.dr-spin {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: dr-spin .7s linear infinite;
+}
+@keyframes dr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dr-spin { animation-duration: 1.6s; } }

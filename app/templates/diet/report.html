@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}昨日饮食报告 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet_report.css?v=20261230a">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/diet_report.css?v=20261230b">{% endblock %}
 {% block content %}
 <div id="dietReportApp" class="dr-page" data-date="{{ report_date }}" data-yesterday="{{ yesterday_iso }}" data-view="desktop">
   <div class="page-head dr-head">
-    <div>
+    <div class="dr-head-main">
+      <a class="dr-back" href="/diet">‹ 返回饮食</a>
       <h1>昨日饮食报告</h1>
       <p class="dr-sub" id="drSub">AI 根据当天饮食记录估算营养素，并给出简短点评</p>
     </div>
@@ -28,5 +29,5 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="/static/js/diet_report.js?v=20261230a"></script>
+<script src="/static/js/diet_report.js?v=20261230b"></script>
 {% endblock %}

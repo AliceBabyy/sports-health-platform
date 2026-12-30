@@ -1,0 +1,43 @@
+.dict-page { max-width: 1120px; }
+.dict-head { margin-bottom: 14px; }
+.dict-sub { color: var(--muted, #6b7280); font-size: 13px; margin-top: 4px; }
+.dict-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+.dict-type-card { padding: 12px; }
+.dict-type-title { font-size: 12px; color: var(--muted, #6b7280); padding: 4px 6px 8px; }
+.dict-type-list { display: flex; flex-direction: column; gap: 4px; }
+.dict-type-btn { display: flex; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: transparent; padding: 9px 10px; border-radius: 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.dict-type-btn:hover { background: rgba(0, 0, 0, .04); }
+.dict-type-btn.is-active { background: rgba(34, 197, 94, .12); color: #166534; font-weight: 600; }
+.dict-type-btn small { color: var(--muted, #6b7280); font-weight: 400; }
+.dict-panel { padding: 14px 16px 16px; min-width: 0; }
+.dict-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.dict-panel-title { font-size: 16px; font-weight: 600; }
+.dict-panel-desc { font-size: 12px; color: var(--muted, #6b7280); margin-top: 3px; }
+.dict-table td { vertical-align: middle; }
+.dict-parent-tag { color: var(--muted, #6b7280); font-size: 12px; }
+.dict-lock-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #eef2f7; color: #64748b; font-size: 11px; }
+.dict-status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #f1f5f9; color: #64748b; }
+.dict-status.on { background: #dcfce7; color: #166534; }
+tr.is-disabled td { opacity: .62; }
+.dict-danger { color: #b91c1c; }
+.dict-empty { padding: 36px 12px; text-align: center; color: var(--muted, #6b7280); }
+.dict-modal { width: min(440px, calc(100vw - 32px)); }
+.dict-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.dict-x { border: 0; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; color: #6b7280; padding: 2px 6px; }
+.dict-form { display: flex; flex-direction: column; gap: 12px; }
+.dict-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.dict-field small { color: var(--muted, #6b7280); font-weight: 400; margin-left: 4px; }
+.dict-field input:disabled { background: #f8fafc; color: #64748b; }
+.dict-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #374151; }
+.dict-check input { margin-top: 2px; }
+.dict-form .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+@media (max-width: 768px) {
+  .dict-layout { grid-template-columns: 1fr; gap: 10px; }
+  .dict-type-card { padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .dict-type-title { display: none; }
+  .dict-type-list { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .dict-type-btn { white-space: nowrap; border: 1px solid #e5e7eb; background: #fff; border-radius: 999px; padding: 7px 12px; }
+  .dict-type-btn.is-active { border-color: #86efac; }
+  .dict-panel { padding: 12px; }
+  .dict-modal { width: calc(100vw - 24px); max-width: none; }
+}

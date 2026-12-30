@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from app.core.exceptions import AppError
+from app.modules.system.dictionaries import service as dict_service
 
 from . import importer, service
 from .chunking import ALLOWED_SUFFIXES
@@ -58,7 +59,7 @@ def load_kb_meta(directory: Path) -> dict:
     if len(description) > 200:
         raise AppError(400, f"{directory.name}/{META_FILENAME} 的 description 超过 200 个字符")
     category = str(raw.get("category") or "custom").strip()
-    if category not in service.CATEGORY_LABELS:
+    if not category:
         raise AppError(400, f"{directory.name}/{META_FILENAME} 的 category 无效：{category}")
     try:
         sort_order = int(raw.get("sort_order") or 0)
@@ -110,6 +111,12 @@ def sync_sources(
     for directory in dirs:
         try:
             meta = load_kb_meta(directory)
+            category_code = dict_service.resolve_code(
+                db, "knowledge.category", meta["category"], allow_disabled=True
+            )
+            if not category_code:
+                raise AppError(400, f"{directory.name}/{META_FILENAME} 的 category 无效：{meta['category']}")
+            meta["category"] = category_code
         except AppError as exc:
             result["failed"].append((directory.name, exc.message))
             continue

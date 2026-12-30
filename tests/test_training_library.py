@@ -322,10 +322,12 @@ def test_custom_crud_ownership_official_readonly_and_filters(db):
     with pytest.raises(AppError) as exc:
         library_service.list_items(db, a.id, body_part="不存在")
     assert exc.value.status == 400
-    with pytest.raises(ValidationError):
-        TrainingLibraryCreate(name="坏分类", category="有氧", body_part="胸")
-    with pytest.raises(ValidationError):
-        TrainingLibraryCreate(name="坏部位", body_part="不存在")
+    with pytest.raises(AppError) as exc:
+        library_service.create_item(db, a.id, TrainingLibraryCreate(name="坏分类", category="有氧", body_part="胸"))
+    assert exc.value.status == 400
+    with pytest.raises(AppError) as exc:
+        library_service.create_item(db, a.id, TrainingLibraryCreate(name="坏部位", body_part="不存在"))
+    assert exc.value.status == 400
     accepted = TrainingLibraryCreate(name="颈部测试动作", body_part="颈部")
     assert accepted.body_part == "颈部" and accepted.category == "力量"
     accepted_rehab = TrainingLibraryCreate(name="带分类", category="热身/康复", body_part="肩")

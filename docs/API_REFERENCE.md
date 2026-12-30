@@ -49,12 +49,12 @@
 | AI 助手 agent | `/agent`、`/api/agent` | 3 | 31 | 34 |
 | AI 运动报告 report | `/reports`、`/api/reports` | 1 | 4 | 5 |
 | 每日训练建议 daily_advice | `/api/daily-advice` | 0 | 2 | 3 |
-| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/system/diet`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library`、`/api/system/diet` | 8 | 54 | 62 |
+| 系统管理 system | `/system/users-management`、`/system/scheduler`、`/system/personas`、`/system/skills`、`/system/ai`、`/system/training-library`、`/system/diet`、`/system/dictionaries`、`/api/system/users-management`、`/api/system/scheduler`、`/api/system/system-personas`、`/api/system/system-skills`、`/api/system/ai-config`、`/api/system/training-library`、`/api/system/diet`、`/api/system/dictionaries` | 9 | 59 | 68 |
 | 内置知识库 knowledge | `/system/knowledge`、`/api/knowledge` | 1 | 14 | 15 |
 | 健身动作库 training_library | `/training-library`、`/api/training-library`、`/media/exercises` | 1 | 6 | 7 |
 | 饮食管理 diet | `/diet`、`/api/diet` | 1 | 25 | 26 |
 | 文件 file | `/file` | 0 | 4 | 4 |
-| **合计** | — | **32** | **235** | **267** |
+| **合计** | — | **33** | **240** | **273** |
 
 > `/manifest.webmanifest` 与 `/sw.js` 是应用级资源路由（登记在第 2 节），不归属任何业务模块，不计入上表统计。
 
@@ -337,7 +337,7 @@
 
 ## 16. 系统管理 system
 
-> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）、`ai_config/`（AI 来源/模型/功能路由配置）、官方动作库维护（`/system/training-library`、`/api/system/training-library`）与官方食物库维护（`/system/diet`、`/api/system/diet`）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
+> 系统管理区为页面前缀 `/system` 与 API 前缀 `/api/system` 的聚合命名空间，由 `app/modules/system` 统一挂载；当前含 `users/`（用户管理）、`scheduler/`（定时任务）、`personas/`（内置角色管理）、`skills/`（内置技能管理）、`ai_config/`（AI 来源/模型/功能路由配置）、官方动作库维护（`/system/training-library`、`/api/system/training-library`）、官方食物库维护（`/system/diet`、`/api/system/diet`）与业务字典维护（`/system/dictionaries`、`/api/system/dictionaries`）。`/system/knowledge` 页面路由由 system 聚合挂载到 `/system`，其接口与对象见第 17 节。
 
 | 路由地址 | 传参格式 | 请求字段 | 响应字段 | 简述作用 |
 | --- | --- | --- | --- | --- |
@@ -349,6 +349,7 @@
 | `GET /system/ai` | 无 | 无 | HTML 页面 | AI 配置工作台：来源、模型清单与 7 个功能路由 |
 | `GET /system/training-library` | 无 | 无 | HTML 页面 | 官方动作库维护页（桌面模板 `system/training_library.html`，手机模板 `mobile/system/training_library.html`）：官方动作增删改查与多图维护 |
 | `GET /system/diet` | 无 | 无 | HTML 页面 | 官方食物库维护页（桌面模板 `system/diet.html`，手机模板 `mobile/system/diet.html`）：官方食物增删改查、分类筛选与「问问 AI」估算 |
+| `GET /system/dictionaries` | 无 | 无 | HTML 页面 | 业务字典维护页（桌面模板 `system/dictionaries.html`，手机模板 `mobile/system/dictionaries.html`）：字典类型切换、字典项树形/扁平列表、新增、改名、排序、启停、删除（锁定项不可删除） |
 | `GET /api/system/users-management` | Query | `keyword`（可选，匹配用户名或昵称）、`role`（可选，`管理员`/`普通用户`）、`status`（可选，`启用`/`停用`）、`page`（默认 1）、`page_size`（默认 20，最大 100） | 分页包 + `summary{total,active,disabled,admins,normal}`，`list[]` 元素为 `system_user`（A.26） | 用户列表：筛选、分页与全局账号统计 |
 | `GET /api/system/users-management/users/{user_id}` | 路径参数 + Query | 路径 `user_id`；Query `log_page`（默认 1）、`log_page_size`（默认 50，最大 100） | `system_user_detail`（A.27） | 用户详情：基础信息、聚合统计、分页访问记录、活动时间线及各模块数据痕迹 |
 | `POST /api/system/users-management/users` | JSON | `username`、`password`、`display_name`、`gender`（可空：`男`/`女`）、`age`（可空，1~120 整数）、`role`（`管理员`/`普通用户`，默认 `普通用户`）、`status`（`启用`/`停用`，默认 `启用`）；`extra=forbid` | `system_user`（A.26，201） | 新建用户账号；校验用户名唯一与长度、密码 6 位以上、昵称必填 |
@@ -403,6 +404,11 @@
 | `GET /api/system/diet/foods/{food_id}` | 路径参数 | 无 | `diet_food_detail`（A.32） | 官方食物详情（编辑回填用）；不存在或非官方食物返回 404 |
 | `PUT /api/system/diet/foods/{food_id}` | 路径参数 + JSON | 同 `POST /api/system/diet/foods`（整单全量字段） | `diet_food_detail`（A.32） | 整单编辑官方食物（名称/别名/分类/营养/常用份量；保留原 `source`）；重名 409，非官方食物 404 |
 | `DELETE /api/system/diet/foods/{food_id}` | 路径参数 | 无 | `{ok:true, deleted_id}` | 物理删除官方食物；历史饮食记录保留快照并解除 `food_id` 关联，同时清理该食物的用户收藏；非官方食物 404 |
+| `GET /api/system/dictionaries/types` | 无 | 无 | `{list:[{type_key,name,description,module,hierarchical,max_depth,item_count}]}` | 业务字典类型清单（由代码注册表声明，首次访问自动幂等补齐种子） |
+| `GET /api/system/dictionaries/{type_key}/items` | 路径参数 + Query | 路径 `type_key`；Query `include_disabled`（bool，默认 true） | `{type_key, list:[dict_item], tree:[dict_item + children[]]}` | 字典项列表与字典树（每个字典项 `id, code, label, name, parent_id, parent_code, sort_order, enabled, locked, extra`） |
+| `POST /api/system/dictionaries/{type_key}/items` | 路径参数 + JSON | 路径 `type_key`；JSON `code`（1~64，中文/字母/数字/下划线/点/短横线）、`label`（1~128）、`parent_code`（可空，树形字典二级项必填）、`sort_order`（默认 0）、`enabled`（默认 true）；`extra=forbid` | `dict_item`（201） | 新增自定义字典项；同父级下 code 与名称唯一，重复 409；新增项 `locked=false` 可删除 |
+| `PUT /api/system/dictionaries/{type_key}/items/{item_id}` | 路径参数 + JSON | 路径 `type_key`、`item_id`；JSON `label`、`sort_order`、`enabled` 均可选；`code` 仅允许原值或空，变更返回 400；`extra=forbid` | `dict_item` | 修改展示名称/排序/启停；业务表按稳定 code 存储，不改写存量 |
+| `DELETE /api/system/dictionaries/{type_key}/items/{item_id}` | 路径参数 | 无 | `{ok:true, id}` | 删除自定义字典项；系统内置 `locked` 项 403，存在子项或仍被食物/补剂/动作/知识库引用时 409 |
 
 > 用户管理口径：全部页面与接口仅管理员可访问，自动受 `/system` 与 `/api/system` 前缀门禁保护。管理员可查看所有用户并筛选分页、新建账号、编辑昵称/性别/年龄/角色/状态、启停账号、重置密码与删除账号。保护规则：不能修改/停用/删除当前登录管理员自己的角色或账号；任何降级/停用/删除操作都必须至少保留一个启用的管理员账号。删除账号为彻底删除：清理 users 行及该用户在身材、训练、游泳、舞蹈、周期、状态记录、健康档案、随记（含修订/分块）、报告、每日建议、AI 会话（含 checkpointer 线程消息）、私有角色/技能与运行记录、访问日志中的全部数据，并将会话/配置中已置空的管理员引用置空；其他用户数据不受影响。
 >

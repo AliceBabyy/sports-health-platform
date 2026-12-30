@@ -51,4 +51,5 @@ from app.modules.daily_advice.models import DailyAdvice  # noqa: F401
 from app.modules.system.users.models import UserAccessLog  # noqa: F401
 from app.modules.file.models import FileRecord  # noqa: F401
 from app.modules.system.scheduler.models import JobRun, ScheduledJob  # noqa: F401
+from app.modules.system.dictionaries.models import DictItem, DictType  # noqa: F401
 from app.modules.system.ai_config.models import AiFeatureRoute, AiModel, AiProvider  # noqa: F401

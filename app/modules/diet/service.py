@@ -29,6 +29,7 @@ from app.modules.diet.models import (
     DietSupplementRecord,
 )
 from app.modules.diet.pinyin_utils import build_pinyin_aliases, normalize_text
+from app.modules.system.dictionaries import service as dict_service
 from app.modules.diet.schemas import (
     AdminDietFoodPayload,
     DietDayTypeUpdate,
@@ -68,6 +69,23 @@ def _get_visible_food(db: Session, user_id: int, food_id: int) -> DietFoodsLibra
     return food
 
 
+def _food_category_labels(db: Session, l1_code: str, l2_code: str) -> tuple[str, str]:
+    root_labels, leaf_labels = dict_service.label_maps(db, "diet.food_category")
+    l1 = root_labels.get(l1_code or "", l1_code or "")
+    l2 = leaf_labels.get((l1_code or "", l2_code or ""), l2_code or "")
+    return l1, l2
+
+
+def _resolve_food_category(db: Session, l1: str, l2: str) -> tuple[str, str]:
+    l1_code = dict_service.resolve_code(db, "diet.food_category", l1)
+    if not l1_code:
+        raise AppError(400, "请选择有效的食物分类")
+    l2_code = dict_service.resolve_code(db, "diet.food_category", l2, parent_code=l1_code)
+    if not l2_code:
+        raise AppError(400, "请选择有效的食物分类")
+    return l1_code, l2_code
+
+
 def _food_detail_dict(db: Session, food: DietFoodsLibrary, *, is_favorited: bool = False) -> dict:
     portions = (
         db.query(DietFoodPortion)
@@ -82,14 +100,19 @@ def _food_detail_dict(db: Session, food: DietFoodsLibrary, *, is_favorited: bool
         .first()
     )
     is_custom = food.owner_user_id is not None
+    category_l1_label, category_l2_label = _food_category_labels(
+        db, food.category_l1 or "", food.category_l2 or ""
+    )
     return {
         "id": food.id,
         "food_code": food.food_code or "",
         "name": food.name,
         "alias": common_alias.alias if common_alias else "",
         "english_name": food.english_name or "",
-        "category_l1": food.category_l1 or "",
-        "category_l2": food.category_l2 or "",
+        "category_l1": category_l1_label,
+        "category_l2": category_l2_label,
+        "category_l1_code": food.category_l1 or "",
+        "category_l2_code": food.category_l2 or "",
         "source": food.source,
         "is_custom": is_custom,
         "is_official": not is_custom,
@@ -295,14 +318,15 @@ def create_official_food(db: Session, payload: AdminDietFoodPayload) -> dict:
     name = payload.name.strip()
     name_norm = normalize_text(name)
     _check_official_name_conflict(db, name_norm)
+    category_l1, category_l2 = _resolve_food_category(db, payload.category_l1, payload.category_l2)
     food = DietFoodsLibrary(
         owner_user_id=None,
         food_code=None,
         name=name,
         name_norm=name_norm,
         english_name="",
-        category_l1=payload.category_l1,
-        category_l2=payload.category_l2,
+        category_l1=category_l1,
+        category_l2=category_l2,
         energy_kcal=_dec(payload.energy_kcal, 2),
         energy_kj=None,
         protein_g=_dec(payload.protein_g, 2),
@@ -332,10 +356,11 @@ def update_official_food(db: Session, food_id: int, payload: AdminDietFoodPayloa
     name = payload.name.strip()
     name_norm = normalize_text(name)
     _check_official_name_conflict(db, name_norm, exclude_id=food.id)
+    category_l1, category_l2 = _resolve_food_category(db, payload.category_l1, payload.category_l2)
     food.name = name
     food.name_norm = name_norm
-    food.category_l1 = payload.category_l1
-    food.category_l2 = payload.category_l2
+    food.category_l1 = category_l1
+    food.category_l2 = category_l2
     food.energy_kcal = _dec(payload.energy_kcal, 2)
     food.protein_g = _dec(payload.protein_g, 2)
     food.fat_g = _dec(payload.fat_g, 2)
@@ -565,11 +590,17 @@ def _supplement_dict(row: DietSupplementRecord) -> dict:
     }
 
 
-def _supplement_catalog_dict(row: DietSupplementLibrary, favorite_ids: set[int] | None = None) -> dict:
+def _supplement_catalog_dict(
+    row: DietSupplementLibrary,
+    favorite_ids: set[int] | None = None,
+    category_labels: dict[str, str] | None = None,
+) -> dict:
+    labels = category_labels or {}
     return {
         "id": row.id,
         "name": row.name,
         "category": row.category,
+        "category_label": labels.get(row.category, row.category),
         "default_amount": round(float(row.default_amount), 2),
         "unit": row.unit,
         "is_favorited": bool(favorite_ids and row.id in favorite_ids),
@@ -578,6 +609,7 @@ def _supplement_catalog_dict(row: DietSupplementLibrary, favorite_ids: set[int] 
 
 def supplement_catalog(db: Session, user_id: int | None = None) -> list[dict]:
     rows = db.query(DietSupplementLibrary).order_by(DietSupplementLibrary.sort_order.asc(), DietSupplementLibrary.id.asc()).all()
+    category_labels = dict_service.flat_map(db, "diet.supplement_category")
     favorite_ids: set[int] = set()
     if user_id is not None:
         favorite_ids = {
@@ -586,7 +618,7 @@ def supplement_catalog(db: Session, user_id: int | None = None) -> list[dict]:
             .filter(DietSupplementFavorite.user_id == user_id)
             .all()
         }
-    return [_supplement_catalog_dict(row, favorite_ids) for row in rows]
+    return [_supplement_catalog_dict(row, favorite_ids, category_labels) for row in rows]
 
 
 def add_supplement_favorite(db: Session, user_id: int, supplement_id: int) -> dict:
@@ -631,13 +663,14 @@ def create_supplement(db: Session, user_id: int, payload: DietSupplementCreate) 
         lib = db.get(DietSupplementLibrary, supplement_id)
         if lib is None:
             raise AppError(404, "补剂目录条目不存在")
+    unit = dict_service.require_code(db, "diet.supplement_unit", payload.unit, field="单位")
     row = DietSupplementRecord(
         user_id=user_id,
         record_date=payload.record_date or date.today(),
         supplement_id=supplement_id,
         name=payload.name.strip()[:60],
         amount=_dec(_normalize_supplement_amount(payload.amount), 2),
-        unit=payload.unit,
+        unit=unit,
     )
     db.add(row)
     db.commit()
@@ -663,7 +696,7 @@ def update_supplement(db: Session, user_id: int, record_id: int, payload: DietSu
     if "amount" in fields and payload.amount is not None:
         row.amount = _dec(_normalize_supplement_amount(payload.amount), 2)
     if "unit" in fields and payload.unit is not None:
-        row.unit = payload.unit
+        row.unit = dict_service.require_code(db, "diet.supplement_unit", payload.unit, field="单位")
     db.commit()
     db.refresh(row)
     return _supplement_dict(row)
@@ -958,5 +991,7 @@ def daily_summary(db: Session, user: User, target_date: date) -> dict:
         "record_count": len(rows),
         "supplements": supplements,
         "supplement_count": len(supplements),
+        "supplement_categories": dict_service.options(db, "diet.supplement_category"),
+        "supplement_units": dict_service.options(db, "diet.supplement_unit"),
         "supplement_catalog": supplement_catalog(db, user.id),
     }

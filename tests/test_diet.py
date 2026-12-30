@@ -281,7 +281,7 @@ def test_search_by_name_pinyin_initials_alias_and_scope(db, seeded):
     names = {c["name"]: c["count"] for c in browse["categories"]}
     assert names["主食谷薯"] == 2 and names["蔬菜菌藻"] == 1
     main = next(c for c in browse["categories"] if c["name"] == "主食谷薯")
-    assert main["children"] == [{"name": "米及米制品", "count": 2}]
+    assert main["children"] == [{"code": "米及米制品", "name": "米及米制品", "count": 2}]
     assert [c["name"] for c in browse["categories"]][:2] == ["主食谷薯", "蔬菜菌藻"]  # 按固定分类顺序
     custom_only = search.browse_foods(db, a.id, scope="custom")
     assert custom_only["total"] == 1 and custom_only["list"][0]["name"] == "自制番茄炒蛋"
@@ -1060,11 +1060,13 @@ def test_official_food_admin_crud_favorites_and_delete_cleanup(db, seeded):
         service.create_official_food(db, _official_payload(name="燕麦拿铁", alias=""))
     assert exc.value.status == 409
 
-    # 分类必须命中两级分类体系
-    with pytest.raises(ValidationError):
-        _official_payload(category_l1="饮品", category_l2="米及米制品")
-    with pytest.raises(ValidationError):
-        _official_payload(category_l1="不存在的分类", category_l2="咖啡")
+    # 分类必须命中两级字典（服务层按数据库字典校验）
+    with pytest.raises(AppError) as exc:
+        service.create_official_food(db, _official_payload(name="错误分类一", category_l1="饮品", category_l2="米及米制品"))
+    assert exc.value.status == 400
+    with pytest.raises(AppError) as exc:
+        service.create_official_food(db, _official_payload(name="错误分类二", category_l1="不存在的分类", category_l2="咖啡"))
+    assert exc.value.status == 400
 
     # 可见性 + 收藏（幂等）+ 搜索/浏览/详情回传 is_favorited
     found = search.search_foods(db, a.id, "燕麦拿铁")["list"][0]
@@ -1203,8 +1205,9 @@ def test_supplements_catalog_seed_crud_and_daily(db):
     # 剂量精度/边界/单位白名单
     with pytest.raises(ValidationError):
         DietSupplementCreate(name="测试", amount=1.234, unit="mg")
-    with pytest.raises(ValidationError):
-        DietSupplementCreate(name="测试", amount=240, unit="kg")
+    with pytest.raises(AppError) as exc:
+        service.create_supplement(db, user.id, DietSupplementCreate(name="测试", amount=240, unit="kg"))
+    assert exc.value.status == 400
     with pytest.raises(ValidationError):
         DietSupplementCreate(name="   ", amount=240, unit="mg")
     with pytest.raises(ValidationError):

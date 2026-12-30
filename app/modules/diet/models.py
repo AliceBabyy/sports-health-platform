@@ -248,10 +248,6 @@ class DietSupplementLibrary(Base):
     __table_args__ = (
         UniqueConstraint("name", name="uq_diet_supplements_library_name"),
         CheckConstraint("default_amount > 0 AND default_amount <= 100000", name="ck_diet_supplements_library_amount"),
-        CheckConstraint(
-            "unit IN ('mg', 'g', 'μg', 'IU', 'mL', '粒', '片', '袋', '勺')",
-            name="ck_diet_supplements_library_unit",
-        ),
         {"comment": "饮食常用营养素/补剂预置目录（内置常用补剂、维生素与矿物质，供添加时快速选择）"},
     )
 
@@ -290,10 +286,6 @@ class DietSupplementRecord(Base):
     __tablename__ = "diet_supplement_records"
     __table_args__ = (
         CheckConstraint("amount > 0 AND amount <= 100000", name="ck_diet_supplement_records_amount"),
-        CheckConstraint(
-            "unit IN ('mg', 'g', 'μg', 'IU', 'mL', '粒', '片', '袋', '勺')",
-            name="ck_diet_supplement_records_unit",
-        ),
         Index("ix_diet_supplement_records_user_date", "user_id", "record_date"),
         Index("ix_diet_supplement_records_supplement", "supplement_id"),
         {"comment": "饮食每日营养素/补剂记录（只记名称 + 剂量 + 单位，不参与热量与宏量营养统计）"},

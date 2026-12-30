@@ -51,10 +51,14 @@
   function taxonomyMap() {
     var map = {};
     state.taxonomy.forEach(function (node) {
-      map[node.name] = node.children || [];
+      var code = node.code || node.name;
+      map[code] = node.children || [];
     });
     return map;
   }
+
+  function nodeLabel(node) { return node.label || node.name || node.code || ''; }
+  function nodeCode(node) { return node.code || node.name || ''; }
 
   function fillFilterCategories() {
     var c1 = $('sdCat1');
@@ -64,18 +68,19 @@
     var current1 = state.cat1;
     var html1 = '<option value="">全部大类</option>';
     state.taxonomy.forEach(function (node) {
-      html1 += '<option value="' + esc(node.name) + '">' + esc(node.name) + '</option>';
+      html1 += '<option value="' + esc(nodeCode(node)) + '">' + esc(nodeLabel(node)) + '</option>';
     });
     c1.innerHTML = html1;
     c1.value = map[current1] ? current1 : '';
     state.cat1 = c1.value;
     var children = map[state.cat1] || [];
     var options = ['<option value="">全部小类</option>'];
-    children.forEach(function (name) {
-      options.push('<option value="' + esc(name) + '">' + esc(name) + '</option>');
+    children.forEach(function (child) {
+      options.push('<option value="' + esc(nodeCode(child)) + '">' + esc(nodeLabel(child)) + '</option>');
     });
     c2.innerHTML = options.join('');
-    if (state.cat1 && children.indexOf(state.cat2) >= 0) {
+    var childCodes = children.map(function (child) { return nodeCode(child); });
+    if (state.cat1 && childCodes.indexOf(state.cat2) >= 0) {
       c2.value = state.cat2;
     } else {
       c2.value = '';
@@ -90,19 +95,21 @@
     var map = taxonomyMap();
     var html1 = '';
     state.taxonomy.forEach(function (node) {
-      html1 += '<option value="' + esc(node.name) + '">' + esc(node.name) + '</option>';
+      html1 += '<option value="' + esc(nodeCode(node)) + '">' + esc(nodeLabel(node)) + '</option>';
     });
     c1.innerHTML = html1;
-    var l1 = map[presetL1] ? presetL1 : (state.taxonomy[0] ? state.taxonomy[0].name : '');
+    var firstCode = state.taxonomy[0] ? nodeCode(state.taxonomy[0]) : '';
+    var l1 = map[presetL1] ? presetL1 : firstCode;
     c1.value = l1;
     fillFormSubCategories(presetL2);
     function fillFormSubCategories(l2Preset) {
       var children = map[c1.value] || [];
-      var options = children.map(function (name) {
-        return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
+      var options = children.map(function (child) {
+        return '<option value="' + esc(nodeCode(child)) + '">' + esc(nodeLabel(child)) + '</option>';
       });
       c2.innerHTML = options.join('');
-      if (l2Preset && children.indexOf(l2Preset) >= 0) c2.value = l2Preset;
+      var childCodes = children.map(function (child) { return nodeCode(child); });
+      if (l2Preset && childCodes.indexOf(l2Preset) >= 0) c2.value = l2Preset;
     }
     c1.onchange = function () { fillFormSubCategories(''); };
   }
@@ -350,7 +357,7 @@
         el.serving_name.value = portion.unit_name || '';
         el.serving_grams.value = portion.grams == null ? '' : fmtNum(portion.grams);
       }
-      fillFormCategories(detail.category_l1 || '', detail.category_l2 || '');
+      fillFormCategories(detail.category_l1_code || detail.category_l1 || '', detail.category_l2_code || detail.category_l2 || '');
     }
     App.openModal('sdFormModal');
   }

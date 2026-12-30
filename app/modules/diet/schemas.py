@@ -112,10 +112,8 @@ class AdminDietFoodPayload(_CustomFoodBase):
 
     @model_validator(mode="after")
     def _check_category(self):
-        from app.modules.diet.taxonomy import TAXONOMY
-
-        mapping = {l1: set(children) for l1, children in TAXONOMY}
-        if self.category_l1 not in mapping or self.category_l2 not in mapping[self.category_l1]:
+        # 两列不能为空；是否命中字典由服务层按数据库字典校验（支持后台新增分类）
+        if not self.category_l1 or not self.category_l2:
             raise ValueError("请选择有效的食物分类")
         return self
 
@@ -212,7 +210,13 @@ class DietDayTypeUpdate(BaseModel):
     day_type: Literal["training", "rest"]
 
 
-SupplementUnit = Literal["mg", "g", "μg", "IU", "mL", "粒", "片", "袋", "勺"]
+def _clean_supplement_unit(value: str) -> str:
+    cleaned = str(value or "").strip()
+    if not cleaned:
+        raise ValueError("单位不能为空")
+    if len(cleaned) > 16:
+        raise ValueError("单位不能超过 16 个字符")
+    return cleaned
 
 
 def _clean_supplement_name(value: str) -> str:
@@ -242,7 +246,7 @@ class DietSupplementCreate(BaseModel):
     supplement_id: int | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=60)
     amount: float = Field(gt=0, le=100000)
-    unit: SupplementUnit = "mg"
+    unit: str = Field(default="mg", max_length=16)
 
     @field_validator("name")
     @classmethod
@@ -254,6 +258,16 @@ class DietSupplementCreate(BaseModel):
     def _clean_amount(cls, value: float) -> float:
         return _clean_supplement_amount(value)
 
+    @field_validator("unit")
+    @classmethod
+    def _clean_unit(cls, value: str) -> str:
+        return _clean_supplement_unit(value)
+
+    @model_validator(mode="after")
+    def _require_dictionary_unit(self):
+        # 具体单位合法性在服务层按数据库字典校验
+        return self
+
 
 class DietSupplementUpdate(BaseModel):
     """编辑每日营养素 / 补剂记录（不改日期）。"""
@@ -262,7 +276,7 @@ class DietSupplementUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=60)
     amount: float | None = Field(default=None, gt=0, le=100000)
-    unit: SupplementUnit | None = None
+    unit: str | None = Field(default=None, max_length=16)
 
     @model_validator(mode="after")
     def _at_least_one(self):
@@ -272,4 +286,6 @@ class DietSupplementUpdate(BaseModel):
             self.name = _clean_supplement_name(self.name)
         if self.amount is not None:
             self.amount = _clean_supplement_amount(self.amount)
+        if self.unit is not None:
+            self.unit = _clean_supplement_unit(self.unit)
         return self

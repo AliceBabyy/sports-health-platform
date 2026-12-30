@@ -14,6 +14,7 @@ from app.modules.diet.constants import ALIAS_LABELS, MEAL_ORDER
 from app.modules.diet.models import DietFoodAlias, DietFoodFavorite, DietFoodsLibrary
 from app.modules.diet.pinyin_utils import escape_like, normalize_text
 from app.modules.diet.taxonomy import TAXONOMY, taxonomy_rank
+from app.modules.system.dictionaries import service as dict_service
 
 _ALIAS_PRIORITY = {"common": 0, "english": 1, "pinyin": 2, "initials": 3}
 _CANDIDATE_LIMIT = 400
@@ -28,13 +29,25 @@ def visible_scope(user_id: int):
     return or_(DietFoodsLibrary.owner_user_id.is_(None), DietFoodsLibrary.owner_user_id == user_id)
 
 
-def food_brief(food: DietFoodsLibrary, matched_by: str = "", is_favorited: bool = False) -> dict:
+def food_brief(
+    food: DietFoodsLibrary,
+    matched_by: str = "",
+    is_favorited: bool = False,
+    root_labels: dict[str, str] | None = None,
+    leaf_labels: dict[tuple[str, str], str] | None = None,
+) -> dict:
+    l1_code = food.category_l1 or ""
+    l2_code = food.category_l2 or ""
+    l1_label = (root_labels or {}).get(l1_code, l1_code)
+    l2_label = (leaf_labels or {}).get((l1_code, l2_code), l2_code)
     return {
         "id": food.id,
         "name": food.name,
         "english_name": food.english_name or "",
-        "category_l1": food.category_l1 or "",
-        "category_l2": food.category_l2 or "",
+        "category_l1": l1_label,
+        "category_l2": l2_label,
+        "category_l1_code": l1_code,
+        "category_l2_code": l2_code,
         "energy_kcal": _f(food.energy_kcal),
         "protein_g": _f(food.protein_g),
         "fat_g": _f(food.fat_g),
@@ -126,8 +139,15 @@ def search_foods(db: Session, user_id: int, keyword: str, limit: int = 20) -> di
     ranked.sort(key=lambda item: item[0])
     top = ranked[:limit]
     fav_ids = favorite_ids_for(db, user_id, [food.id for _key, food, _matched in top])
+    root_labels, leaf_labels = dict_service.label_maps(db, "diet.food_category")
     items = [
-        food_brief(food, matched_by, is_favorited=food.id in fav_ids)
+        food_brief(
+            food,
+            matched_by,
+            is_favorited=food.id in fav_ids,
+            root_labels=root_labels,
+            leaf_labels=leaf_labels,
+        )
         for _key, food, matched_by in top
     ]
     return {"keyword": raw_keyword, "list": items}
@@ -156,10 +176,28 @@ def browse_foods(
         query = query.filter(DietFoodsLibrary.id.in_(favorite_food_ids))
     category_l1 = (category_l1 or "").strip()
     category_l2 = (category_l2 or "").strip()
+    l1_code = (
+        dict_service.resolve_code(db, "diet.food_category", category_l1, allow_disabled=True)
+        if category_l1
+        else None
+    )
     if category_l1:
-        query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
+        if l1_code:
+            query = query.filter(DietFoodsLibrary.category_l1 == l1_code)
+        else:
+            query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
     if category_l2:
-        query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
+        l2_code = dict_service.resolve_code(
+            db,
+            "diet.food_category",
+            category_l2,
+            parent_code=l1_code or None,
+            allow_disabled=True,
+        )
+        if l2_code:
+            query = query.filter(DietFoodsLibrary.category_l2 == l2_code)
+        else:
+            query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
 
     total = query.count()
     page = max(1, page)
@@ -176,6 +214,14 @@ def browse_foods(
         .all()
     )
     fav_ids = favorite_ids_for(db, user_id, [food.id for food in rows])
+    root_labels, leaf_labels = dict_service.label_maps(db, "diet.food_category")
+    dict_tree = dict_service.tree(db, "diet.food_category", include_disabled=True)
+    root_order = {node["code"]: node["sort_order"] for node in dict_tree}
+    child_order = {
+        (node["code"], child["code"]): child["sort_order"]
+        for node in dict_tree
+        for child in node.get("children", [])
+    }
 
     category_rows = (
         db.query(
@@ -198,12 +244,38 @@ def browse_foods(
     categories: list[dict] = []
     for l1, node in category_nodes.items():
         children = [
-            {"name": l2, "count": child_count}
+            {
+                "code": l2,
+                "name": leaf_labels.get((l1, l2), l2),
+                "count": child_count,
+            }
             for l2, child_count in node["children"].items()
         ]
-        children.sort(key=lambda c: (taxonomy_rank(l1, c["name"]), -c["count"], c["name"]))
-        categories.append({"name": l1, "count": node["count"], "children": children})
-    categories.sort(key=lambda c: (taxonomy_rank(c["name"]), -c["count"], c["name"]))
+        children.sort(
+            key=lambda c: (
+                child_order.get(
+                    (l1, c["code"]),
+                    10_000 + taxonomy_rank(l1, c["code"])[1],
+                ),
+                -c["count"],
+                c["name"],
+            )
+        )
+        categories.append(
+            {
+                "code": l1,
+                "name": root_labels.get(l1, l1),
+                "count": node["count"],
+                "children": children,
+            }
+        )
+    categories.sort(
+        key=lambda c: (
+            root_order.get(c["code"], 10_000 + taxonomy_rank(c["code"])[0]),
+            -c["count"],
+            c["name"],
+        )
+    )
     system_count = (
         db.query(func.count(DietFoodsLibrary.id)).filter(DietFoodsLibrary.owner_user_id.is_(None)).scalar()
         or 0
@@ -219,7 +291,15 @@ def browse_foods(
         or 0
     )
     return {
-        "list": [food_brief(food, is_favorited=food.id in fav_ids) for food in rows],
+        "list": [
+            food_brief(
+                food,
+                is_favorited=food.id in fav_ids,
+                root_labels=root_labels,
+                leaf_labels=leaf_labels,
+            )
+            for food in rows
+        ],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -258,10 +338,28 @@ def admin_list_official_foods(
         )
     category_l1 = (category_l1 or "").strip()
     category_l2 = (category_l2 or "").strip()
+    l1_code = (
+        dict_service.resolve_code(db, "diet.food_category", category_l1, allow_disabled=True)
+        if category_l1
+        else None
+    )
     if category_l1:
-        query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
+        if l1_code:
+            query = query.filter(DietFoodsLibrary.category_l1 == l1_code)
+        else:
+            query = query.filter(DietFoodsLibrary.category_l1 == category_l1)
     if category_l2:
-        query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
+        l2_code = dict_service.resolve_code(
+            db,
+            "diet.food_category",
+            category_l2,
+            parent_code=l1_code or None,
+            allow_disabled=True,
+        )
+        if l2_code:
+            query = query.filter(DietFoodsLibrary.category_l2 == l2_code)
+        else:
+            query = query.filter(DietFoodsLibrary.category_l2 == category_l2)
 
     total = query.count()
     page = max(1, page)
@@ -280,11 +378,23 @@ def admin_list_official_foods(
         .group_by(DietFoodsLibrary.source)
         .all()
     )
+    root_labels, leaf_labels = dict_service.label_maps(db, "diet.food_category")
     items: list[dict] = []
     for food in rows:
-        item = food_brief(food)
+        item = food_brief(food, root_labels=root_labels, leaf_labels=leaf_labels)
         item["source"] = food.source or ""
         items.append(item)
+    taxonomy = [
+        {
+            "code": node["code"],
+            "name": node["label"],
+            "children": [
+                {"code": child["code"], "name": child["label"]}
+                for child in node.get("children", [])
+            ],
+        }
+        for node in dict_service.tree(db, "diet.food_category", include_disabled=False)
+    ]
     return {
         "list": items,
         "total": total,
@@ -296,7 +406,5 @@ def admin_list_official_foods(
         "category_l1": category_l1,
         "category_l2": category_l2,
         "source_counts": {source: count for source, count in source_rows},
-        "taxonomy": [
-            {"name": l1, "children": list(children)} for l1, children in TAXONOMY
-        ],
+        "taxonomy": taxonomy,
     }

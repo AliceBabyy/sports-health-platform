@@ -110,6 +110,13 @@ def test_sync_is_idempotent_and_update_flag(db, tmp_path):
     assert refreshed.chunk_count >= 2
 
 
+def test_sync_rejects_unknown_category(db, tmp_path):
+    _write_kb(tmp_path, "bad_category_kb", _meta("bad_category_kb", "坏分类", "bad", 10), {"01.md": DOC_A})
+    result = source.sync_sources(db, tmp_path)
+    assert result["bases_created"] == []
+    assert any(name == "bad_category_kb" and "category 无效" in message for name, message in result["failed"])
+
+
 def test_sync_updates_metadata_but_keeps_status(db, tmp_path):
     folder = _write_kb(
         tmp_path, "fitness_principles",
@@ -163,7 +170,6 @@ def test_load_kb_meta_validation(tmp_path):
     cases = [
         {"kb_key": "other", "name": "名称", "category": "fitness"},
         {"kb_key": "fitness_principles", "category": "fitness"},
-        {"kb_key": "fitness_principles", "name": "名称", "category": "bad"},
         {"kb_key": "fitness_principles", "name": "名称", "category": "fitness", "sort_order": "x"},
         {"kb_key": "fitness_principles", "name": "名称", "category": "fitness", "status": "bad"},
     ]

@@ -671,6 +671,7 @@
       '/system/personas': '/profile?home=1', '/system/skills': '/profile?home=1',
       '/system/ai': '/profile?home=1', '/system/knowledge': '/profile?home=1',
       '/system/training-library': '/profile?home=1',
+      '/system/dictionaries': '/profile?home=1',
     };
     let fallback = rules[path];
     if (path.indexOf('/system/users-management/') === 0) fallback = '/system/users-management';

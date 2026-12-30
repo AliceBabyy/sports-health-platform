@@ -57,19 +57,6 @@ class TrainingLibraryItem(Base):
 
     __tablename__ = "training_library"
     __table_args__ = (
-        CheckConstraint(
-            "category IN ('力量', '热身/康复')",
-            name="ck_training_library_category",
-        ),
-        CheckConstraint(
-            "body_part IN ('胸', '背', '肩', '手臂', '下肢', '臀部', '核心', '全身', '颈部')",
-            name="ck_training_library_body_part",
-        ),
-        CheckConstraint(
-            "movement_pattern IN ('', '水平推', '垂直推', '水平拉', '垂直拉', "
-            "'膝主导', '髋主导', '单关节', '核心', '全身')",
-            name="ck_training_library_movement_pattern",
-        ),
         Index(
             "uq_training_library_official_name",
             "name",

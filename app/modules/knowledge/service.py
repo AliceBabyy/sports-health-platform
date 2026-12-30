@@ -22,8 +22,10 @@ from .chunking import (
     content_hash,
     validate_markdown,
 )
+from app.modules.system.dictionaries import service as dict_service
 from .models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument
 
+# 兼容旧引用：运行时以字典表 knowledge.category 为准，这里仅作初始兜底。
 CATEGORY_LABELS = {
     "fitness": "健身原理",
     "exercise": "动作库",
@@ -58,11 +60,12 @@ def _clean_status(value) -> str:
     return status
 
 
-def _clean_category(value) -> str:
-    category = str(value or "custom").strip()
-    if category not in CATEGORY_LABELS:
+def _clean_category(db: Session, value) -> str:
+    raw = str(value or "custom").strip()
+    code = dict_service.resolve_code(db, "knowledge.category", raw)
+    if not code:
         raise AppError(400, "知识库分类无效")
-    return category
+    return code
 
 
 def _clean_sort_order(value) -> int:
@@ -106,16 +109,22 @@ def _stats_map(db: Session) -> dict[int, dict]:
     return stats
 
 
-def _kb_dict(base: KnowledgeBase, stat: dict | None = None, vector_count: int = 0) -> dict:
+def _kb_dict(
+    base: KnowledgeBase,
+    stat: dict | None = None,
+    vector_count: int = 0,
+    category_labels: dict[str, str] | None = None,
+) -> dict:
     stat = stat or {}
     chunk_count = int(stat.get("chunk_count") or 0)
+    labels = category_labels if category_labels is not None else CATEGORY_LABELS
     return {
         "id": base.id,
         "kb_key": base.kb_key,
         "name": base.name,
         "description": base.description or "",
         "category": base.category,
-        "category_label": CATEGORY_LABELS.get(base.category, base.category),
+        "category_label": labels.get(base.category, base.category),
         "status": base.status,
         "status_label": STATUS_LABELS.get(base.status, base.status),
         "sort_order": base.sort_order,
@@ -139,7 +148,7 @@ def _get_kb(db: Session, kb_id: int) -> KnowledgeBase:
 def _kb_with_stats(db: Session, base: KnowledgeBase) -> dict:
     stats = _stats_map(db).get(base.id, {})
     vectors = _vector_counts(db, [base.id]).get(base.id, 0)
-    return _kb_dict(base, stats, vectors)
+    return _kb_dict(base, stats, vectors, dict_service.flat_map(db, "knowledge.category"))
 
 
 def list_kbs(db: Session) -> list[dict]:
@@ -148,8 +157,9 @@ def list_kbs(db: Session) -> list[dict]:
     ).all()
     stats = _stats_map(db)
     vectors = _vector_counts(db, [row.id for row in rows])
+    labels = dict_service.flat_map(db, "knowledge.category")
     return [
-        _kb_dict(row, stats.get(row.id), vectors.get(row.id, 0))
+        _kb_dict(row, stats.get(row.id), vectors.get(row.id, 0), labels)
         for row in rows
     ]
 
@@ -170,7 +180,7 @@ def create_kb(db: Session, data: dict) -> dict:
         kb_key=kb_key,
         name=name,
         description=_clean_text(data.get("description"), max_len=200, field="描述"),
-        category=_clean_category(data.get("category")),
+        category=_clean_category(db, data.get("category")),
         status=_clean_status(data.get("status")),
         sort_order=_clean_sort_order(data.get("sort_order")),
     )
@@ -187,7 +197,7 @@ def update_kb(db: Session, kb_id: int, data: dict) -> dict:
     if "description" in data and data["description"] is not None:
         base.description = _clean_text(data["description"], max_len=200, field="描述")
     if "category" in data and data["category"] is not None:
-        base.category = _clean_category(data["category"])
+        base.category = _clean_category(db, data["category"])
     if "status" in data and data["status"] is not None:
         base.status = _clean_status(data["status"])
     if "sort_order" in data and data["sort_order"] is not None:
@@ -473,9 +483,7 @@ def runtime_hint(db: Session, scope) -> str:
 
 def page_context(db: Session) -> dict:
     return {
-        "categories": [
-            {"value": key, "label": label} for key, label in CATEGORY_LABELS.items()
-        ],
+        "categories": dict_service.options(db, "knowledge.category"),
         "limits": {
             "max_doc_chars": MAX_DOC_CHARS,
             "max_upload_kb": MAX_UPLOAD_BYTES // 1024,

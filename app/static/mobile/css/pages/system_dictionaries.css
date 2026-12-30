@@ -1,0 +1,34 @@
+body.mobile-view .dict-page { padding-bottom: 24px; }
+body.mobile-view .dict-head { margin-bottom: 10px; }
+body.mobile-view .dict-sub { font-size: 12px; color: var(--muted, #6b7280); margin-top: 2px; }
+body.mobile-view .dict-layout { display: flex; flex-direction: column; gap: 10px; }
+body.mobile-view .dict-type-list { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; }
+body.mobile-view .dict-type-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e5e7eb; background: #fff; border-radius: 999px; padding: 7px 12px; font-size: 13px; white-space: nowrap; }
+body.mobile-view .dict-type-btn.is-active { background: #ecfdf5; border-color: #86efac; color: #166534; }
+body.mobile-view .dict-panel { padding: 12px; border-radius: 14px; }
+body.mobile-view .dict-panel-head { margin-bottom: 8px; }
+body.mobile-view .dict-panel-title { font-size: 15px; }
+body.mobile-view .dict-panel-desc { font-size: 12px; line-height: 1.5; }
+body.mobile-view .dict-list { display: flex; flex-direction: column; gap: 8px; }
+body.mobile-view .dict-row-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border: 1px solid #eef0f3; border-radius: 10px; }
+body.mobile-view .dict-row-card.is-disabled { opacity: .6; }
+body.mobile-view .dict-row-main { min-width: 0; }
+body.mobile-view .dict-row-name { font-size: 14px; font-weight: 600; word-break: break-word; }
+body.mobile-view .dict-row-code { font-size: 12px; color: var(--muted, #6b7280); margin-top: 3px; word-break: break-all; }
+body.mobile-view .dict-row-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: 0 0 auto; }
+body.mobile-view .dict-row-actions .btn { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+body.mobile-view .dict-status { font-size: 11px; padding: 1px 7px; }
+body.mobile-view .dict-status.on { background: #dcfce7; color: #166534; }
+body.mobile-view .dict-parent-tag { font-size: 11px; color: #6b7280; margin-right: 3px; }
+body.mobile-view .dict-danger { color: #b91c1c; }
+body.mobile-view .dict-empty { padding: 28px 10px; text-align: center; color: #6b7280; font-size: 13px; }
+body.mobile-view .dict-modal { width: calc(100vw - 24px); max-width: none; border-radius: 16px; padding: 16px; }
+body.mobile-view .dict-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+body.mobile-view .dict-x { border: 0; background: transparent; font-size: 24px; line-height: 1; color: #6b7280; padding: 2px 6px; }
+body.mobile-view .dict-form { display: flex; flex-direction: column; gap: 12px; }
+body.mobile-view .dict-field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+body.mobile-view .dict-field small { color: #6b7280; font-weight: 400; margin-left: 4px; }
+body.mobile-view .dict-field input, body.mobile-view .dict-field select { min-height: 40px; font-size: 15px; }
+body.mobile-view .dict-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+body.mobile-view .dict-form .modal-actions { display: flex; gap: 8px; margin-top: 2px; }
+body.mobile-view .dict-form .modal-actions .btn { flex: 1; min-height: 40px; }

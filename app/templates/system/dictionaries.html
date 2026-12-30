@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}业务字典 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/system_dictionaries.css?v=20261230a">{% endblock %}
+{% block content %}
+<div id="dictApp" class="dict-page" data-view="desktop">
+  <div class="page-head dict-head">
+    <div>
+      <h1>业务字典</h1>
+      <div class="dict-sub" id="dictSub">分类与业务选项由这里统一维护，改名称不影响历史数据。</div>
+    </div>
+  </div>
+
+  <div class="dict-layout">
+    <aside class="card dict-type-card">
+      <div class="dict-type-title">字典类型</div>
+      <div class="dict-type-list" id="dictTypeList"></div>
+    </aside>
+
+    <section class="card dict-panel">
+      <div class="dict-panel-head">
+        <div>
+          <div class="dict-panel-title" id="dictPanelTitle">字典项</div>
+          <div class="dict-panel-desc" id="dictPanelDesc"></div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="dictAddBtn">＋ 新增字典项</button>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl dict-table">
+          <thead>
+            <tr>
+              <th style="width:30%">名称</th>
+              <th style="width:26%">编码</th>
+              <th style="width:12%">排序</th>
+              <th style="width:12%">状态</th>
+              <th style="width:170px">操作</th>
+            </tr>
+          </thead>
+          <tbody id="dictBody"></tbody>
+        </table>
+      </div>
+      <div class="dict-empty" id="dictEmpty" hidden>暂无字典项</div>
+    </section>
+  </div>
+</div>
+
+<div class="modal-mask" id="dictFormModal" data-static>
+  <div class="modal dict-modal" role="dialog" aria-modal="true" aria-labelledby="dictFormTitle">
+    <div class="dict-modal-head">
+      <div class="modal-title" id="dictFormTitle">新增字典项</div>
+      <button type="button" class="dict-x" id="dictFormClose" aria-label="关闭">×</button>
+    </div>
+    <form id="dictForm" class="dict-form" novalidate>
+      <label class="dict-field">
+        <span>名称 *</span>
+        <input class="input" name="label" maxlength="128" required autocomplete="off" placeholder="如：烘焙糕点">
+      </label>
+      <label class="dict-field">
+        <span>编码 * <small id="dictCodeHint">创建后不可修改</small></span>
+        <input class="input" name="code" maxlength="64" required autocomplete="off" placeholder="如：bakery">
+      </label>
+      <label class="dict-field" id="dictParentField" hidden>
+        <span>所属大类 *</span>
+        <select class="select" name="parent_code" id="dictParentSelect"></select>
+      </label>
+      <label class="dict-field">
+        <span>排序</span>
+        <input class="input" name="sort_order" type="number" step="1" value="0">
+      </label>
+      <label class="dict-check">
+        <input type="checkbox" name="enabled" checked>
+        <span>启用（停用后新增表单不再展示，历史数据仍保留）</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dictFormCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="dictFormSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/system_dictionaries.js?v=20261230a"></script>
+{% endblock %}

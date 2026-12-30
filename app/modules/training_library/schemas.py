@@ -3,26 +3,17 @@
 `user_id`、`source`、时间字段不接受外部传入；页面与 AI 写工具共用同一套字段边界。
 管理员接口额外允许维护 `images`（官方动作图片 key 数组，最多 6 张）。
 """
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.training_library.media import validate_key
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
-    BODY_PARTS,
-    CATEGORIES,
     EQUIPMENT_MAX_LEN,
     MAX_IMAGES,
-    MOVEMENT_PATTERNS,
     NAME_MAX_LEN,
     TARGET_MUSCLES_MAX_LEN,
     TEXT_MAX_LEN,
 )
-
-CATEGORY_LITERAL = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
-BODY_PART_LITERAL = Literal[tuple(BODY_PARTS)]  # type: ignore[valid-type]
-MOVEMENT_PATTERN_LITERAL = Literal[("", *MOVEMENT_PATTERNS)]  # type: ignore[valid-type]
 
 _TEXT_FIELDS = (
     "name",
@@ -64,9 +55,9 @@ class TrainingLibraryCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=NAME_MAX_LEN, description="动作名称")
     alias: str = Field(default="", max_length=ALIAS_MAX_LEN, description="别名 / 英文名，可空")
-    category: CATEGORY_LITERAL = Field(default="力量", description="分类：力量 / 热身/康复")
-    body_part: BODY_PART_LITERAL = Field(description="主要部位")
-    movement_pattern: MOVEMENT_PATTERN_LITERAL = Field(default="", description="动作模式，可空")
+    category: str = Field(default="力量", max_length=64, description="分类（业务字典 training.category）")
+    body_part: str = Field(max_length=64, description="主要部位（业务字典 training.body_part）")
+    movement_pattern: str = Field(default="", max_length=64, description="动作模式，可空")
     target_muscles: str = Field(default="", max_length=TARGET_MUSCLES_MAX_LEN, description="目标肌群")
     equipment: str = Field(default="", max_length=EQUIPMENT_MAX_LEN, description="所需器械")
     steps: str = Field(default="", max_length=TEXT_MAX_LEN, description="动作步骤")
@@ -92,9 +83,9 @@ class TrainingLibraryUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX_LEN)
     alias: str | None = Field(default=None, max_length=ALIAS_MAX_LEN)
-    category: CATEGORY_LITERAL | None = None
-    body_part: BODY_PART_LITERAL | None = None
-    movement_pattern: MOVEMENT_PATTERN_LITERAL | None = None
+    category: str | None = Field(default=None, max_length=64)
+    body_part: str | None = Field(default=None, max_length=64)
+    movement_pattern: str | None = Field(default=None, max_length=64)
     target_muscles: str | None = Field(default=None, max_length=TARGET_MUSCLES_MAX_LEN)
     equipment: str | None = Field(default=None, max_length=EQUIPMENT_MAX_LEN)
     steps: str | None = Field(default=None, max_length=TEXT_MAX_LEN)

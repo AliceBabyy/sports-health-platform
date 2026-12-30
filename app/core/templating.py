@@ -92,6 +92,7 @@ NAV_GROUPS = [
             {"key": "system_skills", "url": "/system/skills", "label": "内置技能", "short": "技能"},
             {"key": "system_knowledge", "url": "/system/knowledge", "label": "内置知识库", "short": "知识库"},
             {"key": "system_ai", "url": "/system/ai", "label": "AI 配置", "short": "AI"},
+            {"key": "system_dictionaries", "url": "/system/dictionaries", "label": "业务字典", "short": "字典"},
         ],
     },
 ]

@@ -1,0 +1,67 @@
+{% extends "mobile/base.html" %}
+{% block title %}业务字典 · 系统设置 · 体序{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/mobile/css/pages/system_dictionaries.css?v=20261230a">{% endblock %}
+{% block content %}
+<div id="dictApp" class="dict-page" data-view="mobile">
+  <div class="page-head dict-head">
+    <div>
+      <h1>业务字典</h1>
+      <div class="dict-sub" id="dictSub">分类与业务选项统一维护</div>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary" id="dictAddBtn">＋ 新增</button>
+  </div>
+
+  <div class="dict-layout">
+    <div class="dict-type-list dict-type-chips" id="dictTypeList"></div>
+
+    <section class="card dict-panel">
+      <div class="dict-panel-head">
+        <div>
+          <div class="dict-panel-title" id="dictPanelTitle">字典项</div>
+          <div class="dict-panel-desc" id="dictPanelDesc"></div>
+        </div>
+      </div>
+      <div class="dict-list" id="dictBody"></div>
+      <div class="dict-empty" id="dictEmpty" hidden>暂无字典项</div>
+    </section>
+  </div>
+</div>
+
+<div class="modal-mask" id="dictFormModal" data-static>
+  <div class="modal dict-modal" role="dialog" aria-modal="true" aria-labelledby="dictFormTitle">
+    <div class="dict-modal-head">
+      <div class="modal-title" id="dictFormTitle">新增字典项</div>
+      <button type="button" class="dict-x" id="dictFormClose" aria-label="关闭">×</button>
+    </div>
+    <form id="dictForm" class="dict-form" novalidate>
+      <label class="dict-field">
+        <span>名称 *</span>
+        <input class="input" name="label" maxlength="128" required autocomplete="off" placeholder="如：烘焙糕点">
+      </label>
+      <label class="dict-field">
+        <span>编码 * <small id="dictCodeHint">创建后不可修改</small></span>
+        <input class="input" name="code" maxlength="64" required autocomplete="off" placeholder="如：bakery">
+      </label>
+      <label class="dict-field" id="dictParentField" hidden>
+        <span>所属大类 *</span>
+        <select class="select" name="parent_code" id="dictParentSelect"></select>
+      </label>
+      <label class="dict-field">
+        <span>排序</span>
+        <input class="input" name="sort_order" type="number" step="1" value="0">
+      </label>
+      <label class="dict-check">
+        <input type="checkbox" name="enabled" checked>
+        <span>启用</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="dictFormCancel">取消</button>
+        <button type="submit" class="btn btn-primary" id="dictFormSubmit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="/static/js/system_dictionaries.js?v=20261230a"></script>
+{% endblock %}

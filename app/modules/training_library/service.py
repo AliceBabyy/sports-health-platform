@@ -18,6 +18,7 @@ from sqlalchemy.orm import Query, Session
 
 from app.core.exceptions import AppError
 from app.modules.training_library import media
+from app.modules.system.dictionaries import service as dict_service
 from app.modules.training_library.models import (
     ALIAS_MAX_LEN,
     BODY_PARTS,
@@ -94,6 +95,30 @@ FILTER_OPTIONS = {
 }
 
 
+def filter_options(db: Session) -> dict:
+    """选项兼容旧字段（名称列表），另附 value/label 结构与当前字典一致的 code。"""
+    body_parts = dict_service.options(db, "training.body_part")
+    categories = dict_service.options(db, "training.category")
+    movement_patterns = dict_service.options(db, "training.movement_pattern")
+    return {
+        "body_parts": [item["label"] for item in body_parts],
+        "categories": [item["label"] for item in categories],
+        "movement_patterns": [item["label"] for item in movement_patterns],
+        "equipment_types": list(EQUIPMENT_TYPES),
+        "body_parts_options": body_parts,
+        "categories_options": categories,
+        "movement_patterns_options": movement_patterns,
+    }
+
+
+def _dict_labels(db: Session) -> dict[str, dict[str, str]]:
+    return {
+        "category": dict_service.flat_map(db, "training.category"),
+        "body_part": dict_service.flat_map(db, "training.body_part"),
+        "movement_pattern": dict_service.flat_map(db, "training.movement_pattern"),
+    }
+
+
 def _like_pattern(keyword: str) -> str:
     escaped = (
         keyword.replace(_ESCAPE, _ESCAPE + _ESCAPE)
@@ -140,7 +165,7 @@ def _clean_text(value: str | None, *, max_len: int, label: str) -> str:
     return text
 
 
-def _clean_fields(data: dict, *, partial: bool) -> dict:
+def _clean_fields(db: Session, data: dict, *, partial: bool) -> dict:
     """统一清洗字符串字段并做服务层长度兜底（Pydantic 已校验，此处防内部调用绕过）。"""
     cleaned: dict = {}
     limits = {
@@ -157,9 +182,22 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
     for field, (max_len, label) in limits.items():
         if field in data:
             cleaned[field] = _clean_text(data[field], max_len=max_len, label=label)
-    for field in ("category", "body_part", "movement_pattern"):
-        if field in data:
-            cleaned[field] = data[field]
+    if "category" in data:
+        cleaned["category"] = dict_service.require_code(
+            db, "training.category", data["category"], field="分类"
+        )
+    if "body_part" in data:
+        cleaned["body_part"] = dict_service.require_code(
+            db, "training.body_part", data["body_part"], field="部位"
+        )
+    if "movement_pattern" in data:
+        raw_pattern = str(data["movement_pattern"] or "").strip()
+        if raw_pattern:
+            cleaned["movement_pattern"] = dict_service.require_code(
+                db, "training.movement_pattern", raw_pattern, field="动作模式"
+            )
+        else:
+            cleaned["movement_pattern"] = ""
     if "enabled" in data:
         cleaned["enabled"] = bool(data["enabled"])
     if "favorited" in data:
@@ -171,33 +209,38 @@ def _clean_fields(data: dict, *, partial: bool) -> dict:
     else:
         if not cleaned.get("name"):
             raise AppError(400, "动作名称不能为空")
-        if cleaned.get("category") not in CATEGORIES:
-            raise AppError(400, "分类不合法")
-        if cleaned.get("body_part") not in BODY_PARTS:
+        if not cleaned.get("category"):
+            cleaned["category"] = dict_service.require_code(
+                db, "training.category", "力量", field="分类"
+            )
+        if not cleaned.get("body_part"):
             raise AppError(400, "部位不合法")
-        if cleaned.get("movement_pattern", "") not in ("", *MOVEMENT_PATTERNS):
-            raise AppError(400, "动作模式不合法")
-    if "category" in cleaned and cleaned["category"] not in CATEGORIES:
-        raise AppError(400, "分类不合法")
-    if "body_part" in cleaned and cleaned["body_part"] not in BODY_PARTS:
-        raise AppError(400, "部位不合法")
-    if "movement_pattern" in cleaned and cleaned["movement_pattern"] not in ("", *MOVEMENT_PATTERNS):
-        raise AppError(400, "动作模式不合法")
     return cleaned
 
 
 def to_dict(
-    row: TrainingLibraryItem, *, enabled: bool = True, favorited: bool = False
+    row: TrainingLibraryItem,
+    *,
+    enabled: bool = True,
+    favorited: bool = False,
+    labels: dict[str, dict[str, str]] | None = None,
 ) -> dict:
     official = row.owner_user_id is None
     images = row.images if isinstance(row.images, list) else []
+    label_map = labels or {}
+    category_code = row.category or "力量"
+    body_part_code = row.body_part or ""
+    pattern_code = row.movement_pattern or ""
     return {
         "id": row.id,
         "name": row.name or "",
         "alias": row.alias or "",
-        "category": row.category or "力量",
-        "body_part": row.body_part or "",
-        "movement_pattern": row.movement_pattern or "",
+        "category": label_map.get("category", {}).get(category_code, category_code),
+        "category_code": category_code,
+        "body_part": label_map.get("body_part", {}).get(body_part_code, body_part_code),
+        "body_part_code": body_part_code,
+        "movement_pattern": label_map.get("movement_pattern", {}).get(pattern_code, pattern_code),
+        "movement_pattern_code": pattern_code,
         "target_muscles": row.target_muscles or "",
         "equipment": row.equipment or "",
         "steps": row.steps or "",
@@ -246,6 +289,7 @@ def _favorited_expr():
 
 
 def _apply_common_filters(
+    db: Session,
     query: Query,
     *,
     q: str = "",
@@ -268,19 +312,24 @@ def _apply_common_filters(
         )
     body_part = (body_part or "").strip()
     if body_part:
-        if body_part not in BODY_PARTS:
+        code = dict_service.resolve_code(db, "training.body_part", body_part, allow_disabled=True)
+        if not code:
             raise AppError(400, "部位筛选不合法")
-        query = query.filter(TrainingLibraryItem.body_part == body_part)
+        query = query.filter(TrainingLibraryItem.body_part == code)
     category = (category or "").strip()
     if category:
-        if category not in CATEGORIES:
+        code = dict_service.resolve_code(db, "training.category", category, allow_disabled=True)
+        if not code:
             raise AppError(400, "分类筛选不合法")
-        query = query.filter(TrainingLibraryItem.category == category)
+        query = query.filter(TrainingLibraryItem.category == code)
     movement_pattern = (movement_pattern or "").strip()
     if movement_pattern:
-        if movement_pattern not in MOVEMENT_PATTERNS:
+        code = dict_service.resolve_code(
+            db, "training.movement_pattern", movement_pattern, allow_disabled=True
+        )
+        if not code:
             raise AppError(400, "动作模式筛选不合法")
-        query = query.filter(TrainingLibraryItem.movement_pattern == movement_pattern)
+        query = query.filter(TrainingLibraryItem.movement_pattern == code)
     equipment_values = _normalize_equipment_filters(equipment)
     if equipment_values:
         aliases: list[str] = []
@@ -347,6 +396,7 @@ def list_items(
     elif scope == "mine":
         query = query.filter(TrainingLibraryItem.owner_user_id == user_id)
     query = _apply_common_filters(
+        db,
         query,
         q=q,
         body_part=body_part,
@@ -365,7 +415,7 @@ def list_items(
         .all()
     )
     return {
-        "list": [_pair_to_dict(row, state) for row, state in pairs],
+        "list": [_pair_to_dict(row, state, _dict_labels(db)) for row, state in pairs],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -373,15 +423,20 @@ def list_items(
         "keyword": (q or "").strip(),
         "scope": scope,
         "counts": _user_counts(db, user_id),
-        "options": FILTER_OPTIONS,
+        "options": filter_options(db),
     }
 
 
-def _pair_to_dict(row: TrainingLibraryItem, state: TrainingLibraryUserState | None) -> dict:
+def _pair_to_dict(
+    row: TrainingLibraryItem,
+    state: TrainingLibraryUserState | None,
+    labels: dict[str, dict[str, str]] | None = None,
+) -> dict:
     return to_dict(
         row,
         enabled=bool(state.enabled) if state is not None else True,
         favorited=bool(state.favorited) if state is not None else False,
+        labels=labels,
     )
 
 
@@ -394,7 +449,7 @@ def _get_pair(db: Session, user_id: int, item_id: int) -> tuple[TrainingLibraryI
 
 def get_item(db: Session, user_id: int, item_id: int) -> dict:
     row, state = _get_pair(db, user_id, item_id)
-    return _pair_to_dict(row, state)
+    return _pair_to_dict(row, state, _dict_labels(db))
 
 
 def _ensure_unique_name(db: Session, user_id: int, name: str, exclude_id: int | None = None) -> None:
@@ -409,7 +464,7 @@ def _ensure_unique_name(db: Session, user_id: int, name: str, exclude_id: int | 
 def create_item(
     db: Session, user_id: int, payload: TrainingLibraryCreate, *, source: str = "user"
 ) -> dict:
-    data = _clean_fields(payload.model_dump(), partial=False)
+    data = _clean_fields(db, payload.model_dump(), partial=False)
     enabled = bool(data.pop("enabled", True))
     data.pop("favorited", None)
     _ensure_unique_name(db, user_id, data["name"])
@@ -428,12 +483,12 @@ def create_item(
         db.rollback()
         raise AppError(409, f"动作库中已存在同名动作：{data['name']}") from None
     db.refresh(row)
-    return to_dict(row, enabled=enabled, favorited=False)
+    return to_dict(row, enabled=enabled, favorited=False, labels=_dict_labels(db))
 
 
 def update_item(db: Session, user_id: int, item_id: int, payload: TrainingLibraryUpdate) -> dict:
     row, state = _get_pair(db, user_id, item_id)
-    data = _clean_fields(payload.model_dump(exclude_unset=True), partial=True)
+    data = _clean_fields(db, payload.model_dump(exclude_unset=True), partial=True)
     content = {k: v for k, v in data.items() if k not in STATE_FIELDS}
     state_changes = {k: v for k, v in data.items() if k in STATE_FIELDS}
 
@@ -466,6 +521,7 @@ def update_item(db: Session, user_id: int, item_id: int, payload: TrainingLibrar
         row,
         enabled=bool(state.enabled) if state is not None else True,
         favorited=bool(state.favorited) if state is not None else False,
+        labels=_dict_labels(db),
     )
 
 
@@ -539,6 +595,7 @@ def admin_list_items(
     page = max(1, int(page))
     page_size = max(1, min(MAX_PAGE_SIZE, int(page_size)))
     query = _apply_common_filters(
+        db,
         _official_query(db),
         q=q,
         body_part=body_part,
@@ -553,24 +610,25 @@ def admin_list_items(
         .limit(page_size)
         .all()
     )
+    labels = _dict_labels(db)
     return {
-        "list": [to_dict(row) for row in rows],
+        "list": [to_dict(row, labels=labels) for row in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
         "pages": (total + page_size - 1) // page_size if total else 0,
         "keyword": (q or "").strip(),
         "counts": _official_counts(db),
-        "options": FILTER_OPTIONS,
+        "options": filter_options(db),
     }
 
 
 def admin_get_item(db: Session, item_id: int) -> dict:
-    return to_dict(_get_official_row(db, item_id))
+    return to_dict(_get_official_row(db, item_id), labels=_dict_labels(db))
 
 
 def admin_create_item(db: Session, payload: AdminTrainingLibraryCreate) -> dict:
-    data = _clean_fields(payload.model_dump(), partial=False)
+    data = _clean_fields(db, payload.model_dump(), partial=False)
     data.pop("enabled", None)
     data.pop("favorited", None)
     images = list(payload.images or [])
@@ -586,12 +644,12 @@ def admin_create_item(db: Session, payload: AdminTrainingLibraryCreate) -> dict:
         db.rollback()
         raise AppError(409, f"官方动作库中已存在同名动作：{data['name']}") from None
     db.refresh(row)
-    return to_dict(row)
+    return to_dict(row, labels=_dict_labels(db))
 
 
 def admin_update_item(db: Session, item_id: int, payload: AdminTrainingLibraryUpdate) -> dict:
     row = _get_official_row(db, item_id)
-    data = _clean_fields(payload.model_dump(exclude_unset=True), partial=True)
+    data = _clean_fields(db, payload.model_dump(exclude_unset=True), partial=True)
     data.pop("enabled", None)
     data.pop("favorited", None)
     old_images = list(row.images or [])
@@ -615,7 +673,7 @@ def admin_update_item(db: Session, item_id: int, payload: AdminTrainingLibraryUp
     if new_images is not None:
         removed = [k for k in old_images if k not in new_images]
         _cleanup_orphan_images(db, removed)
-    return to_dict(row)
+    return to_dict(row, labels=_dict_labels(db))
 
 
 def admin_delete_item(db: Session, item_id: int) -> dict:

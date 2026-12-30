@@ -129,6 +129,7 @@
       if (seq !== state.loadSeq) return;
       state.daily = data;
       state.goal = data.goal;
+      renderSupplementUnitOptions();
       renderDaily();
     } catch (err) {
       if (!silent) App.toast(err.message || '加载失败', true);
@@ -282,23 +283,33 @@
   var SUPPLEMENT_CATEGORY_ORDER = ['维生素', '矿物质', '运动补剂', '其他'];
 
   function supplementCategories() {
+    var opts = (state.daily && state.daily.supplement_categories) || [];
+    if (opts.length) {
+      return opts.map(function (o) { return { value: o.value, label: o.label }; });
+    }
     var seen = {};
     var list = [];
     supplementCatalog().forEach(function (item) {
       var category = item.category || '其他';
       if (!seen[category]) {
         seen[category] = true;
-        list.push(category);
+        list.push({ value: category, label: item.category_label || category });
       }
     });
-    list.sort(function (a, b) {
-      var ia = SUPPLEMENT_CATEGORY_ORDER.indexOf(a);
-      var ib = SUPPLEMENT_CATEGORY_ORDER.indexOf(b);
-      if (ia < 0) ia = 99;
-      if (ib < 0) ib = 99;
-      return ia - ib || a.localeCompare(b);
-    });
     return list;
+  }
+
+  function renderSupplementUnitOptions() {
+    var sel = $('dietSupplementUnit');
+    if (!sel) return;
+    var opts = (state.daily && state.daily.supplement_units) || [];
+    if (!opts.length) return;
+    var current = sel.value || 'mg';
+    sel.innerHTML = opts.map(function (o) {
+      return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
+    }).join('');
+    var hasCurrent = opts.some(function (o) { return o.value === current; });
+    sel.value = hasCurrent ? current : (opts[0] ? opts[0].value : '');
   }
 
   function renderSupplementCategoryChips() {
@@ -308,8 +319,8 @@
     var html = '<button type="button" class="diet-chip' + (current === 'all' ? ' is-active' : '') +
       '" data-sup-category="all">全部</button>';
     supplementCategories().forEach(function (category) {
-      html += '<button type="button" class="diet-chip' + (current === category ? ' is-active' : '') +
-        '" data-sup-category="' + esc(category) + '">' + esc(category) + '</button>';
+      html += '<button type="button" class="diet-chip' + (current === category.value ? ' is-active' : '') +
+        '" data-sup-category="' + esc(category.value) + '">' + esc(category.label) + '</button>';
     });
     html += '<button type="button" class="diet-chip diet-chip-favorite' + (current === 'favorite' ? ' is-active' : '') +
       '" data-sup-category="favorite">★ 我的收藏</button>';
@@ -325,6 +336,7 @@
     var q = String(state.supplementPickerQuery || '').trim().toLowerCase();
     var list = all.filter(function (item) {
       var itemCategory = item.category || '其他';
+      var itemCategoryLabel = item.category_label || itemCategory;
       if (category === 'favorite') {
         if (!item.is_favorited) return false;
       } else if (category !== 'all' && itemCategory !== category) {
@@ -332,7 +344,7 @@
       }
       if (!q) return true;
       return String(item.name || '').toLowerCase().indexOf(q) >= 0 ||
-        String(itemCategory).toLowerCase().indexOf(q) >= 0;
+        String(itemCategoryLabel).toLowerCase().indexOf(q) >= 0;
     });
     if (!list.length) {
       var emptyText;
@@ -351,12 +363,12 @@
     var groups = [];
     var groupMap = {};
     list.forEach(function (item) {
-      var groupName = item.category || '其他';
-      if (!groupMap[groupName]) {
-        groupMap[groupName] = { name: groupName, items: [] };
-        groups.push(groupMap[groupName]);
+      var groupCode = item.category || '其他';
+      if (!groupMap[groupCode]) {
+        groupMap[groupCode] = { name: item.category_label || groupCode, items: [] };
+        groups.push(groupMap[groupCode]);
       }
-      groupMap[groupName].items.push(item);
+      groupMap[groupCode].items.push(item);
     });
     var html = '';
     groups.forEach(function (group) {
@@ -428,7 +440,7 @@
     var item = state.supplementPickerId != null ? findSupplementCatalogItem(state.supplementPickerId) : null;
     if (item && !state.supplementCustom) {
       titleEl.textContent = item.name;
-      subEl.textContent = '默认 ' + fmtTrim(item.default_amount) + ' ' + item.unit + ' · ' + (item.category || '其他');
+      subEl.textContent = '默认 ' + fmtTrim(item.default_amount) + ' ' + (item.unit_label || item.unit) + ' · ' + (item.category_label || item.category || '其他');
       backBtn.textContent = '‹ 重新选择补剂';
     } else {
       titleEl.textContent = '自定义添加';
@@ -452,6 +464,7 @@
     if (searchEl) searchEl.value = '';
     $('dietSupplementName').value = record ? record.name : '';
     $('dietSupplementAmount').value = record ? fmtTrim(record.amount) : '';
+    renderSupplementUnitOptions();
     $('dietSupplementUnit').value = record ? record.unit : 'mg';
     setSupplementDateHint(record);
     if (record) {
@@ -481,6 +494,7 @@
     state.supplementCustom = true;
     $('dietSupplementName').value = '';
     $('dietSupplementAmount').value = '';
+    renderSupplementUnitOptions();
     $('dietSupplementUnit').value = 'mg';
     setSupplementDateHint(null);
     showSupplementStep('form');
@@ -496,6 +510,7 @@
     state.supplementCustom = false;
     $('dietSupplementName').value = item.name;
     $('dietSupplementAmount').value = fmtTrim(item.default_amount);
+    renderSupplementUnitOptions();
     $('dietSupplementUnit').value = item.unit;
     setSupplementDateHint(null);
     showSupplementStep('form');
@@ -1070,10 +1085,11 @@
       '" data-scope="favorite">我的收藏' + (state.favoriteCount ? ' ' + state.favoriteCount : '') + '</button>';
     var activeCategory = null;
     state.categories.forEach(function (c) {
-      var active = state.browseScope === 'all' && state.browseCategory === c.name;
+      var code = c.code || c.name;
+      var active = state.browseScope === 'all' && state.browseCategory === code;
       if (active) activeCategory = c;
       html += '<button type="button" class="diet-chip' + (active ? ' is-active' : '') +
-        '" data-cat="' + esc(c.name) + '">' + esc(c.name) +
+        '" data-cat="' + esc(code) + '">' + esc(c.name) +
         (c.count ? '<span>' + c.count + '</span>' : '') + '</button>';
     });
     $('dietCategoryChips').innerHTML = html;
@@ -1085,9 +1101,10 @@
         var subHtml = '<button type="button" class="diet-chip' + (!state.browseSubCategory ? ' is-active' : '') +
           '" data-sub="">全部小类</button>';
         children.forEach(function (child) {
-          var subActive = state.browseSubCategory === child.name;
+          var childCode = child.code || child.name;
+          var subActive = state.browseSubCategory === childCode;
           subHtml += '<button type="button" class="diet-chip' + (subActive ? ' is-active' : '') +
-            '" data-sub="' + esc(child.name) + '">' + esc(child.name) +
+            '" data-sub="' + esc(childCode) + '">' + esc(child.name) +
             (child.count ? '<span>' + child.count + '</span>' : '') + '</button>';
         });
         subEl.innerHTML = subHtml;

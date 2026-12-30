@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     agent_context_token_budget: int = 12000
     agent_checkpointer_schema: str = "langgraph"
     agent_max_input_chars: int = 2000
+    # 会话单条消息最多附带的图片张数（图片先经 /file/upload 以 purpose=chat_image 落盘，消息只存 file_id）
+    agent_max_images: int = 3
     agent_pool_min_size: int = 1
     agent_pool_max_size: int = 10
     # 多角色（V2.4）：用户私有角色配额与人设提示词长度上限

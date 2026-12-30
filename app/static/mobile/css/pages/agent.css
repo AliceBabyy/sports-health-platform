@@ -1247,3 +1247,39 @@
   .send-btn { width: 44px; height: 44px; }
   .chat-input textarea { min-height: 44px; }
 }
+
+/* ---------- 会话图片消息（2026-12-30） ---------- */
+.chat-input.is-dragging { box-shadow: inset 0 0 0 1.5px var(--color-accent), 0 6px 16px rgba(27, 36, 52, 0.07); }
+.chat-attach { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-attach[hidden] { display: none; }
+.attach-item { position: relative; display: inline-flex; width: 56px; height: 56px; }
+.attach-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; border: 1px solid var(--color-border); background: var(--bg-section); }
+.attach-remove {
+  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--color-primary); color: var(--color-on-dark);
+  font-size: 11px; line-height: 20px; text-align: center; cursor: pointer;
+}
+.attach-add {
+  height: 56px; padding: 0 12px; border: 1px dashed var(--color-border-strong); border-radius: 8px;
+  background: transparent; color: var(--color-text-secondary); font-size: 12.5px; cursor: pointer;
+}
+.attach-add:hover { border-color: var(--color-accent); color: var(--color-accent-strong); }
+.img-toggle {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: 1px solid var(--color-border); border-radius: 50%;
+  background: transparent; color: var(--color-text-muted); cursor: pointer; transition: border-color .15s, color .15s;
+}
+.img-toggle:hover { border-color: var(--color-border-strong); color: var(--color-text); }
+.msg-bubble.is-image-only { padding: 0; background: transparent !important; }
+.msg-images { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.msg-bubble .msg-images { margin-top: 6px; }
+.msg-bubble.is-image-only .msg-images { margin-top: 0; }
+.msg-image { display: block; line-height: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--color-border); }
+.msg-image img { display: block; width: 104px; height: 104px; object-fit: cover; background: var(--bg-section); }
+.msg-edit-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.msg-edit-images[hidden] { display: none; }
+@media (max-width: 768px) {
+  .msg-image img { width: 88px; height: 88px; }
+  .img-toggle { width: 44px; height: 44px; }
+  .attach-remove { width: 24px; height: 24px; line-height: 24px; }
+}

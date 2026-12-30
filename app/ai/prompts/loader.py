@@ -10,7 +10,7 @@ PROMPTS = {
     "sport_import_training.v5": "sport_import_training_v5.txt",
     "sport_import_swim.v2": "sport_import_swim_v2.txt",
     "sport_import_dance.v1": "sport_import_dance_v1.txt",
-    "agent_chat.v21": "agent_chat_v21.txt",
+    "agent_chat.v22": "agent_chat_v22.txt",
     "persona_nutrition.v1": "persona_nutrition_v1.txt",
     "persona_e_trainer.v3": "persona_e_trainer_v3.txt",
     "persona_training_coach.v8": "persona_training_coach_v8.txt",

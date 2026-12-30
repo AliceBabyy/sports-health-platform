@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from app.ai.models.registry import chat_model_names, current_alias
+from app.ai.models.registry import chat_model_names, current_alias, model_capabilities
 from app.core.access import is_female
 from app.core.deps import get_current_user
 from app.core.templating import render_page
@@ -45,6 +45,7 @@ def agent_page(
             "conversations": service.list_conversations(db, user.id),
             "model_options": chat_model_names(),
             "default_model": current_alias("agent.chat"),
+            "vision_models": [m for m in chat_model_names() if "vision" in model_capabilities(m)],
             "personas": _selectable_personas(db, user.id),
             "web_search_available": web_search_available(),
         },

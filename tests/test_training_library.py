@@ -590,12 +590,12 @@ def test_tool_registration_labels_and_prompt_v21():
     from app.modules.agent import service as agent_service
     from app.modules.agent.graph import AGENT_CHAT_PROMPT_ID
 
-    assert AGENT_CHAT_PROMPT_ID == "agent_chat.v21"
-    assert loader.PROMPTS[AGENT_CHAT_PROMPT_ID] == "agent_chat_v21.txt"
-    assert "agent_chat.v20" not in loader.PROMPTS
-    assert not (ROOT / "app" / "ai" / "prompts" / "agent_chat_v20.txt").exists()
+    assert AGENT_CHAT_PROMPT_ID == "agent_chat.v22"
+    assert loader.PROMPTS[AGENT_CHAT_PROMPT_ID] == "agent_chat_v22.txt"
+    assert "agent_chat.v21" not in loader.PROMPTS
+    assert not (ROOT / "app" / "ai" / "prompts" / "agent_chat_v21.txt").exists()
     assert agent_service.BASE_TOOL_LABELS["update_training_library_item"] == "修改动作库动作"
-    prompt_text = (ROOT / "app" / "ai" / "prompts" / "agent_chat_v21.txt").read_text(encoding="utf-8")
+    prompt_text = (ROOT / "app" / "ai" / "prompts" / "agent_chat_v22.txt").read_text(encoding="utf-8")
     assert "健身动作库：排计划前先查，管理动作先确认" in prompt_text
     assert "get_training_library" in prompt_text
     assert "is_official=true" in prompt_text and "favorited=true / false" in prompt_text
@@ -750,4 +750,4 @@ def test_templates_navigation_and_static_assets():
         "app/static/mobile/css/pages/system_training_library.css",
     ):
         assert (ROOT / rel).stat().st_size > 100
-    assert "sh-static-v50" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")
+    assert "sh-static-v51" in (ROOT / "app/static/sw.js").read_text(encoding="utf-8")

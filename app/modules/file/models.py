@@ -28,7 +28,7 @@ class FileRecord(Base):
         nullable=False,
         default="other",
         server_default="other",
-        comment="用途：body_photo 身材照片 / diet_photo 饮食照片 / training_photo 训练照片 / exercise_photo 动作库图片 / avatar 头像 / other 其他",
+        comment="用途：body_photo 身材照片 / diet_photo 饮食照片 / training_photo 训练照片 / exercise_photo 动作库图片 / avatar 头像 / chat_image 对话图片 / other 其他",
     )
     storage_key: Mapped[str] = mapped_column(
         String(160), nullable=False, comment="原图对象 key（YYYY/MM/<uuid>.webp）"

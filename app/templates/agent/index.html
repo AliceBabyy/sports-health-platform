@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}AI 助手 · 体序{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261219e">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/css/pages/agent.css?v=20261230a">{% endblock %}
 {% block content %}
 <div class="agent-workbench" id="agentWorkbench">
   <!-- 会话列表 -->
@@ -60,6 +60,7 @@
           <div class="suggest-hint">↑↓ 选择 · Enter 插入 · Esc 关闭</div>
         </div>
         <div class="chat-input">
+          <div class="chat-attach" id="chatAttach" hidden></div>
           <textarea class="input" id="chatInput" rows="1" placeholder="输入你的问题，使用 / 可选择skill"></textarea>
           <div class="composer-row">
             <button class="web-toggle" id="btnWebSearch" type="button" aria-pressed="false" aria-label="联网搜索">
@@ -70,6 +71,14 @@
               </svg>
               <span>联网</span>
             </button>
+            <button class="img-toggle" id="btnPickImage" type="button" title="添加图片（也可粘贴或拖拽）" aria-label="添加图片">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="10" rx="1.6"/>
+                <circle cx="5.8" cy="6.3" r="1" fill="currentColor" stroke="none"/>
+                <path d="M3.2 11.3 6.4 8.6l2 1.8 1.8-1.5 2.5 2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp" multiple hidden>
             <select class="select chat-model" id="chatModel" aria-label="选择模型">
               <option value="">默认模型</option>
               {% for m in model_options %}
@@ -107,7 +116,8 @@ window.INIT_PERSONAS = {{ personas | tojson }};
 window.MODEL_OPTIONS = {{ model_options | tojson }};
 window.DEFAULT_MODEL = {{ default_model | tojson }};
 window.WEB_SEARCH_AVAILABLE = {{ web_search_available | tojson }};
+window.VISION_MODELS = {{ vision_models | tojson }};
 window.CURRENT_USER_ID = {{ (user.id if user else none) | tojson }};
 </script>
-<script src="/static/js/agent.js?v=20261219e"></script>
+<script src="/static/js/agent.js?v=20261230a"></script>
 {% endblock %}

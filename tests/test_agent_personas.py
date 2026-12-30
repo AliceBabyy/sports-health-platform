@@ -517,10 +517,13 @@ def test_prompt_v18_persona_block_and_older_removed():
     assert "agent_chat.v18" not in PROMPTS
     assert "agent_chat.v19" not in PROMPTS
     assert "agent_chat.v20" not in PROMPTS
+    assert "agent_chat.v21" not in PROMPTS
     text = load_system_prompt(
-        "agent_chat.v21", today="2026-11-18", weekday="周三", now_time="09:00",
+        "agent_chat.v22", today="2026-11-18", weekday="周三", now_time="09:00",
         capabilities="只读工具", persona_block="当前角色：营养师（v1）。", run_mode="常规",
     )
+    assert "图片消息：先看图，再回答" in text
+    assert "看不到原图时按已有文字作答" in text
     assert "search_knowledge" in text and "get_knowledge_chunks" in text
     assert "内置知识库：先检索，再作答" in text
     assert "知识库是参考依据之一，不是每条回答必须依赖的唯一来源" in text

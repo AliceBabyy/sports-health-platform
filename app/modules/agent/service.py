@@ -19,8 +19,14 @@ from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, Tool
 from langgraph.types import Command
 from sqlalchemy.orm import Session
 
-from app.ai.models.registry import is_chat_model
+from app.ai.models.registry import (
+    current_alias,
+    is_chat_model,
+    model_capabilities,
+)
 from app.core.exceptions import AppError
+from app.modules.file import service as file_service
+from config import settings
 from app.modules.agent.models import (
     AUTO_TITLE_LEN,
     DEFAULT_TITLE,
@@ -79,6 +85,36 @@ class _Stopped(Exception):
 def _validate_model(model_name: str | None) -> None:
     if not is_chat_model(model_name):
         raise AppError(400, "不支持该模型")
+
+
+def _validate_images(db: Session, user_id: int, file_ids) -> list[int]:
+    """校验消息附图：必须是本人上传、用途为 chat_image 的文件，张数受 agent_max_images 限制。"""
+    ids = [int(item) for item in (file_ids or [])]
+    if len(ids) > settings.agent_max_images:
+        raise AppError(400, f"最多附带 {settings.agent_max_images} 张图片")
+    for file_id in ids:
+        row = file_service.get_owned(db, user_id, file_id)
+        if row.purpose != "chat_image":
+            raise AppError(400, "图片用途不符，请重新上传后再发送")
+    return ids
+
+
+def _require_vision_model(model_name: str | None) -> None:
+    """带图轮次前置校验：当前会话选用的模型必须声明图片输入能力，不允许静默丢图。"""
+    alias = current_alias("agent.chat", model_name)
+    if not alias:
+        raise AppError(400, "功能 agent.chat 未配置启用的模型路由，请先在 /system/ai 配置")
+    if "vision" not in model_capabilities(alias):
+        raise AppError(400, f"当前模型 {alias} 不支持图片输入，请切换到支持图片的模型后再发送")
+
+
+def _check_images_allowed(payload, images: list[int]) -> None:
+    """带图消息的公共限制：斜杠命令不解析图片，带图必须用支持图片的模型。"""
+    if not images:
+        return
+    if (getattr(payload, "content", "") or "").lstrip().startswith("/"):
+        raise AppError(400, "斜杠命令不支持附带图片，请去掉“/”后作为普通对话发送")
+    _require_vision_model(getattr(payload, "model_name", None))
 
 
 def conversation_to_dict(row: AgentConversation, persona: AgentPersona | None = None) -> dict:
@@ -252,6 +288,18 @@ def _message_text(content) -> str:
     return ""
 
 
+def _message_images(message) -> list[int]:
+    """取用户消息附带的图片 file_id（存在 HumanMessage.additional_kwargs["images"]）。"""
+    raw = (getattr(message, "additional_kwargs", None) or {}).get("images")
+    if not isinstance(raw, list):
+        return []
+    ids: list[int] = []
+    for item in raw:
+        if isinstance(item, int) and not isinstance(item, bool) and item not in ids:
+            ids.append(item)
+    return ids
+
+
 def _ask_result(content) -> dict:
     """ask_user 返回的结构化结果：正常答案是文本，用户跳过时 answer 为空、skipped=true。"""
     data = _ask_payload(content)
@@ -317,9 +365,17 @@ def build_turns(
         if m.type == "human":
             # 旧版本遗留：工具调用后会重插一条相同 human（且此前没有产生任何正文）。
             # 内容相同时并入当前轮，避免同一问题被拆成两轮。
-            if (turn is not None and not turn["blocks"] and turn["user"] == m.content):
+            images = _message_images(m)
+            if (turn is not None and not turn["blocks"] and turn["user"] == m.content
+                    and turn.get("images") == images):
                 continue
-            turn = {"id": getattr(m, "id", None), "user": m.content, "blocks": [], "tool_runs": []}
+            turn = {
+                "id": getattr(m, "id", None),
+                "user": m.content,
+                "images": images,
+                "blocks": [],
+                "tool_runs": [],
+            }
             ask_index = {}
             prev_interrupted = False
             turns.append(turn)
@@ -517,12 +573,14 @@ async def acquire_reply_slot(db: Session, user_id: int, conversation_id: int, pa
     让全局异常处理器返回正确的 JSON 状态码。
     """
     _validate_model(payload.model_name)
+    images = _validate_images(db, user_id, getattr(payload, "images", None) or [])
+    _check_images_allowed(payload, images)
     row = get_conversation(db, user_id, conversation_id)
     thread_id = str(row.thread_id)
     _acquire_slot(thread_id, payload.client_msg_id, row)
     run = _runs.get(thread_id)
     if run is not None:
-        run["user"] = getattr(payload, "content", "") or ""
+        run["user"] = (getattr(payload, "content", "") or "") or ("图片提问" if images else "")
     if payload.model_name is not None:
         row.model_name = payload.model_name
     return row, thread_id
@@ -585,6 +643,8 @@ async def prepare_edit(db: Session, user_id: int, conversation_id: int, runtime:
     _validate_model(payload.model_name)
     row = get_conversation(db, user_id, conversation_id)
     thread_id = str(row.thread_id)
+    images = _validate_images(db, user_id, getattr(payload, "images", None) or [])
+    _check_images_allowed(payload, images)
     persona, scope = _resolve_chat_scopes(db, row, user_id)
     _acquire_slot(thread_id, payload.client_msg_id, row)
     config = {"configurable": {"thread_id": thread_id}}
@@ -617,10 +677,16 @@ async def prepare_edit(db: Session, user_id: int, conversation_id: int, runtime:
     # update_state 之后条件边才取得到最后一条并回到 agent（全删会越界）。
     patch = [
         *[RemoveMessage(id=m.id) for m in removed if getattr(m, "id", None)],
-        HumanMessage(content=payload.content, id=getattr(target, "id", None)),
+        HumanMessage(
+            content=payload.content,
+            id=getattr(target, "id", None),
+            additional_kwargs={"images": images} if images else {},
+        ),
     ]
     try:
         await graph.aupdate_state(config, {"messages": patch})
+        if images and not payload.content and row.title == DEFAULT_TITLE:
+            row.title = "图片提问"
         if payload.model_name is not None:
             row.model_name = payload.model_name
         db.commit()
@@ -1092,9 +1158,16 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
         "recursion_limit": 30,
     }
     content = human_content or getattr(payload, "content", "") or ""
+    # 本轮新附带的图片（file_id）：只随新建的 HumanMessage 写入；重发/编辑/续写沿用状态里已有的附图
+    images = (
+        [int(item) for item in (getattr(payload, "images", None) or [])]
+        if not (replay or continuation or edited)
+        else []
+    )
     # 本轮用户原话：技能调用时用它自动检索知识库，并按触发词给系统提示点名技能
-    base_config["configurable"]["last_user_text"] = content
-    base_config["configurable"]["skill_hint"] = trigger_hint(skills, content)
+    context_text = content or ("用户发送了图片" if images else "")
+    base_config["configurable"]["last_user_text"] = context_text
+    base_config["configurable"]["skill_hint"] = trigger_hint(skills, context_text)
     # 内置知识库范围按角色/通用对话的 knowledge_grants 每轮注入；模型不能自行扩大
     base_config["configurable"]["knowledge_kb_keys"] = knowledge_service.kb_keys_for_scope(scope)
     if tool_allowed_for_scope("search_knowledge", scope) or tool_allowed_for_scope("get_knowledge_chunks", scope):
@@ -1102,8 +1175,8 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
         if knowledge_hint:
             base_config["configurable"]["knowledge_hint"] = knowledge_hint
     run = _runs.get(thread_id)
-    if run is not None and content:
-        run["user"] = content
+    if run is not None and context_text:
+        run["user"] = context_text
     today = date.today()
 
     try:
@@ -1134,6 +1207,10 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
             return
 
         if pending_ask is not None:
+            if images:
+                # 等待回答期间只接受文字答案；图片不进入 Command(resume)，避免被静默丢弃
+                yield _sse("error", {"message": "当前在等待回答问题，请先文字作答或跳过；图片可在下一轮普通对话中发送"})
+                return
             pending_store.clear(row.id)
             config = {**base_config, "configurable": {
                 **base_config["configurable"], "skill_trigger": "answer",
@@ -1260,12 +1337,16 @@ async def stream_reply(db: Session, row: AgentConversation, thread_id: str, runt
 
             else:
                 config = {**base_config, "configurable": {**base_config["configurable"], "skill_trigger": "model"}}
+                # 图片只存 file_id，不把 base64 写进 checkpointer；真正调用模型时由 graph 按需还原
+                extra_kwargs = {"images": list(images)} if images else {}
                 async for event in _stream_graph(
-                    graph, {"messages": [HumanMessage(content=content)]}, config, skills, run
+                    graph,
+                    {"messages": [HumanMessage(content=content, additional_kwargs=extra_kwargs)]},
+                    config, skills, run,
                 ):
                     yield event
 
-        yield _finish(db, row, content, persona)
+        yield _finish(db, row, content or ("图片提问" if images else ""), persona)
     except _Stopped:
         # 用户主动停止：模型流已关闭，状态收口交给停止接口；正常结束本次流，不写 done/error
         return

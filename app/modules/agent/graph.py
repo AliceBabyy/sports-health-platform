@@ -7,6 +7,7 @@
 - 健康档案测试保存成功后进入 finalize 节点，固定输出结束语并终止，不再回到模型续问。
 身份（user_id）由服务端经 config 注入，工具从 config 读取，模型不可填。
 """
+import base64
 import json
 from datetime import datetime
 
@@ -19,16 +20,19 @@ from langgraph.prebuilt import ToolNode
 
 from app.ai.models.registry import get_model
 from app.ai.prompts.loader import load_system_prompt
+from app.core.exceptions import AppError
 from app.modules.agent.personas.runtime import DEFAULT_PERSONA_BLOCK
 from app.modules.agent.tools import ALL_TOOLS
 from app.modules.agent.tools.action_definitions import ACTION_TOOLS
 from app.modules.agent.tools.interaction import ASK_TOOL_NAME
 from app.modules.agent.tools.web_search import WEB_SEARCH_TOOL_NAME
+from app.modules.file import service as file_service
+from database import SessionLocal
 
 MAX_HISTORY_MESSAGES = 20
 
-# 续写模式取值：写入 agent_chat.v21 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
-AGENT_CHAT_PROMPT_ID = "agent_chat.v21"
+# 续写模式取值：写入 agent_chat.v22 的 {run_mode}，具体规则由提示词定义，代码只负责传递模式
+AGENT_CHAT_PROMPT_ID = "agent_chat.v22"
 RUN_MODE_NORMAL = "常规"
 RUN_MODE_CONTINUE = "续写"
 
@@ -152,6 +156,53 @@ def default_capabilities(tools=None) -> str:
     return "\n\n".join(sections)
 
 
+def _last_human_images(messages) -> list[int]:
+    """最近一条用户消息附带的图片 file_id（存在 HumanMessage.additional_kwargs["images"]）。"""
+    for message in reversed(messages):
+        if getattr(message, "type", None) != "human":
+            continue
+        raw = (getattr(message, "additional_kwargs", None) or {}).get("images")
+        if not isinstance(raw, list):
+            return []
+        return [item for item in raw if isinstance(item, int) and not isinstance(item, bool)]
+    return []
+
+
+def _load_image_urls(file_ids: list[int], user_id) -> list[str]:
+    """把 file_id 还原成 data URL（只带最近一条用户消息的图；历史轮次仅保留文字）。"""
+    if not file_ids or not user_id:
+        return []
+    urls: list[str] = []
+    with SessionLocal() as db:
+        for file_id in file_ids:
+            try:
+                data, mime = file_service.read_file(db, int(user_id), int(file_id))
+            except AppError:
+                continue
+            urls.append(f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}")
+    return urls
+
+
+def _attach_images(trimmed: list, urls: list[str]) -> list:
+    """把最近一条用户消息的文本内容换成多模态内容块（文本 + image_url）。"""
+    if not urls:
+        return trimmed
+    for index in range(len(trimmed) - 1, -1, -1):
+        item = trimmed[index]
+        if not isinstance(item, dict) or item.get("role") != "user":
+            continue
+        content = item.get("content")
+        if isinstance(content, list):
+            blocks = [block for block in content if isinstance(block, dict)]
+        else:
+            text = content if isinstance(content, str) else ""
+            blocks = [{"type": "text", "text": text}] if text else []
+        blocks = [*blocks, *({"type": "image_url", "image_url": {"url": url}} for url in urls)]
+        trimmed[index] = {**item, "content": blocks}
+        break
+    return trimmed
+
+
 def make_agent_node(tools, capabilities: str):
     async def agent_node(state: MessagesState, config) -> dict:
         configurable = config["configurable"]
@@ -162,7 +213,11 @@ def make_agent_node(tools, capabilities: str):
         bound_tools = tools if web_on else [
             tool for tool in tools if tool.name != WEB_SEARCH_TOOL_NAME
         ]
-        model = get_model(model_name, feature="agent.chat", required="tools").bind_tools(bound_tools)
+        images = _last_human_images(state["messages"])
+        # 本轮带图时必须选用声明了图片输入能力的模型，能力不够直接报错而不是静默丢图
+        model = get_model(
+            model_name, feature="agent.chat", required="vision" if images else "text"
+        ).bind_tools(bound_tools)
 
         now = datetime.now()
         persona_block = configurable.get("persona_block") or DEFAULT_PERSONA_BLOCK
@@ -195,6 +250,10 @@ def make_agent_node(tools, capabilities: str):
             start_on="human",
             include_system=True,
         )
+        if images:
+            trimmed = _attach_images(
+                trimmed, _load_image_urls(images, configurable.get("user_id"))
+            )
         response = await model.ainvoke([SystemMessage(content=system_text), *trimmed])
         return {"messages": [response]}
 

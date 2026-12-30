@@ -30,6 +30,7 @@ PURPOSES: dict[str, str] = {
     "training_photo": "训练照片",
     "exercise_photo": "动作库图片",
     "avatar": "头像",
+    "chat_image": "对话图片",
     "other": "其他",
 }
 

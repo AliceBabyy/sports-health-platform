@@ -13,6 +13,11 @@
   let askEdit = null; // 正在回改的已答提问卡片 {block}：一次只允许一张进入编辑态
   let inlineEdit = null; // 正在就地编辑的用户提问 {node, messageId, text, input}
   let webSearchOn = false; // 本轮联网开关：默认关闭，只对下一次发送（含重生成/续写/作答）生效
+  let pendingImages = []; // 待发送图片：[{id, thumb, url}]，先经 /file/upload(purpose=chat_image) 落盘
+  const MAX_CHAT_IMAGES = 3; // 与后端 settings.agent_max_images 保持一致
+  const CHAT_IMAGE_PURPOSE = "chat_image";
+  const CHAT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
   const SKILL_SUGGEST_LIMIT = 20; // 10 个档案专项 + 其他技能，不能按 8 条截断
   const skillPick = { all: [], items: [], index: 0, open: false, loaded: false, loading: false, personaId: null };
 
@@ -65,6 +70,12 @@
     '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
     '<path d="M4.2 2.6h7.6v10.8L8 10.4l-3.8 3z" stroke-linejoin="round"/>' +
     '</svg>';
+  const ICON_IMAGE =
+    '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">' +
+    '<rect x="2" y="3" width="12" height="10" rx="1.6"/>' +
+    '<circle cx="5.8" cy="6.3" r="1" fill="currentColor" stroke="none"/>' +
+    '<path d="M3.2 11.3 6.4 8.6l2 1.8 1.8-1.5 2.5 2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>';
 
   const els = {
     workbench: document.getElementById("agentWorkbench"),
@@ -85,6 +96,9 @@
     chatInput: document.getElementById("chatInput"),
     btnSend: document.getElementById("btnSend"),
     btnWebSearch: document.getElementById("btnWebSearch"),
+    chatAttach: document.getElementById("chatAttach"),
+    btnPickImage: document.getElementById("btnPickImage"),
+    chatImageInput: document.getElementById("chatImageInput"),
     skillSuggest: document.getElementById("skillSuggest"),
     suggestList: document.getElementById("suggestList"),
   };
@@ -112,6 +126,93 @@
   function withWebFlag(payload) {
     if (webSearchOn) payload.web_search = true;
     return payload;
+  }
+
+  /* ---------- 图片消息：选图 / 粘贴 / 拖拽 → /file/upload(purpose=chat_image) ---------- */
+  function visionModelNames() {
+    return (window.VISION_MODELS || []).map(String);
+  }
+
+  function currentModelName() {
+    return (els.chatModel && els.chatModel.value) || window.DEFAULT_MODEL || "";
+  }
+
+  function modelSupportsVision() {
+    const name = currentModelName();
+    return !!name && visionModelNames().indexOf(name) >= 0;
+  }
+
+  function canAttachImages() {
+    if (!modelSupportsVision()) {
+      App.toast("当前模型不支持图片输入，请切换支持图片的模型", true);
+      return false;
+    }
+    if (activeAsk) {
+      App.toast("当前在等待回答问题，请先文字作答或跳过，下一轮再发送图片", true);
+      return false;
+    }
+    return true;
+  }
+
+  function checkImageFile(file) {
+    if (!file || CHAT_IMAGE_TYPES.indexOf((file.type || "").toLowerCase()) < 0) {
+      App.toast("仅支持 JPG / PNG / WebP 图片", true);
+      return false;
+    }
+    if (file.size > CHAT_IMAGE_MAX_BYTES) {
+      App.toast("单张图片不能超过 5MB", true);
+      return false;
+    }
+    return true;
+  }
+
+  // 上传一张图，返回 {id, url, thumb}；上传失败由调用方 toast
+  async function uploadChatImage(file) {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("purpose", CHAT_IMAGE_PURPOSE);
+    const data = await App.postMultipart("/file/upload", fd);
+    return {
+      id: data.id,
+      url: data.url || ("/file/" + data.id),
+      thumb: data.thumb_url || ("/file/" + data.id + "/thumb"),
+    };
+  }
+
+  async function addPendingFiles(files) {
+    const list = Array.from(files || []).filter(Boolean);
+    if (!list.length || !canAttachImages()) return;
+    for (const file of list) {
+      if (pendingImages.length >= MAX_CHAT_IMAGES) {
+        App.toast("最多附带 " + MAX_CHAT_IMAGES + " 张图片", true);
+        break;
+      }
+      if (!checkImageFile(file)) continue;
+      try {
+        pendingImages.push(await uploadChatImage(file));
+      } catch (err) {
+        App.toast(err.message || "图片上传失败", true);
+      }
+    }
+    renderPendingImages();
+    if (els.chatInput) els.chatInput.focus();
+  }
+
+  function renderPendingImages() {
+    if (!els.chatAttach) return;
+    els.chatAttach.hidden = pendingImages.length === 0;
+    els.chatAttach.innerHTML = pendingImages.map((img, i) =>
+      '<span class="attach-item">' +
+        '<img src="' + img.thumb + '" alt="待发送图片 ' + (i + 1) + '">' +
+        '<button type="button" class="attach-remove" data-attach-index="' + i +
+          '" aria-label="移除图片 ' + (i + 1) + '">✕</button>' +
+      '</span>'
+    ).join("");
+  }
+
+  function resetPendingImages() {
+    pendingImages = [];
+    renderPendingImages();
   }
 
   /* 局域网 IP + HTTP 属非安全上下文，crypto.randomUUID 不存在；按 getRandomValues/Math.random 降级 */
@@ -347,12 +448,44 @@
     '<button type="button" class="msg-user-act" data-act="copy-user" title="复制这条提问" aria-label="复制这条提问">' +
       ICON_COPY + '<span>复制</span></button>';
 
+  function normalizeImages(images) {
+    return (images || []).map(img => (img && typeof img === "object")
+      ? {
+          id: img.id,
+          url: img.url || ("/file/" + img.id),
+          thumb: img.thumb || img.thumb_url || ("/file/" + img.id + "/thumb"),
+        }
+      : { id: img, url: "/file/" + img, thumb: "/file/" + img + "/thumb" });
+  }
+
+  function imagesHtml(images) {
+    const list = normalizeImages(images);
+    if (!list.length) return "";
+    return '<div class="msg-images">' + list.map(img =>
+      '<a class="msg-image" href="' + img.url + '" target="_blank" rel="noopener" title="查看大图">' +
+      '<img src="' + img.thumb + '" alt="用户发送的图片" loading="lazy"></a>'
+    ).join("") + '</div>';
+  }
+
+  // 用户气泡内容：文字 + 图片缩略图（纯图片消息不渲染空文字行）
+  function setUserBubble(node, text, images) {
+    const bubble = node.querySelector(".msg-bubble");
+    if (!bubble) return;
+    const list = normalizeImages(images);
+    const body = text || "";
+    bubble.classList.toggle("is-image-only", !body && list.length > 0);
+    bubble.innerHTML = (body ? '<div class="msg-text"></div>' : "") + imagesHtml(list);
+    const textEl = bubble.querySelector(".msg-text");
+    if (textEl) textEl.textContent = body;
+    node.dataset.images = JSON.stringify(list.map(img => img.id));
+  }
+
   function appendUserBubble(content, options = {}) {
     const node = appendNode('<div class="msg-row user"><div class="msg-body">' +
       '<div class="msg-bubble"></div>' +
       '<div class="msg-user-actions">' + USER_ACTIONS_HTML + '</div>' +
       '</div></div>', options);
-    node.querySelector(".msg-bubble").textContent = content;
+    setUserBubble(node, content || "", options.images || []);
     if (options.id) node.dataset.messageId = options.id;
     if (options.trackQuestion !== false) scheduleQuestionRail();
     return node;
@@ -428,7 +561,7 @@
     const text = (input ? input.value : (bubble ? bubble.textContent : ""))
       .replace(/\s+/g, " ")
       .trim();
-    return text || "未命名问题";
+    return text || (row.querySelector(".msg-images") ? "图片消息" : "未命名问题");
   }
 
   function questionRailItems() {
@@ -1180,7 +1313,7 @@
       askEdit = null;
       interruptedTurn = null;
       turns.forEach(item => {
-        if (item.user != null) appendUserBubble(item.user, { id: item.id });
+        if (item.user != null) appendUserBubble(item.user, { id: item.id, images: item.images || [] });
         if ((item.blocks || []).length || (item.tool_runs || []).length) {
           const turn = appendAssistantTurn();
           hydrateTurn(turn, item);
@@ -1866,11 +1999,13 @@
     if (streaming) return;
     if (inlineEdit) { App.toast("请先完成当前编辑或取消"); return; }
     const text = els.chatInput.value.trim();
-    if (!text) return;
+    const sentImages = pendingImages.slice();
+    if (!text && !sentImages.length) return;
     closeSkillSuggest();
 
-    // 上一轮还在等回答：主输入框直接作为答案，不新开一轮
+    // 上一轮还在等回答：主输入框直接作为答案，不新开一轮（等待态只收文字）
     if (activeAsk) {
+      if (sentImages.length) { canAttachImages(); return; }
       els.chatInput.value = "";
       autoGrow();
       clearDraft();
@@ -1878,8 +2013,13 @@
       return;
     }
 
-    // 中断后接着说“继续”：接写被中断的那条回答，不新增轮次
-    if (isContinueFollowUp(text)) {
+    if (sentImages.length && !modelSupportsVision()) {
+      App.toast("当前模型不支持图片输入，请切换支持图片的模型", true);
+      return;
+    }
+
+    // 中断后接着说“继续”：接写被中断的那条回答，不新增轮次（带图时按新提问处理）
+    if (!sentImages.length && isContinueFollowUp(text)) {
       els.chatInput.value = "";
       autoGrow();
       clearDraft();
@@ -1899,15 +2039,17 @@
     lastUserText = text;
     els.chatTitle.textContent = conversationTitle(conv);
     syncWelcome(false);
-    const userNode = appendUserBubble(text, { scroll: false });
+    const userNode = appendUserBubble(text, { scroll: false, images: sentImages });
     const turn = appendAssistantTurn(true, { scroll: false });
     els.chatInput.value = "";
     autoGrow();
     clearDraft();
+    resetPendingImages();
     setStreamingUI(true);
     beginStreamView(userNode);
 
     const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
+    if (sentImages.length) payload.images = sentImages.map(img => img.id);
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
 
     await runStream("/api/agent/conversations/" + conv.id + "/messages", payload, turn);
@@ -1924,6 +2066,7 @@
       els.chatInput.value = lastUserText;
       autoGrow();
       saveDraft();
+      if (sentImages.length) { pendingImages = sentImages; renderPendingImages(); }
       App.toast(turn.failure, true);
       return;
     }
@@ -1991,7 +2134,9 @@
     if (activeAsk) { App.toast("当前有等待回答的问题，请先回答或跳过"); return; }
     const bubble = node.querySelector(".msg-bubble");
     if (!bubble) return;
-    const text = bubble.textContent;
+    const textEl = bubble.querySelector(".msg-text");
+    const text = textEl ? textEl.textContent : bubble.textContent;
+    const currentImages = normalizeImages(JSON.parse(node.dataset.images || "[]"));
     const input = document.createElement("textarea");
     input.className = "msg-bubble-input";
     input.rows = 1;
@@ -2003,7 +2148,78 @@
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); submitInlineEdit(node); }
     });
     bubble.innerHTML = "";
+    bubble.classList.remove("is-image-only");
     bubble.appendChild(input);
+
+    const imgBox = document.createElement("div");
+    imgBox.className = "msg-edit-images";
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = CHAT_IMAGE_TYPES.join(",");
+    fileInput.multiple = true;
+    fileInput.hidden = true;
+    bubble.appendChild(imgBox);
+    bubble.appendChild(fileInput);
+
+    const state = {
+      node,
+      messageId: node.dataset.messageId || "",
+      text,
+      originalImages: currentImages.slice(),
+      images: currentImages.slice(),
+      input,
+      imgBox,
+      fileInput,
+      render: null,
+    };
+
+    function renderEditImages() {
+      imgBox.innerHTML = state.images.map((img, i) =>
+        '<span class="attach-item">' +
+          '<img src="' + img.thumb + '" alt="图片 ' + (i + 1) + '">' +
+          '<button type="button" class="attach-remove" data-act="edit-remove-image" data-index="' + i +
+            '" aria-label="移除图片 ' + (i + 1) + '">✕</button>' +
+        '</span>'
+      ).join("") + (state.images.length < MAX_CHAT_IMAGES
+        ? '<button type="button" class="attach-add" data-act="edit-add-image">＋ 图片</button>'
+        : "");
+      imgBox.hidden = false;
+    }
+    state.render = renderEditImages;
+
+    async function addEditFiles(files) {
+      const list = Array.from(files || []).filter(Boolean);
+      if (!list.length) return;
+      if (!modelSupportsVision()) {
+        App.toast("当前模型不支持图片输入，请切换支持图片的模型", true);
+        return;
+      }
+      for (const file of list) {
+        if (state.images.length >= MAX_CHAT_IMAGES) {
+          App.toast("最多附带 " + MAX_CHAT_IMAGES + " 张图片", true);
+          break;
+        }
+        if (!checkImageFile(file)) continue;
+        try {
+          state.images.push(await uploadChatImage(file));
+        } catch (err) {
+          App.toast(err.message || "图片上传失败", true);
+        }
+      }
+      renderEditImages();
+      autoGrowInput(input);
+    }
+    fileInput.addEventListener("change", () => {
+      addEditFiles(fileInput.files);
+      fileInput.value = "";
+    });
+    imgBox.addEventListener("dragover", e => { e.preventDefault(); });
+    imgBox.addEventListener("drop", e => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        e.preventDefault();
+        addEditFiles(e.dataTransfer.files);
+      }
+    });
 
     const actions = node.querySelector(".msg-user-actions");
     if (actions) {
@@ -2012,36 +2228,51 @@
         '<button type="button" class="msg-user-act" data-act="edit-cancel">取消</button>';
     }
     node.classList.add("is-editing");
-    inlineEdit = { node, messageId: node.dataset.messageId || "", text, input };
+    inlineEdit = state;
+    renderEditImages();
     autoGrowInput(input);
     input.focus();
     input.setSelectionRange(text.length, text.length);
   }
 
+  function removeEditImage(index) {
+    if (!inlineEdit) return;
+    inlineEdit.images.splice(index, 1);
+    if (inlineEdit.render) inlineEdit.render();
+  }
+
   function cancelInlineEdit() {
     if (!inlineEdit) return;
-    const { node, text } = inlineEdit;
+    const { node, text, originalImages } = inlineEdit;
     inlineEdit = null;
     node.classList.remove("is-editing");
-    const bubble = node.querySelector(".msg-bubble");
-    if (bubble) bubble.textContent = text;
+    setUserBubble(node, text, originalImages);
     resetUserActions(node);
   }
 
-  // 确认后：气泡留下新文案，其后所有节点（后续轮次、问答卡片、占位）一并作废再重新生成
+  // 确认后：气泡留下新文案与图片，其后所有节点（后续轮次、问答卡片、占位）一并作废再重新生成
   async function submitInlineEdit(node) {
     if (!inlineEdit || inlineEdit.node !== node) return;
     const text = inlineEdit.input.value.trim();
-    if (!text) { App.toast("内容不能为空"); return; }
-    if (text === inlineEdit.text) { App.toast("内容没有变化，直接点「重新生成」即可"); return; }
+    const images = inlineEdit.images.slice();
+    const imageIds = images.map(img => img.id);
+    const originalIds = inlineEdit.originalImages.map(img => img.id);
+    if (!text && !images.length) { App.toast("内容不能为空"); return; }
+    if (text === inlineEdit.text && JSON.stringify(imageIds) === JSON.stringify(originalIds)) {
+      App.toast("内容没有变化，直接点「重新生成」即可");
+      return;
+    }
+    if (images.length && !modelSupportsVision()) {
+      App.toast("当前模型不支持图片输入，请切换支持图片的模型", true);
+      return;
+    }
     const conv = current();
     if (!conv) { cancelInlineEdit(); return; }
     const messageId = inlineEdit.messageId;
 
     inlineEdit = null;
     node.classList.remove("is-editing");
-    const bubble = node.querySelector(".msg-bubble");
-    if (bubble) bubble.textContent = text;
+    setUserBubble(node, text, images);
     resetUserActions(node);
     scheduleQuestionRail();
 
@@ -2059,7 +2290,7 @@
     setStreamingUI(true);
     beginStreamView(node);
 
-    const payload = withWebFlag({ content: text, client_msg_id: newClientMsgId() });
+    const payload = withWebFlag({ content: text, images: imageIds, client_msg_id: newClientMsgId() });
     if (messageId) payload.message_id = messageId;
     if (els.chatModel.value) payload.model_name = els.chatModel.value;
 
@@ -2326,6 +2557,54 @@
       else send();
     });
     els.btnWebSearch.addEventListener("click", () => setWebSearch(!webSearchOn));
+    // 图片入口：点击选择 / 粘贴 / 拖拽，均先上传拿 file_id，发送时随消息带上 images
+    if (els.btnPickImage && els.chatImageInput) {
+      els.btnPickImage.addEventListener("click", () => els.chatImageInput.click());
+      els.chatImageInput.addEventListener("change", () => {
+        addPendingFiles(els.chatImageInput.files);
+        els.chatImageInput.value = "";
+      });
+    }
+    if (els.chatAttach) {
+      els.chatAttach.addEventListener("click", e => {
+        const btn = e.target.closest("[data-attach-index]");
+        if (!btn) return;
+        pendingImages.splice(Number(btn.dataset.attachIndex), 1);
+        renderPendingImages();
+      });
+    }
+    const composer = els.chatInput.closest(".chat-input");
+    if (composer) {
+      composer.addEventListener("dragover", e => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0) {
+          e.preventDefault();
+          composer.classList.add("is-dragging");
+        }
+      });
+      composer.addEventListener("dragleave", e => {
+        if (!composer.contains(e.relatedTarget)) composer.classList.remove("is-dragging");
+      });
+      composer.addEventListener("drop", e => {
+        composer.classList.remove("is-dragging");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          e.preventDefault();
+          addPendingFiles(e.dataTransfer.files);
+        }
+      });
+    }
+    els.chatInput.addEventListener("paste", e => {
+      const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+      if (!files.length) return;
+      e.preventDefault();
+      addPendingFiles(files);
+    });
+    if (els.chatModel) {
+      els.chatModel.addEventListener("change", () => {
+        if (pendingImages.length && !modelSupportsVision()) {
+          App.toast("当前模型不支持图片输入，请切换支持图片的模型后再发送", true);
+        }
+      });
+    }
     els.chatInput.addEventListener("input", () => {
       autoGrow();
       saveDraft();
@@ -2409,6 +2688,8 @@
         else if (act === "copy-user") copyUserMessage(userRow);
         else if (act === "edit-ok") submitInlineEdit(userRow);
         else if (act === "edit-cancel") cancelInlineEdit();
+        else if (act === "edit-remove-image") removeEditImage(Number(actBtn.dataset.index));
+        else if (act === "edit-add-image") { if (inlineEdit) inlineEdit.fileInput.click(); }
         return;
       }
       const node = actBtn.closest(".msg-row.assistant");

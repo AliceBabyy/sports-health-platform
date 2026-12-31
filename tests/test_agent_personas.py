@@ -333,7 +333,7 @@ def test_platform_persona_prompts_fit_definition_limit():
         "persona_nutrition.v1",
         "persona_e_trainer.v3",
         "persona_training_coach.v8",
-        "persona_training_coach_action.v2",
+        "persona_training_coach_action.v3",
         "persona_training_coach_qa.v1",
         "persona_health_profile_test.v3",
     ):
@@ -370,18 +370,25 @@ def test_training_coach_prompt_routes_plan_writes_to_skill():
 
 
 def test_training_coach_action_prompt_and_grants():
-    """行动版：角色层只做路由，计划细则全部交给定制健身计划技能；模板配置与页面当前配置一致。"""
+    """健身_行动：聊天 + 行动定位，全部工具/技能都是可用能力，不再限定为只做计划。"""
     from scripts.seed_agent_personas import (
         COACH_ACTION_SKILLS, COACH_ACTION_TOOLS, PLATFORM_PERSONAS,
     )
 
-    prompt = load_system_prompt("persona_training_coach_action.v2")
+    prompt = load_system_prompt("persona_training_coach_action.v3")
+    assert "健身_行动" in prompt
+    assert "聊天" in prompt and "答疑" in prompt
     assert "skill_custom_fitness_plan" in prompt
-    assert "角色层不自己排版计划" in prompt
-    assert "统一由「定制健身计划」技能承担" in prompt
-    assert "最近2个月" in prompt
     assert "skill_tanchengyi_fitness" in prompt
-    # 计划连续性等细则归计划技能，角色提示词不重复承载
+    assert "search_skill_knowledge" in prompt
+    assert "最近2个月" in prompt
+    # 全部授权工具都属于角色能力，按需使用，不写死“只能做计划”
+    for tool_name in COACH_ACTION_TOOLS:
+        assert tool_name in prompt, f"提示词未覆盖工具 {tool_name}"
+    assert "不是只能用来做计划" in prompt
+    for rigid in ("一律走", "角色层不自己排版计划", "也不直接调用"):
+        assert rigid not in prompt
+    # 计划连续性等细则仍归计划技能，角色提示词不重复承载
     for detail in ("最近 2–4 周", "最临近的 2 次同部位", "相邻 2–3 次同部位", "计划连续性"):
         assert detail not in prompt
     for leaked in ("exercise_name", "warm_up"):
@@ -389,10 +396,12 @@ def test_training_coach_action_prompt_and_grants():
 
     by_key = {item["key"]: item for item in PLATFORM_PERSONAS}
     action, qa = by_key["training_coach_action"], by_key["training_coach_qa"]
-    assert action["prompt_id"] == "persona_training_coach_action.v2"
+    assert action["name"] == "健身_行动"
+    assert action["prompt_id"] == "persona_training_coach_action.v3"
     assert action["tool_grants"] == COACH_ACTION_TOOLS
     assert action["skill_grants"] == COACH_ACTION_SKILLS
     assert action["knowledge_grants"] == []
+    assert "search_skill_knowledge" in action["tool_grants"]
 
     assert qa["prompt_id"] == "persona_training_coach_qa.v1"
     assert qa["skill_grants"] == ["tanchengyi_fitness"]

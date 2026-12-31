@@ -83,6 +83,7 @@ AI 能力分为两种运行方式：
 | V3.24 动作库主流程度独立列与筛选 | 管理员与用户桌面表格单开「主流程度」列，表头「主流程度」，内容只显示 `★★★/★★/★`（不再与部位分类标签混排）；手机卡片只显示星级；`GET /api/training-library` 与 `GET /api/system/training-library` 新增 `popularity` 筛选（支持字典 code/label，仅官方动作命中，非法值 400），双端筛选栏新增「全部主流程度」下拉；资源版本 `20261252a`，SW `sh-static-v55` | 已实现 |
 | V3.25 官方动作库清洗与重新分级 | 删除全部原 `1_star` 小众动作 229 条及重复/高度重复/疑似重复动作 233 条，官方种子 859→397 条（力量 383 + 热身/康复 14）；保留动作全部重新分级：3_star 146 / 2_star 119 / 1_star 132；新增幂等迁移 `20261252_training_library_cleanup_retag.sql`，同步更新种子、测试与文档 | 已实现 |
 | V3.26 官方动作库补充哈克深蹲与常用动作命名 | 补充官方动作「哈克深蹲」（下肢/膝主导/固定器械/3_star）与「反哈克深蹲」（臀部/膝主导/固定器械/2_star）；既有「器械坐姿飞鸟」更名「蝴蝶飞鸟机」、「超伸」更名「山羊挺身」并保留旧名别名；官方种子 397→399 条（力量 385 + 热身/康复 14），主流程度 3/2/1 星 = 147/120/132；新增幂等迁移 `20261253_training_library_add_hack_squat_variants.sql`，同步更新种子、测试与文档 | 已实现 |
+| V3.27 健身_行动计划角色提示词调优 | 角色 `training_coach_action` 更名为「健身_行动」；提示词重写为「聊天 + 行动」定位，用能力清单覆盖全部 17 个工具与 2 个技能、说明工具按需选用且不限定只做计划；模板升至 `persona_training_coach_action.v3`（删除 v2），生产库升至 v6 | 已实现 |
 
 ## V2.0 基础骨架（已实现）
 
@@ -1138,6 +1139,18 @@ CSS 需同时给 `.sidebar-nav` 加 `flex: 1 1 auto; min-height: 0; overflow-y: 
 2. `graph.py` 的 `agent` 节点在收到 `search_knowledge` 的 `ToolMessage` 后不再用通用「已拿到工具结果，正在整理结论」覆盖，让带库名的摘要保留到正文首个 `delta` 收起；SSE 协议与前端结构不变，复用现有 `thinking` 事件与思考框。
 3. 新增 `knowledge.search.scope_bases` 公共封装（与内部检索共用同一范围口径）；`tests/test_knowledge_tools.py` 新增图内 `custom` 流断言覆盖未指定/指定 `kb_key`、白名单、空结果、未授权与 `agent` 节点保留提示；同步 `docs/AI_ARCHITECTURE.md` 与 `README.md`。
 
+## V3.27 健身_行动计划角色提示词调优（已实现，2026-12-31）
+
+**目标**：把 `training_coach_action` 从“只做健身计划”的角色改为“聊天 + 行动”的健身助手，并更名为「健身_行动」。
+
+### 实现要点
+
+1. 更名与定位：生产库 `training_coach_action`（id=13）角色名由「健身_计划」改为「健身_行动」，描述改为「陪用户聊健身与答疑，也能直接动手查数据、做计划、维护动作库与训练记录」；提示词首段明确「既能陪用户聊天、答疑，也能直接调用平台工具帮用户把健身相关的事办了，按用户当下意图自然回应」。
+2. 能力清单：按现有页面授权列出全部能力——聊健身；看数据（`get_profile_info`、`get_fitness_records`、`get_workout_summary`、`get_body_measurements`、`get_state_records`、`get_cycle_records`）；做计划（`skill_custom_fitness_plan` 完整流程 + `create_training_plans` / `update_training_plans` / `delete_training_plans`）；管动作库（`get_training_library` + `create/update/delete_training_library_item`）；改记录与导入（`update_training_records`、`import_sport_records`）；动作细节（`skill_tanchengyi_fitness`、`search_skill_knowledge`）；`ask_user`。删除旧提示词里未授权工具（游泳计划修改、随记、健康档案保存）的误列。
+3. 去死板限定：去掉“只要落在某一天的计划上一律走技能、角色层不自己排版/不查动作库/不直接调计划写工具”等硬路由，改为“这些工具和技能都是你的能力，按需选用：不是每轮都要用，也不是只能用来做计划；设计或改动完整方案时优先用「定制健身计划」技能，简单操作也可按平台规则确认后直接调用计划写工具”；保留写操作先确认、数据默认最近 2 个月（用户明确指定区间或全量时从其要求）、计划细则归技能、语气与安全提醒等规则。
+4. 模板、种子与测试：新增 `app/ai/prompts/persona_training_coach_action_v3.txt`（1435 字，删除 v2 文件与 `loader.py` 旧映射）；`scripts/seed_agent_personas.py` 的 `COACH_ACTION_TOOLS` 补 `search_skill_knowledge`（17 个），名称/描述/`prompt_id` 同步页面当前配置，问答版种子名称同步为「健身_问答」；`tests/test_agent_personas.py` 更新提示词校验（覆盖全部工具名、按需使用、不含硬限定措辞）。
+5. 生产库：以 `save_system_persona` 保存新版本（v6），工具/技能/知识库授权保持不变；历史角色会话仍按创建时版本运行，新建角色会话即生效。
+
 ## V2.88 custom_fitness_plan 提示词优化（已实现，2026-12-26）
 
 **目标**：技能正文按纯 txt 文本渲染，不使用 Markdown 或富文本语法；同时优化结构、可读性与规则一致性。
@@ -1239,8 +1252,11 @@ RAG 用于可信运动知识和指南检索，用户运动数据仍直接查业�
 ## V2.89 健康档案专项测试独立答题页（已实现，2026-12-26）
 
 - 口径：健康档案测试不再作为普通 AI 会话角色出现，改为健康档案页专属答题流程；一次测试 = 一条 gent_conversations.source=profile_test 会话，在会话里由 /专项别名 调起对应专项 skill，逐题经 sk_user 作答，答完由 save_health_profile_aspect 落库。
-- 数据：gent_conversations 增加 source（chat/profile_test）、profile_skill_key、profile_test_mode（create/etest）与两条 CHECK（迁移 scripts/migrations/20261236_agent_profile_test_sessions.sql）；AI 会话列表只返回 source=chat。
-- 运行时：pp/modules/agent/profile_test.py 固定测试会话范围（sk_user、save_health_profile_aspect、当前专项 skill，不挂知识库）；提示词 pp/ai/prompts/health_profile_test_v1.txt（ID health_profile_test.v1，变量 {skill_name}、{mode_label}）；斜杠 mode 由代码强制「补齐」/「重新测试」；save_health_profile_aspect 校验专项一致，retest 传 eplace=True 先删该专项旧行再写入新套（status=replaced），_finalize_profile_save 对 eplaced 同样固定收口；health_profile_test 角色对普通用户隐藏且 indable_persona 拒绝；10 个 profile_* 技能在 persona_key != profile_test 时一律隐藏（含 include_restricted、/api/agent/skills、/agent/skills、角色与默认对话配置）。
+- 数据：gent_conversations 增加 source（chat/profile_test）、profile_skill_key、profile_test_mode（create/
+etest）与两条 CHECK（迁移 scripts/migrations/20261236_agent_profile_test_sessions.sql）；AI 会话列表只返回 source=chat。
+- 运行时：pp/modules/agent/profile_test.py 固定测试会话范围（sk_user、save_health_profile_aspect、当前专项 skill，不挂知识库）；提示词 pp/ai/prompts/health_profile_test_v1.txt（ID health_profile_test.v1，变量 {skill_name}、{mode_label}）；斜杠 mode 由代码强制「补齐」/「重新测试」；save_health_profile_aspect 校验专项一致，retest 传 
+eplace=True 先删该专项旧行再写入新套（status=replaced），_finalize_profile_save 对 
+eplaced 同样固定收口；health_profile_test 角色对普通用户隐藏且 indable_persona 拒绝；10 个 profile_* 技能在 persona_key != profile_test 时一律隐藏（含 include_restricted、/api/agent/skills、/agent/skills、角色与默认对话配置）。
 - 接口与页面：POST /api/profile/health-profile/test-sessions（同专项同模式空会话复用，女性专项校验）、GET /profile/health-profile/test/{conversation_id}（答题页，桌面/手机两套模板共用 health_test.js，只渲染 sk_user 卡，已答可回改 sk-update，完成态展示本次结果）；健康档案页空卡提供「测试并填写 / 手动填写」，已填卡「编辑」弹窗底部小号低调「重新测试」；手机首页底部整行健康档案入口，/profile?home=1 移除健康档案项（运动报告单列），/profile/health-profile 返回 fallback 改 /body。
 - 测试：	ests/test_profile_test_flow.py 新增测试会话/范围/整体替换/前端契约覆盖；	est_profile_aspect.py、	est_agent_chat_defaults.py、	est_mobile_templates.py 同步新口径。
 

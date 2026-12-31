@@ -65,7 +65,7 @@ TRAINING_COACH_TOOLS = [
     "delete_training_library_item",
 ]
 
-# 健身教练·行动版：定计划与落地所需的读写工具 + 两个技能，不勾选任何知识库
+# 健身_行动：聊天 + 读写动作能力（17 个读写/交互工具 + 两个技能，不勾选任何知识库）
 COACH_ACTION_TOOLS = [
     "ask_user",
     "create_training_library_item",
@@ -80,6 +80,7 @@ COACH_ACTION_TOOLS = [
     "get_training_library",
     "get_workout_summary",
     "import_sport_records",
+    "search_skill_knowledge",
     "update_training_library_item",
     "update_training_plans",
     "update_training_records",
@@ -164,9 +165,9 @@ PLATFORM_PERSONAS = [
     },
     {
         "key": "training_coach_action",
-        "name": "健身教练_行动版",
-        "description": "围绕健身计划落地：定制与调整训练计划、维护动作库与训练记录",
-        "prompt_id": "persona_training_coach_action.v2",
+        "name": "健身_行动",
+        "description": "陪用户聊健身与答疑，也能直接动手查数据、做计划、维护动作库与训练记录",
+        "prompt_id": "persona_training_coach_action.v3",
         "sort_order": 6,
         "tool_grants": COACH_ACTION_TOOLS,
         "skill_grants": COACH_ACTION_SKILLS,
@@ -174,7 +175,7 @@ PLATFORM_PERSONAS = [
     },
     {
         "key": "training_coach_qa",
-        "name": "健身教练_问答版",
+        "name": "健身_问答",
         "description": "只读健身数据与知识库，解答训练原理、动作要点与营养恢复问题",
         "prompt_id": "persona_training_coach_qa.v1",
         "sort_order": 7,
